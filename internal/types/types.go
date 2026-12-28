@@ -68,7 +68,8 @@ const (
 	// copied, and whose copies are counted.
 	KindChan
 	// KindRaw is a raw pointer: `unsafe.Ptr[T]`, whose element is T, and `unsafe.Pointer`,
-	// which has no element. It is an address and owns nothing.
+	// which has no element. It is an address and owns nothing. A `c.Func[F]` is one too: the
+	// address of a function of C, whose element is the function type F (see IsCFunc).
 	KindRaw
 	// KindEnum is what a closed enum is declared as: an integer type, its element, and
 	// the members, the only values of the type. It is the underlying type of one named
@@ -268,6 +269,7 @@ type info struct {
 	room     bool    // Struct: the cell is an `unsafe.Room[T]`, which may hold nothing
 	view     bool    // Struct: it is a `view struct`, which may hold borrows
 	filled   bool    // Struct: its one field is an integer that is never 0 (see Filled)
+	code     bool    // Raw: the address is that of a function of C (see CFunc)
 	ofC      uint8   // Named: a type of package `c`, or a type defined over one (see OfC)
 	tildes   int32   // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
 	cflags   uint8   // Interface: what it says as a constraint (ConsComparable and the others)
@@ -346,6 +348,8 @@ type Table struct {
 	// unsafe is the package `unsafe` among those of the program, plus one; 0 when the
 	// program does not import it. The raw pointer types are written with its name.
 	unsafe int32
+	// ofC is the package `c`, in the same way.
+	ofC int32
 	// noShare is the type `unsafe.NoShare`, which marks a struct whose values one goroutine
 	// at a time may reach.
 	noShare Type
@@ -518,6 +522,11 @@ func (t *Table) SetUnsafe(pkg int32) {
 	t.unsafe = pkg + 1
 }
 
+// SetC says which package of the program is `c`.
+func (t *Table) SetC(pkg int32) {
+	t.ofC = pkg + 1
+}
+
 // SetNoShare says which type is the marker `unsafe.NoShare`.
 func (t *Table) SetNoShare(x Type) { t.noShare = x }
 
@@ -530,6 +539,14 @@ func (t Table) held() string {
 		return t.shown[t.unsafe-1]
 	}
 	return "unsafe"
+}
+
+// heldC returns the name package `c` is written with in messages.
+func (t Table) heldC() string {
+	if t.ofC > 0 && int(t.ofC) <= len(t.shown) {
+		return t.shown[t.ofC-1]
+	}
+	return "c"
 }
 
 // Package returns the package that declares a named type, or -1 for a type that is
@@ -1221,6 +1238,26 @@ func (t *Table) Raw(elem Type) Type {
 	return t.add(info{kind: KindRaw, elem: elem}, "raw"+id(elem))
 }
 
+// CFunc returns the type `c.Func[F]`: the address of a function of C that takes and returns
+// what the function type sig says. It is a raw pointer, so it is copied, compared and passed
+// as one, and nothing is read or written through it: it is called.
+func (t *Table) CFunc(sig Type) Type {
+	return t.add(info{kind: KindRaw, elem: sig, code: true}, "code"+id(sig))
+}
+
+// IsCFunc reports whether x is a `c.Func[F]`, or a type declared as one.
+func (t Table) IsCFunc(x Type) bool {
+	return x != Invalid && t.types[t.Underlying(x)].code
+}
+
+// CSignature returns the function type F of a `c.Func[F]`, and Invalid for any other type.
+func (t Table) CSignature(x Type) Type {
+	if !t.IsCFunc(x) {
+		return Invalid
+	}
+	return t.types[t.Underlying(x)].elem
+}
+
 // Cell returns the type `unsafe.Cell[T]`: storage for one T that may be written while
 // it is lent for reading. In the table it is a struct of one field, which no program
 // can name, so it has the layout, the zero value and the cleanup of a T with no rule
@@ -1398,15 +1435,15 @@ func (t Table) holdsCell(x Type) bool {
 	return false
 }
 
-// IsRaw reports whether x is a raw pointer type, typed or not.
+// IsRaw reports whether x is a raw pointer type, typed or not, a `c.Func[F]` included.
 func (t Table) IsRaw(x Type) bool {
 	return t.Under(x) == KindRaw
 }
 
 // IsRawTyped reports whether x is an `unsafe.Ptr[T]`: a raw pointer that says what it
-// points at.
+// points at. What a `c.Func[F]` points at is code, which nothing reads or writes, so it is none.
 func (t Table) IsRawTyped(x Type) bool {
-	return t.Under(x) == KindRaw && t.types[t.Underlying(x)].elem != Invalid
+	return t.Under(x) == KindRaw && t.types[t.Underlying(x)].elem != Invalid && !t.types[t.Underlying(x)].code
 }
 
 // Optional returns the type `T?`: a value of the element type, or nothing.
@@ -1895,6 +1932,9 @@ func (t Table) text(x Type, brief bool) string {
 	case KindRaw:
 		if n.elem == Invalid {
 			return t.held() + ".Pointer"
+		}
+		if n.code {
+			return t.heldC() + ".Func[" + t.part(n.elem, brief) + "]"
 		}
 		return t.held() + ".Ptr[" + t.part(n.elem, brief) + "]"
 	case KindOptional:
@@ -2904,6 +2944,10 @@ func (t Table) convertible(v Type, target Type, step bool) bool {
 		// (ruling of 2026-12-20): `Nums?(a)` for an `Ints?`, and `none` stays `none`.
 		// A conversion that makes a new value, as `float64?(n)`, is no such step.
 		return true
+	case t.IsCFunc(v) || t.IsCFunc(target):
+		// The address of a function becomes that of one with another signature, and an
+		// `unsafe.Pointer`, as `dlsym` returns it. It is no address of a value.
+		return t.IsRaw(v) && t.IsRaw(target) && !t.IsRawTyped(v) && !t.IsRawTyped(target)
 	case t.IsRaw(v) && t.IsRaw(target):
 		// One address under another type.
 		return true

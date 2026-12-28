@@ -229,9 +229,27 @@ var unsafeRules = []rule{
 	},
 	{
 		section: cFunctions,
-		rule:    "Decision 16: an `extern` function is called only, inside a block, where it is called now and where the call is deferred; it is no function value",
+		rule:    "Decision 16: an `extern` function is called inside a block, where it is called now and where the call is deferred; it is no function value of comeback",
 		runs:    []use{{"extern_calls", "println(int(abs(-7)), int(labs(-8)), int(llabs(-9000000000)))"}, {"extern_calls", "defer free(unsafe.Pointer(p))"}, {"extern_calls", "memset(unsafe.Pointer(p), 65, 4)"}},
-		fails:   []string{"extern_called_outside_block", "extern_called_in_declaration", "extern_deferred_outside_block", "extern_in_package_variable", "extern_as_value", "extern_passed_as_argument", "extern_of_other_package"},
+		fails:   []string{"extern_called_outside_block", "extern_called_in_declaration", "extern_deferred_outside_block", "extern_in_package_variable", "extern_of_other_package"},
+	},
+	{
+		section: cFunctions,
+		rule:    "`c.Func[F]` is the address of a function of C with the signature F, a raw pointer: the name of an `extern` function is a value of it, but for one that takes a value with a cleanup method over",
+		runs:    []use{{"c_func", "f := abs"}, {"c_func", "table = [2]c.Func[func(c.int) c.int]{abs, toupper}"}, {"c_func", "t.next == unsafe.Null"}, {"c_func", "func first[F comparable](f sink F, g sink F) (F, bool) {"}, {"c_func", "deferred(release)"}, {"c_func", "println(small(), large())"}},
+		fails:   []string{"extern_as_value", "c_func_and_function_value", "extern_passed_as_argument", "c_func_of_other_signature", "c_func_points_at_code"},
+	},
+	{
+		section: cFunctions,
+		rule:    "F is a function type that is written there, held to what a signature of C may name, with no modes, one result or none, and no `!`",
+		runs:    []use{{"c_func", "seed    c.Func[func(c.uint)]"}, {"c_func", "next    c.Func[func(unsafe.Ptr[Table])]"}, {"c_func", "type Compare = c.Func[func(unsafe.Ptr[c.char], unsafe.Ptr[c.char]) c.int]"}},
+		fails:   []string{"c_func_signature", "c_func_without_signature", "c_func_that_takes_any_number"},
+	},
+	{
+		section: cFunctions,
+		rule:    "A call through a `c.Func`, and a conversion that says of an address which function of C lies there, stand in an `unsafe` block",
+		runs:    []use{{"c_func", "println(int(pick(true)(c.int(say(-5)))))"}, {"c_func", "defer f(p)"}, {"c_func", "defer s(-13)"}, {"c_func", "n := go f(-11)"}, {"c_func", "h := c.Func[func(unsafe.Pointer)](g)"}},
+		fails:   []string{"c_func_called_outside_block", "c_func_converted_outside_block", "c_func_deferred_and_moved"},
 	},
 	{
 		section: cFunctions,

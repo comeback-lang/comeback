@@ -1,0 +1,99 @@
+error[E0402]: `labs` is of type `c.Func[func(c.long) c.long]`, but variable `f` is `c.Func[func(c.int) c.int]`
+  at fail/c_func_of_other_signature.cb:15:6
+   |
+14 |     f := abs
+   |     ~ variable `f` is declared here
+15 |     f = labs
+   |         ^^^^ expected `c.Func[func(c.int) c.int]`, found `c.Func[func(c.long) c.long]`
+   |
+note: the two types say different things of what the function takes and returns, and a call passes what the type says
+help: where the function is really called this way, say so: `c.Func[func(c.int) c.int](labs)`, in an `unsafe` block
+
+error[E0402]: `abs` is of type `c.Func[func(c.int) c.int]`, but variable `p` is `unsafe.Pointer`
+  at fail/c_func_of_other_signature.cb:16:25
+   |
+16 |     var p unsafe.Pointer = abs
+   |           ~~~~~~~~~~~~~~ variable `p` is declared here
+   |                            ^^^ expected `unsafe.Pointer`, found `c.Func[func(c.int) c.int]`
+   |
+note: the address of a function of C is no address of a value, and becomes an `unsafe.Pointer` only where the program says so
+help: write `unsafe.Pointer(abs)`, in an `unsafe` block
+
+error[E0402]: `p` is of type `unsafe.Pointer`, but variable `g` is `c.Func[func(c.int) c.int]`
+  at fail/c_func_of_other_signature.cb:17:36
+   |
+17 |     var g c.Func[func(c.int) c.int] = p
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~ variable `g` is declared here
+   |                                       ^ expected `c.Func[func(c.int) c.int]`, found `unsafe.Pointer`
+   |
+note: nothing says of an address that a function lies there, or what it takes: the program does, with a conversion
+help: write `c.Func[func(c.int) c.int](p)`, in an `unsafe` block
+
+error[E0402]: `strcmp` is of type `c.Func[func(unsafe.Ptr[c.char], unsafe.Ptr[c.char]) c.int]`, but parameter `call` of `compare` is `c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int]`
+  at fail/c_func_of_other_signature.cb:19:11
+   |
+10 | extern func compare(call c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int])
+   |                     ~~~~ parameter `call` of `compare` is declared here
+  ...
+19 |         compare(strcmp)
+   |                 ^^^^^^ expected `c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int]`, found `c.Func[func(unsafe.Ptr[c.char], unsafe.Ptr[c.char]) c.int]`
+   |
+note: the two types say different things of what the function takes and returns, and a call passes what the type says
+help: where the function is really called this way, say so: `c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int](strcmp)`, in an `unsafe` block
+
+error[E0401]: `f == labs` mixes two types: `c.Func[func(c.int) c.int]` and `c.Func[func(c.long) c.long]`
+  at fail/c_func_of_other_signature.cb:20:37
+   |
+20 |         println(int(f(-1)), int(g(-2)), f == labs)
+   |                                         ~ this is `c.Func[func(c.int) c.int]`
+   |                                           ^^ `==` needs both sides to be of one type
+   |                                              ~~~~ this is `c.Func[func(c.long) c.long]`
+   |
+note: two pointers to functions of C compare when they have one type, and each compares with `unsafe.Null`
+
+error[E0402]: `"one"` is a string, but argument 1 of `f` is `c.int`
+  at fail/c_func_of_other_signature.cb:21:5
+   |
+21 |         f("one")
+   |           ^^^^^ expected `c.int`, found a string
+
+error[E0206]: `f` takes 1 argument, but none was given
+  at fail/c_func_of_other_signature.cb:22:5
+   |
+14 |     f := abs
+   |     ~ `f` is a pointer to a function of C of the type `c.Func[func(c.int) c.int]`
+  ...
+22 |         f()
+   |           ^ an argument of the type `c.int` is missing
+
+error[E0402]: `f` is of type `c.Func[func(c.int) c.int]`, but variable `n` is `c.int`
+  at fail/c_func_of_other_signature.cb:24:16
+   |
+24 |     var n c.int = f
+   |           ~~~~~ variable `n` is declared here
+   |                   ^ expected `c.int`, found `c.Func[func(c.int) c.int]`
+   |
+note: a function of C that is named and not called is its address
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E0402]: `abs` is of type `c.Func[func(c.int) c.int]`, but variable `m` is `int`
+  at fail/c_func_of_other_signature.cb:25:14
+   |
+25 |     var m int = abs
+   |           ~~~ variable `m` is declared here
+   |                 ^^^ expected `int`, found `c.Func[func(c.int) c.int]`
+   |
+note: a function of C that is named and not called is its address
+help: to call the function, write `int(abs(...))`, in an `unsafe` block
+
+error[E0402]: `abs` is of type `c.Func[func(c.int) c.int]`, but variable `q` is `unsafe.Ptr[c.int]`
+  at fail/c_func_of_other_signature.cb:26:28
+   |
+26 |     var q unsafe.Ptr[c.int] = abs
+   |           ~~~~~~~~~~~~~~~~~ variable `q` is declared here
+   |                               ^^^ expected `unsafe.Ptr[c.int]`, found `c.Func[func(c.int) c.int]`
+   |
+note: a `c.Func` is the address of a function of C: it converts to one with another signature and to an `unsafe.Pointer`, and from both, in an `unsafe` block
+help: write both steps, in an `unsafe` block: `unsafe.Ptr[c.int](unsafe.Pointer(abs))`
+
+cb: found 10 errors; run `cb explain E0402` to read more about the first

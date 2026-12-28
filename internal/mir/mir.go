@@ -350,7 +350,8 @@ type Func struct {
 	// statement, an RvExtern. The rules of Unsafe hold for it as well. Empty for
 	// every other function. A name with a dot in it, which no function of C has, is a
 	// routine of the runtime's IR: the package `runtime` declares one below the
-	// directive `//cb:support`.
+	// directive `//cb:support`. ThroughPointer is no symbol: such a function calls the
+	// function of C whose address is its first parameter, with the others.
 	Extern string
 	// Unwinds is set for a function of C that does not return and unwinds the stack: a
 	// panic comes out of a call of it. NoPanic is set for a function that promises that
@@ -521,6 +522,10 @@ type Operand struct {
 	// the ownership checker points at it. Empty for an operand the compiler made.
 	Span source.Span
 }
+
+// ThroughPointer stands in the place of a symbol (see Func.Extern) in a function that calls the
+// function of C whose address it is given. No function of C has such a name.
+const ThroughPointer = "*"
 
 // UsesBase reports whether an assignment reads, or writes through, its place Base.
 func (s Stmt) UsesBase() bool {
@@ -753,8 +758,12 @@ const (
 	// that nothing reads when the C function returns nothing. A parameter whose type has
 	// a cleanup method is moved: the function of C takes the value over. Args has those
 	// moves, in the order of the parameters. It is the one statement of such a function,
-	// and stands nowhere else.
+	// and stands nowhere else. Where the function names no symbol but ThroughPointer, its first
+	// parameter is a `c.Func` that says where the function of C lies, and no argument.
 	RvExtern
+	// RvCode is the address of the function of C that the function Func was declared for with
+	// `extern`: a `c.Func` of its signature. Nothing is called.
+	RvCode
 	// RvErrno is the number of the last error a function of C reported on this
 	// thread, read from where the C library of the target keeps it: `c.Errno()`.
 	RvErrno
@@ -862,7 +871,7 @@ type Stmt struct {
 	Alt    int32
 	Mut    bool    // StmtBorrow, an RvWindow that elements are written through, an RvInterface or RvAs that lends for writing, and an RvBuild that lends a function to be called
 	Locals []int32 // StmtEnd
-	// Func and Passes are set for an RvClosure and an RvDefer: the function, and how
+	// Func and Passes are set for an RvClosure and an RvDefer, and Func alone for an RvCode: the function, and how
 	// each of Args is passed to it.
 	Func   int32
 	Passes []PassKind

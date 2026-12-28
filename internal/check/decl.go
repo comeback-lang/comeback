@@ -575,6 +575,7 @@ func (c *checker) resolveAll() {
 		}
 	}
 	c.composedLater()
+	c.codeAsked()
 	for obj := int32(1); obj < last; obj++ {
 		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func == -1) {
 			c.resolve(obj)

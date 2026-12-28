@@ -55,10 +55,14 @@ type lowerer struct {
 	root    int32
 	instAt  map[string]int32
 	litCopy map[int64]int32
-	cur     int32           // the block statements are added to
-	locals  map[int32]int32 // the object of a variable to its local
-	jumps   map[int32]jump  // a loop or switch statement to its blocks
-	through int32           // the block `fallthrough` goes to, or -1
+	// pointed has, for each type `c.Func[F]`, the function that calls through one.
+	pointed map[types.Type]int32
+	// pointedAs has the names of those functions.
+	pointedAs map[string]bool
+	cur       int32           // the block statements are added to
+	locals    map[int32]int32 // the object of a variable to its local
+	jumps     map[int32]jump  // a loop or switch statement to its blocks
+	through   int32           // the block `fallthrough` goes to, or -1
 	// The scopes that are open, the innermost last. falls is how many are open around
 	// the case a `fallthrough` leaves; gone has the blocks that nothing jumps to; and
 	// loose is set while a variable is made that a scope takes in later.
@@ -225,7 +229,8 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	}
 	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
 	l.from, l.to, l.root = []types.Type{}, []types.Type{}, -1
-	l.instAt, l.litCopy = map[string]int32{}, map[int64]int32{}
+	l.instAt, l.litCopy, l.pointed = map[string]int32{}, map[int64]int32{}, map[types.Type]int32{}
+	l.pointedAs = map[string]bool{}
 	for fi, f := range info.Funcs {
 		switch {
 		case f.Lit && f.Of == 0:

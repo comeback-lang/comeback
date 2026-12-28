@@ -1,0 +1,158 @@
+error[E1102]: `c.Func` takes the signature of a function, and `int` is none
+  at fail/c_func_signature.cb:11:11
+   |
+11 |     a c.Func[int]
+   |              ^^^ a function type is expected here
+   |
+note: `c.Func[F]` is a pointer to a function of C, and the function type `F` says what the function takes and returns
+help: write what the function takes and returns, as in `c.Func[func(c.int) c.int]`
+
+error[E1102]: `c.Func` takes the signature itself, and `Handler` is the name of a type
+  at fail/c_func_signature.cb:12:11
+   |
+12 |     b c.Func[Handler]
+   |              ^^^^^^^ this is a type of its own over `func(c.int)`
+   |
+note: `c.Func[F]` is a pointer to a function of C, and the function type `F` says what the function takes and returns
+help: write the function type in its place: `c.Func[func(c.int)]`
+
+error[E1102]: `c.Func` takes a plain signature, and `mutating func()` is a `mutating func`
+  at fail/c_func_signature.cb:13:11
+   |
+13 |     d c.Func[mutating func()]
+   |              ^^^^^^^^^^^^^^^ a function of C captures nothing that a call could change or use up
+   |
+note: `c.Func[F]` is a pointer to a function of C, and the function type `F` says what the function takes and returns
+help: remove `mutating`
+   |
+13 |     d c.Func[mutating func()]
+   |              --------
+
+error[E1102]: `c.Func` takes a plain signature, and `once func()` is a `once func`
+  at fail/c_func_signature.cb:14:11
+   |
+14 |     e c.Func[once func()]
+   |              ^^^^^^^^^^^ a function of C captures nothing that a call could change or use up
+   |
+note: `c.Func[F]` is a pointer to a function of C, and the function type `F` says what the function takes and returns
+help: remove `once`
+   |
+14 |     e c.Func[once func()]
+   |              ----
+
+error[E1102]: a parameter of `c.Func` cannot have the type `int`
+  at fail/c_func_signature.cb:15:16
+   |
+15 |     f c.Func[func(int, string) bool]
+   |                   ^^^ `int` has 64 bits in comeback, and `int` has 32 in C
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write `c.int` where the C declaration says `int`, `c.size_t` where it says `size_t`, and `int64` where it says `int64_t`
+
+error[E1102]: a parameter of `c.Func` cannot have the type `string`
+  at fail/c_func_signature.cb:15:21
+   |
+15 |     f c.Func[func(int, string) bool]
+   |                        ^^^^^^ a string of comeback is bytes with a length, and C reads up to a byte that is 0
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.char]`: `text := c.NewText(s) or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
+help: a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `unsafe.StringData(s)` and `len(s)`
+
+error[E1102]: the result of `c.Func` cannot have the type `bool`
+  at fail/c_func_signature.cb:15:29
+   |
+15 |     f c.Func[func(int, string) bool]
+   |                                ^^^^ a `bool` of comeback is not promised to be what C calls `bool`
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write `uint8` where the C declaration says `bool` or `_Bool`, and `c.int` where it says `int`, as most of the C library does; compare the number with 0
+
+error[E1103]: a parameter of `c.Func` cannot be `inout`
+  at fail/c_func_signature.cb:16:18
+   |
+16 |     g c.Func[func(n inout c.int, p sink unsafe.Pointer)]
+   |                     ^^^^^^ a function of C gets a copy of every argument
+   |
+note: what C does through a pointer is no part of its type there, and none of the type here: two functions with the same parameters have one type
+help: remove `inout`
+   |
+16 |     g c.Func[func(n inout c.int, p sink unsafe.Pointer)]
+   |                     -----
+
+error[E1103]: a parameter of `c.Func` cannot be `sink`
+  at fail/c_func_signature.cb:16:33
+   |
+16 |     g c.Func[func(n inout c.int, p sink unsafe.Pointer)]
+   |                                    ^^^^^ a function of C gets a copy of every argument
+   |
+note: what C does through a pointer is no part of its type there, and none of the type here: two functions with the same parameters have one type
+help: remove `sink`
+   |
+16 |     g c.Func[func(n inout c.int, p sink unsafe.Pointer)]
+   |                                    ----
+
+error[E1104]: a function of C returns one value, and this signature has 2
+  at fail/c_func_signature.cb:17:11
+   |
+17 |     h c.Func[func() (c.int, c.int)]
+   |              ^^^^^^^^^^^^^^^^^^^^^ a function of C returns one value, or none
+   |
+help: a C function that gives back more than one value writes the others through pointers it is passed: name those as parameters of a raw pointer type
+
+error[E1104]: a function of C cannot fail with `!`
+  at fail/c_func_signature.cb:18:26
+   |
+18 |     i c.Func[func() c.int ! string]
+   |                             ^^^^^^ a function of C returns one value, and no error beside it
+   |
+note: C reports a failure through the value it returns, often -1 or a null pointer, and the number of the error is read with `c.Errno()` right after the call
+help: write the result as C has it, and check it after the call
+
+error[E1102]: a parameter of `c.Func` cannot have the type `int`
+  at fail/c_func_signature.cb:19:30
+   |
+19 |     j c.Func[func(a, b c.int, n int)]
+   |                                 ^^^ `int` has 64 bits in comeback, and `int` has 32 in C
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write `c.int` where the C declaration says `int`, `c.size_t` where it says `size_t`, and `int64` where it says `int64_t`
+
+error[E1102]: a parameter of `c.Func` cannot have the type `func(c.int)`
+  at fail/c_func_signature.cb:20:16
+   |
+20 |     k c.Func[func(func(c.int))]
+   |                   ^^^^^^^^^^^ a function value of comeback is not a function pointer of C
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a function value holds what it captured beside its code and is called in comeback's own way: C could not call it
+help: a pointer to a function of C is of type `c.Func[func(c.int)]`: a function that is declared with `extern func` is a value of that type by its name
+
+error[E1102]: a parameter of `c.Func` cannot have the type `[]byte`
+  at fail/c_func_signature.cb:21:28
+   |
+21 |     l c.Func[func(c.Func[func([]byte)])]
+   |                               ^^^^^^ a slice is a pointer, a length and a capacity, and C has no such value
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare two parameters, `unsafe.Ptr[byte]` and `c.size_t`, and pass `unsafe.SliceData(&xs)` and `c.size_t(len(xs))`
+
+error[E1102]: a parameter of `c.Func` cannot have the type `T`
+  at fail/c_func_signature.cb:24:32
+   |
+24 | func call[T any](f c.Func[func(T)], x T) {
+   |                                ^ a type parameter stands for types that C does not have
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write the signature with the types that the C function has, and take the `c.Func` itself for a type parameter where any will do, as in `func same[F comparable](f F)`
+
+error[E1102]: the result of `c.Func` cannot have the type `unsafe.Ptr[T]`
+  at fail/c_func_signature.cb:29:64
+   |
+29 | func through[T any](f c.Func[func(unsafe.Ptr[T], c.Func[func() unsafe.Ptr[T]])]) {
+   |                                                                ^^^^^^^^^^^^^ this is made of a type parameter, which stands for another type in each use
+   |
+note: a function of C has one signature, and what lies behind a pointer there is of one type
+help: where the C function takes a pointer to anything, write `unsafe.Pointer`, and convert the pointer that is passed
+
+cb: found 16 errors; run `cb explain E1102` to read more about the first

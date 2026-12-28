@@ -61,6 +61,42 @@ func main() {
 	}
 }
 
+// TestCallThroughNullIsMade looks for the attribute that keeps a call through a null `c.Func`
+// in an optimized program. LLVM takes such a call for a place that is never reached, unless the
+// function says that null may be an address there, and what stood behind the call would run.
+func TestCallThroughNullIsMade(t *testing.T) {
+	program, diags := build.Middle(source.New("p.cb", `package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+
+func main() {
+	f := abs
+	unsafe {
+		println(int(f(-1)), int(abs(-2)))
+	}
+}
+`))
+	if len(diags) != 0 {
+		t.Fatalf("%s", diags[0].Message)
+	}
+	through, named := 0, 0
+	for _, line := range strings.Split(emit.Emit(program, emit.Options{}), "\n") {
+		if !strings.HasPrefix(line, "define ") || !strings.Contains(line, " alwaysinline") {
+			continue
+		}
+		if strings.Contains(line, " null_pointer_is_valid") {
+			through++
+		} else {
+			named++
+		}
+	}
+	if through != 1 || named == 0 {
+		t.Errorf("%d functions say that null may be called, and %d functions of C do not; want one, the call through a pointer, and the others", through, named)
+	}
+}
+
 // refusal emits a program and returns the words with which the emitter refused it, or
 // nothing when it wrote the module.
 func refusal(program mir.Program) (said string) {

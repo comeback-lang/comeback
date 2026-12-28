@@ -156,7 +156,7 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 			!(t.types[a].kind == KindNamed && t.types[b].kind == KindNamed) && !t.HasCleanup(a) && !t.HasCleanup(b)
 		return t.unify(a, b, params, bound, fixed, open, inner)
 	case KindSlice, KindPointer, KindShared, KindRaw, KindBorrow:
-		return t.unify(n.elem, m.elem, params, bound, fixed, open, false)
+		return n.code == m.code && t.unify(n.elem, m.elem, params, bound, fixed, open, false)
 	case KindChan:
 		// A channel that is used both ways is given for one that is used one way.
 		return (n.dir == m.dir || loose && m.dir == ChanBoth) && t.unify(n.elem, m.elem, params, bound, fixed, open, false)

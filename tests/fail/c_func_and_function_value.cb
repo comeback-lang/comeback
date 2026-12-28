@@ -1,0 +1,28 @@
+package main
+
+import "c"
+
+extern func toupper(ch c.int) c.int
+extern func on(call c.Func[func(c.int)])
+
+func each(s string, f func(ch c.int) c.int) {
+	for i := 0; i < len(s); i++ {
+		println(int(f(c.int(s[i]))))
+	}
+}
+
+func main() {
+	each("ab", toupper)
+	var f func(c.int) c.int = toupper
+	println(int(f(97)))
+	unsafe {
+		on(func(n c.int) { println(int(n)) })
+	}
+	g := c.Func[func(c.int) c.int](f)
+	h := (func(c.int) c.int)(toupper)
+	_, _ = g, h
+	a1 := toupper
+	var i func(n int) int = a1
+	var j func(s string) = toupper
+	_, _ = i, j
+}

@@ -425,6 +425,11 @@ func (e *emitter) define(d definition) string {
 			// function of C that is declared and never called leaves no symbol for
 			// the linker to look for.
 			inline = " alwaysinline"
+			if e.f.Extern == mir.ThroughPointer {
+				// A call through a null pointer is made, and stops the program there. LLVM would take it for a
+				// place that is never reached, and let the program run on into whatever stands behind it.
+				inline += " null_pointer_is_valid"
+			}
 		} else if e.first {
 			// A trace ends with this function, and one that was merged into the entry of the
 			// program would be missing there.

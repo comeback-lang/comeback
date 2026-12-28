@@ -95,7 +95,7 @@ func Reached(p Program, pkg int32, roots []string) Program {
 }
 
 // names reports whether a statement names a function: the one a function value is made
-// of, or the one a deferred call calls.
+// of, the one a deferred call calls, or the one of C whose address is taken.
 func names(s Stmt) bool {
-	return s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer)
+	return s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer || s.Rv == RvCode)
 }

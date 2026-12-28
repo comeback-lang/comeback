@@ -13,6 +13,6 @@ error[E0911]: package `c` has no `length`
 9 |     var n c.length = 1
   |             ^^^^^^ `c` exports nothing with this name
   |
-note: package `c` is part of cb, and holds `Errno`, `NewText`, `String`, `Text`, `ZeroByte`, `char` and 17 other names
+note: package `c` is part of cb, and holds `Errno`, `Func`, `NewText`, `String`, `Text`, `ZeroByte` and 18 other names
 
 cb: found 2 errors; run `cb explain E0911` to read more about the first

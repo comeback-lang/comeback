@@ -114,7 +114,7 @@ func (l *lowerer) reached(sel types.Selection) types.Selection {
 func (l *lowerer) callOf(node int32) check.Call {
 	c := l.info.Calls[node]
 	switch c.Kind {
-	case check.CallFunc, check.CallMethod, check.CallValue:
+	case check.CallFunc, check.CallMethod, check.CallValue, check.CallPointer:
 		c.Func = l.funcFor(c.Func)
 	case check.CallInterface:
 		if len(l.from) == 0 {

@@ -16,7 +16,8 @@ import (
 // A block switches off no check. It allows the operations that this file reports
 // anywhere else, each through crossing: a read or a write through a raw pointer (`*p`,
 // and `p.f` as its short form), `unsafe.Read`, `unsafe.Write`, `unsafe.Slice`, an atomic
-// operation, a call of an `unsafe func` and a call of an `extern` function. The verifier
+// operation, a call of an `unsafe func`, a call of a function of C, by its name or through a
+// `c.Func`, and a conversion that says of an address what function lies there. The verifier
 // of MIR finds the same operations by their spans, and knows nothing of this walk.
 //
 // An `unsafe func` is a function whose caller answers for something the compiler
@@ -72,7 +73,7 @@ func (c *checker) unsafeStmt(node int32) {
 		Message: "this `unsafe` block holds nothing that needs one",
 		Primary: diag.Label{Span: c.unsafeWord(node), Text: "nothing in this block reaches through a raw pointer or calls unchecked code"},
 		Notes: []string{
-			"an `unsafe` block allows six things: a read or a write through a raw pointer, `unsafe.Read` and `unsafe.Write`, `unsafe.Slice`, an atomic operation, a call of an `extern` function, and a call of an `unsafe func`",
+			"an `unsafe` block allows seven things: a read or a write through a raw pointer, `unsafe.Read` and `unsafe.Write`, `unsafe.Slice`, an atomic operation, a call of a function of C, a call of an `unsafe func`, and a conversion that says what function of C lies at an address",
 			"making a raw pointer, copying it, comparing it and computing with it need no block; a block is where a reader looks for what the compiler could not check, so one that holds nothing of the kind is a mistake",
 		},
 		Fixes: []diag.Fix{{Span: c.wordAndSpace(node), Replacement: "", Text: "remove the word `unsafe`, which leaves a plain block"}},
@@ -81,15 +82,17 @@ func (c *checker) unsafeStmt(node int32) {
 
 // The operations that only an `unsafe` block may hold, as crossing names them.
 const (
-	crossDeref  = iota // `*p`
-	crossField         // `p.f`
-	crossMethod        // `p.M()`
-	crossRead          // `unsafe.Read`
-	crossWrite         // `unsafe.Write`
-	crossSlice         // `unsafe.Slice`
-	crossCall          // a call of an `unsafe func`
-	crossExtern        // a call of an `extern` function
-	crossAtomic        // an atomic operation
+	crossDeref   = iota // `*p`
+	crossField          // `p.f`
+	crossMethod         // `p.M()`
+	crossRead           // `unsafe.Read`
+	crossWrite          // `unsafe.Write`
+	crossSlice          // `unsafe.Slice`
+	crossCall           // a call of an `unsafe func`
+	crossExtern         // a call of an `extern` function
+	crossAtomic         // an atomic operation
+	crossPointer        // a call through a `c.Func`
+	crossCode           // a conversion between a `c.Func` and another address
 )
 
 // crossing records one of the operations that only an `unsafe` block may hold, and
@@ -151,6 +154,20 @@ func (c *checker) crossing(node int32, pointer int32, kind int) {
 		d.Primary = diag.Label{Span: c.span(node), Text: "this call stands outside every `unsafe` block"}
 		d.Related = []diag.Label{{Span: c.externWord(f.Decl), Text: "`" + f.Name + "` is declared `extern` here"}}
 		d.Notes = []string{"a function of C is not checked by the compiler: that the declaration says what the function really takes, that every pointer it is given points where the function expects, and that it keeps none of them for later is for the program to get right. An `unsafe` block marks where it does"}
+		c.wrapInBlock(&d)
+		c.report(d)
+		return
+	case crossPointer:
+		d.Message = p + " is a pointer to a function of C, which only an `unsafe` block may call"
+		d.Primary = diag.Label{Span: c.span(node), Text: "this call stands outside every `unsafe` block"}
+		d.Notes = []string{"the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does"}
+		c.wrapInBlock(&d)
+		c.report(d)
+		return
+	case crossCode:
+		d.Message = "`" + c.text(node) + "` converts the address of a function of C, which only an `unsafe` block may do"
+		d.Primary = diag.Label{Span: c.span(node), Text: "nothing checks what lies at this address"}
+		d.Notes = []string{"the type of a `" + c.cName() + ".Func` says how the function is called: that a function lies at the address, and that it takes and returns what the type says, is for the program to get right. An `unsafe` block marks where it does"}
 		c.wrapInBlock(&d)
 		c.report(d)
 		return
@@ -306,6 +323,9 @@ func (c *checker) wrapInBlock(d *diag.Diagnostic) {
 // The result is invalid for an `unsafe.Pointer`, which does not say what is there.
 func (c *checker) rawPointee(node int32, pointer int32, x operand) operand {
 	T := &c.info.Types
+	if c.notAFunction(pointer, x.typ, "`"+c.text(node)+"` reaches what a raw pointer points at") {
+		return invalid()
+	}
 	if !T.IsRawTyped(x.typ) {
 		name := c.text(pointer)
 		u := c.unsafeName()
@@ -422,6 +442,10 @@ func (c *checker) rawCall(node int32, b Builtin) operand {
 		BuiltinWrite: "stores a value where a raw pointer points",
 		BuiltinSlice: "makes a window of the elements a raw pointer points at",
 	}[b]
+	if c.notAFunction(arg(0), p.typ, "`"+name+"` "+does) {
+		c.rest(n.B, 1)
+		return invalid()
+	}
 	if !T.IsRaw(p.typ) {
 		c.rest(n.B, 1)
 		help := []string{}

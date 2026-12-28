@@ -2002,6 +2002,10 @@ func (c *checker) rangeStmt(node int32, label string) {
 				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice, a map, a channel or a function"},
 				Help:    c.loopHelp(x.typ, over),
 			}
+			if T.IsCFunc(x.typ) {
+				d.Primary.Text = "this is the address of a function of C, which knows nothing of loops"
+				d.Notes = append(d.Notes, "a loop over a function hands the function its body, as a function value of comeback")
+			}
 			leads := func(elem types.Type) bool { return c.rangedOver(c.leading(elem)) }
 			if borrowing || !c.starWanted(&d, over, x.typ, false, leads) {
 				c.shapeless(&d, c.leading(ranged), "a loop over a value", "~[]int", "")

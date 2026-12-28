@@ -4,7 +4,7 @@ error[E1004]: this `unsafe` block holds nothing that needs one
 5 |     unsafe {
   |     ^^^^^^ nothing in this block reaches through a raw pointer or calls unchecked code
   |
-note: an `unsafe` block allows six things: a read or a write through a raw pointer, `unsafe.Read` and `unsafe.Write`, `unsafe.Slice`, an atomic operation, a call of an `extern` function, and a call of an `unsafe func`
+note: an `unsafe` block allows seven things: a read or a write through a raw pointer, `unsafe.Read` and `unsafe.Write`, `unsafe.Slice`, an atomic operation, a call of a function of C, a call of an `unsafe func`, and a conversion that says what function of C lies at an address
 note: making a raw pointer, copying it, comparing it and computing with it need no block; a block is where a reader looks for what the compiler could not check, so one that holds nothing of the kind is a mistake
 help: remove the word `unsafe`, which leaves a plain block
   |

@@ -9,12 +9,19 @@ import (
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
-// extern emits the one statement of a function declared with `extern`: the call of the
-// function of C it names. The parameters of the function are the arguments, each as C
-// takes it, and what C returns is stored in the destination.
+// external is a function of C as the module names, declares and calls it.
+type external struct {
+	name   string   // `@puts`, and empty for a function that is called through a pointer
+	params []string // each as C takes it: `ptr`, `i8 signext`
+	result types.CValue
+	// returns is the result with the mark that stands before its type.
+	returns string
+}
+
+// ofExtern returns the function of C that a function was declared for with `extern`, and
+// declares it in the module, once for each symbol.
 //
-// The call is a plain call of C: nothing of comeback's own way to call is in it, and
-// the function is declared as one that never unwinds. An integer of fewer than 32 bits
+// The function is declared as one that never unwinds. An integer of fewer than 32 bits
 // is marked with how it is widened, on the declaration and on the call, exactly where
 // the C compiler of the target marks it: a mark that is missing leaves the upper bits
 // of the register to chance on the systems where the caller fills them, and a mark on
@@ -23,58 +30,64 @@ import (
 //
 // A function that the support routines also call has their declaration: a module has
 // one for a symbol, and the checker held the program's to pass the same values.
-func (e *emitter) extern(s mir.Stmt) {
+func (e *emitter) ofExtern(f mir.Func) external {
 	T := e.p.Types
-	symbol := e.f.Extern
+	symbol := f.Extern
 	if symbol == "" {
 		broken("a call of a function of C in a function that names none")
 	}
-	if rtir.Reserved(symbol) {
-		broken("a declaration of the function " + symbol + " of C, a name that the module keeps for itself")
+	what := "the function " + symbol + " of C"
+	if symbol == mir.ThroughPointer {
+		what = "a function of C that is called through a pointer"
+	} else if rtir.Reserved(symbol) {
+		broken("a declaration of " + what + ", a name that the module keeps for itself")
 	}
-	params, args := []string{}, []string{}
-	for _, param := range e.f.Params {
-		l := e.f.Locals[param]
+	out := external{params: []string{}, result: types.CValue{IR: "void"}}
+	for i, param := range f.Params {
+		l := f.Locals[param]
+		if i == 0 && symbol == mir.ThroughPointer {
+			continue
+		}
 		c, passes := T.CValueOf(l.Type)
 		if !passes || c.IR != e.ty(l.Type) {
-			broken("a parameter of the function " + symbol + " of C of type " + T.String(l.Type))
+			broken("a parameter of " + what + " of type " + T.String(l.Type))
 		}
 		if !e.on.CWidens() {
 			c = c.Plain()
 		}
-		params = append(params, c.Text())
-		args = append(args, c.Text()+" "+e.value(mir.Copy(mir.LocalPlace(param), l.Type)))
+		out.params = append(out.params, c.Text())
 	}
-	result := types.CValue{IR: "void"}
-	if len(e.f.Results) == 1 {
-		t := e.f.Locals[e.f.Results[0]].Type
+	if len(f.Results) == 1 {
+		t := f.Locals[f.Results[0]].Type
 		c, passes := T.CValueOf(t)
 		if !passes || c.IR != e.ty(t) {
-			broken("a result of the function " + symbol + " of C of type " + T.String(t))
+			broken("a result of " + what + " of type " + T.String(t))
 		}
-		result = c
+		out.result = c
 		if !e.on.CWidens() {
-			result = result.Plain()
+			out.result = out.result.Plain()
 		}
 	}
-	// The mark of a result stands before its type.
-	returns := result.IR
-	if result.Extend != "" {
-		returns = result.Extend + " " + result.IR
+	out.returns = out.result.IR
+	if out.result.Extend != "" {
+		out.returns = out.result.Extend + " " + out.result.IR
 	}
-	name := llvmir.Global(symbol)
+	if symbol == mir.ThroughPointer {
+		return out
+	}
+	out.name = llvmir.Global(symbol)
 	support := strings.Contains(symbol, ".")
 	if support {
 		// A routine of the runtime's IR, which the module defines and does not declare.
-		name = e.rt(symbol)
+		out.name = e.rt(symbol)
 	}
-	declared := returns + " " + name + "(" + strings.Join(params, ", ") + ")"
-	if !e.f.Unwinds {
+	declared := out.returns + " " + out.name + "(" + strings.Join(out.params, ", ") + ")"
+	if !f.Unwinds {
 		declared += " nounwind"
 	}
 	if own, shared := e.ofC[symbol]; shared && !support {
 		// The checker held the program's declaration to the values of this one.
-		if own.Variadic || own.Result != returns || strings.Join(own.Params, ", ") != strings.Join(params, ", ") {
+		if own.Variadic || own.Result != out.returns || strings.Join(own.Params, ", ") != strings.Join(out.params, ", ") {
 			broken("a declaration `" + declared + "` of a function of C that the support routines declare as `" + own.Text + "`")
 		}
 		declared = own.Text
@@ -87,11 +100,33 @@ func (e *emitter) extern(s mir.Stmt) {
 	if !support {
 		e.m.Declare(declared)
 	}
-	call := "call " + returns + " " + name + "(" + strings.Join(args, ", ") + ")"
-	if result.IR == "void" {
+	return out
+}
+
+// extern emits the one statement of a function declared with `extern`: the call of the
+// function of C it names. The parameters of the function are the arguments, each as C
+// takes it, and what C returns is stored in the destination.
+//
+// The call is a plain call of C: nothing of comeback's own way to call is in it. A function
+// that calls through a pointer has the address of the function of C in its first parameter,
+// and the call itself says that nothing unwinds out of it.
+func (e *emitter) extern(s mir.Stmt) {
+	f := e.ofExtern(e.f)
+	first, name, ends := 0, f.name, ""
+	if e.f.Extern == mir.ThroughPointer {
+		at := e.f.Params[0]
+		first, name, ends = 1, e.value(mir.Copy(mir.LocalPlace(at), e.f.Locals[at].Type)), " nounwind"
+	}
+	args := []string{}
+	for i := first; i < len(e.f.Params); i++ {
+		param := e.f.Params[i]
+		args = append(args, f.params[i-first]+" "+e.value(mir.Copy(mir.LocalPlace(param), e.f.Locals[param].Type)))
+	}
+	call := "call " + f.returns + " " + name + "(" + strings.Join(args, ", ") + ")" + ends
+	if f.result.IR == "void" {
 		e.line(call)
 		return
 	}
 	at, _ := e.address(s.Dest)
-	e.line("store " + result.IR + " " + e.def(call) + ", ptr " + at)
+	e.line("store " + f.result.IR + " " + e.def(call) + ", ptr " + at)
 }

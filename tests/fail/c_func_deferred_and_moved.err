@@ -1,0 +1,32 @@
+error[E0811]: `l` is moved while a deferred call still needs it
+  at fail/c_func_deferred_and_moved.cb:23:6
+   |
+21 |         defer l(1)
+   |               ~ `l` is lent to a deferred call here, until the function returns
+22 |     }
+23 |     end(l)
+   |         ^ `l` is moved here
+  ...
+29 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`
+
+error[E0810]: `k` is changed while it is lent to a deferred call
+  at fail/c_func_deferred_and_moved.cb:28:2
+   |
+26 |         defer k(1)
+   |               ~ `k` is lent to a deferred call here, until the function returns
+27 |     }
+28 |     k = Loaded(abs)
+   |     ^^^^^^^^^^^^^^^ `k` is changed here
+29 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: defer a function literal that names `k`: a literal uses the variable as it is when the function returns
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`, and keep the new value in a variable of its own
+
+cb: found 2 errors; run `cb explain E0811` to read more about the first

@@ -119,6 +119,8 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		return l.callInterface(node)
 	case check.CallValue:
 		return l.callValue(node)
+	case check.CallPointer:
+		return l.callPointer(node)
 	case check.CallFunc, check.CallMethod:
 	default:
 		broken("a call the checker did not resolve")

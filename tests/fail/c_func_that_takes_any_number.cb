@@ -1,0 +1,11 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+func main() {
+	var print c.Func[func(unsafe.Ptr[c.char], ...c.int) c.int]
+	_ = print
+}

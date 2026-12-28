@@ -417,7 +417,11 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 	case KindChan:
 		return t.Chan(t.remake(n.elem, params, args, plainly), n.dir)
 	case KindRaw:
-		return t.Raw(t.remake(n.elem, params, args, plainly))
+		elem := t.remake(n.elem, params, args, plainly)
+		if n.code {
+			return t.CFunc(elem)
+		}
+		return t.Raw(elem)
 	case KindOptional:
 		return t.Optional(t.remake(n.elem, params, args, plainly))
 	case KindMap:

@@ -1,0 +1,137 @@
+error[E1006]: `*f` reaches what a raw pointer points at, and `f` is the address of a function of C
+  at fail/c_func_points_at_code.cb:13:12
+   |
+13 |         println(*f)
+   |                  ^ this is of type `c.Func[func(c.int) c.int]`: what lies there is code, and no value
+   |
+note: a `c.Func` is copied, compared, passed on and called; nothing is read or written through it
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E1006]: `f.name` reaches what a raw pointer points at, and `f` is the address of a function of C
+  at fail/c_func_points_at_code.cb:14:11
+   |
+14 |         println(f.name)
+   |                 ^ this is of type `c.Func[func(c.int) c.int]`: what lies there is code, and no value
+   |
+note: a `c.Func` is copied, compared, passed on and called; nothing is read or written through it
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E1006]: `unsafe.Write` stores a value where a raw pointer points, and `f` is the address of a function of C
+  at fail/c_func_points_at_code.cb:15:16
+   |
+15 |         unsafe.Write(f, f)
+   |                      ^ this is of type `c.Func[func(c.int) c.int]`: what lies there is code, and no value
+   |
+note: a `c.Func` is copied, compared, passed on and called; nothing is read or written through it
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E1006]: `unsafe.Read` takes a value out of the storage a raw pointer points at, and `f` is the address of a function of C
+  at fail/c_func_points_at_code.cb:16:19
+   |
+16 |         _ = unsafe.Read(f)
+   |                         ^ this is of type `c.Func[func(c.int) c.int]`: what lies there is code, and no value
+   |
+note: a `c.Func` is copied, compared, passed on and called; nothing is read or written through it
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E1006]: `unsafe.Slice` makes a window of the elements a raw pointer points at, and `f` is the address of a function of C
+  at fail/c_func_points_at_code.cb:17:20
+   |
+17 |         _ = unsafe.Slice(f, 2)
+   |                          ^ this is of type `c.Func[func(c.int) c.int]`: what lies there is code, and no value
+   |
+note: a `c.Func` is copied, compared, passed on and called; nothing is read or written through it
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E1006]: `unsafe.Add` moves a raw pointer to a value, and `f` is the address of a function of C
+  at fail/c_func_points_at_code.cb:18:18
+   |
+18 |         _ = unsafe.Add(f, 1)
+   |                        ^ this is of type `c.Func[func(c.int) c.int]`: what lies there is code, and no value
+   |
+note: a `c.Func` is copied, compared, passed on and called; nothing is read or written through it
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E1006]: `unsafe.AtomicLoad` reads the storage a raw pointer points at in one step, and `f` is the address of a function of C
+  at fail/c_func_points_at_code.cb:19:25
+   |
+19 |         _ = unsafe.AtomicLoad(f)
+   |                               ^ this is of type `c.Func[func(c.int) c.int]`: what lies there is code, and no value
+   |
+note: a `c.Func` is copied, compared, passed on and called; nothing is read or written through it
+help: to call the function, write `f(...)`, in an `unsafe` block
+
+error[E0403]: the operator `<` is not defined on `c.Func[func(c.int) c.int]`
+  at fail/c_func_points_at_code.cb:21:12
+   |
+21 |     println(f < abs)
+   |             ~ this is `c.Func[func(c.int) c.int]`
+   |               ^ `<` works on numbers and strings
+   |
+note: a `c.Func` is the address of a function of C, and is compared with `==` and `!=` only
+
+error[E0421]: `f` is of type `c.Func[func(c.int) c.int]`, which a loop cannot range over
+  at fail/c_func_points_at_code.cb:22:17
+   |
+22 |     for n := range f {
+   |                    ^ this is the address of a function of C, which knows nothing of loops
+   |
+note: a loop over a function hands the function its body, as a function value of comeback
+
+error[E0408]: `f`, which is of type `c.Func[func(c.int) c.int]`, cannot be converted to `unsafe.Ptr[c.int]`
+  at fail/c_func_points_at_code.cb:25:7
+   |
+25 |     q := unsafe.Ptr[c.int](f)
+   |          ^^^^^^^^^^^^^^^^^^^^ no conversion from `c.Func[func(c.int) c.int]` to `unsafe.Ptr[c.int]`
+   |
+note: a `c.Func` is the address of a function of C: it converts to one with another signature and to an `unsafe.Pointer`, and from both, in an `unsafe` block
+help: write both steps, in an `unsafe` block: `unsafe.Ptr[c.int](unsafe.Pointer(f))`
+
+error[E0408]: `f`, which is of type `c.Func[func(c.int) c.int]`, cannot be converted to `uintptr`
+  at fail/c_func_points_at_code.cb:26:7
+   |
+26 |     n := uintptr(f)
+   |          ^^^^^^^^^^ no conversion from `c.Func[func(c.int) c.int]` to `uintptr`
+   |
+note: a `c.Func` is the address of a function of C: it converts to one with another signature and to an `unsafe.Pointer`, and from both, in an `unsafe` block
+help: write both steps, in an `unsafe` block: `uintptr(unsafe.Pointer(f))`
+
+error[E0422]: `println` cannot write `f`, which is of type `c.Func[func(c.int) c.int]`
+  at fail/c_func_points_at_code.cb:30:10
+   |
+30 |     println(f)
+   |             ^ this is the address of a function of C
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: to call the function, write `f(...)`, in an `unsafe` block
+help: to write the address as a number, convert it there in two steps: `uintptr(unsafe.Pointer(f))`
+
+error[E0502]: `maybe` cannot be called: it may be absent
+  at fail/c_func_points_at_code.cb:34:3
+   |
+31 |     var maybe c.Func[func(c.int) c.int]? = abs
+   |         ~~~~~ `maybe` is declared here, as a `c.Func[func(c.int) c.int]?`
+  ...
+34 |         maybe(1)
+   |         ^^^^^ this is a `c.Func[func(c.int) c.int]?`: a `c.Func[func(c.int) c.int]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `maybe or { ... }` gives a value to use in its place, and `if v := maybe { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+34 |         (maybe or return)(1)
+   |         +      ++++++++++
+
+error[E0207]: `many` is of type `shared c.Func[func(c.int) c.int]` and cannot be called
+  at fail/c_func_points_at_code.cb:35:3
+   |
+35 |         many(2)
+   |         ^^^^ this is not a function
+   |
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+35 |         (*many)(2)
+   |         ++    +
+
+cb: found 14 errors; run `cb explain E1006` to read more about the first

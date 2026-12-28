@@ -1722,6 +1722,11 @@ gives a char. A slice of another type of package c does not convert, on any targ
 number under c.long is the target's to choose, and a conversion that looked at it would
 accept a program for one target and refuse it for the next. Convert the elements.
 
+A c.Func, the address of a function of C, converts to one with another signature and to an
+unsafe.Pointer, and from both, in an unsafe block: what is said of the address is for the
+program to get right. It converts to no other pointer, to no number and to no function value
+of comeback.
+
 Two instances of one type do not convert where a type argument alone tells them apart. No
 field of type ID[T any] struct { n int } is made of T, so an ID[Node] and an ID[Symbol] are
 built alike, and which of the two a value is stands in its type. A conversion would change
@@ -6244,10 +6249,11 @@ The names of systems are linux, darwin and wasip1, those of processors amd64, ar
 wasm. A file that is named on the command line is built whatever its name says, so cb
 check net_linux.cb checks that file on any machine.
 `},
-	{TypeArgumentCount, "unsafe.Ptr, unsafe.Cell or unsafe.Room without its one type argument", `
+	{TypeArgumentCount, "unsafe.Ptr, c.Func or another such type without its one type argument", `
 Three types of package unsafe take a type argument in brackets: unsafe.Ptr[T], a raw
 pointer to a T, unsafe.Cell[T], storage for one T, and unsafe.Room[T], storage for one T
-that may be empty. Each takes exactly one, and none is a type without it.
+that may be empty. So does c.Func[F] of package c, a pointer to a function of C, which has
+the signature F. Each takes exactly one, and none is a type without it.
 
 Example of the mistake:
 
@@ -6263,6 +6269,10 @@ A raw pointer that does not say what it points at has a type of its own, C's voi
 
 An unsafe.Ptr[T] can be stored where an unsafe.Pointer is asked for. The other way
 round is written, since it claims something: unsafe.Ptr[int](p).
+
+A pointer to a function of C names what the function takes and returns:
+
+    var compare c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int]
 `},
 	{NullWithoutType, "unsafe.Null where nothing gives it a type", `
 unsafe.Null is the null pointer of every raw pointer type. It has no type of its own:
@@ -6295,14 +6305,15 @@ names, or whether something else is using it. Everything that reaches through a 
 pointer is therefore written in an unsafe block, which marks the place where the
 program, and not the compiler, has to be right.
 
-Six things need a block:
+Seven things need a block:
 
     *p, and p.f as its short form     a read or a write through a raw pointer
     unsafe.Read(p), unsafe.Write(p, v)
     unsafe.Slice(p, n)                a window from a pointer and a length
     an atomic operation
-    a call of an extern function
+    a call of an extern function, or through a c.Func
     a call of an unsafe func
+    c.Func[F](p) and unsafe.Pointer(f), which say what function lies at an address
 
 Example of the mistake:
 
@@ -6319,7 +6330,7 @@ Put the statement in a block:
     }
 
 A block switches off no check. Every rule of the language holds inside it as outside:
-types, ownership, borrows. It only allows the six operations above.
+types, ownership, borrows. It only allows the seven operations above.
 
 Inside a block, a place behind a raw pointer is used like any other place, with one
 thing to keep in mind: the compiler takes the storage to hold a value.
@@ -6438,8 +6449,12 @@ of that type is there, and it is written so that a reader sees it:
 
 The same holds for a field, p.f, for unsafe.Read, unsafe.Write and unsafe.Slice: each
 takes an unsafe.Ptr[T].
+
+A c.Func is the address of a function of C. What lies there is code and no value, so
+nothing is read, written or computed through one: it is copied, compared, and called in an
+unsafe block, as f(1).
 `},
-	{UnsafeFuncValue, "an unsafe func or an extern function used as a value", `
+	{UnsafeFuncValue, "a function used as a value that only a call can use", `
 A function declared unsafe func asks of its caller something that the compiler cannot
 check: that a pointer points at a value which is still there, that a length is right.
 Every call of it is therefore written in an unsafe block, where the caller answers for
@@ -6471,12 +6486,24 @@ and the better answer is to pass the data and call fill where a block can stand.
 For the same reason an unsafe func implements no method of an interface: a call through
 an interface value does not know which method it reaches.
 
-An extern function, which is written in C, is called only in a block as well, and is no
-value for the same reason. The literal is the same:
+An extern function, which is written in C, is a value by its name: a c.Func, the pointer
+to the function, which is called in a block like the function itself. One that takes over
+a value with a cleanup method, by a sink parameter, is called only:
 
-    extern func toupper(ch c.int) c.int
+    type Fd c.int
 
-    up := func(ch c.int) c.int { unsafe { return toupper(ch) } }
+    func (fd inout Fd) cleanup() { ... }
+
+    extern func close(fd sink Fd) c.int
+
+A call of close ends the value, and the compiler sees to it that the method does not run.
+A call through a pointer passes a plain number, and could not. Declare the function a
+second time, under another name and with the plain type, and use that one as the value:
+
+    //cb:symbol close
+    extern func closeNumber(fd c.int) c.int
+
+    f := closeNumber
 `},
 	{UnsafeFuncNoCaller, "main, init or a cleanup method declared unsafe func", `
 Only an unsafe block may call an unsafe func. Three kinds of function are called with no
@@ -6678,6 +6705,7 @@ sides:
 
     the types of package c       c.int, c.long, c.size_t, c.char, c.double, ...
     raw pointers                 unsafe.Ptr[T], unsafe.Pointer
+    pointers to functions of C   c.Func[func(c.int) c.int], for int (*)(int)
     numbers of a fixed width     int8 to int64, uint8 to uint64, float32, float64
 
 Everything else is refused, each with what to write in its place.
@@ -6697,6 +6725,11 @@ Everything else is refused, each with what to write in its place.
     a closed enum     the integer type it is stored as, also behind a raw pointer: C
                       can hand over any number, so the program converts where the
                       value crosses, with State(n), which yields State?, and c.int(s)
+    func(c.int)       c.Func[func(c.int)]: a function value of comeback has what it
+                      captured beside its code, and C could not call it
+
+The signature in the brackets of a c.Func is held to the same rule. It is the function type
+itself, func(...) with no mutating or once before it, and not the name of a type.
 
 Example of the mistake:
 
@@ -6736,6 +6769,9 @@ Example of the mistake:
 Remove the mode:
 
     extern func abs(n c.int) c.int
+
+The signature of a c.Func, a pointer to a function of C, has no modes at all: two
+functions with the same parameters have one type.
 
 Where a mode has its place:
 

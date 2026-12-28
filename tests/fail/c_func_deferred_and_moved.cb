@@ -1,0 +1,29 @@
+package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+
+// Loaded is a function of a library that is closed with it.
+type Loaded c.Func[func(c.int) c.int]
+
+func (l inout Loaded) cleanup() {
+	println("closed")
+}
+
+func end(l sink Loaded) {
+	println("ended")
+}
+
+func main() {
+	l := Loaded(abs)
+	unsafe {
+		defer l(1)
+	}
+	end(l)
+	k := Loaded(abs)
+	unsafe {
+		defer k(1)
+	}
+	k = Loaded(abs)
+}

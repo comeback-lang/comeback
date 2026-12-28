@@ -374,6 +374,11 @@ func (c *checker) ident(node int32) operand {
 		return operand{mode: modeType, typ: o.Type}
 	case ObjFunc:
 		c.use(obj)
+		if o.Func >= 0 && c.info.Funcs[o.Func].Extern && o.Type != types.Invalid && !toCall(c.usedAs(node)) {
+			// Where it is not called it is the address of the function of C. The type of
+			// one is made only there: a program that has none in its text has none.
+			return operand{mode: modeFunc, typ: c.info.Types.CFunc(o.Type), obj: obj}
+		}
 		return operand{mode: modeFunc, typ: o.Type, obj: obj}
 	case ObjBuiltin:
 		return operand{mode: modeBuiltin, obj: obj}
@@ -3006,6 +3011,7 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 	if c.conversionApart(node, from, target) || c.conversionElsewhere(node, from, target) {
 		return invalid()
 	}
+	c.codeConverted(node, from, target)
 	return y
 }
 

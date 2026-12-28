@@ -1109,7 +1109,10 @@ func (c *checker) index(node int32) operand {
 			return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice, types.KindMap)
 		})
 	}
-	if T.IsRaw(x.typ) {
+	if T.IsCFunc(x.typ) {
+		d.Notes = []string{"a `" + c.cName() + ".Func` is the address of a function of C: it is called, and has no elements"}
+		d.Help = []string{"for a table of functions, use a raw pointer to such pointers"}
+	} else if T.IsRaw(x.typ) {
 		u := c.unsafeName()
 		d.Notes = []string{"a raw pointer is an address and nothing more: it does not know how many elements lie there, so no index can be checked against it"}
 		d.Help = []string{

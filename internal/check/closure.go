@@ -1316,8 +1316,8 @@ func (c *checker) funcValue(x *operand) {
 		sig = types.Invalid
 	}
 	if c.info.Funcs[fi].Extern {
-		c.externValue(x.node, fi)
-		sig = types.Invalid
+		c.externValue(x, fi)
+		return
 	}
 	if sig == types.Invalid || !c.sound(fi) {
 		x.mode = modeInvalid

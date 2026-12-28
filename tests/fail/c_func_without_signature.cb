@@ -1,0 +1,17 @@
+package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+
+func apply(f c.Func, n c.int) c.int {
+	unsafe {
+		return f(n)
+	}
+}
+
+func main() {
+	println(int(apply(abs, -1)))
+	var g c.Func[func(), func()]
+	_ = g
+}

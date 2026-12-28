@@ -1,0 +1,37 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func abs(n c.int) c.int
+
+func main() {
+	f := abs
+	unsafe {
+		println(*f)
+		println(f.name)
+		unsafe.Write(f, f)
+		_ = unsafe.Read(f)
+		_ = unsafe.Slice(f, 2)
+		_ = unsafe.Add(f, 1)
+		_ = unsafe.AtomicLoad(f)
+	}
+	println(f < abs)
+	for n := range f {
+		println(n)
+	}
+	q := unsafe.Ptr[c.int](f)
+	n := uintptr(f)
+	g := c.Func[func()](n)
+	h := c.Func[func()](q)
+	_, _ = g, h
+	println(f)
+	var maybe c.Func[func(c.int) c.int]? = abs
+	many := shared(f)
+	unsafe {
+		maybe(1)
+		many(2)
+	}
+}

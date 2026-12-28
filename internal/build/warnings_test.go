@@ -54,7 +54,7 @@ func TestWarned(t *testing.T) {
 		t.Fatalf("got %+v", diags)
 	}
 	const want = "warning[W0301]: the linker warns of the C function `tmpnam`\n" +
-		"  at main.cb:3:1\n  |\n3 | extern func tmpnam()\n  | ^^^^^^^^^^^^^^^^^^^^ declared here, and called by the program\n  |\n" +
+		"  at main.cb:3:1\n  |\n3 | extern func tmpnam()\n  | ^^^^^^^^^^^^^^^^^^^^ declared here, and used by the program\n  |\n" +
 		"note: the linker said: the use of `tmpnam' is dangerous, better use `mkstemp'\n" +
 		"note: the program was built. The words come from the library that has the function, and cb cannot tell whether the program calls it in a way that is safe\n" +
 		"\ncb: found 1 warning; run `cb explain W0301` to read more about it\n"

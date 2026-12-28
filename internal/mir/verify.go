@@ -661,6 +661,9 @@ func (v *verifier) extern() {
 		v.fail("a function declared for the function " + v.f.Extern + " of C with captures or several results")
 	}
 	s := v.f.Blocks[0].Stmts[0]
+	if v.f.Extern == ThroughPointer {
+		v.throughPointer()
+	}
 	taken := 0
 	for i, param := range v.f.Params {
 		if int(param) < 0 || int(param) >= len(v.f.Locals) {
@@ -694,6 +697,61 @@ func (v *verifier) extern() {
 		}
 	case dest.Kind != LocalTemp || dest.Type != types.Int:
 		v.fail("the function " + v.f.Extern + " of C returns nothing, and its call is assigned to something that is no temporary of type int")
+	}
+}
+
+// throughPointer holds a function that calls a function of C through a pointer to the type of the
+// pointer: it takes the pointer, and then what the signature there says, and returns the same.
+func (v *verifier) throughPointer() {
+	T := v.p.Types
+	if len(v.f.Params) == 0 || int(v.f.Params[0]) >= len(v.f.Locals) || !T.IsCFunc(v.f.Locals[v.f.Params[0]].Type) {
+		v.fail("a call through the address of a function of C without the address")
+		return
+	}
+	sig := T.CSignature(v.f.Locals[v.f.Params[0]].Type)
+	if T.Count(sig) != len(v.f.Params)-1 || T.Count(T.Results(sig)) != len(v.f.Results) {
+		v.fail("a call through a " + v.name(v.f.Locals[v.f.Params[0]].Type) + " with other parameters or results")
+		return
+	}
+	for i := 0; i < T.Count(sig); i++ {
+		if l := v.f.Locals[v.f.Params[i+1]]; l.Type != T.At(sig, i) {
+			v.fail("a call through a " + v.name(v.f.Locals[v.f.Params[0]].Type) + " with a parameter " + strconv.Itoa(i+1) + " of type " + v.name(l.Type))
+		}
+	}
+	for i, r := range v.f.Results {
+		if l := v.f.Locals[r]; l.Type != T.At(T.Results(sig), i) {
+			v.fail("a call through a " + v.name(v.f.Locals[v.f.Params[0]].Type) + " with a result of type " + v.name(l.Type))
+		}
+	}
+}
+
+// code checks an RvCode: the function is one of C that has a name, and the destination a `c.Func`
+// of the signature it is declared with, with nothing in it that the call takes over.
+func (v *verifier) code(s Stmt, dest types.Type) {
+	T := v.p.Types
+	if int(s.Func) < 0 || int(s.Func) >= len(v.p.Funcs) {
+		v.fail("the address of a function that does not exist")
+		return
+	}
+	callee := v.p.Funcs[s.Func]
+	if callee.Extern == "" || callee.Extern == ThroughPointer {
+		v.fail("the address of " + callee.Name + ", which is no function of C")
+		return
+	}
+	sig := T.CSignature(dest)
+	if sig == types.Invalid || T.Count(sig) != len(callee.Params) || T.Count(T.Results(sig)) != len(callee.Results) {
+		v.fail("the address of " + callee.Name + " as a " + v.name(dest))
+		return
+	}
+	for i, param := range callee.Params {
+		if l := callee.Locals[param]; !v.same(l.Type, T.At(sig, i)) || !T.IsCopy(l.Type) {
+			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " as a " + v.name(dest))
+		}
+	}
+	for i, r := range callee.Results {
+		if !v.same(callee.Locals[r].Type, T.At(T.Results(sig), i)) {
+			v.fail("the result of " + callee.Name + " as a " + v.name(dest))
+		}
 	}
 }
 
@@ -982,6 +1040,16 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("a value of the closed enum " + v.name(a) + " is converted to the type " + v.name(dest) + ", which is no integer")
 		case v.kind(a) == types.KindChan || v.kind(dest) == types.KindChan:
 			v.narrowed(a, dest)
+		case (T.IsCFunc(a) || T.IsCFunc(dest)) && T.Underlying(a) != T.Underlying(dest):
+			// What is called through the result is what the program says of the address.
+			if !v.inBlock(s.Span) {
+				v.fail("a value of type " + v.name(a) + " is converted to the type " + v.name(dest) + " outside every `unsafe` block")
+			}
+			for _, t := range []types.Type{a, dest} {
+				if !T.IsCFunc(t) && (v.kind(t) != types.KindRaw || T.IsRawTyped(t)) {
+					v.fail("a value of type " + v.name(a) + " is converted to the type " + v.name(dest) + ": code and what is no code")
+				}
+			}
 		}
 	case RvMember:
 		a := v.operand(s.A)
@@ -1192,7 +1260,7 @@ func (v *verifier) stmt(s Stmt) {
 			}
 		}
 	case RvOffset:
-		if t := v.operand(s.A); t != types.Invalid && v.kind(t) != types.KindRaw {
+		if t := v.operand(s.A); t != types.Invalid && (v.kind(t) != types.KindRaw || T.IsCFunc(t)) {
 			v.fail("an offset from a " + v.name(t))
 		} else {
 			agree(t, "a moved pointer")
@@ -1216,6 +1284,8 @@ func (v *verifier) stmt(s Stmt) {
 		v.atomic(s, dest)
 	case RvExtern:
 		// Held to its form by extern, with the function it stands in.
+	case RvCode:
+		v.code(s, dest)
 	case RvErrno:
 		if c, passes := T.CValueOf(dest); !passes || c.IR != "i32" {
 			v.fail("the number of the last error of C is assigned to a place of type " + v.name(dest))

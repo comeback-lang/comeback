@@ -11,10 +11,11 @@ What it brought:
   with `unsafe.Add`; `unsafe.Read` and `unsafe.Write`, which take a value out of raw
   storage and put one in; `unsafe.Slice`, a window over raw storage; `unsafe.Sizeof`,
   `unsafe.Alignof` and `unsafe.Offsetof`.
-* The block `unsafe { ... }`, which allows six operations and switches off no check:
+* The block `unsafe { ... }`, which allows seven operations and switches off no check:
   reaching through a raw pointer, `unsafe.Read`, `unsafe.Write`, `unsafe.Slice`, a call of
-  a function declared `unsafe func`, a call of a function of C, and an atomic operation. A
-  block that holds none of them is an error.
+  a function declared `unsafe func`, a call of a function of C, a conversion from or to
+  the address of one (`c.Func`), and an atomic operation. A block that holds none of them
+  is an error.
 * Functions of C: `extern func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t`
   declares one, package `c` has the types of C with the widths of the target (`c.int`,
   `c.long`, `c.size_t`, `c.uintptr_t` and the rest), and `c.Errno()` reads the error

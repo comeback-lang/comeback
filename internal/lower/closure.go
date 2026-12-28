@@ -1325,6 +1325,10 @@ func (l *lowerer) deferStmt(node int32) {
 				o = l.shownAs(o, showAs[i], false, span)
 			case binds[i].fn >= 0:
 				o = l.closure(binds[i].typ, binds[i].fn, []mir.Arg{{Value: o, Pass: binds[i].receiver.Pass}}, false, span)
+			case i == 0 && held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Extern == mir.ThroughPointer:
+				// A pointer to a function of C, also under a type with a cleanup method.
+				o.Type = T.Underlying(o.Type)
+				return mir.Arg{Value: o, Pass: mir.PassCopy}
 			default:
 				return forward(ps[i], o.Type, onward[i])
 			}

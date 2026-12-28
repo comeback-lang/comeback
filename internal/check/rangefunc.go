@@ -30,7 +30,7 @@ import (
 func (c *checker) overFunc(x operand) bool {
 	switch x.mode {
 	case modeFunc, modeMethod:
-		return true
+		return !c.info.Types.IsCFunc(x.typ)
 	case modeInvalid, modeType, modeBuiltin, modeNoValue, modeNone:
 		return false
 	}

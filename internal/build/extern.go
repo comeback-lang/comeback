@@ -75,7 +75,7 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 	names, lines := undefined(stderr)
 	diags := []diag.Diagnostic{}
 	for _, f := range program.Funcs {
-		if f.Extern == "" || program.Packages[f.Pkg].Held {
+		if f.Extern == "" || f.Extern == mir.ThroughPointer || program.Packages[f.Pkg].Held {
 			continue
 		}
 		for i, name := range names {
@@ -373,7 +373,7 @@ func warned(program mir.Program, stderr string) []diag.Diagnostic {
 		at, ours := -1, within == ""
 		for i, f := range program.Funcs {
 			ours = ours || f.Name == within
-			if f.Extern == "" || program.Packages[f.Pkg].Held {
+			if f.Extern == "" || f.Extern == mir.ThroughPointer || program.Packages[f.Pkg].Held {
 				continue
 			}
 			if f.Name == within || at < 0 && warnedOf(words) == f.Extern {
@@ -394,7 +394,7 @@ func warned(program mir.Program, stderr string) []diag.Diagnostic {
 			Code:    diag.LinkerWarns,
 			Warning: true,
 			Message: "the linker warns of the C function `" + f.Extern + "`",
-			Primary: diag.Label{Span: f.Span, Text: "declared here, and called by the program"},
+			Primary: diag.Label{Span: f.Span, Text: "declared here, and used by the program"},
 			Related: []diag.Label{},
 			Notes: []string{
 				"the linker said: " + words,
@@ -490,7 +490,7 @@ func mismatched(program mir.Program, stderr string, on target.Target) []diag.Dia
 	found := mismatches(stderr)
 	diags := []diag.Diagnostic{}
 	for _, f := range program.Funcs {
-		if f.Extern == "" || program.Packages[f.Pkg].Held {
+		if f.Extern == "" || f.Extern == mir.ThroughPointer || program.Packages[f.Pkg].Held {
 			continue
 		}
 		for _, m := range found {

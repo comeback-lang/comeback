@@ -169,7 +169,10 @@ func (c *checker) callAs(node int32, f operand) operand {
 	if T := &c.info.Types; f.mode != modeInvalid && T.Under(f.typ) == types.KindFunc {
 		return c.callValue(node, f)
 	}
-	if T := &c.info.Types; f.mode != modeInvalid && c.wraps(f.typ) && T.Under(T.Elem(f.typ)) == types.KindFunc {
+	if f.mode != modeInvalid && c.info.Types.IsCFunc(f.typ) {
+		return c.callPointer(node, f)
+	}
+	if T := &c.info.Types; f.mode != modeInvalid && c.wraps(f.typ) && (T.Under(T.Elem(f.typ)) == types.KindFunc || T.IsCFunc(T.Elem(f.typ))) {
 		c.mayBeAbsent(f, "`"+c.text(n.A)+"` cannot be called: it "+c.lost(f.typ), true)
 		c.rest(n.B, 0)
 		return invalid()
@@ -187,7 +190,7 @@ func (c *checker) callAs(node int32, f operand) operand {
 			Primary: diag.Label{Span: c.span(n.A), Text: "this is not a function"},
 			Notes:   []string{"only functions can be called"},
 		}
-		if !c.starWanted(&d, n.A, called, true, func(elem types.Type) bool { return c.oneKind(elem, types.KindFunc) }) {
+		if !c.starWanted(&d, n.A, called, true, func(elem types.Type) bool { return c.oneKind(elem, types.KindFunc) || c.info.Types.IsCFunc(elem) }) {
 			c.shapeless(&d, called, "a call", "~func(int) int", "")
 		}
 		c.stillToCome(&d, n.A, called, func(elem types.Type) bool { return c.oneKind(elem, types.KindFunc) })
@@ -288,6 +291,8 @@ func (c *checker) typeAlone(node int32, fi int32) bool {
 	n := c.tree.Node(node)
 	decl, callee := c.info.Funcs[fi].Decl, c.strip(n.A)
 	switch {
+	case n.Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallPointer:
+		return true
 	case n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallValue || decl != 0 && decl == callee:
 		return false
 	case decl == 0:
@@ -793,7 +798,7 @@ func (c *checker) countOfValue(d *diag.Diagnostic, node int32, fi int32, count i
 	n := c.tree.Node(node)
 	f := c.info.Funcs[fi]
 	name, nparams, nargs := c.text(n.A), len(f.Params), c.tree.ListLen(n.B)
-	written := "`" + name + "` is a function of the type `" + unmarked(c.typeName(c.info.TypeOf[c.strip(n.A)])) + "`"
+	written := "`" + name + "` is a " + pick(f.OfC, "pointer to a function of C", "function") + " of the type `" + unmarked(c.typeName(c.info.TypeOf[c.strip(n.A)])) + "`"
 	if at := c.calledFrom(n.A); at != 0 {
 		d.Related = []diag.Label{{Span: c.span(at), Text: written}}
 	} else {
@@ -1621,6 +1626,8 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				c.cellOperand(c.span(arg(i)), x, "`"+name+"` cannot write")
 			case T.IsUnion(x.typ):
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "this holds one of: "+c.members(x.typ), []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"switch on the type it holds, as in `switch v := " + c.text(arg(i)) + ".(type) { ... }`, and write the member"})
+			case T.IsCFunc(x.typ):
+				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "this is the address of a function of C", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"to call the function, write `" + c.text(arg(i)) + "(...)`, in an `unsafe` block", "to write the address as a number, convert it there in two steps: `uintptr(" + c.unsafeName() + ".Pointer(" + c.text(arg(i)) + "))`"})
 			case T.IsRaw(x.typ):
 				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "a raw pointer is an address", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"to write the address as a number, convert it: `uintptr(" + c.text(arg(i)) + ")`"})
 			case T.IsDynamic(x.typ):

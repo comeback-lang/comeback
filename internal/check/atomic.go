@@ -66,6 +66,10 @@ func (c *checker) atomicCall(node int32, b Builtin) operand {
 		return invalid()
 	}
 	text := c.text(arg(0))
+	if c.notAFunction(arg(0), p.typ, name+" "+atomicDoes[b]) {
+		c.rest(n.B, 1)
+		return invalid()
+	}
 	if !T.IsRaw(p.typ) {
 		c.rest(n.B, 1)
 		help := []string{}

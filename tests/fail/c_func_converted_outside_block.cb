@@ -1,0 +1,19 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func abs(n c.int) c.int
+
+type Number c.Func[func(c.int) c.int]
+
+func main() {
+	f := Number(abs)
+	g := c.Func[func(c.long) c.long](abs)
+	p := unsafe.Pointer(f)
+	h := c.Func[func(c.int) c.int](p)
+	none_there := c.Func[func()](unsafe.Null)
+	println(f == Number(h), g == unsafe.Null, none_there == unsafe.Null)
+}

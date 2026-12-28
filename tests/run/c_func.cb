@@ -1,0 +1,187 @@
+package main
+
+import (
+	"c"
+	"sync"
+	"unsafe"
+)
+
+extern func abs(n c.int) c.int
+extern func labs(n c.long) c.long
+extern func atoi(s unsafe.Ptr[c.char]) c.int
+extern func strcmp(a unsafe.Ptr[c.char], b unsafe.Ptr[c.char]) c.int
+extern func srand(seed c.uint)
+extern func fabs(x float64) float64
+extern func toupper(ch c.int) c.int
+extern func malloc(n c.size_t) unsafe.Pointer
+
+//cb:symbol free
+extern func release(p sink unsafe.Pointer)
+
+type Compare = c.Func[func(unsafe.Ptr[c.char], unsafe.Ptr[c.char]) c.int]
+
+type Number c.Func[func(c.int) c.int]
+
+func (f Number) twice(n c.int) c.int {
+	unsafe {
+		return f(f(n) - 10)
+	}
+}
+
+type Table struct {
+	convert c.Func[func(unsafe.Ptr[c.char]) c.int]
+	order   Compare
+	seed    c.Func[func(c.uint)]
+	next    c.Func[func(unsafe.Ptr[Table])]
+}
+
+func (t Table) number(s string) c.int {
+	text := c.NewText(s) or { return -1 }
+	unsafe {
+		return t.convert(text.Ptr())
+	}
+}
+
+var order = strcmp
+
+var table = [2]c.Func[func(c.int) c.int]{abs, toupper}
+
+func apply(f c.Func[func(c.int) c.int], n c.int) c.int {
+	unsafe {
+		return f(n)
+	}
+}
+
+func first[F comparable](f sink F, g sink F) (F, bool) {
+	same := f == g
+	return f, same
+}
+
+func say(n int) int {
+	println("argument", n)
+	return n
+}
+
+func pick(which bool) c.Func[func(c.int) c.int] {
+	println("function")
+	if which {
+		return abs
+	}
+	return unsafe.Null
+}
+
+// Two types of one name, each in a function of its own.
+func small() int {
+	type box struct {
+		n int
+	}
+	unsafe {
+		get := c.Func[func(c.size_t) unsafe.Ptr[box]](malloc)
+		p := get(8)
+		p.n = 7
+		n := p.n
+		release(unsafe.Pointer(p))
+		return n
+	}
+}
+
+func large() int {
+	type box struct {
+		a int
+		b int
+	}
+	unsafe {
+		get := c.Func[func(c.size_t) unsafe.Ptr[box]](malloc)
+		p := get(16)
+		*p = box{4, 5}
+		n := p.a + p.b
+		release(unsafe.Pointer(p))
+		return n
+	}
+}
+
+// Seeder is a function of C with a cleanup method.
+type Seeder c.Func[func(c.int) c.int]
+
+func (s inout Seeder) cleanup() {
+	println("the function is given back")
+}
+
+func owned() {
+	s := Seeder(abs)
+	unsafe {
+		println(int(s(-12)))
+		defer s(-13)
+		defer Seeder(abs)(-14)
+	}
+	println("the end of owned")
+}
+
+func deferred(f c.Func[func(unsafe.Pointer)]) {
+	unsafe {
+		p := malloc(16)
+		defer f(p)
+		*unsafe.Ptr[int](p) = 40
+		println("held", *unsafe.Ptr[int](p) + 2)
+	}
+}
+
+func main() {
+	f := abs
+	println(int(apply(f, -1)), int(apply(abs, -2)))
+	println(int(Number(abs).twice(3)))
+
+	t := Table{convert: atoi, order: strcmp, seed: srand}
+	println(int(t.number("42")), t.next == unsafe.Null)
+	a := c.NewText("a") or { return }
+	b := c.NewText("b") or { return }
+	unsafe {
+		println(t.order(a.Ptr(), b.Ptr()) < 0, order(b.Ptr(), a.Ptr()) > 0)
+		t.seed(1)
+		println(int(table[0](-3)), int(table[1](97)))
+		println(fabs == fabs, int(labs(-4)))
+	}
+
+	// What is called is found first, then the arguments, from left to right.
+	unsafe {
+		println(int(pick(true)(c.int(say(-5)))))
+	}
+
+	// The same function under another type, and back.
+	unsafe {
+		p := unsafe.Pointer(abs)
+		g := c.Func[func(c.int) c.int](p)
+		h := c.Func[func(unsafe.Pointer)](g)
+		println(g == abs, unsafe.Pointer(h) == p, g != pick(false), int(g(-6)))
+	}
+
+	// In a list, a map and an optional.
+	list := []c.Func[func(c.int) c.int]{abs, unsafe.Null, f}
+	names := map[string]c.Func[func(c.int) c.int]{"abs": abs, "none": unsafe.Null}
+	unsafe {
+		println(len(list), int(list[0](-7)), list[1] == unsafe.Null, list[2] == list[0])
+		if g := names["abs"] {
+			println(int(g(-8)))
+		}
+		println(names["other"] == none)
+	}
+	g, same := first(abs, abs)
+	println(int(apply(g, -9)), same)
+
+	deferred(release)
+	println(small(), large())
+	owned()
+
+	// Captured, and on another goroutine.
+	r := make(chan int, 2)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		r <- int(apply(f, -10))
+	})
+	wg.Wait()
+	println(<-r or { 0 })
+	unsafe {
+		n := go f(-11)
+		println(int(<-n or { 0 }))
+	}
+}

@@ -149,7 +149,7 @@ type loweredCase struct {
 // raised there for a range over a map or a growing slice. Their error does not come from
 // the ownership checker, so they are not in the corpus. Any other program that does not
 // lower fails the test. It also returns the programs that lowered, in the order of the
-// corpus.
+// corpus, but for those with the address of a function of C: the model has no word for one.
 func lowerCorpus(t *testing.T, corpus []proofCase) ([]string, []loweredCase) {
 	t.Helper()
 	programs := make([]mir.Program, len(corpus))
@@ -159,7 +159,12 @@ func lowerCorpus(t *testing.T, corpus []proofCase) ([]string, []loweredCase) {
 	})
 	early := []string{}
 	lowered := []loweredCase{}
+	unread := []string{}
 	for i, c := range corpus {
+		if len(found[i]) == 0 && namesCode(programs[i]) {
+			unread = append(unread, c.name)
+			continue
+		}
 		if len(found[i]) == 0 {
 			lowered = append(lowered, loweredCase{proofCase: c, program: programs[i]})
 			continue
@@ -175,7 +180,17 @@ func lowerCorpus(t *testing.T, corpus []proofCase) ([]string, []loweredCase) {
 		}
 		early = append(early, c.name)
 	}
+	if len(unread) > 0 {
+		t.Logf("%d programs have the address of a function of C, which the model cannot read: %s", len(unread), strings.Join(unread, ", "))
+	}
 	return early, lowered
+}
+
+// namesCode reports whether a program takes the address of a function of C.
+func namesCode(p mir.Program) bool {
+	// A quote in a string of the program stands behind a backslash there.
+	text := mir.JSON(p)
+	return strings.Contains(text, `"rv":"code"`) || strings.Contains(text, `"code":true`)
 }
 
 // overModel gives programs to the command of cbmodel, as JSON files named as the programs

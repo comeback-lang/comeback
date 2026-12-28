@@ -1,0 +1,73 @@
+error[E0402]: `toupper` is of type `c.Func[func(c.int) c.int]`, but parameter `f` of `each` is `func(c.int) c.int`
+  at fail/c_func_and_function_value.cb:15:13
+   |
+ 8 | func each(s string, f func(ch c.int) c.int) {
+   |                     ~ parameter `f` of `each` is declared here
+  ...
+15 |     each("ab", toupper)
+   |                ^^^^^^^ expected `func(c.int) c.int`, found `c.Func[func(c.int) c.int]`
+   |
+note: a function value of comeback may be called wherever it ends up, and a function of C only in an `unsafe` block, where the program answers for what the compiler cannot check
+help: write a function literal that makes the call in a block: `func(a1 c.int) c.int { unsafe { return toupper(a1) } }`
+
+error[E0402]: `toupper` is of type `c.Func[func(c.int) c.int]`, but variable `f` is `func(c.int) c.int`
+  at fail/c_func_and_function_value.cb:16:28
+   |
+16 |     var f func(c.int) c.int = toupper
+   |           ~~~~~~~~~~~~~~~~~ variable `f` is declared here
+   |                               ^^^^^^^ expected `func(c.int) c.int`, found `c.Func[func(c.int) c.int]`
+   |
+note: a function value of comeback may be called wherever it ends up, and a function of C only in an `unsafe` block, where the program answers for what the compiler cannot check
+help: write a function literal that makes the call in a block: `func(a1 c.int) c.int { unsafe { return toupper(a1) } }`
+
+error[E0402]: `func(n c.int) { println(int(n)) }` is of type `func(c.int)`, but parameter `call` of `on` is `c.Func[func(c.int)]`
+  at fail/c_func_and_function_value.cb:19:6
+   |
+ 6 | extern func on(call c.Func[func(c.int)])
+   |                ~~~~ parameter `call` of `on` is declared here
+  ...
+19 |         on(func(n c.int) { println(int(n)) })
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `c.Func[func(c.int)]`, found `func(c.int)`
+   |
+note: a function value of comeback holds what it captured beside its code, and is called in comeback's own way: C could not call it
+help: give it a function that is declared with `extern func`, by its name
+
+error[E0408]: `f`, which is of type `func(c.int) c.int`, cannot be converted to `c.Func[func(c.int) c.int]`
+  at fail/c_func_and_function_value.cb:21:7
+   |
+21 |     g := c.Func[func(c.int) c.int](f)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `func(c.int) c.int` to `c.Func[func(c.int) c.int]`
+   |
+note: a function value of comeback holds what it captured beside its code, and is called in comeback's own way: C could not call it
+help: give it a function that is declared with `extern func`, by its name
+
+error[E0408]: `toupper`, which is of type `c.Func[func(c.int) c.int]`, cannot be converted to `func(c.int) c.int`
+  at fail/c_func_and_function_value.cb:22:7
+   |
+22 |     h := (func(c.int) c.int)(toupper)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `c.Func[func(c.int) c.int]` to `func(c.int) c.int`
+   |
+note: a `c.Func` is the address of a function of C: it converts to one with another signature and to an `unsafe.Pointer`, and from both, in an `unsafe` block
+help: for a function value, write a function literal that makes the call in a block: `func(a1 c.int) c.int { unsafe { return toupper(a1) } }`
+
+error[E0402]: `a1` is of type `c.Func[func(c.int) c.int]`, but variable `i` is `func(int) int`
+  at fail/c_func_and_function_value.cb:25:26
+   |
+25 |     var i func(n int) int = a1
+   |           ~~~~~~~~~~~~~~~ variable `i` is declared here
+   |                             ^^ expected `func(int) int`, found `c.Func[func(c.int) c.int]`
+   |
+note: a function value of comeback may be called wherever it ends up, and a function of C only in an `unsafe` block, where the program answers for what the compiler cannot check
+help: write a function literal that makes the call in a block: `func(aa1 int) int { unsafe { return int(a1(c.int(aa1))) } }`
+
+error[E0402]: `toupper` is of type `c.Func[func(c.int) c.int]`, but variable `j` is `func(string)`
+  at fail/c_func_and_function_value.cb:26:25
+   |
+26 |     var j func(s string) = toupper
+   |           ~~~~~~~~~~~~~~ variable `j` is declared here
+   |                            ^^^^^^^ expected `func(string)`, found `c.Func[func(c.int) c.int]`
+   |
+note: a function value of comeback may be called wherever it ends up, and a function of C only in an `unsafe` block, where the program answers for what the compiler cannot check
+help: write a function literal that makes the call in a block, and that brings the one signature to the other
+
+cb: found 7 errors; run `cb explain E0402` to read more about the first

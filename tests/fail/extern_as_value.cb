@@ -2,9 +2,15 @@ package main
 
 import "c"
 
-extern func abs(n c.int) c.int
+type Fd c.int
+
+func (fd inout Fd) cleanup() {
+	println("closed")
+}
+
+extern func close(fd sink Fd) c.int
 
 func main() {
-	f := abs
-	println(int(f(-3)))
+	f := close
+	_ = f
 }

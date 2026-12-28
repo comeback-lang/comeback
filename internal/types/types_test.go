@@ -183,6 +183,68 @@ func TestAssignableAndConvertible(t *testing.T) {
 	}
 }
 
+// TestCFunc: the address of a function of C is one type for each signature, and becomes nothing but another
+// such address and `unsafe.Pointer`.
+func TestCFunc(t *testing.T) {
+	tab := New()
+	signature := func(result Type, params ...Type) Type {
+		return tab.Func(params, make([]Mode, len(params)), make([]bool, len(params)), false, tab.Tuple([]Type{result}))
+	}
+	abs, pow := signature(Int32, Int32), signature(Float64, Float64, Float64)
+	f, g, plain := tab.CFunc(abs), tab.CFunc(pow), tab.Raw(Invalid)
+	if f != tab.CFunc(signature(Int32, Int32)) || f == g || f == tab.Raw(abs) || f == plain {
+		t.Errorf("the types of functions of C are not interned by their signatures")
+	}
+	handler := tab.NewNamed("Handler", 0)
+	tab.SetUnderlying(handler, f)
+	for _, c := range []struct {
+		of        Type
+		says      string
+		signature Type
+	}{
+		{f, "c.Func[func(int32) int32]", abs},
+		{g, "c.Func[func(float64, float64) float64]", pow},
+		{handler, "Handler", abs},
+		{tab.Raw(abs), "unsafe.Ptr[func(int32) int32]", Invalid},
+		{plain, "unsafe.Pointer", Invalid},
+		{abs, "func(int32) int32", Invalid},
+		{Invalid, "", Invalid},
+	} {
+		if c.of != Invalid && tab.String(c.of) != c.says {
+			t.Errorf("the type is written %s, want %s", tab.String(c.of), c.says)
+		}
+		if tab.IsCFunc(c.of) != (c.signature != Invalid) || tab.CSignature(c.of) != c.signature {
+			t.Errorf("%s: a function of C is %v, with the signature %d, want %d", c.says, tab.IsCFunc(c.of), tab.CSignature(c.of), c.signature)
+		}
+	}
+	for _, c := range []struct {
+		from, to    Type
+		assignable  bool
+		convertible bool
+	}{
+		{f, f, true, true},
+		{f, handler, true, true},
+		{handler, f, true, true},
+		{f, g, false, true},
+		{handler, g, false, true},
+		{f, plain, false, true},
+		{plain, f, false, true},
+		{f, tab.Raw(Int32), false, false},
+		{tab.Raw(Int32), f, false, false},
+		{f, Uintptr, false, false},
+		{Uintptr, f, false, false},
+		{abs, f, false, false},
+		{f, abs, false, false},
+	} {
+		if got := tab.AssignableTo(c.from, c.to); got != c.assignable {
+			t.Errorf("AssignableTo(%s, %s) = %v", tab.String(c.from), tab.String(c.to), got)
+		}
+		if got := tab.ConvertibleTo(c.from, c.to); got != c.convertible {
+			t.Errorf("ConvertibleTo(%s, %s) = %v", tab.String(c.from), tab.String(c.to), got)
+		}
+	}
+}
+
 func TestLookup(t *testing.T) {
 	tab := New()
 	// type Shape struct { name string; id int }      methods Name (default), Close (sink)

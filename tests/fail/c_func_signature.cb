@@ -1,0 +1,36 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Handler func(c.int)
+
+type Hooks struct {
+	a c.Func[int]
+	b c.Func[Handler]
+	d c.Func[mutating func()]
+	e c.Func[once func()]
+	f c.Func[func(int, string) bool]
+	g c.Func[func(n inout c.int, p sink unsafe.Pointer)]
+	h c.Func[func() (c.int, c.int)]
+	i c.Func[func() c.int ! string]
+	j c.Func[func(a, b c.int, n int)]
+	k c.Func[func(func(c.int))]
+	l c.Func[func(c.Func[func([]byte)])]
+}
+
+func call[T any](f c.Func[func(T)], x T) {
+	_ = f
+	_ = x
+}
+
+func through[T any](f c.Func[func(unsafe.Ptr[T], c.Func[func() unsafe.Ptr[T]])]) {
+	_ = f
+}
+
+func main() {
+	var h Hooks
+	_ = h
+}

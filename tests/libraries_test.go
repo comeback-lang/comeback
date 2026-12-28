@@ -255,7 +255,7 @@ func TestLibraries(t *testing.T) {
 		// The program is built and runs, and the warning stands before what it writes.
 		out, ok := cb("run", "--c-lib="+archives, "old.cb")
 		const want = "warning[W0301]: the linker warns of the C function `old_count`\n" +
-			"  at old.cb:6:1\n  |\n6 | extern func old_count(n c.int) c.int\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here, and called by the program\n  |\n" +
+			"  at old.cb:6:1\n  |\n6 | extern func old_count(n c.int) c.int\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here, and used by the program\n  |\n" +
 			"note: the linker said: the use of `old_count' is dangerous, better use `new_count'\n" +
 			"note: the program was built. The words come from the library that has the function, and cb cannot tell whether the program calls it in a way that is safe\n" +
 			"\ncb: found 1 warning; run `cb explain W0301` to read more about it\n3 4 1\n"

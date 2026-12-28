@@ -135,7 +135,7 @@ func (c *checker) exportedByC(name string) bool {
 		}
 	}
 	switch name {
-	case "Errno", "String", "NewText", "Text", "ZeroByte", "CString", "GoString", "GoStringN", "GoBytes":
+	case "Errno", "Func", "String", "NewText", "Text", "ZeroByte", "CString", "GoString", "GoStringN", "GoBytes":
 		return true
 	}
 	return fixedInC[name] != "" && name != "bool"
@@ -169,6 +169,12 @@ func (c *checker) notInC(d *diag.Diagnostic, name string, at source.Span, whole 
 	case "GoStringN", "GoBytes":
 		window := c.unsafeName() + ".Slice(p, n)"
 		d.Help = []string{"`" + window + "` is a window over `n` elements at `p`, and " + pick(name == "GoBytes", "`clone("+window+")` a copy of them", "`string("+window+")` copies them into a string")}
+		return true
+	}
+	if name == "unsigned" || name == "signed" {
+		word := pick(name == "signed", "int", "uint")
+		d.Notes = []string{"`" + name + "` alone is `" + name + " int` in C, which is `" + own + "." + word + "` here"}
+		d.Fixes = []diag.Fix{{Span: at, Replacement: word, Text: "write `" + own + "." + word + "`"}}
 		return true
 	}
 	if own := fixedInC[name]; own != "" {

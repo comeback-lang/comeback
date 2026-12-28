@@ -1,0 +1,31 @@
+error[E1003]: `c.Func[func(c.long) c.long](abs)` converts the address of a function of C, which only an `unsafe` block may do
+  at fail/c_func_converted_outside_block.cb:14:7
+   |
+14 |     g := c.Func[func(c.long) c.long](abs)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ nothing checks what lies at this address
+   |
+note: the type of a `c.Func` says how the function is called: that a function lies at the address, and that it takes and returns what the type says, is for the program to get right. An `unsafe` block marks where it does
+help: put this statement and the ones that use what it declares in a block: `unsafe { ... }`
+help: or declare the variable before the block and assign to it inside
+
+error[E1003]: `unsafe.Pointer(f)` converts the address of a function of C, which only an `unsafe` block may do
+  at fail/c_func_converted_outside_block.cb:15:7
+   |
+15 |     p := unsafe.Pointer(f)
+   |          ^^^^^^^^^^^^^^^^^ nothing checks what lies at this address
+   |
+note: the type of a `c.Func` says how the function is called: that a function lies at the address, and that it takes and returns what the type says, is for the program to get right. An `unsafe` block marks where it does
+help: put this statement and the ones that use what it declares in a block: `unsafe { ... }`
+help: or declare the variable before the block and assign to it inside
+
+error[E1003]: `c.Func[func(c.int) c.int](p)` converts the address of a function of C, which only an `unsafe` block may do
+  at fail/c_func_converted_outside_block.cb:16:7
+   |
+16 |     h := c.Func[func(c.int) c.int](p)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ nothing checks what lies at this address
+   |
+note: the type of a `c.Func` says how the function is called: that a function lies at the address, and that it takes and returns what the type says, is for the program to get right. An `unsafe` block marks where it does
+help: put this statement and the ones that use what it declares in a block: `unsafe { ... }`
+help: or declare the variable before the block and assign to it inside
+
+cb: found 3 errors; run `cb explain E1003` to read more about the first

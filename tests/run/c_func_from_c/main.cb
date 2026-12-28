@@ -1,0 +1,56 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Binary = c.Func[func(c.int, c.int) c.int]
+
+type Ops struct {
+	name unsafe.Ptr[c.char]
+	add  Binary
+	sub  Binary
+	note c.Func[func(unsafe.Ptr[c.char], c.int)]
+}
+
+extern func ops_of(which c.int) unsafe.Ptr[Ops]
+extern func op_named(name c.char) Binary
+extern func fold(f Binary, values unsafe.Ptr[c.int], count c.int, start c.int) c.int
+
+extern func get_narrow() c.Func[func(int8, uint8, c.short, c.ushort) int8]
+extern func get_widened() c.Func[func(int8, int16) uint16]
+extern func get_single() c.Func[func(c.float, float64, c.longlong, uint8) c.float]
+extern func get_more() c.Func[func(c.int, c.int, c.int, c.int, c.int, c.int, c.int, c.int, c.int, c.int) uint8]
+
+func show(which int) {
+	unsafe {
+		p := ops_of(c.int(which))
+		if p == unsafe.Null {
+			println("no table", which)
+			return
+		}
+		println(c.String(p.name) or { "" }, int(p.add(7, 5)), int((*p).sub(7, 5)))
+		if p.note != unsafe.Null {
+			what := c.NewText("noted") or { return }
+			p.note(what.Ptr(), 3)
+		}
+	}
+}
+
+func main() {
+	show(0)
+	show(1)
+	show(2)
+	values := []c.int{1, 2, 3, 4}
+	unsafe {
+		data, count := unsafe.SliceData(&values), c.int(len(values))
+		println(int(fold(op_named(43), data, count, 0)), int(fold(op_named(45), data, count, 0)))
+		println(op_named(42) == unsafe.Null, op_named(43) == ops_of(0).add, op_named(43) == ops_of(1).add)
+
+		println(int(get_narrow()(-100, 250, -30000, 29900)))
+		println(int(get_widened()(-1, -2)))
+		println(float64(get_single()(0.5, 0.25, -3, 255)))
+		println(get_more()(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), get_more()(1, 2, 3, 4, 50, 6, 7, 8, 9, 10))
+	}
+}

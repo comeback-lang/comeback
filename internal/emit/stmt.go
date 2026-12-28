@@ -410,6 +410,8 @@ func (e *emitter) assign(s mir.Stmt) {
 		set(e.pack(sliceType, []string{"ptr " + e.value(s.A), "i64 " + length, "i64 " + length}))
 	case mir.RvExtern:
 		e.extern(s)
+	case mir.RvCode:
+		set(e.ofExtern(e.p.Funcs[s.Func]).name)
 	case mir.RvErrno:
 		// The C library of each target keeps the number where a function of its own
 		// says, for the thread that asks. Nobody else ever writes it, yet to the thread

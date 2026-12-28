@@ -1,0 +1,30 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func abs(n c.int) c.int
+
+type Table struct {
+	call c.Func[func(c.int) c.int]
+	list []c.Func[func(c.int) c.int]
+}
+
+func work(f c.Func[func()], t Table) {
+	f()
+	defer f()
+	go f()
+	println(int(t.call(-1)))
+	println(int(t.list[0](-2)))
+}
+
+func main() {
+	f := abs
+	println(int(f(-3)))
+	unsafe {
+		println(int(f(-4)))
+	}
+	work(unsafe.Null, Table{})
+}

@@ -4,7 +4,7 @@ error[E0911]: package `c` has no `nope`
 12 | type Missing = c.nope
    |                  ^^^^ `c` exports nothing with this name
    |
-note: package `c` is part of cb, and holds `Errno`, `NewText`, `String`, `Text`, `ZeroByte`, `char` and 17 other names
+note: package `c` is part of cb, and holds `Errno`, `Func`, `NewText`, `String`, `Text`, `ZeroByte` and 18 other names
 
 error[E0216]: `count` is defined in terms of itself
   at fail/alias_mistakes_told_once.cb:14:15

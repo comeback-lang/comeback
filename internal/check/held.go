@@ -46,6 +46,8 @@ func (c *checker) holdPackages() {
 				put(Object{Kind: ObjBuiltin, Name: bare(builtinNames[b]), Builtin: b})
 			}
 		case "c":
+			T.SetC(pkg)
+			put(Object{Kind: ObjGeneric, Name: "Func", Builtin: BuiltinCFunc})
 			for _, ct := range c.on.CTypes() {
 				named := T.NewNamed(ct.Name, 0)
 				T.SetUnderlying(named, numberOf(ct.Bits, ct.Signed, ct.Float))
@@ -100,7 +102,7 @@ func numberOf(bits int, signed bool, float bool) types.Type {
 // ---- Types that take a type argument
 
 // generic returns the object of a type that takes a type argument, when the node is
-// its name: `unsafe.Ptr` or `unsafe.Cell`, written as the file knows package `unsafe`.
+// its name: `unsafe.Ptr`, `unsafe.Cell` or `c.Func`, written as the file knows the package.
 func (c *checker) generic(node int32) (int32, bool) {
 	node = c.strip(node)
 	if c.tree.Node(node).Kind == syntax.NodeSelector {
@@ -142,6 +144,9 @@ func (c *checker) instance(node int32, obj int32, args []int32) types.Type {
 		}
 		return types.Invalid
 	}
+	if o.Builtin == BuiltinCFunc {
+		return c.cFunc(args[0])
+	}
 	if o.Builtin == BuiltinCell || o.Builtin == BuiltinRoom {
 		// A cell holds its value in its own bytes, as a field does.
 		elem := c.typeExpr(args[0])
@@ -172,6 +177,9 @@ func (c *checker) genericIs(b Builtin) string {
 	if b == BuiltinRoom {
 		return "`unsafe.Room[T]` is a cell that may hold nothing: storage for one `T`, which is filled and emptied by the code that owns it and never freed by itself"
 	}
+	if b == BuiltinCFunc {
+		return "`" + c.cName() + ".Func[F]` is a pointer to a function of C, and the function type `F` says what the function takes and returns"
+	}
 	return "`unsafe.Ptr[T]` is a raw pointer to a `T`; a raw pointer that does not say what it points at is `unsafe.Pointer`"
 }
 
@@ -186,6 +194,10 @@ func (c *checker) bareGeneric(node int32, obj int32, asType bool) {
 		Primary: diag.Label{Span: c.span(node), Text: "`" + name + "` of what?"},
 		Notes:   []string{c.genericIs(o.Builtin)},
 		Help:    []string{"write the type it holds in brackets, as in `" + name + "[int]`"},
+	}
+	if o.Builtin == BuiltinCFunc {
+		d.Primary.Text = "a pointer to what function?"
+		d.Help = []string{"write what the function takes and returns in brackets, as in `" + name + "[func(c.int) c.int]`"}
 	}
 	if o.Builtin == BuiltinPtr && asType {
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.text(node)[:len(c.text(node))-len("Ptr")] + "Pointer", Text: "for a raw pointer that does not say what it points at, write `unsafe.Pointer`"}}
@@ -425,6 +437,9 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 		if p.mode == modeInvalid || d.mode == modeInvalid {
 			return invalid()
 		}
+		if c.notAFunction(arg(0), p.typ, "`"+name+"` moves a raw pointer to a value") {
+			return invalid()
+		}
 		if !T.IsRaw(p.typ) {
 			return c.badArgument(arg(0), "`"+name+"` moves a raw pointer, and `"+c.text(arg(0))+"` is "+c.describe(p), "this is no raw pointer",
 				[]string{"`unsafe.Add(p, n)` moves an `unsafe.Ptr[T]` by `n` elements, and an `unsafe.Pointer` by `n` bytes"}, []string{})
@@ -589,6 +604,10 @@ func (c *checker) rawOperands(d *diag.Diagnostic, op syntax.Kind, x operand, y o
 	case equality && yr && c.isZero(x):
 		d.Notes = []string{"a raw pointer is no number, and comeback has no `nil`: the null pointer has a name of its own"}
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: u + ".Null", Text: "compare with the null pointer"}}
+	case equality && xr && yr && (T.IsCFunc(x.typ) || T.IsCFunc(y.typ)):
+		d.Notes = []string{"two pointers to functions of C compare when they have one type, and each compares with `" + u + ".Null`"}
+	case (xr && T.IsCFunc(x.typ) || yr && T.IsCFunc(y.typ)) && !equality:
+		d.Notes = []string{"a `" + c.cName() + ".Func` is the address of a function of C, and is compared with `==` and `!=` only"}
 	case equality && xr && yr:
 		d.Notes = []string{"two raw pointers compare when they have one type, or when one of them is " + article(u+".Pointer")}
 		d.Fixes = []diag.Fix{{Span: c.span(y.node), Replacement: u + ".Pointer(" + q + ")", Text: "compare the addresses, whatever they point at"}}
@@ -624,6 +643,9 @@ func (c *checker) rawWanted(d *diag.Diagnostic, node int32, found types.Type, ta
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + text + ")", Text: why}}
 	}
 	if c.textWanted(d, node, found, target) {
+		return true
+	}
+	if c.codeWanted(d, node, found, target) {
 		return true
 	}
 	switch {
@@ -669,6 +691,7 @@ func (c *checker) rawConversion(d *diag.Diagnostic, arg int32, from types.Type, 
 	switch {
 	case from == types.UntypedNull:
 		d.Notes = []string{"`" + u + ".Null` is the null pointer of the raw pointer types, and of no other type"}
+	case c.codeApart(d, arg, from, target):
 	case T.IsRawTyped(target) && T.Under(from) == types.KindUintptr:
 		d.Notes = []string{"a number becomes " + article(u+".Pointer") + ", which claims nothing of what lies at the address; saying what lies there is a second step"}
 		d.Help = []string{"write both steps: `" + c.typeName(target) + "(" + u + ".Pointer(" + text + "))`"}

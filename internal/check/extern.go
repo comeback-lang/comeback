@@ -163,7 +163,7 @@ func (c *checker) externSignature(fi int32) {
 			refused = true
 		case takesOver(T, g, t) && c.enumInside(t, 0) == types.Invalid:
 			// The type has a cleanup method, and the call ends the value: C has it now.
-		case !c.externType(g.B, t, f.Name, "a parameter"):
+		case !c.externType(g.B, t, "the `extern` function `"+f.Name+"`", "a parameter"):
 			refused = true
 		case g.Flag&(syntax.FlagInout|syntax.FlagSink) != 0 && !T.IsRaw(t):
 			word := pick(g.Flag&syntax.FlagInout != 0, "inout", "sink")
@@ -216,7 +216,7 @@ func (c *checker) externSignature(fi int32) {
 		o := c.info.Objects[r]
 		if len(f.Results) == 1 && o.Type != types.Invalid && sound {
 			group := c.tree.Node(c.tree.ListAt(sig.B, i))
-			if !c.externType(group.B, o.Type, f.Name, "the result") {
+			if !c.externType(group.B, o.Type, "the `extern` function `"+f.Name+"`", "the result") {
 				o.Type = types.Invalid
 				sound = false
 			}
@@ -277,10 +277,10 @@ func (c *checker) endsItself(recv int32) []string {
 	}
 }
 
-// externType checks one type of an `extern` signature, and reports a type that C does
-// not have with what to write in its place. node is where the type is written, and
-// what says whether it is "a parameter" or "the result".
-func (c *checker) externType(node int32, t types.Type, name string, what string) bool {
+// externType checks one type of a signature of C, and reports a type that C does not have
+// with what to write in its place. node is where the type is written, of names what the
+// signature is of, and what says whether the type is that of "a parameter" or of "the result".
+func (c *checker) externType(node int32, t types.Type, of string, what string) bool {
 	T := &c.info.Types
 	_, passes := T.CValueOf(t)
 	// A function parameter in the default mode is a `mutating func` whatever is written:
@@ -300,7 +300,7 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		}
 		d := diag.Diagnostic{
 			Code:    diag.ExternType,
-			Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
+			Message: what + " of " + of + " cannot have the type " + written,
 			Primary: diag.Label{Span: c.span(node), Text: "`" + closed + "` is a closed enum, and C can hand over any number"},
 			Notes:   []string{"a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `" + closed + "` that the program never made"},
 		}
@@ -316,10 +316,24 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		c.report(d)
 		return false
 	}
+	u := c.unsafeName()
+	if passes && T.Mentions(t) {
+		d := diag.Diagnostic{
+			Code:    diag.ExternType,
+			Message: what + " of " + of + " cannot have the type " + written,
+			Primary: diag.Label{Span: c.span(node), Text: "this is made of a type parameter, which stands for another type in each use"},
+			Notes:   []string{"a function of C has one signature, and what lies behind a pointer there is of one type"},
+			Help:    []string{"write the type that the C function has"},
+		}
+		if T.IsRawTyped(t) {
+			d.Help = []string{"where the C function takes a pointer to anything, write `" + u + ".Pointer`, and convert the pointer that is passed"}
+		}
+		c.report(d)
+		return false
+	}
 	if passes && T.IsCopy(t) {
 		return true
 	}
-	u := c.unsafeName()
 	if passes {
 		// A number or a raw pointer under a type with a cleanup method: C would be
 		// handed a copy of a value that is never copied, or would hand cb a value to
@@ -327,7 +341,7 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		under := c.writtenUnder(t)
 		d := diag.Diagnostic{
 			Code:    diag.ExternType,
-			Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
+			Message: what + " of " + of + " cannot have the type " + written,
 			Primary: diag.Label{Span: c.span(node), Text: written + " has a cleanup method, and C passes a plain " + pick(T.IsRaw(t), "pointer", "number")},
 			Notes:   []string{"a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the " + pick(T.IsRaw(t), "pointer", "number") + " under the type, and the function of comeback around the call says who owns the value"},
 		}
@@ -344,9 +358,9 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 	}
 	d := diag.Diagnostic{
 		Code:    diag.ExternType,
-		Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
+		Message: what + " of " + of + " cannot have the type " + written,
 		Primary: diag.Label{Span: c.span(node)},
-		Notes:   []string{"an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)"},
+		Notes:   []string{"a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)"},
 	}
 	switch k := T.Under(t); {
 	case k == types.KindInt || k == types.KindUint:
@@ -409,6 +423,7 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 	case k == types.KindFunc:
 		d.Primary.Text = "a function value of comeback is not a function pointer of C"
 		d.Notes = append(d.Notes, "a function value holds what it captured beside its code and is called in comeback's own way: C could not call it")
+		d.Help = []string{"a pointer to a function of C is of type `" + c.cName() + ".Func[" + c.typeName(T.Promising(T.Underlying(t))) + "]`: a function that is declared with `extern func` is a value of that type by its name"}
 	case k == types.KindOptional || k == types.KindResult:
 		d.Primary.Text = "C has no value that may be absent or hold an error"
 		d.Help = []string{"declare the type C returns, which says so with a value of its own, such as -1 or a null pointer, and check it after the call"}
@@ -416,6 +431,9 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		d.Primary.Text = "an interface value is a pair that only comeback can read"
 	case k == types.KindMap:
 		d.Primary.Text = "a map is a table that only comeback can read"
+	case k == types.KindParam:
+		d.Primary.Text = "a type parameter stands for types that C does not have"
+		d.Help = []string{"write the signature with the types that the C function has, and take the `" + c.cName() + ".Func` itself for a type parameter where any will do, as in `func same[F comparable](f F)`"}
 	default:
 		d.Primary.Text = "C has no such type"
 	}
@@ -577,26 +595,6 @@ func (c *checker) differsFromRuntime(fi int32, own []string, gives string, what 
 		d.Notes = append(d.Notes, "the types of package `c` have the widths of "+c.on.Shown()+" in this build")
 	}
 	d.Help = []string{"declare `" + f.Symbol + "` as the C library of the target does, with the types of package `c` where it names a type of C"}
-	c.report(d)
-}
-
-// externValue reports an `extern` function that is named and not called.
-func (c *checker) externValue(node int32, fi int32) {
-	name := "`" + c.text(node) + "`"
-	f := c.info.Funcs[fi]
-	d := diag.Diagnostic{
-		Code:    diag.UnsafeFuncValue,
-		Message: name + " is an `extern` function and cannot be used as a value",
-		Primary: diag.Label{Span: c.span(node), Text: name + " is not called here"},
-		Related: []diag.Label{{Span: c.externWord(f.Decl), Text: "`" + f.Name + "` is declared `extern` here"}},
-		Notes:   []string{"only an `unsafe` block may call an `extern` function: the compiler cannot check a function of C, and the block marks where the program answers for the call. A function value is called wherever it ends up, by code that cannot know what it holds, so no block would answer for those calls"},
-	}
-	if literal := c.inBlockLiteral(fi, c.text(node)); literal != "" {
-		d.Help = []string{"to pass it on, write a function literal that makes the call in a block: `" + literal + "`"}
-	} else {
-		d.Help = []string{"to pass it on, write a function literal with the same parameters that makes the call in a block: `func(...) { unsafe { " + c.text(node) + "(...) } }`"}
-	}
-	d.Help = append(d.Help, "the literal is a function like any other: the block in it answers for every call that is made through the value")
 	c.report(d)
 }
 

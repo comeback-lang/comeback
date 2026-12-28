@@ -1,0 +1,28 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func abs(n c.int) c.int
+extern func labs(n c.long) c.long
+extern func compare(call c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int])
+extern func strcmp(a unsafe.Ptr[c.char], b unsafe.Ptr[c.char]) c.int
+
+func main() {
+	f := abs
+	f = labs
+	var p unsafe.Pointer = abs
+	var g c.Func[func(c.int) c.int] = p
+	unsafe {
+		compare(strcmp)
+		println(int(f(-1)), int(g(-2)), f == labs)
+		f("one")
+		f()
+	}
+	var n c.int = f
+	var m int = abs
+	var q unsafe.Ptr[c.int] = abs
+	_, _, _ = n, m, q
+}

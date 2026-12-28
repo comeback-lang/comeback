@@ -1,0 +1,73 @@
+error[E1003]: `f` is a pointer to a function of C, which only an `unsafe` block may call
+  at fail/c_func_called_outside_block.cb:16:2
+   |
+16 |     f()
+   |     ^^^ this call stands outside every `unsafe` block
+   |
+note: the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+16 |     unsafe { f() }
+   |     ++++++++     +
+
+error[E1003]: `f` is a pointer to a function of C, which only an `unsafe` block may call
+  at fail/c_func_called_outside_block.cb:17:8
+   |
+17 |     defer f()
+   |           ^^^ this call stands outside every `unsafe` block
+   |
+note: the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+17 |     unsafe { defer f() }
+   |     ++++++++           +
+
+error[E1003]: `f` is a pointer to a function of C, which only an `unsafe` block may call
+  at fail/c_func_called_outside_block.cb:18:5
+   |
+18 |     go f()
+   |        ^^^ this call stands outside every `unsafe` block
+   |
+note: the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+18 |     unsafe { go f() }
+   |     ++++++++        +
+
+error[E1003]: `t.call` is a pointer to a function of C, which only an `unsafe` block may call
+  at fail/c_func_called_outside_block.cb:19:14
+   |
+19 |     println(int(t.call(-1)))
+   |                 ^^^^^^^^^^ this call stands outside every `unsafe` block
+   |
+note: the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+19 |     unsafe { println(int(t.call(-1))) }
+   |     ++++++++                          +
+
+error[E1003]: `t.list[0]` is a pointer to a function of C, which only an `unsafe` block may call
+  at fail/c_func_called_outside_block.cb:20:14
+   |
+20 |     println(int(t.list[0](-2)))
+   |                 ^^^^^^^^^^^^^ this call stands outside every `unsafe` block
+   |
+note: the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+20 |     unsafe { println(int(t.list[0](-2))) }
+   |     ++++++++                             +
+
+error[E1003]: `f` is a pointer to a function of C, which only an `unsafe` block may call
+  at fail/c_func_called_outside_block.cb:25:14
+   |
+25 |     println(int(f(-3)))
+   |                 ^^^^^ this call stands outside every `unsafe` block
+   |
+note: the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+25 |     unsafe { println(int(f(-3))) }
+   |     ++++++++                     +
+
+cb: found 6 errors; run `cb explain E1003` to read more about the first

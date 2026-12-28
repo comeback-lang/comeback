@@ -1574,7 +1574,7 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		return
 	}
 	switch {
-	case x.amp && mode != types.ModeSink && param != 0 && c.info.Objects[param].Func >= 0 && c.info.Funcs[c.info.Objects[param].Func].Extern:
+	case x.amp && mode != types.ModeSink && c.ofC(param):
 		c.borrowForC(x, t, context, decl)
 		x.mode = modeInvalid
 	case x.amp && mode != types.ModeInout:
@@ -1662,7 +1662,7 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		c.report(d)
 		c.discard(x)
 		x.mode = modeInvalid
-	case mode == types.ModeDefault && !value && c.sharedOpened(*x, t) && (param == 0 || c.info.Objects[param].Func < 0 || !c.info.Funcs[c.info.Objects[param].Func].Extern):
+	case mode == types.ModeDefault && !value && c.sharedOpened(*x, t) && !c.ofC(param):
 		if c.info.Types.HoldsMutating(c.info.Types.Elem(c.info.Types.Underlying(x.typ))) {
 			c.sharedCalled(node, node, "lent to be called")
 			x.mode = modeInvalid

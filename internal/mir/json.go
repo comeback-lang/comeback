@@ -88,8 +88,12 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 	case types.KindArray:
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)) + ",\"len\":" + strconv.FormatInt(t.Len(x), 10))
 	case types.KindSlice, types.KindOptional, types.KindPointer, types.KindShared, types.KindRaw:
-		// The element of a raw pointer is the invalid type for `unsafe.Pointer`.
+		// The element of a raw pointer is the invalid type for `unsafe.Pointer`, and the type of
+		// a function for a `c.Func`, which is marked: what lies there is no value.
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)))
+		if t.IsCFunc(x) {
+			b.WriteString(",\"code\":true")
+		}
 	case types.KindChan:
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)) + ",\"dir\":" + quoteJSON(nameOf(chanDirNames, int(t.ChanDir(x)))))
 	case types.KindBorrow:
@@ -443,7 +447,7 @@ var rvalueKindNames = []string{
 	RvInterface: "interface", RvAs: "as", RvDecode: "decode", RvNew: "new", RvShare: "share", RvReplace: "replace",
 	RvClone: "clone", RvClosure: "closure", RvDefer: "defer", RvRunDefers: "runDefers", RvAddr: "addr",
 	RvData: "data", RvOffset: "offset", RvPointee: "pointee", RvRead: "read", RvRawSlice: "rawSlice",
-	RvAtomic: "atomic", RvExtern: "extern", RvErrno: "errno", RvMember: "member", RvMakeChan: "makeChan",
+	RvAtomic: "atomic", RvExtern: "extern", RvCode: "code", RvErrno: "errno", RvMember: "member", RvMakeChan: "makeChan",
 	RvSend: "send", RvReceive: "receive", RvClose: "close", RvSelect: "select", RvSent: "sent", RvReceived: "received",
 }
 
