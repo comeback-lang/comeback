@@ -593,6 +593,62 @@ func TestCFiles(t *testing.T) {
 		if out, ok := cb(dir, nil, "run", "--c-include=in", "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `in/link.h`, which is no file of the program\n") {
 			t.Errorf("a link out of it: got ok=%v and\n%s", ok, out)
 		}
+		// However the folder is written, it is the one of the program.
+		for _, folder := range []string{"in/", "in//", "./in", "../app/in", dir + "/in/"} {
+			if out, ok := cb(dir, nil, "run", "--c-include="+folder, "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `in/link.h`, which is no file of the program\n") {
+				t.Errorf("a link out of `%s`: got ok=%v and\n%s", folder, ok, out)
+			}
+		}
+	})
+	t.Run("a folder in the program that is called as one of clang", func(t *testing.T) {
+		t.Parallel()
+		// clang has more than headers in the folder above its own.
+		dir := written(t, map[string]string{"value.h": "#define TWO 2\n", "app/clang/v/include/own.h": "", "app/a.c": "#include \"clang/v/link.h\"\nint twice(int n) { return TWO * n; }\n"})
+		if err := os.Symlink("../../../value.h", filepath.Join(dir, "clang", "v", "link.h")); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, nil, "run", "--c-include=clang/v/include", "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `clang/v/link.h`, which is no file of the program\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("the path of a header in the program", func(t *testing.T) {
+		t.Parallel()
+		// It is the same wherever the build is started, and however the folder is written.
+		dir := written(t, map[string]string{"beside/x": "", "app/deep/x": "", "app/in/own.h": "static inline int two(void) { return sizeof(__FILE__) == sizeof(\"in/own.h\") && __FILE__[0] == 'i' ? 2 : 0; }\n",
+			"app/a.c": "#include <own.h>\nint twice(int n) { return two() * n; }\n"})
+		for from, folder := range map[string]string{".": "in", "..": "./app/in/", "../beside": "../app/in", "deep": "../in"} {
+			if out, ok := cb(filepath.Join(dir, from), nil, "run", "--c-include="+folder, dir); !ok || out != "42\n" {
+				t.Errorf("from %s: got ok=%v and\n%s", from, ok, out)
+			}
+		}
+	})
+	t.Run("a file elsewhere with a backslash in its name", func(t *testing.T) {
+		t.Parallel()
+		// Where a header is missing, the list of what clang read names such a file as one that is not there.
+		for _, line := range []string{"#include \"../odd\\x2dname\"\n", "const char all[] = {\n#embed \"../odd\\x2dname\"\n};\nint *x = &all;\n"} {
+			dir := written(t, map[string]string{"odd\\x2dname": "hunter2 x;\n", "app/a.c": line + "#include \"nowhere.h\"\n" + cTwice})
+			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || strings.Contains(out, "[104]") || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `../odd/x2dname`, which is no file of the program\n") {
+				t.Errorf("got ok=%v and\n%s", ok, out)
+			}
+		}
+	})
+	t.Run("a file that may not be read", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("this user may read every file")
+		}
+		t.Parallel()
+		for text, want := range map[string]string{
+			"#include \"own.h\"\n":                         "Permission denied\n",
+			"const char all[] = {\n#embed \"own.h\"\n};\n": "note: the file is there, and cannot be read: ",
+		} {
+			dir := written(t, map[string]string{"app/own.h": "", "app/a.c": text + cTwice})
+			if err := os.Chmod(filepath.Join(dir, "own.h"), 0); err != nil {
+				t.Fatal(err)
+			}
+			if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1115]: ") || !strings.Contains(out, want) || strings.Contains(out, "in quotes") {
+				t.Errorf("got ok=%v and\n%s", ok, out)
+			}
+		}
 	})
 	t.Run("a folder with letters outside of ASCII", func(t *testing.T) {
 		t.Parallel()

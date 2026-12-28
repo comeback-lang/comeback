@@ -34,7 +34,6 @@ End of search list.
 	want := []string{
 		"/opt/two words/include",
 		"/Users/ada/llvm22/lib/clang/22/include",
-		"/Users/ada/llvm22/lib/clang/22",
 		"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include",
 		"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks",
 	}
@@ -430,6 +429,51 @@ func TestUntilMissing(t *testing.T) {
 	} {
 		if got := untilMissing(said); got != want {
 			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
+	}
+}
+
+// TestFoldersOf: what `--c-include` names in the program is the program's, however clang writes it, and clang's
+// own folder is the one above its headers.
+func TestFoldersOf(t *testing.T) {
+	root := t.TempDir()
+	for _, folder := range []string{"in", "clang/v/include"} {
+		if err := os.MkdirAll(filepath.Join(root, folder), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	program := mir.Program{Root: root}
+	opts := Options{Includes: []string{root + "/in/", root + "/in/../clang/v/include", "/opt/headers/"}}
+	want := []string{root + "/in", root + "/clang/v/include", "/opt/headers"}
+	if got := headerFolders(opts, root); !reflect.DeepEqual(got, want) {
+		t.Errorf("the folders are %q, want %q", got, want)
+	}
+	said := "#include <...> search starts here:\n " + strings.Join(want, "\n ") + "\n /usr/lib/clang/23/include\n /usr/include\nEnd of search list.\n"
+	want = []string{"/opt/headers", "/usr/lib/clang/23/include", "/usr/lib/clang/23", "/usr/include", "/opt/headers"}
+	if got := foldersOf(opts, program, said); !reflect.DeepEqual(got, want) {
+		t.Errorf("outside of the program are %q, want %q", got, want)
+	}
+}
+
+// TestNamed keeps what clang says of a missing file only where the list of what it read, which another run
+// wrote, has the name as well: a C file can tell the two runs apart.
+func TestNamed(t *testing.T) {
+	list := []string{"/app/a.c", "x.h", "/opt/y.h", "in/z.h", "a/b.h", "closed.h", "caf\u00e9\xe9.h", "it' file not found, or so.h"}
+	for text, want := range map[string]bool{
+		"'x.h' file not found":                                   true,
+		"'./x.h' file not found, did you mean 'xy.h'?":           true,
+		"'/opt/y.h' file not found":                              true,
+		"'z.h' file not found":                                   false,
+		`'a\b.h' file not found`:                                 true,
+		"'secret' file not found":                                false,
+		"'caf\u00e9<0xE9>.h' file not found":                     true,
+		"'it' file not found, or so.h' file not found":           true,
+		"cannot open file '/app/closed.h': Permission denied":    true,
+		"cannot open file '/app/notclosed.h': Permission denied": false,
+		"cannot open file '/opt/y.h': Permission denied":         true,
+	} {
+		if got := named([]cMistake{{text: text}}, list); (len(got) == 1) != want {
+			t.Errorf("%s: got %v, want %v", text, len(got) == 1, want)
 		}
 	}
 }

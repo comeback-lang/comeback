@@ -195,12 +195,30 @@ func systemFolders(said string) []string {
 		if !inList || !strings.HasPrefix(line, " ") {
 			continue
 		}
-		folder := strings.TrimSuffix(strings.TrimSpace(line), " (framework directory)")
-		folders = append(folders, folder)
-		if own, is := strings.CutSuffix(folder, "/include"); is && strings.HasSuffix(filepath.Dir(own), "/clang") {
-			// The folder of clang itself, where the lists of its sanitizers lie as well.
-			folders = append(folders, own)
+		folders = append(folders, strings.TrimSuffix(strings.TrimSpace(line), " (framework directory)"))
+	}
+	return folders
+}
+
+// headerFolders returns the folders that `--c-include` names, as clang is given them. One of the program is
+// written from the root of the program on, however it was named, so that a program is the same wherever its
+// build is started: `__FILE__` has the path of a header. root is that of the program.
+func headerFolders(opts Options, root string) []string {
+	folders := []string{}
+	from, err := host.RealPath(root)
+	for _, folder := range opts.Includes {
+		real, wrong := host.RealPath(folder)
+		switch {
+		case err != nil || wrong != nil:
+		case real == from:
+			folder = root
+		case inFolder(real, from):
+			folder = filepath.Join(root, strings.TrimPrefix(real, from))
 		}
+		if at, wrong := climbed(folder); wrong == nil {
+			folder = at
+		}
+		folders = append(folders, folder)
 	}
 	return folders
 }
@@ -209,17 +227,21 @@ func systemFolders(said string) []string {
 // them. said is what clang wrote.
 func foldersOf(opts Options, program mir.Program, said string) []string {
 	folders := []string{}
+	named := headerFolders(opts, program.Root)
 	inside := map[string]bool{}
-	for _, folder := range opts.Includes {
+	for _, folder := range named {
 		// What lies there comes with the program, and so does a link that leads out of it.
 		inside[folder] = inTree(program, folder) || isRoot(program, folder)
 	}
-	for _, folder := range joined(systemFolders(said), opts.Includes) {
-		if inside[folder] {
+	for _, folder := range joined(systemFolders(said), named) {
+		at, err := climbed(folder)
+		if err != nil || inside[at] {
 			continue
 		}
-		if at, err := climbed(folder); err == nil {
-			folders = append(folders, at)
+		folders = append(folders, at)
+		if own, is := strings.CutSuffix(at, "/include"); is && strings.HasSuffix(filepath.Dir(own), "/clang") {
+			// The folder of clang itself, where the lists of its sanitizers lie as well.
+			folders = append(folders, own)
 		}
 	}
 	return folders
@@ -275,9 +297,10 @@ func visible(path string) string {
 
 // readElsewhere reports each file that a C file reads and that belongs neither to the program nor to
 // the system. A package comes from anyone, and could put any file of the machine that builds it into
-// the program. said is what clang wrote, and rule the file with the list of what it read. The list may
-// name headers that are not there, as they are written, when missing is set.
-func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, said string, rule string, missing bool) []diag.Diagnostic {
+// the program. said is what clang wrote, and rule the file with the list of what it read. The list may name
+// headers that are not there, as they are written, when missing is set. absent has the names of those that
+// clang told of, which is the first of them as a rule.
+func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, said string, rule string, missing bool, absent []string) []diag.Diagnostic {
 	text, err := host.ReadFile(rule)
 	if err != nil {
 		return fileError("cannot read `"+rule+"`", err)
@@ -298,6 +321,9 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 		}
 		if missing && !filepath.IsAbs(path) {
 			// clang finds no file by such a path (see cFlags), so it is the name of one that is not there.
+			continue
+		}
+		if missing && !host.Exists(path) && isListed(absent, path) {
 			continue
 		}
 		name, err := misspelt(program, path, looked)
@@ -329,9 +355,6 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 			others = append(others, path)
 			continue
 		}
-		if missing && !host.Exists(path) {
-			continue
-		}
 		if inTree(program, path) {
 			own = append(own, path)
 		} else {
@@ -341,7 +364,7 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 	for _, path := range others {
 		shown := path
 		if !ofEach(path) {
-			shown = filepath.Clean(shownBelow(f, path))
+			shown = filepath.Clean(shownBelow(f, program.Root, path))
 		}
 		d := diag.Diagnostic{
 			Code:    diag.CFileReads,
@@ -349,12 +372,61 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 			Notes:   []string{onlyOwn},
 			Help:    []string{"copy the file to the program; or, where it is a header of a library, name its folder when you build: `cb build --c-include=FOLDER`"},
 		}
+		switch {
+		case ofEach(path):
+			d.Message = "the C file `" + f.Shown + "` reads `" + shown + "` by a path that is another for each process"
+			d.Notes = append(d.Notes, "the path leads through `/proc` or `/dev/fd`, where each process finds files of its own, so cb cannot say which file clang read there")
+			d.Help = []string{"write the path of the file itself: for a file of the program, the one from the folder of the C file on"}
+		case !host.Exists(path):
+			d.Notes = append(d.Notes, "there is no file of this name now: clang writes a `/` for a backslash in the list of what it read, so the name may have one there")
+		}
 		span, found := p.included(f, own, path)
 		d.Primary = diag.Label{Span: span, Text: "read from here"}
 		d.Unlocated = !found
 		diags = append(diags, d)
 	}
 	return diags
+}
+
+// isListed reports whether a list of what clang read names one of the files given, which are named as they
+// are written in C.
+func isListed(written []string, listed string) bool {
+	for _, name := range written {
+		if asListed(name) == asListed(listed) {
+			return true
+		}
+	}
+	return false
+}
+
+// asListed returns a name in a form in which the one that clang lists and the one in its messages are alike:
+// the list has a `/` for each backslash and no `./` at the start, and a message has `<0xE9>` or `<U+200B>` for
+// what it cannot show, so nothing outside of ASCII is compared.
+func asListed(name string) string {
+	var plain strings.Builder
+	for i := 0; i < len(name); i++ {
+		b := name[i]
+		if b == '<' && (strings.HasPrefix(name[i:], "<0x") || strings.HasPrefix(name[i:], "<U+")) {
+			if end := strings.IndexByte(name[i:], '>'); end >= 0 {
+				i += end
+				continue
+			}
+		}
+		switch {
+		case b == '\\':
+			plain.WriteByte('/')
+		case b >= ' ' && b < 0x7f:
+			plain.WriteByte(b)
+		}
+	}
+	name = plain.String()
+	for {
+		rest, is := strings.CutPrefix(name, "./")
+		if !is || strings.Trim(rest, "/") == "" {
+			return name
+		}
+		name = strings.TrimLeft(rest, "/")
+	}
 }
 
 // readLater reports the files that clang read for the text with every macro of a C file expanded. There
@@ -378,7 +450,7 @@ func (p *pages) readLater(f mir.CFile, expanded string, rule string) []diag.Diag
 func (p *pages) later(f mir.CFile, path string) []diag.Diagnostic {
 	d := diag.Diagnostic{
 		Code:      diag.CFileReads,
-		Message:   "the C file `" + f.Shown + "` reads `" + filepath.Clean(shownBelow(f, path)) + "` with a directive that a macro or a pragma writes",
+		Message:   "the C file `" + f.Shown + "` reads `" + filepath.Clean(shownBelow(f, filepath.Dir(f.Path), path)) + "` with a directive that a macro or a pragma writes",
 		Unlocated: true,
 		Notes:     []string{onlyOwn, "a directive of the preprocessor stands in the C file itself: one that comes out of a macro is no directive in C, and cb would not know that the program depends on the file"},
 		Help:      []string{"write the directive itself, as `#include \"x.h\"`"},

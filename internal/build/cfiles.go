@@ -66,7 +66,7 @@ func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 	if !opts.Assembly {
 		args = append(args, "-fno-gnu-inline-asm")
 	}
-	for _, folder := range opts.Includes {
+	for _, folder := range headerFolders(opts, root) {
 		args = append(args, "-isystem", folder)
 	}
 	if musl.Headers != "" {
@@ -109,28 +109,17 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		asked := joined(flags, []string{"-E", "-v", "-MD", "-MF", base + ".d", "-MT", "x", "-o", base + ".i", f.Path})
 		out, err := host.RunWithout(takenAway, clang.Path, asked)
 		failed := err != nil || out.Code != 0
-		list, missing := base+".d", false
-		if err == nil && !host.Exists(list) {
-			// clang takes the list away where a header is missing, and says nothing of a missing file of
-			// `#embed`. Asked for the list alone, it goes on behind such a line.
-			failed, missing, list = true, true, base+".m"
-			host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-M", "-MG", "-MF", list, "-MT", "x", f.Path}))
-		}
-		readable := host.Exists(list)
-		if readable {
+		list := base + ".d"
+		if host.Exists(list) {
 			// Before any mistake, which may show what stands in a file from elsewhere.
-			if found := files.readElsewhere(opts, program, f, out.Stderr, list, missing); len(found) > 0 {
+			if found := files.readElsewhere(opts, program, f, out.Stderr, list, false, []string{}); len(found) > 0 {
 				diags = append(diags, found...)
 				continue
 			}
-		}
-		if missing {
-			// The list is that of another run, and a file can tell the two apart.
-			out.Stderr = ""
-		}
-		if failed && err == nil && !readable {
-			diags = append(diags, gaveUp(f, CommandLine(clang.Path, asked), ""))
-			continue
+		} else {
+			// clang takes the list away where a header is missing. What it wrote may then show a piece of
+			// a file that no list names.
+			failed, out.Stderr = true, ""
 		}
 		if failed {
 			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err, base+".s")...)
@@ -226,7 +215,8 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		uses = append(uses, byAssembly...)
 		object.symbols, object.taken = joinedSymbols(read, own), takenFrom(program, text, from, uses)
 		object.written, object.asks = byClang, own.asks
-		if kept.dir != "" && !read.files {
+		// Assembly may take in a file, which cb cannot see: `.incbin`, and macros that put the word together.
+		if kept.dir != "" && !read.assembly {
 			kept.keep(key, packed(listed(object.symbols, object.taken, object.written), code), maxObjects)
 		}
 		made = append(made, object)
@@ -280,9 +270,10 @@ func shownAs(f mir.CFile, path string) string {
 	return filepath.Join(above, rest)
 }
 
-// shownBelow returns a path as shownAs does where it was written from the C file on, and else as it is.
-func shownBelow(f mir.CFile, path string) string {
-	if strings.HasPrefix(path, filepath.Dir(f.Path)+string(filepath.Separator)) {
+// shownBelow returns a path as shownAs does where it is written from a folder of the program on, and else as
+// it is.
+func shownBelow(f mir.CFile, folder string, path string) string {
+	if strings.HasPrefix(path, folder+string(filepath.Separator)) {
 		return shownAs(f, path)
 	}
 	return path
@@ -389,31 +380,41 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 	if err != nil {
 		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
+	found, absent := []cMistake{}, []string{}
 	missing := !host.Exists(list)
 	if missing {
-		// A header is not there, and with this clang goes on behind it in the same way and gives the list.
+		// A header is not there, or a file of `#embed`, of which clang says nothing where it lists what it
+		// reads. So it is asked once for what is missing, and once more for the list, for which it goes on
+		// behind such a line.
+		plain, err := host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-fsyntax-only", "-fno-caret-diagnostics", f.Path}))
+		if err == nil {
+			found = notThere(mistakes(untilMissing(plain.Stderr)))
+		}
+		for _, m := range found {
+			absent = append(absent, m.missing())
+		}
 		host.RunWithout(takenAway, clang.Path, joined(look, []string{"-Xclang", "-MG", f.Path}))
 	}
 	if !host.Exists(list) {
 		return []diag.Diagnostic{gaveUp(f, CommandLine(clang.Path, asked), "")}
 	}
-	if found := p.readElsewhere(opts, program, f, again.Stderr, list, missing); len(found) > 0 {
-		return found
+	if elsewhere := p.readElsewhere(opts, program, f, again.Stderr, list, missing, absent); len(elsewhere) > 0 {
+		return elsewhere
+	}
+	if missing {
+		// The list is that of another run than the messages, and a C file can tell the two apart. So
+		// nothing is shown but the name of a file that is missing, where the list has it as well.
+		rule, err := host.ReadFile(list)
+		if err != nil {
+			return fileError("cannot read `"+list+"`", err)
+		}
+		found, out.Stderr = named(found, filesRead(rule)), ""
+	} else {
+		found = mistakes(behindFolders(again.Stderr))
 	}
 	diags := []diag.Diagnostic{}
 	reached := map[source.Span]bool{}
 	follows := false
-	said := behindFolders(again.Stderr)
-	found := mistakes(said)
-	if missing {
-		// clang says nothing of a missing file of `#embed` where it lists what it reads.
-		found = mistakes(untilMissing(said))
-		plain, err := host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-fsyntax-only", "-fno-caret-diagnostics", f.Path}))
-		if err == nil {
-			found = joinedMistakes(notThere(mistakes(untilMissing(plain.Stderr))), found)
-		}
-		out.Stderr = ""
-	}
 	if len(found) == 0 {
 		// Some mistakes show only where code is made: a function that is always inlined and asks for an
 		// instruction which the processor may lack. What clang said then is told by the lines that it
@@ -463,11 +464,9 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 // noSuchFile stands behind the name in what clang says of a file that is not there: `'x.h' file not found`.
 const noSuchFile = "' file not found"
 
-// untilMissing returns what clang says up to the first file that it does not find, and with that. It is for
-// a run that gave no list of what it read, since a header is missing. The list is then that of a run which
-// goes on behind such a header, and the two read the same files up to there. Behind it this one may read a
-// file that is in no list: clang looks for one with nearly the name, and goes on in what it finds. A message
-// could show a piece of that.
+// untilMissing returns what clang says up to the first file that it does not find, and with that. Behind it
+// clang may read a file that no one named: it looks for one with nearly the name, and goes on in what it
+// finds.
 func untilMissing(said string) string {
 	at := strings.Index(said, noSuchFile)
 	if at < 0 {
@@ -482,11 +481,40 @@ func isMissing(m cMistake) bool {
 	return !m.note && strings.HasPrefix(m.text, "'") && strings.Contains(m.text, noSuchFile)
 }
 
-// notThere returns the mistakes about files that are not there.
+// missing returns the name of the file that is not there, as clang says it.
+func (m cMistake) missing() string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(m.text, "'"), noSuchFile)
+	return name
+}
+
+// notOpened stands before the path in what clang says of a file that is there and that it cannot read:
+// `cannot open file '/home/jo/x.h': Permission denied`.
+const notOpened = "cannot open file '"
+
+// named returns the mistakes about files whose names are in a list of what clang read.
+func named(found []cMistake, list []string) []cMistake {
+	kept := []cMistake{}
+	for _, m := range found {
+		is := false
+		text := asListed(strings.TrimPrefix(m.text, "'"))
+		path, closed := strings.CutPrefix(m.text, notOpened)
+		path = asListed(path[:max(strings.LastIndex(path, "': "), 0)])
+		for _, name := range list {
+			name = asListed(name)
+			is = is || strings.HasPrefix(text, name+noSuchFile) || closed && (path == name || strings.HasSuffix(path, "/"+name))
+		}
+		if is {
+			kept = append(kept, m)
+		}
+	}
+	return kept
+}
+
+// notThere returns the mistakes about files that are not there, or that clang cannot open.
 func notThere(said []cMistake) []cMistake {
 	found := []cMistake{}
 	for _, m := range said {
-		if isMissing(m) {
+		if isMissing(m) || !m.note && strings.HasPrefix(m.text, notOpened) {
 			found = append(found, m)
 		}
 	}
@@ -502,7 +530,8 @@ func (p *pages) lacks(program mir.Program, f mir.CFile, m cMistake, folders []st
 	if kind == "" {
 		return lacking{}
 	}
-	name, rest, _ := strings.Cut(m.text[1:], noSuchFile)
+	name := m.missing()
+	_, rest, _ := strings.Cut(m.text, noSuchFile)
 	m.path = p.holder(f, m)
 	l := lacking{kind: kind, name: name, in: m.path, angled: strings.HasPrefix(behind, "<")}
 	end := 0
@@ -539,7 +568,7 @@ func (p *pages) holder(f mir.CFile, m cMistake) string {
 // not be read, so it is not offered.
 func (p *pages) offered(program mir.Program, m cMistake, name string) bool {
 	within := !filepath.IsAbs(name) && !strings.Contains("/"+name+"/", "/../")
-	return within || inTree(program, filepath.Join(filepath.Dir(m.path), name))
+	return within || inTree(program, beside(m.path, name))
 }
 
 func isSign(r rune) bool {
@@ -813,7 +842,7 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 		if on.WASI {
 			who, where = "runtime of WebAssembly", "in a module that is run where the runtime has it"
 		}
-		d.Notes = append(d.Notes, "not every "+who+" has `"+feature+"`, and the program is made for all of them")
+		d.Notes = append(d.Notes, "a function of C is made for what every "+who+" has, and for what an attribute `target` of its own adds to that or takes away")
 		d.Help = append(d.Help, "write `__attribute__((target(\""+feature+"\")))` before the function that calls it, or add `"+feature+"` behind a comma to the names that stand there already, and call that function only "+where)
 	}
 	switch m.absent.kind {
@@ -830,11 +859,17 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 func (p *pages) noFile(program mir.Program, m cMistake, d diag.Diagnostic) diag.Diagnostic {
 	d.Message, d.Primary.Text = notFoundAs("file", m.absent)
 	from := filepath.Base(m.absent.in)
-	beside := filepath.Join(filepath.Dir(m.absent.in), m.absent.name)
+	beside := beside(m.absent.in, m.absent.name)
 	switch {
 	case host.IsDirectory(beside) && inTree(program, beside):
 		d.Notes = append(d.Notes, "`"+m.absent.name+"` is a folder, and only a file can be put into the program")
 		d.Help = append(d.Help, "name a file of the folder")
+		return d
+	case host.Exists(beside) && inTree(program, beside) && !m.absent.angled && m.absent.macro == "":
+		d.Primary.Text = "clang cannot open the file of this name"
+		if _, err := host.ReadSource(beside); err != nil {
+			d.Notes = append(d.Notes, "the file is there, and cannot be read: "+err.Error())
+		}
 		return d
 	case host.Exists(beside) && inTree(program, beside):
 		// clang would have found it but for the brackets, which may stand in a macro.
@@ -843,6 +878,12 @@ func (p *pages) noFile(program mir.Program, m cMistake, d diag.Diagnostic) diag.
 	}
 	d.Help = append(d.Help, "write the path from the folder of `"+from+"` on, and put the file there where the program does not have it yet")
 	return d
+}
+
+// beside returns the path of a file that another one names, as clang opens it: a `..` in the name leads above
+// the folder that really lies there, where the element before it is a link.
+func beside(path string, name string) string {
+	return filepath.Dir(path) + string(filepath.Separator) + name
 }
 
 // notFoundAs returns the message and the label for a file that is not there. what is the word for it.
