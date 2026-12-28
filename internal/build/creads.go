@@ -414,7 +414,7 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 			}}
 		}
 		if at, err := climbed(path); err == nil && outsideOwn(program, folders, at, entered) {
-			if missing && !host.Exists(path) {
+			if missing && !host.Exists(path) && !perhapsMisspelt(path) {
 				files.absent = append(files.absent, path)
 				continue
 			}

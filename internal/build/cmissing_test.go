@@ -82,6 +82,15 @@ func TestLongLines(t *testing.T) {
 	}
 }
 
+// TestManyLinesOfOneNumber finds a line among thousands that a `#line` gives the same number, each of which goes on
+// over all those behind it.
+func TestManyLinesOfOneNumber(t *testing.T) {
+	text := "/*\n" + strings.Repeat("#line 5 \"x\" \\\n", 1<<16) + "*/\n#line 5 \"x\"\n#include \"a.h\"\n"
+	if d, is := lineOf(step{path: "a.c", called: "x", line: 5, kind: "include", name: "a.h"}, text); !is || d.line != 1<<16+4 {
+		t.Errorf("got line %d", d.line)
+	}
+}
+
 // TestAsking finds the line with an `#embed` that asks for a file which is not there.
 func TestAsking(t *testing.T) {
 	root := t.TempDir()
@@ -191,6 +200,7 @@ func TestAskedFor(t *testing.T) {
 		"there, and not to be read":                    {[]step{{path: a, name: "own.h"}}, []int{0}},
 		"in no file that was read":                     {[]step{{path: "/etc/word", name: "own.h", angled: true}}, []int{}},
 		"in one that is named as another one that was": {[]step{{path: `\usr/include/stdio.h`, name: "own.h", angled: true}, {path: ".//usr/include/stdio.h", name: "own.h", angled: true}}, []int{}},
+		"with a dot beside one that is there":          {[]step{{path: a, name: "own.h", angled: true, into: "x"}, {path: a, name: "./own.h", angled: true}, {path: lib, name: "own.h", kind: "include_next"}}, []int{2}},
 		"with another sign beside one that is there":   {[]step{{path: a, name: "own.h", angled: true, into: "x"}, {path: a, name: "own.h", angled: true}, {path: a, name: `.\own.h`}}, []int{2}},
 	} {
 		if got := askedFor(c.taken, read, "own.h"); !reflect.DeepEqual(got, c.want) {
@@ -212,7 +222,9 @@ func TestLineOf(t *testing.T) {
 		{"#line 70 \"a.y\"\n\n#include A\n", step{called: "a.y", line: 71, kind: "include", name: "a.h"}, 3},
 		{"#line 3\n#include \"b.h\"\n#include \"a.h\"\n#include \"a.h\"\n", step{line: 4, kind: "include", name: "a.h"}, 3},
 		{"#include \"a.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 1},
-		{"#include A\n#include \"a.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 2},
+		{"#include A\n#include \"a.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 0},
+		{"#line 5 \"p.y\"\n#include A\n#line 5 \"p.y\"\n#include \"a.h\"\n", step{called: "p.y", line: 5, kind: "include", name: "a.h"}, 4},
+		{"#line 5 \"p.y\"\n#include A\n#line 5 \"p.y\"\n#include B\n", step{called: "p.y", line: 5, kind: "include", name: "a.h"}, 0},
 		{"#include A\n#include \"b.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 1},
 		{"#include A\n#include B\n", step{line: 9, kind: "include", name: "a.h"}, 0},
 		{"#line 5 \"src\\\\parse.y\"\nint a;\n#include A\n#include B\n", step{called: `src\parse.y`, line: 6, kind: "include", name: "a.h"}, 3},

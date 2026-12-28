@@ -157,8 +157,8 @@ func raw(line string) bool {
 // closerOf returns what ends a raw text, of which text starts with the quote: `)x"` for `"x(`. It is empty where
 // no such text starts there.
 func closerOf(text string) string {
-	between, _, opens := strings.Cut(text[1:], "(")
-	if !opens || len(between) > 16 || strings.ContainsAny(between, " )\\\"\t\n\v\f") {
+	between, _, opens := strings.Cut(text[1:min(len(text), 18)], "(")
+	if !opens || strings.ContainsAny(between, " )\\\"\t\n\v\f") {
 		return ""
 	}
 	return ")" + between + "\""
@@ -296,7 +296,11 @@ func pieceOf(behind string) string {
 // asListed returns the name of a file as clang writes it in its list: with a `/` for each backslash, and
 // without a `./` at the start, which some of the names there have all the same.
 func asListed(name string) string {
-	name = strings.ReplaceAll(name, `\`, "/")
+	return withoutDot(strings.ReplaceAll(name, `\`, "/"))
+}
+
+// withoutDot returns the name of a file without a `./` at its start, which leads nowhere.
+func withoutDot(name string) string {
 	for len(name) > 2 && strings.HasPrefix(name, "./") {
 		name = strings.TrimLeft(name[2:], "/")
 	}
@@ -485,7 +489,7 @@ func askedFor(taken []step, read []string, name string) []int {
 	inFolders := map[string]bool{} // the names, as they are written, of which clang found a file in its folders
 	for _, s := range taken {
 		if s.kind != "include_next" && s.throughFolder() {
-			inFolders[s.name] = true
+			inFolders[withoutDot(s.name)] = true
 		}
 	}
 	asked, there := []int{}, []int{}
@@ -495,7 +499,7 @@ func askedFor(taken []step, read []string, name string) []int {
 		if asListed(s.name) != name || s.into != "" || !among[s.path] {
 			continue
 		}
-		if s.kind != "include_next" && (inFolders[s.name] || !s.angled && host.Exists(beside(s.path, s.name))) {
+		if s.kind != "include_next" && (inFolders[withoutDot(s.name)] || !s.angled && host.Exists(beside(s.path, s.name))) {
 			there = append(there, i)
 			continue
 		}
@@ -511,39 +515,58 @@ func askedFor(taken []step, read []string, name string) []int {
 func lineOf(s step, text string) (directive, bool) {
 	part := source.New(s.path, text)
 	numbers := renumbered(part, s.called, s.line, s.path)
-	numbers = append(numbers, s.line)
-	for _, n := range numbers {
+	if !slices.Contains(numbers, s.line) {
+		numbers = append(numbers, s.line)
+	}
+	named, put := []directive{}, []directive{} // the lines with the name itself, and those with a macro
+	for _, n := range numbers[:min(len(numbers), 8)] {
 		if n < 1 || n > part.LineCount() {
 			continue
 		}
 		start := part.LineStart(n)
 		if d, is, _, _ := lineAt(s.path, text[start:]); is && d.line == 1 && d.fits(s) {
 			d.line, d.from, d.to, d.at, d.end = n, d.from+start, d.to+start, d.at+start, d.end+start
-			return d, true
+			named, put = d.among(named, put)
 		}
 	}
-	named, put := []directive{}, []directive{}
+	if len(named) > 0 {
+		return named[0], true
+	}
+	if len(put) == 1 {
+		return put[0], true
+	}
+	// A comment that starts on a line before it may end on the one that is meant.
+	called := map[int]bool{}
+	for _, n := range numbers {
+		called[n] = true
+	}
+	all := []directive{}
 	for _, d := range directives(s.path, text) {
-		if !d.fits(s) {
-			continue
-		}
-		if slices.Contains(numbers, d.line) {
-			return d, true // a comment that started on a line before it ends on this one
-		}
-		if name, _ := nameIn(d.behind); name != "" {
-			named = append(named, d)
-		} else {
-			put = append(put, d)
+		if d.fits(s) {
+			all = append(all, d)
+			if called[d.line] {
+				named, put = d.among(named, put)
+			}
 		}
 	}
-	// A `#line` may take its number from a macro. Where only one line can be meant, it is that one.
-	if len(named) == 0 {
-		named = put
+	switch {
+	case len(named) > 0:
+		return named[0], true
+	case len(all) == 1:
+		// A `#line` may take its number from a macro, and only one line can be meant.
+		return all[0], true
 	}
-	if len(named) != 1 {
-		return directive{}, false
+	return directive{}, false
+}
+
+// among adds a line to those with the name of a file, or to those with a macro in its place.
+func (d directive) among(named []directive, put []directive) ([]directive, []directive) {
+	if name, _ := nameIn(d.behind); name != "" {
+		named = append(named, d)
+	} else {
+		put = append(put, d)
 	}
-	return named[0], true
+	return named, put
 }
 
 // fits reports whether a line may be the one with which a step was taken.
@@ -792,6 +815,9 @@ func (l lacking) near(program mir.Program, folders []string) string {
 			// It may lead anywhere, and a C file may not read what is neither the program's nor the system's.
 			continue
 		}
+		if l.line.kind == "embed" {
+			continue // clang looks for one in none of the folders
+		}
 		for _, folder := range folders {
 			if isFile(folder + string(filepath.Separator) + name) {
 				return name
@@ -873,6 +899,11 @@ func installed(header string, d diag.Diagnostic, on target.Target) diag.Diagnost
 		d.Help = append(d.Help, "where the header belongs to a library, put the source of the library, with its headers, into the folder of the package")
 	default:
 		d.Help = append(d.Help, installsHeader(header)...)
+	}
+	if filepath.IsAbs(header) {
+		d.Notes = append(d.Notes, "a path that starts with `/` leads to one place alone, and clang looks for the file in no folder")
+		d.Help = append(d.Help, "write the name that the header has below its folder, as in `#include <x.h>`, and name the folder when you build where the system has it elsewhere: `cb build --c-include=FOLDER`")
+		return d
 	}
 	d.Help = append(d.Help, "where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`")
 	return d

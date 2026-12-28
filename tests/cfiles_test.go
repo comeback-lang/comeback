@@ -423,7 +423,7 @@ func TestCFiles(t *testing.T) {
 		for name, c := range map[string][3]string{
 			"twice":       {"#include <own.h>\n#include \"in/two.h\"\n", "error[E1115]: the header `own.h` was not found\n  at a.c:1:10\n", "  at in/two.h:2:10\n  |\n2 | #include <own.h>\n  |          ~~~~~~~ it is asked for here too\n"},
 			"next":        {"#include \"in/next.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at in/next.h:1:15\n", "help: where the header lies in a folder of its own"},
-			"of a system": {"#include \"/usr/include/nowhere.h\"\n#include \"nowhere.h\"\n", "error[E1115]: the header `/usr/include/nowhere.h` was not found\n  at a.c:1:10\n", "help: where the header lies in a folder of its own"},
+			"of a system": {"#include \"/usr/include/nowhere.h\"\n#include \"nowhere.h\"\n", "error[E1115]: the header `/usr/include/nowhere.h` was not found\n  at a.c:1:10\n", "help: write the name that the header has below its folder"},
 			"a tab":       {"#include \"in\t2/a.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at in\t2/a.h:2:10\n", "help: where the header lies in a folder of its own"},
 			"no folder":   {"#include \"in.\"\n", "error[E1115]: the header `in.` was not found\n  at a.c:1:10\n", "clang finds no file of this name\n  |\nnote: `a.c` is"},
 			"a tool":      {"#line 5 \"in\\\\a.y\"\nint i;\n#line 5 \"in\\\\a.y\"\n#include \"nowhere.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at a.c:4:10\n", "help: where the header lies in a folder of its own"},
