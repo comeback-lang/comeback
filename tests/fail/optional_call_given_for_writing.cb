@@ -1,0 +1,23 @@
+package main
+
+// No variable holds what the call returns, so there is nothing to lend.
+
+func find(name string) int? {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func double(n inout int) {
+	n *= 2
+}
+
+func twice(name string) int? {
+	double(find(name))
+	return 0
+}
+
+func main() {
+	println(twice("abc") or { 0 })
+}

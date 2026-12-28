@@ -2996,6 +2996,9 @@ func (c *checker) shiftOf(node int32, op syntax.Kind, x operand, y operand) oper
 		if T.IsUntyped(y.typ) {
 			c.convertUntyped(&y, types.Uint)
 		}
+	case c.wraps(y.typ) && T.IsInteger(c.inside(y.typ)):
+		c.mayBeAbsent(y, "a shift count must be an integer, and `"+c.text(y.node)+"` "+c.lost(y.typ), true)
+		return invalid()
 	case !T.IsInteger(y.typ):
 		return bad(y.node, "a shift count must be an integer, and `"+c.text(y.node)+"` is "+c.describe(y), "this says how many bits to shift by", []string{})
 	case T.IsUntyped(y.typ):
@@ -3030,6 +3033,10 @@ func (c *checker) shiftOf(node int32, op syntax.Kind, x operand, y operand) oper
 			return invalid()
 		}
 		return operand{mode: modeConst, typ: typ, val: constant.MakeInt(r)}
+	}
+	if c.wraps(x.typ) && T.IsInteger(c.inside(x.typ)) {
+		c.mayBeAbsent(x, "only integers can be shifted, and `"+c.text(x.node)+"` "+c.lost(x.typ), true)
+		return invalid()
 	}
 	if !T.IsInteger(x.typ) {
 		return bad(x.node, "only integers can be shifted, and `"+c.text(x.node)+"` is "+c.describe(x), "`"+text+"` moves the bits of this value", []string{})
@@ -3196,6 +3203,12 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		}
 	}
 	impossible := func() operand {
+		if c.wraps(x.typ) && !c.wraps(target) && c.inside(x.typ) != types.Invalid && T.ConvertibleTo(c.inside(x.typ), target) {
+			y := x
+			y.node = arg
+			c.mayBeAbsent(y, "`"+c.text(node)+"` converts `"+c.text(arg)+"`, which "+c.lost(x.typ), false)
+			return invalid()
+		}
 		d := diag.Diagnostic{
 			Code:    diag.InvalidConversion,
 			Message: "`" + c.text(arg) + "`, which is " + c.describe(x) + ", cannot be converted to `" + c.typeName(target) + "`",

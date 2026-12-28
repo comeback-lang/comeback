@@ -1,0 +1,12 @@
+error[E0410]: `&names` lends `names` for writing, but the parameter `names` is read only
+  at fail/optional_only_read_is_lent.cb:11:6
+   |
+10 | func more(names []string?) {
+   |           ~~~~~ `names` is declared in the default mode, which borrows it for reading
+11 |     add(&names)
+   |         ^^^^^^ this would change what the caller lent
+   |
+note: a `[]string?` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `names inout []string?`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

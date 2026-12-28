@@ -1,0 +1,31 @@
+package main
+
+// The value that the optional may hold has the method, and the optional has none.
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) Step() {
+	c.n++
+}
+
+type Stepper interface {
+	inout Step()
+}
+
+func run(s inout Stepper) {
+	s.Step()
+}
+
+func start(c inout Counter?) {
+	run(&c)
+}
+
+func main() {
+	var c Counter? = Counter{1}
+	start(&c)
+	if d := c {
+		println(d.n)
+	}
+}

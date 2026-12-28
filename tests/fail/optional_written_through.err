@@ -7,7 +7,8 @@ error[E0502]: `p.x` reads from `p`, which may be absent
    |         ^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
 
 error[E0502]: `p.at` reads from `p`, which may be absent
   at fail/optional_written_through.cb:22:3
@@ -19,7 +20,8 @@ error[E0502]: `p.at` reads from `p`, which may be absent
    |         ^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
 
 error[E0502]: `p.x` reads from `p`, which may be absent
   at fail/optional_written_through.cb:23:3
@@ -31,7 +33,8 @@ error[E0502]: `p.x` reads from `p`, which may be absent
    |         ^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
 
 error[E0502]: `p.Right` reads from `p`, which may be absent
   at fail/optional_written_through.cb:24:3
@@ -43,7 +46,8 @@ error[E0502]: `p.Right` reads from `p`, which may be absent
    |         ^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
 
 error[E0502]: `p.x` reads from `p`, which may be absent
   at fail/optional_written_through.cb:25:11

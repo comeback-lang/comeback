@@ -1,0 +1,21 @@
+package main
+
+// An `or` under the `&` lends the value where it is.
+
+type Shelf struct {
+	names []string?
+}
+
+func add(names inout var []string, name string) {
+	names = append(names, name)
+}
+
+func put(s inout Shelf, name string) {
+	add(&s.names, name)
+}
+
+func main() {
+	s := Shelf{[]string{"a"}}
+	put(&s, "b")
+	println(len(s.names or { []string{} }))
+}

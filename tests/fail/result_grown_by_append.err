@@ -1,0 +1,16 @@
+error[E0502]: `append` adds to a slice, and `found` may hold an error
+  at fail/result_grown_by_append.cb:18:17
+   |
+17 |     found := words(text)
+   |     ~~~~~ `found` is declared here, as a `[]string ! Bad`
+18 |     found = append(found, "more")
+   |                    ^^^^^ this is a `[]string ! Bad`: a `[]string`, or an error of type `Bad`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `found or { ... }` gives a value to use in its place, and `if v := found { ... }` runs only when the value is there
+help: to pass the error on to the caller, write `or return` where `found` is declared
+   |
+17 |     found := words(text) or return
+   |                          +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

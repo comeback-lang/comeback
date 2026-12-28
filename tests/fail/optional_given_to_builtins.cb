@@ -1,0 +1,31 @@
+package main
+
+// Each builtin asks for what the optional may hold.
+
+type Shelf struct {
+	names []string?
+	sizes map[string]int?
+}
+
+func read(s Shelf, n int?, name string) int? {
+	println(len(s.names), cap(s.names), len(s.sizes))
+	println(min(n, 3), max(3, n))
+	some := []string{"a", "b"}
+	println(copy(some, s.names))
+	some = append(some, s.names...)
+	made := make([]int, n)
+	return len(some) + len(made)
+}
+
+func write(s inout Shelf, name string) {
+	println(copy(s.names, []string{"a"}))
+	clear(s.names)
+	delete(s.sizes, name)
+	println(pop(&s.names) == none)
+}
+
+func main() {
+	s := Shelf{none, none}
+	println(read(s, 1, "a") == none)
+	write(&s, "a")
+}

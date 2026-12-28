@@ -1,0 +1,9 @@
+package main
+
+// Unwrapped, it would be no number either: that is what the message is about.
+
+func main() {
+	var name string? = "a"
+	name++
+	println(name or { "" })
+}

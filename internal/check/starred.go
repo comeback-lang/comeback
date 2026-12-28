@@ -106,6 +106,12 @@ func (c *checker) starShape(d *diag.Diagnostic, node int32, t types.Type, op str
 	return false
 }
 
+// holdsShape reports whether an argument of a builtin function is an optional or a result, where
+// the value that it may hold would do. op and such are those of starShape.
+func (c *checker) holdsShape(x operand, op string, such string) bool {
+	return x.mode != modeInvalid && x.mode != modeNone && c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.shapeOf(c.inside(x.typ), op, such)
+}
+
 // shapeOf reports whether a value of a type would do as the argument of a builtin function. op and such are
 // those of starShape.
 func (c *checker) shapeOf(t types.Type, op string, such string) bool {

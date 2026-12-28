@@ -1,0 +1,142 @@
+error[E0502]: `len` cannot be applied to `s.names`, which may be absent
+  at fail/optional_given_to_builtins.cb:11:14
+   |
+11 |     println(len(s.names), cap(s.names), len(s.sizes))
+   |                 ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value
+help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `cap` cannot be applied to `s.names`, which may be absent
+  at fail/optional_given_to_builtins.cb:11:28
+   |
+11 |     println(len(s.names), cap(s.names), len(s.sizes))
+   |                               ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value
+help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `len` cannot be applied to `s.sizes`, which may be absent
+  at fail/optional_given_to_builtins.cb:11:42
+   |
+11 |     println(len(s.names), cap(s.names), len(s.sizes))
+   |                                             ^^^^^^^ this is a `map[string]int?`: a `map[string]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &s.sizes or return` leaves the function when there is no value
+help: or write `if v := &s.sizes { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `min` compares numbers or strings, and `n` may be absent
+  at fail/optional_given_to_builtins.cb:12:14
+   |
+10 | func read(s Shelf, n int?, name string) int? {
+   |                    ~ `n` is declared here, as an `int?`
+11 |     println(len(s.names), cap(s.names), len(s.sizes))
+12 |     println(min(n, 3), max(3, n))
+   |                 ^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+12 |     println(min(n or return, 3), max(3, n))
+   |                   +++++++++
+
+error[E0502]: `max` compares numbers or strings, and `n` may be absent
+  at fail/optional_given_to_builtins.cb:12:28
+   |
+10 | func read(s Shelf, n int?, name string) int? {
+   |                    ~ `n` is declared here, as an `int?`
+11 |     println(len(s.names), cap(s.names), len(s.sizes))
+12 |     println(min(n, 3), max(3, n))
+   |                               ^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+12 |     println(min(n, 3), max(3, n or return))
+   |                                 +++++++++
+
+error[E0502]: `copy` cannot copy from `s.names`, which may be absent
+  at fail/optional_given_to_builtins.cb:14:21
+   |
+14 |     println(copy(some, s.names))
+   |                        ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value
+help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `s.names...` cannot be added to a `[]string`: it may be absent
+  at fail/optional_given_to_builtins.cb:15:22
+   |
+15 |     some = append(some, s.names...)
+   |                         ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: the length given to `make` must be an integer, and `n` may be absent
+  at fail/optional_given_to_builtins.cb:16:22
+   |
+10 | func read(s Shelf, n int?, name string) int? {
+   |                    ~ `n` is declared here, as an `int?`
+  ...
+16 |     made := make([]int, n)
+   |                         ^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+16 |     made := make([]int, n or return)
+   |                           +++++++++
+
+error[E0502]: `copy` writes into a slice, and `s.names` may be absent
+  at fail/optional_given_to_builtins.cb:21:15
+   |
+21 |     println(copy(s.names, []string{"a"}))
+   |                  ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `clear` empties a map or zeroes a slice, and `s.names` may be absent
+  at fail/optional_given_to_builtins.cb:22:8
+   |
+22 |     clear(s.names)
+   |           ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `delete` removes an entry from a map, and `s.sizes` may be absent
+  at fail/optional_given_to_builtins.cb:23:9
+   |
+23 |     delete(s.sizes, name)
+   |            ^^^^^^^ this is a `map[string]int?`: a `map[string]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.sizes or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.sizes { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `pop` takes the last element out of a slice, and `s.names` may be absent
+  at fail/optional_given_to_builtins.cb:24:15
+   |
+24 |     println(pop(&s.names) == none)
+   |                  ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to lend the value where it is there, borrow it first: `if v := &s.names { ... }`, and pass `&v`
+help: to leave the function when there is no value, write `or return`
+   |
+24 |     println(pop(&s.names or return) == none)
+   |                          +++++++++
+
+cb: found 12 errors; run `cb explain E0502` to read more about the first

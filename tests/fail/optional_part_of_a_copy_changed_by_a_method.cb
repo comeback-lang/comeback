@@ -1,0 +1,28 @@
+package main
+
+// `(p or return).inner.Step()` would step a copy.
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) Step() {
+	c.n++
+}
+
+type Pair struct {
+	inner Counter
+	other int
+}
+
+func step(p inout Pair?) {
+	p.inner.Step()
+}
+
+func main() {
+	var p Pair? = Pair{Counter{1}, 2}
+	step(&p)
+	if q := p {
+		println(q.inner.n)
+	}
+}

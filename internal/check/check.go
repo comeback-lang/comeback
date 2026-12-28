@@ -1717,7 +1717,6 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.wantedVars()
 	c.unusedImports()
 	c.fixAtDeclarations()
-	c.noFixOfWrites()
 	c.settleInstances()
 	c.adoptAll()
 	c.tellWithheld()

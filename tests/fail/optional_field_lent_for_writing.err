@@ -1,0 +1,14 @@
+error[E0502]: `s.names` may be absent, but parameter `names` of `add` is `[]string`
+  at fail/optional_field_lent_for_writing.cb:14:7
+   |
+14 |     add(&s.names, name)
+   |          ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to lend the value where it is there, borrow it first: `if v := &s.names { ... }`, and pass `&v`
+help: to leave the function when there is no value, write `or return`
+   |
+14 |     add(&s.names or return, name)
+   |                  +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

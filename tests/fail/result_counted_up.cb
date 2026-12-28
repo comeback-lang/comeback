@@ -1,0 +1,24 @@
+package main
+
+// Nothing at `n++` can say what happens without a value, so the declaration says it.
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func next(text string) int ! Bad {
+	n := size(text)
+	n++
+	return n
+}
+
+func main() {
+	println(next("abc") or { 0 })
+}

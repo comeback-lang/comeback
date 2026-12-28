@@ -1,0 +1,36 @@
+error[E0502]: `s.size` reads from `s`, which may be absent
+  at fail/optional_only_read_is_written_through.cb:19:2
+   |
+18 | func change(s Shelf?) {
+   |             ~ `s` is declared here, as a `Shelf?`
+19 |     s.size = 4
+   |     ^ this is a `Shelf?`: a `Shelf`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `s` is only read here: to change the caller's value, declare the parameter `inout`: `s inout Shelf?`; the caller then passes it with `&`
+
+error[E0502]: `s.Grow` reads from `s`, which may be absent
+  at fail/optional_only_read_is_written_through.cb:20:2
+   |
+18 | func change(s Shelf?) {
+   |             ~ `s` is declared here, as a `Shelf?`
+19 |     s.size = 4
+20 |     s.Grow()
+   |     ^ this is a `Shelf?`: a `Shelf`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `s` is only read here: to change the caller's value, declare the parameter `inout`: `s inout Shelf?`; the caller then passes it with `&`
+
+error[E0502]: `s.size` reads from `s`, which may be absent
+  at fail/optional_only_read_is_written_through.cb:21:10
+   |
+18 | func change(s Shelf?) {
+   |             ~ `s` is declared here, as a `Shelf?`
+  ...
+21 |     double(&s.size)
+   |             ^ this is a `Shelf?`: a `Shelf`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `s` is only read here: to change the caller's value, declare the parameter `inout`: `s inout Shelf?`; the caller then passes it with `&`
+
+cb: found 3 errors; run `cb explain E0502` to read more about the first

@@ -1,0 +1,17 @@
+package main
+
+// The second assignment needs the text that is there, and the test for `none` takes the
+// optional whole, so the fix is a borrow before the statement.
+
+func label(name string?) string? {
+	text := name
+	text += "!"
+	if text == none {
+		println("no name")
+	}
+	return text
+}
+
+func main() {
+	println(label("a") or { "" })
+}

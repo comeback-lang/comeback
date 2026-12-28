@@ -1,0 +1,24 @@
+package main
+
+// Both uses are right for the slice itself, so the `or return` goes to the declaration.
+
+type Bad struct {
+	at int
+}
+
+func words(text string) []string ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return []string{text}
+}
+
+func more(text string) []string ! Bad {
+	found := words(text)
+	found = append(found, "more")
+	return found
+}
+
+func main() {
+	println(len(more("a") or { []string{} }))
+}

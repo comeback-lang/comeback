@@ -1,0 +1,30 @@
+package main
+
+// `(p or return).x = 4` would change what the `or` yields, and not `p`.
+
+type Bad struct {
+	at int
+}
+
+type Point struct {
+	x int
+	y int
+}
+
+func point(text string) Point ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return Point{len(text), 0}
+}
+
+func moved(text string) Point ! Bad {
+	p := point(text)
+	p.x = 4
+	return p
+}
+
+func main() {
+	p := moved("a") or { Point{0, 0} }
+	println(p.x, p.y)
+}

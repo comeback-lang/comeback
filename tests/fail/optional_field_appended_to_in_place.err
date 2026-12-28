@@ -1,0 +1,12 @@
+error[E0502]: `append` adds to a slice, and `s.names` may be absent
+  at fail/optional_field_appended_to_in_place.cb:10:19
+   |
+10 |     s.names = append(s.names, name)
+   |                      ^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+help: a slice of elements that may each be absent is written `[](string?)`: `[]string?` is one slice, or nothing
+
+cb: found 1 error; run `cb explain E0502` to read more about it

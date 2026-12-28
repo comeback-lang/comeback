@@ -1,0 +1,17 @@
+package main
+
+// Two things are missing, and one fix writes both.
+
+func double(n inout int) {
+	n *= 2
+}
+
+func twice(start int?) int? {
+	found := start
+	double(found)
+	return found
+}
+
+func main() {
+	println(twice(3) or { 0 })
+}

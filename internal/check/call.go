@@ -1144,6 +1144,10 @@ func (c *checker) size(node int32, what string) int64 {
 		}
 		return int64(v.Uint64())
 	}
+	if c.holdsShape(x, "`make`", "~int") {
+		c.mayBeAbsent(x, "the "+what+" given to `make` must be an integer, and `"+c.text(node)+"` "+c.lost(x.typ), false)
+		return -1
+	}
 	if !T.IsInteger(x.typ) {
 		c.badShape(node, x.typ, "the "+what+" given to `make` must be an integer, and `"+c.text(node)+"` is "+c.describe(x), "not an integer", []string{}, []string{}, "`make`", "~int")
 		return -1
@@ -1255,6 +1259,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if x.mode == modeInvalid {
 			return invalid()
 		}
+		if c.holdsShape(x, "`"+name+"`", "~[]int") {
+			c.mayBeAbsent(x, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which "+c.lost(x.typ), false)
+			return invalid()
+		}
 		measured, lacking := x.typ, ""
 		if T.Under(c.leading(x.typ)) == types.KindParam {
 			// Types that are built differently, each with a length of its own.
@@ -1326,6 +1334,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return invalid()
 		}
 		into, from := dst.typ, src.typ
+		if c.holdsShape(dst, "`copy`", "~[]int") {
+			c.changesAbsent(dst, "`copy` writes into a slice, and `"+c.text(arg(0))+"` "+c.lost(into))
+			return invalid()
+		}
 		if T.Under(dst.typ) != types.KindSlice {
 			return c.badShape(arg(0), into, "`copy` writes into a slice, and `"+c.text(arg(0))+"` is "+c.describe(dst), "not a slice", []string{}, []string{}, "`copy`", "~[]int")
 		}
@@ -1333,6 +1345,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return invalid()
 		}
 		elem := T.Elem(dst.typ)
+		if c.holdsShape(src, "`copy` from", "~[]"+c.typeName(elem)) {
+			c.mayBeAbsent(src, "`copy` cannot copy from `"+c.text(arg(1))+"`, which "+c.lost(from), false)
+			return invalid()
+		}
 		switch {
 		case T.Under(src.typ) == types.KindSlice && T.Elem(src.typ) == elem:
 			d, s, e := c.text(arg(0)), c.text(arg(1)), c.indexed(arg(1))
@@ -1360,6 +1376,11 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return invalid()
 		}
 		emptied := m.typ
+		if c.holdsShape(m, "`delete`", "~map[string]int") {
+			c.rest(n.B, 1)
+			c.changesAbsent(m, "`delete` removes an entry from a map, and `"+c.text(arg(0))+"` "+c.lost(emptied))
+			return invalid()
+		}
 		if T.Under(m.typ) != types.KindMap {
 			key := c.expr(arg(1))
 			help := c.removeHelp(m.typ, arg(0), key, c.text(arg(1)))
@@ -1390,6 +1411,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return invalid()
 		}
 		cleared := x.typ
+		if c.holdsShape(x, "`clear`", "~[]int") {
+			c.changesAbsent(x, "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` "+c.lost(cleared))
+			return invalid()
+		}
 		if k := T.Under(x.typ); k != types.KindMap && k != types.KindSlice {
 			notes, help := c.clearHelp(x.typ, arg(0))
 			return c.badShape(arg(0), cleared, "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", notes, help, "`clear`", "~[]int")
@@ -1521,6 +1546,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		allConst := true
 		for i, x := range args {
 			if x.mode == modeInvalid || acc.mode == modeInvalid {
+				return invalid()
+			}
+			if c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && T.Ordered(c.inside(x.typ)) {
+				c.mayBeAbsent(x, "`"+name+"` compares numbers or strings, and `"+c.text(x.node)+"` "+c.lost(x.typ), false)
 				return invalid()
 			}
 			if !T.Ordered(x.typ) {
@@ -1793,9 +1822,11 @@ func (c *checker) appendCall(node int32) operand {
 			[]string{"a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer"},
 			help)
 	}
+	back := target != 0 && c.samePlace(target, first)
+	absent := s.mode != modeMapEntry && c.holdsShape(s, "`append`", "~[]int")
 	switch s.mode {
 	case modeVar, modeMapEntry:
-		if target != 0 && c.samePlace(target, first) && c.appendFromZero(first, s) {
+		if back && c.appendFromZero(first, s) {
 			c.rest(n.B, 1)
 			return invalid()
 		}
@@ -1866,7 +1897,7 @@ func (c *checker) appendCall(node int32) operand {
 			// The next line says it: a shared slice does not grow, wherever the result goes.
 			break
 		}
-		if c.info.Types.IsChan(s.typ) {
+		if absent || c.info.Types.IsChan(s.typ) {
 			break // no slice, wherever the result goes
 		}
 		if target == 0 || !c.samePlace(target, first) {
@@ -1929,6 +1960,26 @@ func (c *checker) appendCall(node int32) operand {
 		return invalid()
 	}
 	grown := s.typ
+	if absent {
+		c.rest(n.B, 1)
+		headline, more := "`append` adds to a slice, and `"+c.text(first)+"` "+c.lost(s.typ), []string{}
+		if _, made := c.declaredFrom(s); !made && c.tree.Node(c.strip(first)).Kind != syntax.NodeCall && T.Under(s.typ) == types.KindOptional && !T.IsDefined(c.inside(s.typ)) {
+			// The type is written in the program, where `[]T?` may stand for `[](T?)`.
+			more = append(more, "a slice of elements that may each be absent is written `"+c.typeName(T.Slice(T.Optional(T.Elem(T.Underlying(c.inside(s.typ))))))+"`: `"+c.typeName(s.typ)+"` is one slice, or nothing")
+		}
+		if ok, _ := c.movable(s); back && !ok {
+			// The slice grows where it is.
+			c.changesAbsent(s, headline, more...)
+			return invalid()
+		}
+		c.mayBeAbsentIn(s, headline, false, !back, more)
+		if !back {
+			// `y := append(x, 1)`: with a slice in `x` the result goes back to `x`, so the
+			// value is taken out of it here, and the fix stays here as well.
+			delete(c.declUses, c.span(first))
+		}
+		return invalid()
+	}
 	if T.Under(s.typ) != types.KindSlice {
 		c.rest(n.B, 1)
 		added := []int32{}
@@ -1960,6 +2011,10 @@ func (c *checker) appendCall(node int32) operand {
 			return invalid()
 		}
 		added := y.typ
+		if c.holdsShape(y, "`append` with `...`", "~[]"+c.typeName(elem)) {
+			c.mayBeAbsent(y, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(grown)+"`: it "+c.lost(added), true)
+			return invalid()
+		}
 		switch {
 		case T.Under(y.typ) == types.KindSlice && T.Elem(y.typ) == elem:
 			if !c.givesElements(first, c.tree.ListAt(n.B, count-1), y, elem) {

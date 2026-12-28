@@ -1,0 +1,16 @@
+error[E0502]: `c` may be absent, but parameter `s` of `run` is `Stepper`
+  at fail/optional_lent_for_an_interface.cb:22:7
+   |
+21 | func start(c inout Counter?) {
+   |            ~ `c` is declared here, as a `Counter?`
+22 |     run(&c)
+   |          ^ this is a `Counter?`: a `Counter`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to lend the value where it is there, borrow it first: `if v := &c { ... }`, and pass `&v`
+help: to leave the function when there is no value, write `or return`
+   |
+22 |     run(&c or return)
+   |            +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

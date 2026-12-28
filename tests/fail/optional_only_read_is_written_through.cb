@@ -1,0 +1,26 @@
+package main
+
+// A borrow would not help either: the parameter is only read.
+
+type Shelf struct {
+	size  int
+	names []string
+}
+
+func (s inout Shelf) Grow() {
+	s.size++
+}
+
+func double(n inout int) {
+	n *= 2
+}
+
+func change(s Shelf?) {
+	s.size = 4
+	s.Grow()
+	double(&s.size)
+}
+
+func main() {
+	change(Shelf{1, []string{}})
+}

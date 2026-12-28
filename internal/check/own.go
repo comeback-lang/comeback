@@ -1625,6 +1625,9 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		if x.mode != modeInvalid && param != 0 {
 			c.lentTo(x, param, context, decl)
 		}
+	case mode == types.ModeInout && c.goesLent(*x, t) && !c.sealed(x.root, x.node):
+		c.lendsAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(t)+"`", false)
+		x.mode = modeInvalid
 	case mode == types.ModeInout && c.placesApart(*x, t):
 		// No `&` would help: the type is what is wrong.
 		told := len(c.diags)
@@ -2260,6 +2263,21 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 		}
 		c.report(d)
+		x.mode = modeInvalid
+		return
+	case c.goesLent(*x, t):
+		if c.onlyRead(inner, "`"+c.text(node)+"` lends for writing what") {
+			x.mode = modeInvalid
+			return
+		}
+		if c.sealed(x.root, node) {
+			c.frozen(node, x.root, "`"+c.text(node)+"` lends `"+c.text(inner)+"` for writing")
+			x.mode = modeInvalid
+			return
+		}
+		y := *x
+		y.node, y.amp = inner, false
+		c.lendsAbsent(y, "`"+c.text(inner)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(t)+"`", true)
 		x.mode = modeInvalid
 		return
 	case T.IsDynamic(t):

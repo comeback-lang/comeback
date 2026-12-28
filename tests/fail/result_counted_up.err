@@ -1,0 +1,17 @@
+error[E0502]: `++` changes `n` in place, and `n` may hold an error
+  at fail/result_counted_up.cb:18:2
+   |
+17 |     n := size(text)
+   |     ~ `n` is declared here, as an `int ! Bad`
+18 |     n++
+   |     ^ this is an `int ! Bad`: an `int`, or an error of type `Bad`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to change the value where it is, borrow it before this statement: `v := &n or return` passes the error on to the caller, and `v` is used in its place
+help: or write `if v := &n { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+help: to pass the error on to the caller, write `or return` where `n` is declared
+   |
+17 |     n := size(text) or return
+   |                     +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

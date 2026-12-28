@@ -1,0 +1,13 @@
+error[E0502]: `find(name)` may be absent, but parameter `n` of `double` is `int`
+  at fail/optional_call_given_for_writing.cb:17:9
+   |
+ 5 | func find(name string) int? {
+   |      ~~~~ `find` is declared to return `int?`
+  ...
+17 |     double(find(name))
+   |            ^^^^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: store the value in a variable, and lend that: `v := find(name) or return`, then `&v`
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1,0 +1,16 @@
+package main
+
+// What the caller lent for reading is not lent on for writing, whatever it holds: that is told
+// first.
+
+func add(names inout var []string) {
+	names = append(names, "more")
+}
+
+func more(names []string?) {
+	add(&names)
+}
+
+func main() {
+	more([]string{"a"})
+}

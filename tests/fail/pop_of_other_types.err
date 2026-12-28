@@ -14,13 +14,21 @@ error[E0422]: `pop` takes the last element out of a slice, and `m` is a `map[str
    |
 help: `delete(m, key)` removes an entry of a map and yields what it held
 
-error[E0422]: `pop` takes the last element out of a slice, and `o` is a `[]int?`
-  at fail/pop_of_other_types.cb:12:50
+error[E0502]: `pop` takes the last element out of a slice, and `o` may be absent
+  at fail/pop_of_other_types.cb:12:51
    |
+ 9 |     o := ([]int?)([]int{1})
+   |     ~ `o` is declared here, as a `[]int?`
+  ...
 12 |     println(pop(&arr) == none, pop(&m) == none, pop(&o) == none, pop(&n) == none, pop(&s) == none)
-   |                                                     ^^ not a slice
+   |                                                      ^ this is a `[]int?`: a `[]int`, or nothing
    |
-help: look inside first, and pop from what it holds: `if s := &o { ... pop(&s) ... }`
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to lend the value where it is there, borrow it first: `if v := &o { ... }`, and pass `&v`
+help: to leave the function when there is no value, write `or return` where `o` is declared
+   |
+ 9 |     o := ([]int?)([]int{1}) or return
+   |                             +++++++++
 
 error[E0422]: `pop` takes the last element out of a slice, and `n` is an `int?`
   at fail/pop_of_other_types.cb:12:67

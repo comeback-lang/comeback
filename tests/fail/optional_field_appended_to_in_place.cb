@@ -1,0 +1,17 @@
+package main
+
+// The slice stays in the field of what the caller lent, and grows there.
+
+type Shelf struct {
+	names []string?
+}
+
+func add(s inout Shelf, name string) {
+	s.names = append(s.names, name)
+}
+
+func main() {
+	s := Shelf{none}
+	add(&s, "a")
+	println(s.names == none)
+}

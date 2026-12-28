@@ -1,0 +1,26 @@
+package main
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func double(n inout int) {
+	n *= 2
+}
+
+func twice(text string) int ! Bad {
+	found := size(text)
+	double(&found)
+	return found
+}
+
+func main() {
+	println(twice("abc") or { 0 })
+}

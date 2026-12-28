@@ -1,0 +1,13 @@
+error[E0502]: `+=` changes `text` in place, and `text` may be absent
+  at fail/optional_added_to_in_place.cb:8:2
+  |
+7 |     text := name
+  |     ~~~~ `text` is declared here, as a `string?`
+8 |     text += "!"
+  |     ^^^^ this is a `string?`: a `string`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &text or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &text { ... }`, which runs only when the value is there, and borrows it
+
+cb: found 1 error; run `cb explain E0502` to read more about it

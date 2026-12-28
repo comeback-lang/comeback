@@ -103,7 +103,7 @@ func (c *checker) statement(node int32) {
 		if c.computedElsewhere(node, x.typ) || c.entryFromZero(node, n.A, x) {
 			return
 		}
-		if c.absentPlace(node, x) {
+		if c.absentPlace(node, x, invalid()) {
 			return
 		}
 		if c.info.Types.IsCell(x.typ) {
@@ -1561,7 +1561,7 @@ func (c *checker) opAssign(node int32) {
 		c.defaultType(&y)
 		return
 	}
-	if y.mode != modeInvalid && (c.absentPlace(node, x) || c.entryFromZero(node, l, x)) {
+	if y.mode != modeInvalid && (c.absentPlace(node, x, y) || c.entryFromZero(node, l, x)) {
 		return
 	}
 	if c.changedByMethods(l, x.typ, "`"+c.text(l)+"` is changed") {

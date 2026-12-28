@@ -1,0 +1,23 @@
+package main
+
+// `len` asks for the value that the result may hold: what is missing is an `or return`.
+
+type Bad struct {
+	at int
+}
+
+func words(text string) []string ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return []string{text}
+}
+
+func count(text string) int ! Bad {
+	found := words(text)
+	return len(found)
+}
+
+func main() {
+	println(count("a") or { 0 })
+}
