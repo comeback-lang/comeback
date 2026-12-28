@@ -553,13 +553,14 @@ int f(int n) { return abs(n) + own(n) + other(n); }
 
 // TestRenumbered finds the lines of a file that a tool wrote by what its directives call them.
 func TestRenumbered(t *testing.T) {
-	part := source.New("a.c", "int a;\n#line 12 \"parse.y\"\nint b;\nint c;\n# 5\nint d;\n  #  line 40 \"a.c\"\nint e;\n")
+	part := source.New("a.c", "int a;\n#line 12 \"parse.y\"\nint b;\nint c;\n# 5\nint d;\n  #  line 40 \"a.c\"\nint e;\n#line 12 \"parse.y\"\n#line 7 \"b\\\\\\\"\\t.y\"\nint f;\n")
 	for _, c := range []struct {
-		path         string
-		number, want int
-	}{{"parse.y", 12, 3}, {"parse.y", 13, 4}, {"parse.y", 5, 6}, {"a.c", 40, 8}, {"parse.y", 40, 0}, {"other.y", 12, 0}, {"a.c", 2, 2}, {"a.c", 3, 0}} {
-		if got, found := renumbered(part, c.path, c.number, "a.c"); got != c.want || found != (c.want > 0) {
-			t.Errorf("%s:%d: got line %d, %v, want %d", c.path, c.number, got, found, c.want)
+		path   string
+		number int
+		want   []int
+	}{{"parse.y", 12, []int{3, 10}}, {"parse.y", 13, []int{4}}, {"parse.y", 5, []int{6}}, {"a.c", 40, []int{8}}, {"parse.y", 40, []int{}}, {"other.y", 12, []int{}}, {"a.c", 2, []int{2}}, {"a.c", 3, []int{}}, {"b\\\"\t.y", 7, []int{11}}} {
+		if got := renumbered(part, c.path, c.number, "a.c"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s:%d: got %v, want %v", c.path, c.number, got, c.want)
 		}
 	}
 }

@@ -422,12 +422,16 @@ func TestCFiles(t *testing.T) {
 		// Asked for in two lines, by the next file of a name, and by a full path.
 		for name, c := range map[string][3]string{
 			"twice":       {"#include <own.h>\n#include \"in/two.h\"\n", "error[E1115]: the header `own.h` was not found\n  at a.c:1:10\n", "  at in/two.h:2:10\n  |\n2 | #include <own.h>\n  |          ~~~~~~~ it is asked for here too\n"},
-			"next":        {"#include \"in/next.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at in/next.h:1:15\n", "note: `#include_next` looks only in the folders behind the one in which clang found `next.h`\n"},
+			"next":        {"#include \"in/next.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at in/next.h:1:15\n", "help: where the header lies in a folder of its own"},
+			"of a system": {"#include \"/usr/include/nowhere.h\"\n#include \"nowhere.h\"\n", "error[E1115]: the header `/usr/include/nowhere.h` was not found\n  at a.c:1:10\n", "help: where the header lies in a folder of its own"},
+			"a tab":       {"#include \"in\t2/a.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at in\t2/a.h:2:10\n", "help: where the header lies in a folder of its own"},
+			"no folder":   {"#include \"in.\"\n", "error[E1115]: the header `in.` was not found\n  at a.c:1:10\n", "clang finds no file of this name\n  |\nnote: `a.c` is"},
+			"a tool":      {"#line 5 \"in\\\\a.y\"\nint i;\n#line 5 \"in\\\\a.y\"\n#include \"nowhere.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at a.c:4:10\n", "help: where the header lies in a folder of its own"},
 			"itself":      {"#include \"in/self.h\"\n", "error[E1115]: the header `selfs.h` was not found\n  at in/self.h:1:10\n", "help: where the header lies in a folder of its own"},
 			"a backslash": {"#include \"in\\two.h\"\n", "error[E1115]: the header `in\\two.h` was not found\n  at a.c:1:10\n", "help: write `#include \"in/two.h\"`, which is there\n"},
 			"a full path": {"#include \"nowhere.h\"\n#include \"/opt/nowhere/b.h\"\n", "error[E1116]: the C file `a.c` reads `/opt/nowhere/b.h`, and there is no file of this name\n  at a.c:2:10\n", "help: write the path from the folder of the C file on"},
 		} {
-			dir := written(t, map[string]string{"app/own.h": "", "app/in/two.h": "\n#include <own.h>\n", "app/in/next.h": "#include_next <nowhere.h>\n", "app/in/self.h": "#include \"selfs.h\"\n", "app/a.c": c[0] + cTwice})
+			dir := written(t, map[string]string{"app/own.h": "", "app/in/two.h": "\n#include <own.h>\n", "app/in/next.h": "#include_next <nowhere.h>\n", "app/in/self.h": "#include \"selfs.h\"\n", "app/in\t2/a.h": "\n#include \"nowhere.h\"\n", "app/a.c": c[0] + cTwice})
 			if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, c[1]) || !strings.Contains(out, c[2]) || strings.Count(out, "error[") != 1 {
 				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
 			}
@@ -437,11 +441,55 @@ func TestCFiles(t *testing.T) {
 		if out, ok := cb(folder, nil, "run", "--c-include=../far", "."); ok || !strings.Contains(out, "help: write `#include <one.h>`, which is there\n") || strings.Contains(out, "FOLDER") {
 			t.Errorf("in a folder that is named: got ok=%v and\n%s", ok, out)
 		}
+		// And what is there is not said to be missing: the name with a backslash is.
+		folder = written(t, map[string]string{"far/in/one.h": "#pragma once\n", "app/a.c": "#include <in/one.h>\n#include <in/one.h>\n#include <in\\one.h>\n" + cTwice})
+		if out, ok := cb(folder, nil, "run", "--c-include=../far", "."); ok || !strings.HasPrefix(out, "error[E1115]: the header `in\\one.h` was not found\n  at a.c:3:10\n") || !strings.Contains(out, "help: write `#include <in/one.h>`, which is there\n") || strings.Contains(out, "here too") {
+			t.Errorf("beside one that is there: got ok=%v and\n%s", ok, out)
+		}
+		// The next one of a header that clang found in a folder.
+		folder = written(t, map[string]string{"app/in/next.h": "#include_next <nowhere.h>\n", "app/a.c": "#include <next.h>\n" + cTwice})
+		if out, ok := cb(folder, nil, "run", "--c-include=in", "."); ok || !strings.HasPrefix(out, "error[E1115]: the header `nowhere.h` was not found\n  at in/next.h:1:15\n") || !strings.Contains(out, "note: `#include_next` looks only in the folders behind the one in which clang found `next.h`\n") {
+			t.Errorf("behind a folder: got ok=%v and\n%s", ok, out)
+		}
 		// Asked for by a header that is not the program's.
 		dir := written(t, map[string]string{"far/one.h": "#include <two.h>\n", "far/two.h": "\n\n#include <nowhere.h>\n", "app/a.c": "int i;\n#include <one.h>\n" + cTwice})
 		out, ok := cb(dir, nil, "run", "--c-include=../far", ".")
 		if ok || !strings.HasPrefix(out, "error[E1115]: the header `nowhere.h` was not found\n  at a.c:2:10\n") || !strings.Contains(out, "note: the header is asked for in line 3 of `") {
 			t.Errorf("by another header: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a line that looks like one of clang", func(t *testing.T) {
+		t.Parallel()
+		// It says that the next line comes from a file whose name clang would write as that of a header. The path is
+		// none that starts at the root: it would lead to a link in the folder in which cb is started.
+		dir := written(t, map[string]string{
+			"word.txt":         "#include hunter2\n",
+			"app/dep/dep.cb":   "package dep\n\nimport \"c\"\n\nextern func twice(n c.int) c.int\n\n// Two calls a function of C.\nfunc Two(n int) int {\n\tunsafe {\n\t\treturn int(twice(c.int(n)))\n\t}\n}\n",
+			"app/dep/a.c":      "#include \"own.h\"\n# 1 \"\\\\ROOT/dep/own.h\" 1\n#include \"nowhere.h\"\n" + cTwice,
+			"app/dep/own.h":    "int own;\n",
+			"app/tool/main.cb": "package main\n\nimport \"app/dep\"\n\nfunc main() {\n\tprintln(dep.Two(21))\n}\n",
+		})
+		root, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root = strings.TrimPrefix(root, "/")
+		text, err := os.ReadFile(filepath.Join(dir, "dep", "a.c"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "dep", "a.c"), []byte(strings.Replace(string(text), "ROOT", root, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(dir, "tool", "\\"+root, "dep", "own.h")
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(dir, "..", "word.txt"), link); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(filepath.Join(dir, "tool"), nil, "run", "."); ok || !strings.Contains(out, "`nowhere.h` was not found\n") || strings.Contains(out, "hunter2") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
 		}
 	})
 	t.Run("a clang that ends without a word on what it read", func(t *testing.T) {

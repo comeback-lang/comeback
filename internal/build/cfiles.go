@@ -513,7 +513,8 @@ func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span
 		}
 	}
 	if part, read := p.page(f.Path, f.Shown); read {
-		if line, found := renumbered(part, m.path, m.line, f.Path); found {
+		if lines := renumbered(part, m.path, m.line, f.Path); len(lines) > 0 {
+			line := lines[0]
 			return word(part, line, m.column), false, true
 		}
 	}
@@ -531,13 +532,14 @@ func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span
 	return source.Span{}, false, false
 }
 
-// renumbered returns the line of a C file that `#line` directives give another name and another number. own is
-// the name that the file has before the first of them.
-func renumbered(part source.File, path string, number int, own string) (int, bool) {
+// renumbered returns the lines of a C file to which its `#line` directives give a name and a number. It is more
+// than one where two of the directives say the same. own is the name that the file has before the first of them.
+func renumbered(part source.File, path string, number int, own string) []int {
+	lines := []int{}
 	name, next := own, 1 // of the line that is looked at
 	for line := 1; line <= part.LineCount(); line++ {
 		if name == path && next == number {
-			return line, true
+			lines = append(lines, line)
 		}
 		next++
 		rest, directive := strings.CutPrefix(strings.TrimSpace(part.Line(line)), "#")
@@ -555,10 +557,10 @@ func renumbered(part source.File, path string, number int, own string) (int, boo
 		}
 		next = n
 		if _, quoted, is := strings.Cut(rest[digits:], "\""); is {
-			name, _, _ = strings.Cut(quoted, "\"")
+			name = pathIn(quoted[:closing(quoted, '"')])
 		}
 	}
-	return 0, false
+	return lines
 }
 
 // word returns the word, the name of a header, or else the one character at a place that clang names, and the

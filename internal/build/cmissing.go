@@ -41,42 +41,45 @@ type directive struct {
 // directives returns those lines of a C file. path is that of the file.
 func directives(path string, text string) []directive {
 	found := []directive{}
-	var bare strings.Builder // the line that is looked at, without its comments
+	for rest, at, number := text, 0, 1; ; {
+		d, is, length, lines := lineAt(path, rest)
+		if is {
+			d.line, d.from, d.to, d.at, d.end = number+d.line-1, d.from+at, d.to+at, d.at+at, d.end+at
+			found = append(found, d)
+		}
+		if length >= len(rest) {
+			return found
+		}
+		rest = rest[length+1:]
+		at += length + 1
+		number += lines
+	}
+}
+
+// lineAt takes the line apart with which a text of C starts, and reports whether it is one of those above. It
+// also returns where the line ends, and over how many it goes with those that a backslash, a comment or a raw
+// text joins to it. A place where nothing stands gets a space, however long it is.
+func lineAt(path string, text string) (directive, bool, int, int) {
+	var bare strings.Builder // the line without its comments
 	places := []int{}        // where each byte of it stands in the file
 	number, first, start := 1, 1, 0
-	begun := false    // the line has something but spaces and comments
+	blank := true     // the byte before this one is a space, or none
 	rest := false     // the rest of the line is a comment, or words that no one reads as C
 	closes := byte(0) // ends the text or the name that is looked at
-	for i := 0; i <= len(text); i++ {
-		if i == len(text) || text[i] == '\n' {
-			if d, is := directiveOf(bare.String()); is {
-				d.path, d.line, d.from, d.to = path, first, start, i
-				if piece := pieceOf(d.behind); piece != "" {
-					at := len(strings.TrimRight(bare.String(), blanks)) - len(d.behind)
-					d.at, d.end = places[at], places[at+len(piece)-1]+1
-				}
-				found = append(found, d)
-			}
-			bare.Reset()
-			places = []int{}
-			number++
-			begun, rest, closes = false, false, 0
-			continue
-		}
+	names := false    // a backslash belongs to the name of the file there
+	i := 0
+	for ; i < len(text) && text[i] != '\n'; i++ {
 		if length := joinedBy(text[i:]); length > 0 {
 			number++
 			i += length - 1
 			continue
 		}
 		b := text[i]
-		names := false // a backslash belongs to the name of the file here
+		inside := closes != 0
 		switch {
 		case rest:
 			continue
-		case closes != 0:
-			if d, is := directiveOf(bare.String()); is {
-				names = d.kind != "define"
-			}
+		case inside:
 			if b == closes {
 				closes = 0
 			} else if b == '\\' && i+1 < len(text) && text[i+1] != '\n' && !names {
@@ -108,20 +111,38 @@ func directives(path string, text string) []directive {
 			number += strings.Count(text[i:i+length], "\n")
 			i += length - 1
 		case b == '"' || b == '\'':
-			closes = b
+			d, is := directiveOf(bare.String())
+			closes, names = b, is && d.kind != "define"
 		case b == '<':
 			if d, is := directiveOf(bare.String()); is && d.kind != "define" && d.behind == "" {
-				closes = '>'
+				closes, names = '>', true
 			}
 		}
-		if !begun && strings.IndexByte(blanks, b) < 0 {
-			begun, first, start = true, number, i
+		if !inside && strings.IndexByte(blanks, b) >= 0 {
+			if blank {
+				continue
+			}
+			blank = true
+		} else {
+			blank = false
+		}
+		if bare.Len() == 0 {
+			first, start = number, i
 		}
 		bare.WriteByte(b)
 		places = append(places, i)
-		rest = says(bare.String())
+		rest = !inside && says(bare.String())
 	}
-	return found
+	d, is := directiveOf(bare.String())
+	if !is {
+		return directive{}, false, i, number
+	}
+	d.path, d.line, d.from, d.to = path, first, start, i
+	if piece := pieceOf(d.behind); piece != "" {
+		at := len(strings.TrimRight(bare.String(), blanks)) - len(d.behind)
+		d.at, d.end = places[at], places[at+len(piece)-1]+1
+	}
+	return d, true, i, number
 }
 
 // blanks are the bytes that C takes for a space inside of a line.
@@ -289,6 +310,7 @@ type lacking struct {
 	name   string    // as it is written in C
 	macro  string    // the macro that stands for it, with its arguments, where the line has one in its place
 	angled bool      // it stands between angle brackets, as far as that is known
+	behind bool      // clang found the file with the line in one of its folders for headers
 }
 
 // asking returns the line with an `#embed` that asks for a file which is not there. clang says nothing of
@@ -446,6 +468,12 @@ func carriedOut(line string) (step, bool) {
 	return step{kind: kind, name: quoted[1 : len(quoted)-1], angled: quoted[0] == '<'}, true
 }
 
+// throughFolder reports whether clang found the file in the folders in which it looks for headers, and not beside
+// the one with the line.
+func (s step) throughFolder() bool {
+	return s.into != "" && (s.angled || !host.Exists(beside(s.path, s.name)))
+}
+
 // askedFor returns the steps that asked for a file which is not there, by their numbers. clang goes on behind
 // such a line as it does behind one whose file it does not read again: `#pragma once`. name is what asListed
 // returns for the file, and read are the files that clang read.
@@ -454,18 +482,20 @@ func askedFor(taken []step, read []string, name string) []int {
 	for _, path := range read {
 		among[path] = true
 	}
-	inFolders := false // clang found a file of the name in the folders where it looks for headers
+	inFolders := map[string]bool{} // the names, as they are written, of which clang found a file in its folders
 	for _, s := range taken {
-		if s.into != "" && asListed(s.name) == name && s.kind != "include_next" && (s.angled || !host.Exists(beside(s.path, s.name))) {
-			inFolders = true
+		if s.kind != "include_next" && s.throughFolder() {
+			inFolders[s.name] = true
 		}
 	}
 	asked, there := []int{}, []int{}
 	for i, s := range taken {
-		if asListed(s.name) != name || s.into != "" || !among[asListed(s.path)] {
+		// A C file can write lines that look like those of clang. So a step counts only where the file with its
+		// line is in the list, under the very name: no other one is opened.
+		if asListed(s.name) != name || s.into != "" || !among[s.path] {
 			continue
 		}
-		if s.kind != "include_next" && (inFolders || !s.angled && host.Exists(beside(s.path, s.name))) {
+		if s.kind != "include_next" && (inFolders[s.name] || !s.angled && host.Exists(beside(s.path, s.name))) {
 			there = append(there, i)
 			continue
 		}
@@ -480,32 +510,40 @@ func askedFor(taken []step, read []string, name string) []int {
 // lineOf returns the line of a file with which a step was taken. text is that of the file.
 func lineOf(s step, text string) (directive, bool) {
 	part := source.New(s.path, text)
-	numbers := []int{s.line}
-	if n, is := renumbered(part, s.called, s.line, s.path); is {
-		numbers = []int{n, s.line}
-	}
+	numbers := renumbered(part, s.called, s.line, s.path)
+	numbers = append(numbers, s.line)
 	for _, n := range numbers {
 		if n < 1 || n > part.LineCount() {
 			continue
 		}
 		start := part.LineStart(n)
-		for _, d := range directives(s.path, text[start:]) {
-			if d.line > 1 {
-				break
-			}
-			if d.fits(s) {
-				d.line, d.from, d.to, d.at, d.end = n, d.from+start, d.to+start, d.at+start, d.end+start
-				return d, true
-			}
-		}
-	}
-	// A comment that started on a line before it may end on this one.
-	for _, d := range directives(s.path, text) {
-		if d.fits(s) && (d.line == numbers[0] || d.line == s.line) {
+		if d, is, _, _ := lineAt(s.path, text[start:]); is && d.line == 1 && d.fits(s) {
+			d.line, d.from, d.to, d.at, d.end = n, d.from+start, d.to+start, d.at+start, d.end+start
 			return d, true
 		}
 	}
-	return directive{}, false
+	named, put := []directive{}, []directive{}
+	for _, d := range directives(s.path, text) {
+		if !d.fits(s) {
+			continue
+		}
+		if slices.Contains(numbers, d.line) {
+			return d, true // a comment that started on a line before it ends on this one
+		}
+		if name, _ := nameIn(d.behind); name != "" {
+			named = append(named, d)
+		} else {
+			put = append(put, d)
+		}
+	}
+	// A `#line` may take its number from a macro. Where only one line can be meant, it is that one.
+	if len(named) == 0 {
+		named = put
+	}
+	if len(named) != 1 {
+		return directive{}, false
+	}
+	return named[0], true
 }
 
 // fits reports whether a line may be the one with which a step was taken.
@@ -615,6 +653,7 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 			}
 		}
 		from = s.above
+		l.behind = from >= 0 && taken[from].throughFolder()
 	} else {
 		lines := []directive{}
 		for _, path := range read {
@@ -640,7 +679,7 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 		span, located := p.at(f, l.line)
 		d.Primary.Span, d.Unlocated = span, !located
 		known := []source.Span{span}
-		for _, i := range asked {
+		for _, i := range asked[:min(len(asked), 12)] { // each of them has its file read again
 			line, is := stepIn(taken[i])
 			if !is || !inTree(program, taken[i].path) || len(d.Related) == 3 {
 				continue
@@ -652,6 +691,7 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 		}
 		return d
 	}
+	l.macro = "" // no piece of a file is shown that is not the program's
 	d.Message, _ = notFoundAs(l)
 	if wordFor(l) == "header" || !l.found {
 		d = installed(l.name, d, on)
@@ -730,9 +770,9 @@ func (p *pages) noFile(program mir.Program, l lacking, d diag.Diagnostic, on tar
 		d.Help = append(d.Help, "write the path from the folder of `"+from+"` on, and put the file there where the program does not have it yet")
 		return d
 	}
-	if l.line.kind == "include_next" {
+	if l.line.kind == "include_next" && l.behind {
 		d.Notes = append(d.Notes, "`#include_next` looks only in the folders behind the one in which clang found `"+from+"`")
-	} else if near := nearHeader(l.line.path, l.name); near != "" {
+	} else if near := nearHeader(l.line.path, l.name); near != "" && l.line.kind != "include_next" {
 		d.Help = append(d.Help, "write "+l.written("\""+near+"\"")+", which is there")
 	}
 	return installed(l.name, d, on)
@@ -741,29 +781,28 @@ func (p *pages) noFile(program mir.Program, l lacking, d diag.Diagnostic, on tar
 // near returns the name of a file that is there and that has fewer signs at its ends than the one that is
 // not: `own.h` for `own.h;`, or a `/` for each backslash. It is empty where there is none.
 func (l lacking) near(program mir.Program, folders []string) string {
-	if parted := strings.ReplaceAll(l.name, `\`, "/"); parted != l.name && !l.angled {
-		if there := beside(l.line.path, parted); host.Exists(there) && inTree(program, there) {
-			return parted
+	for _, name := range []string{strings.ReplaceAll(l.name, `\`, "/"), strings.TrimFunc(l.name, isSign)} {
+		if name == "" || name == l.name {
+			continue
 		}
-	}
-	name := strings.TrimFunc(l.name, isSign)
-	if name == "" || name == l.name {
-		return ""
-	}
-	there := beside(l.line.path, name)
-	if host.Exists(there) && !l.angled && inTree(program, there) {
-		return name
-	}
-	if filepath.IsAbs(name) || strings.Contains("/"+name+"/", "/../") {
-		// It may lead anywhere, and a C file may not read what is neither the program's nor the system's.
-		return ""
-	}
-	for _, folder := range folders {
-		if host.Exists(folder + string(filepath.Separator) + name) {
+		if there := beside(l.line.path, name); !l.angled && isFile(there) && inTree(program, there) {
 			return name
+		}
+		if filepath.IsAbs(name) || strings.Contains("/"+name+"/", "/../") {
+			// It may lead anywhere, and a C file may not read what is neither the program's nor the system's.
+			continue
+		}
+		for _, folder := range folders {
+			if isFile(folder + string(filepath.Separator) + name) {
+				return name
+			}
 		}
 	}
 	return ""
+}
+
+func isFile(path string) bool {
+	return host.Exists(path) && !host.IsDirectory(path)
 }
 
 func isSign(r rune) bool {

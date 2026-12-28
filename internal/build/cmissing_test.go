@@ -37,6 +37,7 @@ func TestDirectives(t *testing.T) {
 		"s = u8R\"x(\n)\"\n)x\"; // \"\n#include <a.h>":             "4 include <a.h>",
 		"s = VAR\"(\";\n#include <a.h>":                             "2 include <a.h>",
 		"#define A \"\\\"/*\"\n#include A(b) // c":                  "1 define A \"\\\"/*\"|2 include A(b)",
+		" #  \t include  \"a  b.h\"  \n#include  F( a,\t  b )":      "1 include \"a  b.h\"|2 include F( a,\tb )",
 	} {
 		got := []string{}
 		for _, d := range directives("a.c", text) {
@@ -67,6 +68,16 @@ func TestWhereANameStands(t *testing.T) {
 			if got := strconv.Itoa(d.at) + " " + text[d.at:d.end]; got != want {
 				t.Errorf("%q: got %q, want %q", text, got, want)
 			}
+		}
+	}
+}
+
+// TestLongLines takes lines apart that a program made, in a time that grows with their length alone.
+func TestLongLines(t *testing.T) {
+	blank := strings.Repeat(" ", 1<<20)
+	for _, text := range []string{blank + "#include \"a.h\"", "#" + blank + "include \"a.h\"", "#include \"" + blank + "\"", "#include <" + blank + ">", "#include /*" + blank + "*/ A", "#include" + blank + "A" + blank, "#define A " + strings.Repeat("\"\"<", 1<<19)} {
+		if found := directives("a.c", text); len(found) != 1 {
+			t.Errorf("%q: got %d lines", text[:20], len(found))
 		}
 	}
 }
@@ -169,7 +180,7 @@ func TestAskedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, lib := filepath.Join(root, "a.c"), filepath.Join(root, "lib", "b.h")
-	read := []string{a, lib}
+	read := []string{a, lib, "/usr/include/stdio.h"}
 	for name, c := range map[string]struct {
 		taken []step
 		want  []int
@@ -179,6 +190,8 @@ func TestAskedFor(t *testing.T) {
 		"two times":                                    {[]step{{path: a, name: "own.h", angled: true}, {path: a, name: "c.h"}, {path: lib, name: "own.h", angled: true}}, []int{0, 2}},
 		"there, and not to be read":                    {[]step{{path: a, name: "own.h"}}, []int{0}},
 		"in no file that was read":                     {[]step{{path: "/etc/word", name: "own.h", angled: true}}, []int{}},
+		"in one that is named as another one that was": {[]step{{path: `\usr/include/stdio.h`, name: "own.h", angled: true}, {path: ".//usr/include/stdio.h", name: "own.h", angled: true}}, []int{}},
+		"with another sign beside one that is there":   {[]step{{path: a, name: "own.h", angled: true, into: "x"}, {path: a, name: "own.h", angled: true}, {path: a, name: `.\own.h`}}, []int{2}},
 	} {
 		if got := askedFor(c.taken, read, "own.h"); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %v, want %v", name, got, c.want)
@@ -198,7 +211,12 @@ func TestLineOf(t *testing.T) {
 		{"/*\n*/ #include A\n", step{line: 2, kind: "include", name: "a.h"}, 2},
 		{"#line 70 \"a.y\"\n\n#include A\n", step{called: "a.y", line: 71, kind: "include", name: "a.h"}, 3},
 		{"#line 3\n#include \"b.h\"\n#include \"a.h\"\n#include \"a.h\"\n", step{line: 4, kind: "include", name: "a.h"}, 3},
-		{"#include \"a.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 0},
+		{"#include \"a.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 1},
+		{"#include A\n#include \"a.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 2},
+		{"#include A\n#include \"b.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 1},
+		{"#include A\n#include B\n", step{line: 9, kind: "include", name: "a.h"}, 0},
+		{"#line 5 \"src\\\\parse.y\"\nint a;\n#include A\n#include B\n", step{called: `src\parse.y`, line: 6, kind: "include", name: "a.h"}, 3},
+		{"#line 1 \"x.y\"\n#include \"b.h\"\n#line 1 \"x.y\"\n#include \"a.h\"\n#include \"a.h\"\n", step{called: "x.y", line: 1, kind: "include", name: "a.h"}, 4},
 		{"#include \"a.h\"\n", step{line: 1, kind: "embed", name: "a.h"}, 0},
 	} {
 		c.s.path = "a.c"

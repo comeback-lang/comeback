@@ -391,8 +391,8 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 		}
 		if missing && !filepath.IsAbs(path) {
 			// clang finds no file by a path that is not a full one (see cFlags), so it is the name of one that is
-			// not there. A full path is none of those, also where no file has it: the one that clang read may have
-			// another name than its list says (see misspelt).
+			// not there. A full path that leads nowhere is one only in the folders of the system: elsewhere the
+			// file that clang read may have another name than its list says (see misspelt).
 			files.absent = append(files.absent, path)
 			continue
 		}
@@ -414,6 +414,10 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 			}}
 		}
 		if at, err := climbed(path); err == nil && outsideOwn(program, folders, at, entered) {
+			if missing && !host.Exists(path) {
+				files.absent = append(files.absent, path)
+				continue
+			}
 			files.read = append(files.read, path)
 			continue
 		}
@@ -584,21 +588,35 @@ func markedFile(line string) (string, bool) {
 	if end == len(rest) || strings.Trim(rest[end+1:], " 1234") != "" {
 		return "", false
 	}
-	name := rest[:end]
+	return pathIn(rest[:end]), true
+}
+
+// pathIn returns the name of a file out of what stands between the quotes of a line that says where the next one
+// comes from.
+func pathIn(name string) string {
 	if !strings.Contains(name, "\\") {
-		return name, true
+		return name
 	}
 	var out strings.Builder
 	for i := 0; i < len(name); i++ {
-		if name[i] == '\\' && i+1 < len(name) {
-			if b, is := octal(name[i+1:]); is {
-				out.WriteByte(b)
-				i += 3
-				continue
-			}
-			i++
+		if name[i] != '\\' || i+1 == len(name) {
+			out.WriteByte(name[i])
+			continue
 		}
-		out.WriteString(name[i : i+1])
+		if b, is := octal(name[i+1:]); is {
+			out.WriteByte(b)
+			i += 3
+			continue
+		}
+		i++
+		switch name[i] {
+		case 't':
+			out.WriteByte('\t')
+		case 'n':
+			out.WriteByte('\n')
+		default:
+			out.WriteByte(name[i])
+		}
 	}
-	return out.String(), true
+	return out.String()
 }
