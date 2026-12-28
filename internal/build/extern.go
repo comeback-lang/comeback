@@ -78,6 +78,9 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 			word := source.Span{Start: f.Span.Start, End: f.Span.Start + len("extern")}
 			where := "in the C library"
 			linked := "with the C library of " + target.Or(on).Shown()
+			if on.Musl() {
+				linked = "with musl, the C library of static programs"
+			}
 			for _, object := range made {
 				if object.file.Pkg == f.Pkg {
 					where = "in the C files of the package or in the C library"
@@ -113,6 +116,9 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 				d.Primary.Span = word
 			}
 			d = inFiles(program, made, f, d)
+			if on.Musl() {
+				d.Help = append(d.Help, "musl leaves out what only glibc has: a program that is built without `--link=static` finds that")
+			}
 			if on.WASI {
 				d.Help = append(d.Help, "wasi-libc leaves out what WebAssembly has no way to do, such as processes and signals: a function that the C library of another system has may be missing here")
 			}
@@ -120,6 +126,94 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 		}
 	}
 	return diags
+}
+
+// neededByC reports each function that C asks for and the linker did not find: a C file of the program, at
+// the place where it calls the function, or a library, where the program names it. The file returned has
+// the C files that are shown.
+func neededByC(program mir.Program, file source.File, made []cObject, stderr string, on target.Target) (source.File, []diag.Diagnostic) {
+	names, lines := undefined(stderr)
+	files := pages{file: file}
+	diags := []diag.Diagnostic{}
+	for i, name := range names {
+		d := diag.Diagnostic{Code: diag.CallNotFound, Related: []diag.Label{}, Notes: []string{"the linker said: " + lines[i]}}
+		found := false
+		for _, object := range made {
+			part, read := files.page(object.file.Path, object.file.Shown)
+			if !read || found {
+				continue
+			}
+			at, calls := calls(part.Text, name)
+			if !calls {
+				continue
+			}
+			found = true
+			d.Message = "the C file `" + object.file.Shown + "` calls `" + name + "`, which the linker does not find"
+			d.Primary = diag.Label{Span: source.Span{Start: part.Start + at, End: part.Start + at + len(name)}, Text: "no library that the program names has this function"}
+			d.Help = []string{"where a library has it, name the library above the import of `c`, as in `//cb:link sqlite3`", "where the package is to have it, put the C file that defines it into its folder"}
+			if belongs, header := includedOf(part.Text, program.Libraries); header != "" {
+				d.Help[0] = "`" + object.file.Name + "` includes `" + header + "`, whose library is named above the import of `c`: `//cb:link " + strings.Join(belongs, " ") + "`"
+			}
+		}
+		for _, l := range program.Libraries {
+			if found || !asks(stderr, l.Name, name) {
+				continue
+			}
+			found = true
+			d.Message = "the library `" + l.Name + "` calls `" + name + "`, which the linker does not find"
+			d.Primary = diag.Label{Span: l.Span, Text: "this library needs a function that nothing in the program has"}
+			d.Help = []string{"where another library has it, name that one behind this one: `//cb:link " + l.Name + " OTHER`"}
+			if on.Musl() {
+				d.Notes = append(d.Notes, "a static program is linked with musl, and a library that was built for glibc asks for functions that only glibc has")
+				d.Help = append(d.Help, "or build the library for musl, as with `CC=musl-gcc`, or put its source into the folder of a package")
+			}
+		}
+		if found {
+			diags = append(diags, d)
+		}
+	}
+	return files.file, diags
+}
+
+// asks reports whether a linker says that a library asks for a name that it did not find. GNU ld names the
+// member of the library on the line, or on one before it, for a function and all that it asks for;
+// lld and the linker of macOS name it on the lines that follow.
+func asks(stderr string, library string, name string) bool {
+	lines := strings.Split(stderr, "\n")
+	holds := func(line string) bool {
+		for _, ending := range []string{".a", ".so", ".dylib"} {
+			if strings.Contains(line, "lib"+library+ending) {
+				return true
+			}
+		}
+		return false
+	}
+	for i, line := range lines {
+		found, _ := undefined(line)
+		if len(found) != 1 || found[0] != name {
+			continue
+		}
+		if holds(line) {
+			return true
+		}
+		if strings.Contains(line, "undefined reference") {
+			for at := i - 1; at >= 0; at-- {
+				if strings.Contains(lines[at], ": in function ") {
+					return holds(lines[at])
+				}
+			}
+			return false
+		}
+		for at := i + 1; at < len(lines); at++ {
+			if next, _ := undefined(lines[at]); len(next) > 0 || strings.TrimSpace(lines[at]) == "" {
+				break
+			}
+			if holds(lines[at]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // inFiles adds to the message about a function of C that was not found what the C files of its package

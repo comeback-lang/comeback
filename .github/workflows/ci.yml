@@ -116,6 +116,17 @@ jobs:
         if: matrix.suite == 'golden'
         run: just golden ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
 
+      - name: Install musl
+        if: matrix.suite == 'golden'
+        run: sudo apt-get install -y musl-dev
+
+      - name: Suite of static programs
+        if: matrix.suite == 'golden'
+        env:
+          # As for the WASI suite: without musl the job fails.
+          CB_STATIC: required
+        run: just static ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
+
       - name: Sanitizer suite
         if: matrix.suite == 'sanitize'
         run: |

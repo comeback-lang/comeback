@@ -57,6 +57,8 @@ const (
 	ExternNotFound        = "E0308"
 	ExternMismatch        = "E0309"
 	LibraryNotFound       = "E0310"
+	StaticPartMissing     = "E0311"
+	CallNotFound          = "E0312"
 	MismatchedTypes       = "E0401"
 	WrongType             = "E0402"
 	InvalidOperation      = "E0403"
@@ -1325,6 +1327,56 @@ A library that lies in a folder of its own is found when the folder is named:
 
 The folder is given by whoever builds, and never by the source: a package that is taken
 from elsewhere cannot say from where the machine takes its libraries.
+
+A program that is built with --link=static holds its libraries as a part of itself, so only
+libsqlite3.a will do. On Linux it has to be one that was built for musl, which systems do
+not install. The simplest way is to put the source of the library into the folder of a
+package, where cb compiles it with the program.
+`},
+	{StaticPartMissing, "a part that a static program needs was not found", `
+A program that is built with --link=static is one file, which runs on any Linux of the same
+processor. Its C library is musl, which is made for that: glibc still loads files of the
+machine when a program that it is linked into runs, and they have to be those of the same
+glibc.
+
+cb looks for musl in the folder that the environment variable CB_MUSL_SYSROOT names, and
+otherwise where packages install it. Install the package, which is called
+
+    musl-dev                      on Debian and Ubuntu
+    musl-devel, musl-libc-static  on Fedora
+    musl                          on Arch Linux
+
+or install musl from its source, and name the folder:
+
+    CB_MUSL_SYSROOT=/usr/local/musl cb build --link=static hello.cb
+
+Another part comes with gcc: libgcc_eh.a, which brings a panic out of the functions that it
+leaves. The message says which part is missing.
+`},
+	{CallNotFound, "C code calls a function that the linker does not find", `
+A C file of the program, or a library that the program names, calls a function that nothing
+in the program has. A header says that the function exists, and only the linker finds out
+whether something brings it.
+
+Example of the mistake, in a C file of a package:
+
+    #include <zlib.h>
+
+    long packed(const unsigned char *data, long size) {
+        return compressBound(size);
+    }
+
+The function belongs to zlib, and no file of the package names that library:
+
+    //cb:link z
+    import "c"
+
+A library that was put into an archive, such as libssl.a, does not say which others it
+needs. They are named behind it: //cb:link ssl crypto.
+
+In a program that is built with --link=static the function may be one that only glibc has.
+Names such as fcntl64 or __memcpy_chk in the message mean that the library was built for
+glibc: build it for musl, or put its source into the folder of a package.
 `},
 	{MismatchedTypes, "an operation on values of two different types", `
 Both sides of an operator must be of one type. comeback, like Go, never converts a value

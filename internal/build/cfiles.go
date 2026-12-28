@@ -12,6 +12,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/sha256"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/toolchain"
 )
 
@@ -39,7 +40,7 @@ var takenAway = []string{"CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_
 
 // cFlags returns the arguments with which clang reads a C file. A program is the same whenever and in
 // whatever folder it is built, so the date is not in it and neither is the folder.
-func cFlags(opts Options, root string) []string {
+func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 	args := []string{"-std=gnu17", "-w", "-fno-color-diagnostics", "-fno-autolink", "-fno-diagnostics-show-option",
 		"-ffile-compilation-dir=.", "-ffile-prefix-map=" + root + string(filepath.Separator) + "=",
 		"-Wno-builtin-macro-redefined", `-D__DATE__="redacted"`, `-D__TIME__="redacted"`, `-D__TIMESTAMP__="redacted"`}
@@ -57,13 +58,16 @@ func cFlags(opts Options, root string) []string {
 	for _, folder := range opts.Includes {
 		args = append(args, "-isystem", folder)
 	}
+	if musl.Headers != "" {
+		args = append(args, "-nostdlibinc", "-isystem", musl.Headers)
+	}
 	return args
 }
 
 // compileC has clang make an object of each C file of a program. temporary is the start of the paths of
 // the files that go between. A mistake is shown against the file that is returned, which has the
 // files of the program and after them those of C.
-func compileC(opts Options, clang toolchain.Clang, both []string, program mir.Program, file source.File, temporary string) ([]cObject, source.File, []diag.Diagnostic) {
+func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []string, program mir.Program, file source.File, temporary string) ([]cObject, source.File, []diag.Diagnostic) {
 	if len(program.CFiles) == 0 {
 		return []cObject{}, file, []diag.Diagnostic{}
 	}
@@ -71,7 +75,7 @@ func compileC(opts Options, clang toolchain.Clang, both []string, program mir.Pr
 	if len(diags) > 0 {
 		return []cObject{}, file, diags
 	}
-	flags := joined(both, cFlags(opts, program.Root))
+	flags := joined(both, cFlags(opts, musl, program.Root))
 	identity, known := clang.Identity(joined(flags, []string{"-c"}), "cpp-output")
 	if !known || opts.Sanitize {
 		// See compile: with AddressSanitizer an object holds a path that is another in every build.
@@ -490,7 +494,7 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 			continue
 		}
 		reached[span] = inSystem
-		diags = append(diags, p.mistake(program, f, m))
+		diags = append(diags, p.mistake(program, f, m, opts.Target))
 	}
 	if len(diags) == 0 {
 		return clangFailed(opts, clang, asked, out, err, "", program.Libraries)
@@ -565,7 +569,7 @@ func ticked(text string) string {
 }
 
 // mistake returns the message about one error that clang found in a C file.
-func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake) diag.Diagnostic {
+func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.Target) diag.Diagnostic {
 	span, reached, located := p.place(program, f, m)
 	d := diag.Diagnostic{
 		Code:      diag.CFileRefused,
@@ -589,7 +593,16 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake) diag.Diagn
 			if near := nearHeader(m.path, header); near != "" {
 				d.Help = append(d.Help, "write `#include \""+near+"\"`, which is there")
 			}
-			d.Help = append(d.Help, installsHeader(header)...)
+			switch {
+			case on.Musl():
+				d.Notes = append(d.Notes, "a static program is compiled with the headers of musl, and the others that this machine has belong to its glibc")
+				d.Help = append(d.Help, "where the header belongs to a library, put the source of the library, with its headers, into the folder of the package")
+			case on.WASI:
+				d.Notes = append(d.Notes, "a module for "+on.Name+" is compiled with the headers of wasi-libc, and not with those of this machine")
+				d.Help = append(d.Help, "where the header belongs to a library, put the source of the library, with its headers, into the folder of the package")
+			default:
+				d.Help = append(d.Help, installsHeader(header)...)
+			}
 			d.Help = append(d.Help, "where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`")
 		} else {
 			d.Help = append(d.Help, "write the name in quotes, `#include \""+header+"\"`: the name of a file of the program stands in quotes, and that of a header of the system in angle brackets")

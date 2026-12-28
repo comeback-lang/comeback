@@ -132,6 +132,9 @@ Flags:
                           build a WebAssembly module for WASI instead, named as the
                           executable with .wasm added; it needs wasi-libc (see
                           cb explain E0306)
+    --link=static         put every library of C into the program, which is then one file: on
+                          Linux it is linked with musl and runs on any distribution (see
+                          cb explain E0311); --link=dynamic, the default, does not
     --c-lib=folder        look for the libraries of C that the program names in this folder
                           too, before those of the system; it may be given several times
     --c-include=folder    look for the headers of C in this folder too, before those of the
@@ -168,6 +171,9 @@ Flags:
     -O                    optimize the program
     --stack-size=8MB      give every goroutine a stack of this size instead of 1MB: a
                           power of two from 256KB to 1GB
+    --link=static         put every library of C into the program, which is then one file: on
+                          Linux it is linked with musl and runs on any distribution (see
+                          cb explain E0311); --link=dynamic, the default, does not
     --c-lib=folder        look for the libraries of C that the program names in this folder
                           too, before those of the system; it may be given several times
     --c-include=folder    look for the headers of C in this folder too, before those of the
@@ -201,6 +207,7 @@ Flags:
     --target=wasm32-wasip1
                           check the package for WebAssembly with WASI, with the
                           limits of that target, as cb build --target does
+    --link=static         check the package for a static program, as cb build --link does
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
@@ -239,7 +246,7 @@ func usageError(name string, problem string) Result {
 func parseRequest(name string, args []string) (request, string) {
 	req := request{}
 	isBuild, isRun := name == "build", name == "run"
-	stack := int64(0)
+	stack, link := int64(0), ""
 	i := 1
 	for i < len(args) {
 		arg := args[i]
@@ -274,6 +281,13 @@ func parseRequest(name string, args []string) (request, string) {
 				return request{}, "unknown target " + strconv.Quote(name) + "; the one target besides this machine is wasm32-wasip1, and without --target cb builds for this machine"
 			}
 			req.opts.Target = on
+		case arg == "--link":
+			return request{}, "the way of linking is part of the flag: write --link=static or --link=dynamic"
+		case strings.HasPrefix(arg, "--link="):
+			link = strings.TrimPrefix(arg, "--link=")
+			if link != "static" && link != "dynamic" {
+				return request{}, "a program is linked in one of two ways, and " + strconv.Quote(link) + " is none of them: write --link=static or --link=dynamic"
+			}
 		case arg == "--stack-size":
 			return request{}, "the size is part of the flag: write --stack-size=8MB"
 		case strings.HasPrefix(arg, "--stack-size="):
@@ -375,6 +389,17 @@ func parseRequest(name string, args []string) (request, string) {
 	}
 	if req.opts.Races != target.NoRaces && req.opts.Sanitize {
 		return request{}, "a program is built with one sanitizer: --sanitize=address and --sanitize=thread each keep notes of the same memory, so build it twice"
+	}
+	if link != "" {
+		on := target.Or(req.opts.Target)
+		if link == "dynamic" && on.WASI {
+			return request{}, "--link=dynamic cannot build for " + on.Name + ": a WebAssembly module is one file, with its libraries in it"
+		}
+		if link == "static" && (req.opts.Sanitize || req.opts.Races != target.NoRaces) {
+			return request{}, "a program is built with a sanitizer or as a static one, not both: the sanitizers put themselves in the place of a C library that is loaded when the program runs"
+		}
+		on.Static = link == "static" && !on.WASI
+		req.opts.Target = on
 	}
 	if stack != 0 {
 		on := target.Or(req.opts.Target)

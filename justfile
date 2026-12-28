@@ -74,6 +74,12 @@ compat:
 sanitize shard="": build
     CB_SHARD="{{shard}}" CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestSanitize|TestRuntimeReadsTables)$' -count=1 -timeout 30m -v
 
+# Every run case built as a static program, which on Linux holds musl as its C library, and what cb
+# says about a library that cannot be put into one. Needs musl; skipped with a message where it is
+# missing (CB_STATIC=required fails then).
+static shard="": build
+    CB_SHARD="{{shard}}" CB_STATIC="${CB_STATIC:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestStatic|TestStaticPrograms)$' -count=1 -timeout 30m -v
+
 # Every run case built so that its checks fail in turn, and run once for each: what a
 # panic leaves behind on every way through a program, under AddressSanitizer and its leak
 # checker, without and with -O. Needs the sanitizer runtime of clang.

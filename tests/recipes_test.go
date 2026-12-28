@@ -16,7 +16,7 @@ import (
 // suites are the variables that turn a suite on. A test that asks for one of them is
 // skipped by `go test ./...`, and is run only where a recipe names it.
 var suites = []string{
-	"CB_GOLDEN", "CB_COMPAT", "CB_SANITIZE", "CB_PANICS", "CB_WASI", "CB_PROOF", "CB_EDITORS", "CB_THREADS",
+	"CB_GOLDEN", "CB_COMPAT", "CB_SANITIZE", "CB_PANICS", "CB_WASI", "CB_PROOF", "CB_EDITORS", "CB_THREADS", "CB_STATIC",
 }
 
 // recipeOfTests finds the tests that a recipe asks `go test` for.

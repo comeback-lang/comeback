@@ -23,6 +23,10 @@ type Target struct {
 	// for WebAssembly. The types of C and the way to `errno` follow from them.
 	System    string
 	Processor string
+	// Static is set for a program that is one file, with every library of C in it. On Linux its C
+	// library is musl then. On macOS the libraries of the system stay apart from it, since Apple ships
+	// none that could be linked in, and a module of WebAssembly is one file in any case.
+	Static bool
 	// Watched is set for a program that is built with a sanitizer, whose frames are larger, and
 	// whose reports need much of a stack. Asked is the size that its stacks would have otherwise.
 	Watched bool
@@ -228,6 +232,9 @@ func Or(t Target) Target {
 	}
 	return t
 }
+
+// Musl reports whether a program is linked with musl by cb, which names each of its files.
+func (t Target) Musl() bool { return t.Static && t.System == "linux" }
 
 // Shown is the name of a target in a message: its name, or "this machine".
 func (t Target) Shown() string {

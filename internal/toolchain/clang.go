@@ -168,6 +168,17 @@ func (c Clang) LibraryFolders(args []string) []string {
 	return folders
 }
 
+// FileOf returns the path of a file that clang would link into a program, as `libgcc.a`, and "" when it
+// finds none of that name.
+func (c Clang) FileOf(name string) string {
+	out, err := host.Run(c.Path, []string{"-print-file-name=" + name})
+	path := strings.TrimSpace(out.Stdout)
+	if err != nil || out.Code != 0 || path == name || !host.Exists(path) {
+		return ""
+	}
+	return path
+}
+
 // Identity returns a text that is the same for two runs only when clang makes the same
 // object file of the same text with the given arguments in both: which file clang is,
 // and the command that it says it would run, which it is asked for and does not run. The

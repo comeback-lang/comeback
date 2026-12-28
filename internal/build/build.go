@@ -17,6 +17,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/lower"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/target"
@@ -455,12 +456,16 @@ func Build(opts Options) (string, bool) {
 			return Report(file, fileError("cannot write `"+output+".mir`", err), opts), false
 		}
 	}
-	if opts.Manifest != "" && len(program.CFiles) > 0 {
+	if opts.Manifest != "" && (len(program.CFiles) > 0 || opts.Target.Static) {
+		why := "a static program is linked with a second file that cb makes, and with files that cb looks for on this machine"
+		if len(program.CFiles) > 0 {
+			why = "the program has C files, as `" + program.CFiles[0].Shown + "`, and clang is run several times for each"
+		}
 		return Report(file, []diag.Diagnostic{{
 			Code:      diag.FileError,
 			Message:   "no single command builds this program, so `--manifest` has none to write",
 			Unlocated: true,
-			Notes:     []string{"the program has C files, as `" + program.CFiles[0].Shown + "`, and clang is run several times for each"},
+			Notes:     []string{why},
 			Help:      []string{"build it without `--manifest`"},
 		}}, opts), false
 	}
@@ -533,7 +538,7 @@ func clangFlags(opts Options) (both []string, linker []string, diags []diag.Diag
 	if opts.Races != target.NoRaces {
 		both = append(both, "-fsanitize=thread")
 	}
-	if opts.Target.Threads && opts.Target.System == "linux" {
+	if opts.Target.Threads && opts.Target.System == "linux" && !opts.Target.Static {
 		// Before glibc 2.34 the functions for threads were in a library of their own.
 		linker = append(linker, "-pthread")
 	}
@@ -545,6 +550,24 @@ func clangFlags(opts Options) (both []string, linker []string, diags []diag.Diag
 		linker = append(linker, "-Wl,--stack-first", "-Wl,-z,stack-size="+strconv.FormatInt(opts.Target.Stack, 10), "-Wl,--max-memory="+strconv.FormatInt(opts.Target.Memory, 10))
 	}
 	return both, linker, []diag.Diagnostic{}
+}
+
+// line returns the arguments for the linker behind those that clang is given whatever it makes. objects
+// are the files of the program, and libraries what libraryFlags returns.
+//
+// A static program on Linux is linked with musl, and every file is named here, since clang would take
+// those of glibc. The program can lie at any address, as the others can, and what an attacker knows of
+// one run says nothing of the next.
+func line(musl toolchain.Musl, linker []string, output string, objects []string, libraries []string) []string {
+	if musl.Libraries == "" {
+		return joined(linker, []string{"-o", output}, objects, libraries)
+	}
+	from := func(folder string, name string) string { return folder + string(filepath.Separator) + name }
+	before := []string{"-static-pie", "-nostdlib", "-Wl,--eh-frame-hdr", "-o", output, from(musl.Libraries, "rcrt1.o"), from(musl.Libraries, "crti.o"), from(musl.Unwinder, "crtbeginS.o")}
+	behind := []string{"-Wl,--start-group"}
+	behind = append(behind, libraries...)
+	behind = append(behind, from(musl.Libraries, "libc.a"), from(musl.Unwinder, "libgcc.a"), from(musl.Unwinder, "libgcc_eh.a"), "-Wl,--end-group", from(musl.Unwinder, "crtendS.o"), from(musl.Libraries, "crtn.o"))
+	return joined(before, objects, behind)
 }
 
 // joined returns the arguments of several lists as one list.
@@ -559,7 +582,7 @@ func joined(lists ...[]string) []string {
 // oneStep returns the arguments with which clang builds an executable from the LLVM IR
 // beside it, both and linker being what clangFlags returns.
 func oneStep(opts Options, both []string, linker []string, output string, libraries []mir.Library) []string {
-	return joined(irFlags(opts), both, linker, []string{"-o", output, output + ".ll"}, libraryFlags(opts, libraries))
+	return joined(irFlags(opts), both, line(toolchain.Musl{}, linker, output, []string{output + ".ll"}, libraryFlags(opts, libraries)))
 }
 
 // libraryFlags returns the arguments for the linker that name the libraries of C, which stand behind
@@ -621,7 +644,23 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 	if len(diags) > 0 {
 		return file, diags
 	}
-	made, file, diags := compileC(opts, clang, both, program, file, temporary)
+	musl := toolchain.Musl{}
+	if opts.Target.Musl() {
+		musl, diags = toolchain.FindMusl(clang, opts.Target.Processor)
+		if len(diags) > 0 {
+			return file, diags
+		}
+		if musl.Own {
+			linker = append(linker, "-static-pie")
+		} else {
+			both = append(both, "--target="+musl.Triple)
+		}
+	}
+	libraries, diags := librariesFor(opts, musl, program.Libraries)
+	if len(diags) > 0 {
+		return file, diags
+	}
+	made, file, diags := compileC(opts, clang, musl, both, program, file, temporary)
 	if len(diags) > 0 {
 		return file, diags
 	}
@@ -667,7 +706,13 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 	for _, c := range made {
 		objects = append(objects, c.path)
 	}
-	args = joined(both, linker, []string{"-o", output}, objects, libraryFlags(opts, program.Libraries))
+	if musl.Libraries != "" {
+		if _, diags := compile(opts, clang, args, rtir.StaticText(opts.Target), temporary+".static", output, program.Libraries); len(diags) > 0 {
+			return file, diags
+		}
+		objects = append(objects, temporary+".static.o")
+	}
+	args = joined(both, line(musl, linker, output, objects, libraries))
 	out, err := host.Run(clang.Path, args)
 	if err != nil || out.Code != 0 {
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
@@ -677,6 +722,9 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 			return file, missing
 		}
 		if missing := notFound(program, made, out.Stderr, opts.Target); len(missing) > 0 {
+			return file, missing
+		}
+		if file, missing := neededByC(program, file, made, out.Stderr, opts.Target); len(missing) > 0 {
 			return file, missing
 		}
 		return file, clangFailed(opts, clang, args, out, err, output, program.Libraries)

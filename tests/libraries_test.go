@@ -131,6 +131,28 @@ func TestLibraries(t *testing.T) {
 			t.Errorf("got %v and %q, want %q", err, out, want)
 		}
 	})
+	t.Run("a static program on macOS", func(t *testing.T) {
+		if runtime.GOOS != "darwin" {
+			t.Skip("static programs on Linux have a suite of their own; run `just static`")
+		}
+		program := filepath.Join(dir, "static")
+		if out, ok := cb("build", "--link=static", "--c-lib="+archives, "-o", program, "."); !ok {
+			t.Fatalf("the build failed:\n%s", out)
+		}
+		if out, err := exec.Command(program).CombinedOutput(); err != nil || string(out) != want {
+			t.Errorf("got %v and %q, want %q", err, out, want)
+		}
+		out, ok := cb("build", "--link=static", "--c-lib="+shared, "-o", "none", ".")
+		for _, part := range []string{
+			"error[E0310]: the library `cbouter` was not found for a static program\n",
+			"note: `" + filepath.Join(shared, "libcbouter.dylib") + "` is a shared library: it stays a file of its own, which the program would look for when it runs\n",
+			"help: or build without `--link=static`\n",
+		} {
+			if ok || !strings.Contains(out, part) {
+				t.Errorf("got ok=%v and\n%s\nwithout\n%s", ok, out, part)
+			}
+		}
+	})
 	t.Run("a library that is not there", func(t *testing.T) {
 		out, ok := cb("build", "-o", "none", ".")
 		for _, part := range []string{
@@ -173,6 +195,21 @@ func TestLibraries(t *testing.T) {
 		for _, part := range []string{
 			"error[E0308]: the linker found no function `inner_sum` in the C library or in `cbinner`\n",
 			"and the program is linked with the C library of this machine and with `cbinner`\n",
+		} {
+			if ok || !strings.Contains(out, part) {
+				t.Errorf("got ok=%v and\n%s\nwithout\n%s", ok, out, part)
+			}
+		}
+	})
+	t.Run("a library that asks for another one", func(t *testing.T) {
+		path := filepath.Join(dir, "lonely.cb")
+		if err := os.WriteFile(path, []byte("package main\n\n//cb:link cbouter\nimport \"c\"\n\nextern func outer_count(n c.int) c.int\n\nfunc main() {\n\tunsafe {\n\t\tprintln(int(outer_count(3)))\n\t}\n}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, ok := cb("build", "-o", "none", "--c-lib="+archives, "lonely.cb")
+		for _, part := range []string{
+			"error[E0312]: the library `cbouter` calls `inner_count`, which the linker does not find\n",
+			"help: where another library has it, name that one behind this one: `//cb:link cbouter OTHER`\n",
 		} {
 			if ok || !strings.Contains(out, part) {
 				t.Errorf("got ok=%v and\n%s\nwithout\n%s", ok, out, part)

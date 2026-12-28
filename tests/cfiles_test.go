@@ -72,6 +72,10 @@ func TestCFiles(t *testing.T) {
 			"note: no C file of the package defines it: `a.c`\n",
 			"help: write `twise`, which `a.c` defines\n",
 		}},
+		{"a function that nobody has", map[string]string{"app/a.c": "// absent(1) stands in a comment.\nint absent(int n);\n" + "int twice(int n) { return absent(n); }\n"}, []string{
+			"error[E0312]: the C file `a.c` calls `absent`, which the linker does not find\n  at a.c:3:27\n",
+			"help: where a library has it, name the library above the import of `c`, as in `//cb:link sqlite3`\n",
+		}},
 		{"left out", map[string]string{"app/a_wasip1.c": cTwice, "app/b.cpp": cTwice, "app/_c.c": cTwice, "app/d_test.c": cTwice}, []string{
 			"error[E0308]: the linker found no function `twice` in the C library\n",
 			"note: `_c.c` is not compiled with the package: its name starts with `_`\n",
