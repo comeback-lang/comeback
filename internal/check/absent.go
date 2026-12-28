@@ -579,7 +579,7 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 	text, written := c.absentText(x, c.text(x.node), true), c.absentText(x, c.tree.Text(x.node), true)
 	d := c.absentValue(x, headline)
 	failing := c.info.Types.Under(x.typ) == types.KindResult
-	leaves := c.orReturn(0, x, true)
+	leaves := c.passesOn(x, false)
 	if held := c.borrowFirst(x, leaves, enclosed, taken); len(held) > 0 {
 		said := len(held)
 		held = append(held, more...)
@@ -617,7 +617,7 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		if c.isBorrow(x.node) && c.tree.Node(c.strip(c.operandOf(x.node))).Kind == syntax.NodeCall {
 			tested = c.text(c.operandOf(x.node)) // what a call returns is held by the test itself
 		}
-		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + tested + " { ... }` runs only when the value is there"}
+		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + tested + pick(failing, " { ... } else { ... }` runs the first block", " { ... }` runs") + " only when the value is there"}
 	} else {
 		d.Help = []string{"`" + text + " or { ... }` handles the error where it happens"}
 	}
@@ -743,13 +743,18 @@ func (c *checker) borrowsValue(value int32) bool {
 // borrowFirst returns the help for an optional that holds a value of a move type in a
 // place which cannot give it away, as `t.next` for a `t` that the caller lent: `or`
 // would take the value out of there, so the way is a borrow in a statement of its own, or
-// `take` where the value is taken over. leaves says that `or return` may stand here, and
+// `take` where the value is taken over. A result is one too where its error, or a value that is
+// taken over, would have to leave the place. leaves says that `or return` may stand here, and
 // enclosed and taken are as in mayBeAbsentIn. The answer is empty for every other value.
 func (c *checker) borrowFirst(x operand, leaves bool, enclosed bool, taken bool) []string {
 	T := &c.info.Types
 	none := []string{}
-	if T.Under(x.typ) != types.KindOptional || T.IsCopy(x.typ) || x.dropped || c.isBorrow(x.node) {
+	failing := T.Under(x.typ) == types.KindResult
+	if !failing && T.Under(x.typ) != types.KindOptional || T.IsCopy(x.typ) || x.dropped || c.isBorrow(x.node) || c.inside(x.typ) == types.Invalid {
 		return none
+	}
+	if failing && T.IsCopy(T.Err(x.typ)) && !(taken && !T.IsCopy(c.inside(x.typ))) {
+		return none // the `or` looks at the value where it is, and copies the error
 	}
 	if n := c.tree.Node(c.strip(x.node)); n.Kind == syntax.NodeCall || n.Kind == syntax.NodeOr || n.Kind == syntax.NodeTypeAssert || n.Kind == syntax.NodeUnary && n.Op == syntax.Arrow {
 		return none // a value of its own
@@ -816,49 +821,57 @@ func (c *checker) borrowBefore(x operand, name string, place string, first strin
 // where it is, so `f(&x.n)` counts only where nothing can be lent for writing. A value that a
 // call made is in no place, and is changed in none; what a call lends may be written.
 func (c *checker) changedThrough(x operand) bool {
+	T := &c.info.Types
 	use := c.strip(x.node)
-	at := c.bottomOf(use)
-	from := c.soughtIn(use)
-	held := c.tree.Node(c.bottomOf(from)).Kind == syntax.NodeIdent
-	if !held && (x.mode == modeVar || x.mode == modeMapEntry || x.place || c.callLends(at)) || c.inside(x.typ) == types.Invalid {
+	at, from := c.bottomOf(use), c.soughtIn(use)
+	lent := c.callLends(at)
+	// What a call lends is written behind the `or` at the use, where it lends to write.
+	held := c.tree.Node(c.bottomOf(from)).Kind == syntax.NodeIdent || lent && (at != use || !c.lendsToWrite(at))
+	if !held && (lent || x.mode == modeVar || x.mode == modeMapEntry || x.place) || c.inside(x.typ) == types.Invalid {
 		return false
 	}
-	sealed := held && (c.sharedAbove(x) != 0 || c.sealed(c.rootOf(from), from))
+	// Under an `&` as well, an `or return` takes a result whose error is moved out of its place.
+	moves := T.Under(x.typ) == types.KindResult && !T.IsCopy(T.Err(x.typ)) && !lent
+	sealed := held && (moves || len(c.onlyReadHelp(x)) > 0)
 	for _, n := range c.tree.Nodes {
 		switch {
 		case n.Kind == syntax.NodeAssign && n.Op == syntax.Define:
-			for i := 0; !held && i < c.tree.ListLen(n.B); i++ {
+			for i := 0; (!held || moves) && i < c.tree.ListLen(n.B); i++ {
 				if v := c.tree.ListAt(n.B, i); c.isBorrow(v) && c.reaches(c.operandOf(v), use) {
 					return true
 				}
 			}
-		case n.Kind == syntax.NodeAssign:
+		case n.Kind == syntax.NodeAssign, n.Kind == syntax.NodeRange && n.Op != syntax.Define:
 			for i := 0; i < c.tree.ListLen(n.A); i++ {
 				if c.reaches(c.tree.ListAt(n.A, i), use) {
 					return true
 				}
 			}
-			if held && c.tree.ListLen(n.A) == 1 && c.tree.ListLen(n.B) == 1 && c.growsAt(c.tree.ListAt(n.A, 0), c.tree.ListAt(n.B, 0), use) {
+			if held && n.Kind == syntax.NodeAssign && c.tree.ListLen(n.A) == 1 && c.tree.ListLen(n.B) == 1 && c.growsAt(c.tree.ListAt(n.A, 0), c.tree.ListAt(n.B, 0), use) {
 				return true
 			}
 		case n.Kind == syntax.NodeIncDec:
 			if c.reaches(n.A, use) {
 				return true
 			}
-		case n.Kind == syntax.NodeCall && held:
+		case n.Kind == syntax.NodeCall:
 			for i := 0; sealed && i < c.tree.ListLen(n.B); i++ {
 				if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) && c.reaches(c.operandOf(arg), use) {
 					return true
 				}
 			}
-			if callee := c.tree.Node(c.strip(n.A)); callee.Kind == syntax.NodeSelector && c.reaches(callee.A, use) {
-				t := c.typeOfPart(callee.A, use, c.inside(x.typ))
-				if t == types.Invalid {
-					continue
-				}
-				if sel := c.info.Types.Lookup(t, c.tree.Name(callee.B)); sel.Kind == types.MethodSel && sel.Method.Mode == types.ModeInout {
-					return true
-				}
+		case n.Kind == syntax.NodeSelector && held && c.reaches(n.A, use):
+			// A method that changes its receiver, called or taken as a value.
+			t := c.typeOfPart(n.A, use, c.inside(x.typ))
+			if T.Points(t) {
+				t = T.Elem(T.Underlying(t))
+			}
+			if t == types.Invalid {
+				continue
+			}
+			sel := T.Lookup(t, c.tree.Name(n.B))
+			if sel.Kind == types.MethodSel && sel.Method.Mode == types.ModeInout || sel.Kind == types.InterfaceSel && sel.Asked.Mode == types.ModeInout {
+				return true
 			}
 		}
 	}
@@ -888,10 +901,34 @@ func (c *checker) soughtIn(place int32) int32 {
 // callLends reports whether an expression is a call that lends its caller a place, or nothing.
 func (c *checker) callLends(node int32) bool {
 	call := c.info.Calls[node]
-	if call.Kind != CallFunc && call.Kind != CallMethod && call.Kind != CallInterface {
+	if call.Kind != CallFunc && call.Kind != CallMethod && call.Kind != CallInterface && call.Kind != CallValue {
 		return false
 	}
 	return c.info.Source(c.info.Funcs[call.Func]) != 0
+}
+
+// lendsToWrite reports whether what a call lends can be written through.
+func (c *checker) lendsToWrite(call int32) bool {
+	return c.info.Types.LendsToWrite(c.info.Funcs[c.info.Calls[call].Func].Sig)
+}
+
+// passesOn reports whether `or return` may stand after x, which may be missing: the function
+// returns something that takes what is missing, and the error of a result can leave the place
+// that it is in. A copy of it can, and one of a move type where x can give it away, which a
+// borrow never does. borrows says that x stands under an `&`.
+func (c *checker) passesOn(x operand, borrows bool) bool {
+	T := &c.info.Types
+	if !c.orReturn(0, x, true) {
+		return false
+	}
+	if T.Under(x.typ) != types.KindResult || T.IsCopy(T.Err(x.typ)) || c.callLends(c.strip(x.node)) {
+		return true
+	}
+	if n := c.tree.Node(c.strip(x.node)); n.Kind == syntax.NodeCall || x.mode != modeVar && x.mode != modeMapEntry && !x.place {
+		return true // a value of its own
+	}
+	ok, _ := c.movable(x)
+	return ok && !borrows
 }
 
 // growsAt reports whether `to = append(to, ...)` grows a part of what stands at use: the `x`
@@ -958,9 +995,8 @@ func (c *checker) typeOfPart(place int32, use int32, t types.Type) types.Type {
 // the variable on. more is added to the help.
 func (c *checker) changesAbsent(x operand, headline string, more ...string) {
 	d := c.absentValue(x, headline)
-	leaves := c.orReturn(0, x, true)
-	d.Help = c.changeFirst(x, leaves)
-	if u, ok := c.declaredFrom(x); ok && leaves && c.sharedAbove(x) == 0 && !c.sealed(c.rootOf(x.node), x.node) {
+	d.Help = c.changeFirst(x, c.passesOn(x, true))
+	if u, ok := c.declaredFrom(x); ok && c.orReturn(0, x, true) && len(c.onlyReadHelp(x)) == 0 {
 		u.moved = true
 		if c.borrowsValue(u.value) {
 			u.held = len(d.Help)
@@ -975,26 +1011,59 @@ func (c *checker) changesAbsent(x operand, headline string, more ...string) {
 // is borrowed first, or what keeps it from being changed at all. leaves says that `or return`
 // may stand here.
 func (c *checker) changeFirst(x operand, leaves bool) []string {
-	text, name, from := c.absentText(x, c.text(c.strip(x.node)), false), c.spare("v", "found"), c.soughtIn(x.node)
-	if x.mode != modeVar && x.mode != modeMapEntry && !x.place && c.tree.Node(c.bottomOf(from)).Kind != syntax.NodeIdent {
+	text, name := c.absentText(x, c.text(c.strip(x.node)), false), c.spare("v", "found")
+	if help := c.onlyReadHelp(x); len(help) > 0 {
+		return help
+	}
+	if c.inNoPlace(x) {
 		return []string{"store the value in a variable, and use that: `" + name + " := " + c.absentText(x, c.text(x.node), true) + " or " + pick(leaves, "return", "{ ... }") + "`"}
 	}
-	root := c.rootOf(from)
+	return c.borrowBefore(x, name, text, "", "to change the value where it is, ", leaves, true)
+}
+
+// inNoPlace reports whether a value that may be missing is one that the expression made, and
+// that nothing holds: no variable, no call that lends a place, and nothing that a type
+// assertion looks into.
+func (c *checker) inNoPlace(x operand) bool {
+	if x.mode == modeVar || x.mode == modeMapEntry || x.place || c.callLends(c.bottomOf(x.node)) {
+		return false
+	}
+	return c.tree.Node(c.bottomOf(c.soughtIn(x.node))).Kind != syntax.NodeIdent
+}
+
+// onlyReadHelp returns the help for a value that may be missing, and that nothing is changed
+// through where it is there: it is shared, or lies in what is only read. The answer is empty
+// for every other value.
+func (c *checker) onlyReadHelp(x operand) []string {
+	T := &c.info.Types
 	if by := c.sharedAbove(x); by != 0 {
 		_, help := c.sharedNotes(by)
 		return help
 	}
-	if c.sealed(root, from) {
-		o := c.info.Objects[root]
-		switch {
-		case root != 0 && o.Param:
-			return []string{"`" + o.Name + "` is only read here: " + c.modeHelp(root, types.ModeInout)}
-		case root != 0:
-			return []string{"`" + o.Name + "` is only read here, and so is what it holds"}
-		}
-		return []string{"`" + text + "` is only read here, and so is what it holds"}
+	if t := c.inside(x.typ); T.IsShared(t) {
+		return []string{"nothing changes what " + c.a(t) + " leads to, for it may have any number of owners: build a value that holds what is to be there, and store `shared(...)` of that in place of the one that is there now"}
 	}
-	return c.borrowBefore(x, name, text, "", "to change the value where it is, ", leaves, true)
+	from := c.soughtIn(x.node)
+	if at := c.bottomOf(from); c.callLends(at) && !c.lendsToWrite(at) {
+		d := diag.Diagnostic{}
+		c.callReads(&d, at)
+		if len(d.Help) == 0 {
+			d.Help = []string{"what `" + c.text(at) + "` returns is lent for reading"}
+		}
+		return d.Help
+	}
+	root := c.rootOf(from)
+	if !c.sealed(root, from) {
+		return []string{}
+	}
+	o := c.info.Objects[root]
+	switch {
+	case root != 0 && o.Param:
+		return []string{"`" + o.Name + "` is only read here: " + c.modeHelp(root, types.ModeInout)}
+	case root != 0:
+		return []string{"`" + o.Name + "` is only read here, and so is what it holds"}
+	}
+	return []string{"`" + c.absentText(x, c.text(c.strip(x.node)), false) + "` is only read here, and so is what it holds"}
 }
 
 // goesLent reports whether a place that is lent for writing is an optional or a result, where
@@ -1018,34 +1087,39 @@ func (c *checker) goesLent(x operand, t types.Type) bool {
 func (c *checker) lendsAbsent(x operand, headline string, amp bool) {
 	d := c.absentValue(x, headline)
 	failing := c.info.Types.Under(x.typ) == types.KindResult
-	leaves := c.orReturn(0, x, true)
-	text, written := c.text(x.node), c.beforeOr(x.node, c.tree.Text(x.node))
+	leaves := c.passesOn(x, true)
+	text, written := c.text(c.strip(x.node)), c.beforeOr(x.node, c.tree.Text(x.node))
 	name := c.spare("v", "found")
-	if x.mode != modeVar && !x.place {
-		d.Help = []string{"store the value in a variable, and lend that: `" + name + " := " + c.beforeOr(x.node, text) + " or " + pick(leaves, "return", "{ ... }") + "`, then `&" + name + "`"}
-		c.report(d)
-		return
-	}
-	if leaves {
-		end := c.span(x.node).End
-		fix := diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`"}
-		if failing {
-			fix.Text = "to pass the error on to the caller, write `or return`"
+	d.Help = c.onlyReadHelp(x)
+	switch {
+	case len(d.Help) > 0:
+	case c.inNoPlace(x):
+		d.Help = []string{"store the value in a variable, and lend that: `" + name + " := " + c.beforeOr(x.node, c.text(x.node)) + " or " + pick(leaves, "return", "{ ... }") + "`, then `&" + name + "`"}
+	case c.fn < 0:
+		d.Help = c.borrowBefore(x, name, text, "", "", false, false)
+	default:
+		if leaves {
+			end := c.span(x.node).End
+			fix := diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`"}
+			if failing {
+				fix.Text = "to pass the error on to the caller, write `or return`"
+			}
+			if !amp {
+				fix.Text += ", and `&` to lend the value"
+				written = "&" + written
+			}
+			if written != c.tree.Text(x.node) {
+				fix.Span = c.span(x.node)
+				fix.Replacement = written + " or return"
+			}
+			d.Fixes = []diag.Fix{fix}
 		}
-		if !amp {
-			fix.Text += ", and `&` to lend the value"
-			written = "&" + written
-		}
-		if written != c.tree.Text(x.node) {
-			fix.Span = c.span(x.node)
-			fix.Replacement = written + " or return"
-		}
-		d.Fixes = []diag.Fix{fix}
-		if u, ok := c.declaredFrom(x); ok && amp {
+		if u, ok := c.declaredFrom(x); ok && amp && c.orReturn(0, x, true) {
+			u.moved = !leaves // the error of a move type is not passed on from under an `&`
 			c.wantedAt(d.Primary.Span, u)
 		}
+		d.Help = []string{"to lend the value where it is there, borrow it first: `if " + name + " := &" + text + pick(failing, " { ... } else { ... }`", " { ... }`") + ", and pass `&" + name + "`"}
 	}
-	d.Help = []string{"to lend the value where it is there, borrow it first: `if " + name + " := &" + text + pick(failing, " { ... } else { ... }`", " { ... }`") + ", and pass `&" + name + "`"}
 	c.report(d)
 }
 
@@ -1087,12 +1161,15 @@ func (c *checker) readOnlyCall(x operand) string {
 // and place and first are as in borrowFirst. The answer is empty where neither is a way.
 func (c *checker) takeFirst(x operand, name string, place string, first string, leaves bool) []string {
 	out := []string{}
+	failing := c.info.Types.Under(x.typ) == types.KindResult
 	made := c.rootOf(x.node) == 0 // a part of a value that is given a name first
-	if made && first != "" || !made && !c.sealed(c.rootOf(x.node), x.node) {
+	if failing {
+		// `take` leaves `none`, which no result holds.
+	} else if made && first != "" || !made && !c.sealed(c.rootOf(x.node), x.node) {
 		out = append(out, "to give the value away, "+first+"take it out of where it is: `take(&"+place+") or "+pick(leaves, "return", "{ ... }")+"` yields the value and leaves `none` in its place")
 	}
 	if inside := c.inside(x.typ); inside != types.Invalid && c.cloneable(inside) && c.fn >= 0 {
-		out = append(out, pick(len(out) > 0, "or give away a copy: ", "to give away a copy, "+first+"borrow the value: ")+"`if "+name+" := &"+place+" { ... }` runs only when the value is there, and `clone("+name+")` copies it")
+		out = append(out, pick(len(out) > 0, "or give away a copy: ", "to give away a copy, "+first+"borrow the value: ")+"`if "+name+" := &"+place+pick(failing, " { ... } else { ... }` runs the first block", " { ... }` runs")+" only when the value is there, and `clone("+name+")` copies it")
 	}
 	return out
 }
@@ -1394,6 +1471,9 @@ func (c *checker) declaredFrom(x operand) (declUse, bool) {
 			// In `if v := f() { ... }` and in `switch v := a.(type) { ... }` the variable is not
 			// what the expression is.
 			value := c.tree.ListAt(n.B, 0)
+			if T := &c.info.Types; c.isBorrow(value) && T.Under(o.Type) == types.KindResult && !T.IsCopy(T.Err(o.Type)) {
+				return declUse{}, false // the error does not leave what is borrowed
+			}
 			return declUse{obj: obj, use: use, value: value}, c.info.TypeOf[c.strip(value)] == o.Type
 		}
 	}
@@ -3360,6 +3440,9 @@ func (c *checker) absentPlace(node int32, x operand, y operand) bool {
 // `x op= y`.
 func (c *checker) changedBy(op syntax.Kind, t types.Type, y operand) bool {
 	T := &c.info.Types
+	for c.wraps(t) {
+		t = c.inside(t) // as in an `(int?)?`, where the next `or` is told next
+	}
 	switch {
 	case t == types.Invalid:
 		return false

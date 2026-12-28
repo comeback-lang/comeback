@@ -1,0 +1,90 @@
+package main
+
+// An `error` is moved, not copied, so it is not passed on from a field that the caller lent,
+// nor from under an `&`. No `or return` is offered there: a test with an `else` looks at the
+// value where it is, and a variable of the function may be declared with an `or return`.
+
+type Point struct {
+	x int
+}
+
+func (p inout Point) Flip() {
+	p.x = -p.x
+}
+
+type Form struct {
+	age   (int ! error)
+	at    (Point ! error)
+	names ([]string ! error)
+}
+
+func parse(text string) int ! error {
+	return len(text)
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func lent(f inout Form) int ! error {
+	bump(&f.age)
+	return 1
+}
+
+func changed(f inout Form) int ! error {
+	f.age++
+	f.at.Flip()
+	return 1
+}
+
+func borrowed(f inout Form) int ! error {
+	age := &f.age
+	age++
+	return 1
+}
+
+func measured(f Form) int ! error {
+	return len(f.names)
+}
+
+func shifted(f Form) int ! error {
+	return f.age >> 1
+}
+
+func declared(text string) int ! error {
+	n := parse(text)
+	bump(&n)
+	return n + 1
+}
+
+func usedLater(text string) int ! error {
+	n := parse(text)
+	bump(&n)
+	if v := n {
+		return v
+	} else {
+		return 0
+	}
+}
+
+func takenOver(f inout Form) int ! error {
+	names := append(f.names, "Ann")
+	return len(names)
+}
+
+func part() int ! error {
+	at := place()
+	x := &at.x
+	x++
+	bump(&at.x)
+	return 1
+}
+
+func place() Point ! error {
+	return Point{1}
+}
+
+func main() {
+	f := Form{1, Point{1}, []string{}}
+	println(lent(&f) or { 0 })
+}

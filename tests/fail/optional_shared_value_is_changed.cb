@@ -1,0 +1,31 @@
+package main
+
+// Nothing changes what several owners share, so no borrow of the optional leads to a change.
+
+type Point struct {
+	x int
+}
+
+func (p inout Point) Flip() {
+	p.x = -p.x
+}
+
+func assigned(p inout (shared Point)?) {
+	p.x = 4
+}
+
+func called(p inout (shared Point)?) {
+	p.Flip()
+}
+
+func counted(marks inout (shared []int)?) {
+	marks[0]++
+}
+
+func main() {
+	p := (shared Point)?(shared(Point{1}))
+	assigned(&p)
+	called(&p)
+	marks := (shared []int)?(shared([]int{1}))
+	counted(&marks)
+}

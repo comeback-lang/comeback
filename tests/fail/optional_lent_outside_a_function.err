@@ -1,0 +1,13 @@
+error[E0502]: `start` may be absent, but parameter `n` of `bump` is `int`
+  at fail/optional_lent_outside_a_function.cb:12:18
+   |
+10 | var start int? = 1
+   |     ~~~~~ `start` is declared here, as an `int?`
+11 |
+12 | var next = bump(&start)
+   |                  ^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: a package variable is given its value outside every function, where nothing can be borrowed first: work the value out in a function, which looks at it in `if v := &start { ... }`
+
+cb: found 1 error; run `cb explain E0502` to read more about it

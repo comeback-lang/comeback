@@ -1,0 +1,60 @@
+error[E0502]: `p.x` reads from `p`, which may be absent
+  at fail/optional_changed_in_rarer_forms.cb:25:6
+   |
+24 | func looped(p inout Point?) {
+   |             ~ `p` is declared here, as a `Point?`
+25 |     for p.x = range 3 {
+   |         ^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `p.Flip` reads from `p`, which may be absent
+  at fail/optional_changed_in_rarer_forms.cb:30:10
+   |
+29 | func named(p inout Point?) {
+   |            ~ `p` is declared here, as a `Point?`
+30 |     flip := p.Flip
+   |             ^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `p.Flip` reads from `p`, which may be absent
+  at fail/optional_changed_in_rarer_forms.cb:35:2
+   |
+34 | func constrained[T Flipper](p inout T?) {
+   |                             ~ `p` is declared here, as a `T?`
+35 |     p.Flip()
+   |     ^ this is a `T?`: a `T`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `++` changes `n` in place, and `n` may be absent
+  at fail/optional_changed_in_rarer_forms.cb:39:2
+   |
+38 | func nested(n inout (int?)?) {
+   |             ~ `n` is declared here, as an `int??`
+39 |     n++
+   |     ^ this is an `int??`: an `int?`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &n or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &n { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `p.at` reads from `p`, which may be absent
+  at fail/optional_changed_in_rarer_forms.cb:43:2
+   |
+42 | func onlyRead(p Pin?) {
+   |               ~ `p` is declared here, as a `Pin?`
+43 |     p.at.Flip()
+   |     ^ this is a `Pin?`: a `Pin`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p` is only read here: to change the caller's value, declare the parameter `inout`: `p inout Pin?`; the caller then passes it with `&`
+
+cb: found 5 errors; run `cb explain E0502` to read more about the first

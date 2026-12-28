@@ -1,0 +1,34 @@
+error[E0502]: `p.x` reads from `p`, which may be absent
+  at fail/optional_shared_value_is_changed.cb:14:2
+   |
+13 | func assigned(p inout (shared Point)?) {
+   |               ~ `p` is declared here, as a `shared Point?`
+14 |     p.x = 4
+   |     ^ this is a `shared Point?`: a `shared Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: nothing changes what a `shared Point` leads to, for it may have any number of owners: build a value that holds what is to be there, and store `shared(...)` of that in place of the one that is there now
+
+error[E0502]: `p.Flip` reads from `p`, which may be absent
+  at fail/optional_shared_value_is_changed.cb:18:2
+   |
+17 | func called(p inout (shared Point)?) {
+   |             ~ `p` is declared here, as a `shared Point?`
+18 |     p.Flip()
+   |     ^ this is a `shared Point?`: a `shared Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: nothing changes what a `shared Point` leads to, for it may have any number of owners: build a value that holds what is to be there, and store `shared(...)` of that in place of the one that is there now
+
+error[E0502]: `marks[0]` indexes `marks`, which may be absent
+  at fail/optional_shared_value_is_changed.cb:22:2
+   |
+21 | func counted(marks inout (shared []int)?) {
+   |              ~~~~~ `marks` is declared here, as a `shared []int?`
+22 |     marks[0]++
+   |     ^^^^^ this is a `shared []int?`: a `shared []int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: nothing changes what a `shared []int` leads to, for it may have any number of owners: build a value that holds what is to be there, and store `shared(...)` of that in place of the one that is there now
+
+cb: found 3 errors; run `cb explain E0502` to read more about the first

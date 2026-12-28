@@ -1,0 +1,31 @@
+error[E0502]: `int(c)` converts `c`, which may be absent
+  at fail/optional_converted_to_or_from_an_enum.cb:16:14
+   |
+15 | func number(c Color?) {
+   |             ~ `c` is declared here, as a `Color?`
+16 |     println(int(c))
+   |                 ^ this is a `Color?`: a `Color`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `c or { ... }` gives a value to use in its place, and `if v := c { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+16 |     println(int(c or return))
+   |                   +++++++++
+
+error[E0502]: `Color(n)` converts `n`, which may be absent
+  at fail/optional_converted_to_or_from_an_enum.cb:21:13
+   |
+20 |     n := find(1)
+   |     ~ `n` is declared here, as an `int?`
+21 |     c := Color(n) or return
+   |                ^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `n` is declared
+   |
+20 |     n := find(1) or return
+   |                  +++++++++
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first

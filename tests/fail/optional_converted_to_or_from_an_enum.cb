@@ -1,0 +1,28 @@
+package main
+
+type Color enum {
+	Red
+	Green
+}
+
+func find(at int) int? {
+	if at > 1 {
+		return none
+	}
+	return at
+}
+
+func number(c Color?) {
+	println(int(c))
+}
+
+func color() {
+	n := find(1)
+	c := Color(n) or return
+	println(c == Red)
+}
+
+func main() {
+	number(none)
+	color()
+}

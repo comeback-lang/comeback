@@ -1,0 +1,16 @@
+package main
+
+// A package variable is given its value where nothing can be borrowed first.
+
+func bump(n inout int) int {
+	n++
+	return n
+}
+
+var start int? = 1
+
+var next = bump(&start)
+
+func main() {
+	println(next)
+}

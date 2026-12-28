@@ -65,7 +65,7 @@ error[E0410]: `x` is assigned, but `x` is a borrow that cannot be written throug
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to make `x` borrow another place from here on, lend it that place: `x = &...`. Without `&` an assignment writes to the place that `x` borrows
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0422]: `append` adds to a slice, and `xs` is of type `shared []int`
   at fail/shared_read_and_replaced.cb:28:14
@@ -75,7 +75,7 @@ error[E0422]: `append` adds to a slice, and `xs` is of type `shared []int`
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0422]: `copy` writes into a slice, and `xs` is of type `shared []int`
   at fail/shared_read_and_replaced.cb:29:15
@@ -85,7 +85,7 @@ error[E0422]: `copy` writes into a slice, and `xs` is of type `shared []int`
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0422]: `clear` empties a map or zeroes a slice, and `xs` is of type `shared []int`
   at fail/shared_read_and_replaced.cb:30:8
@@ -95,7 +95,7 @@ error[E0422]: `clear` empties a map or zeroes a slice, and `xs` is of type `shar
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0422]: `delete` removes an entry from a map, and `m` is of type `shared map[string]int`
   at fail/shared_read_and_replaced.cb:31:9
@@ -105,7 +105,7 @@ error[E0422]: `delete` removes an entry from a map, and `m` is of type `shared m
    |
 note: a `shared map[string]int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*m)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0422]: `xs...` cannot be added to a `[]int`: it is of type `shared []string`
   at fail/shared_read_and_replaced.cb:35:25

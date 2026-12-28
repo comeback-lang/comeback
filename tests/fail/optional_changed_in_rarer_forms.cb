@@ -1,0 +1,54 @@
+package main
+
+// The forms that change a value where it is, beyond an assignment and a call: the variable of
+// a loop, a method taken as a value, a method that a constraint asks for, and `++` where one
+// optional holds another.
+
+type Point struct {
+	x int
+}
+
+func (p inout Point) Flip() {
+	p.x = -p.x
+}
+
+type Pin struct {
+	at *Point
+}
+
+type Flipper interface {
+	inout Flip()
+	copyable
+}
+
+func looped(p inout Point?) {
+	for p.x = range 3 {
+	}
+}
+
+func named(p inout Point?) {
+	flip := p.Flip
+	flip()
+}
+
+func constrained[T Flipper](p inout T?) {
+	p.Flip()
+}
+
+func nested(n inout (int?)?) {
+	n++
+}
+
+func onlyRead(p Pin?) {
+	p.at.Flip()
+}
+
+func main() {
+	p := Point?(Point{1})
+	looped(&p)
+	named(&p)
+	constrained(&p)
+	n := (int?)?(int?(1))
+	nested(&n)
+	onlyRead(none)
+}

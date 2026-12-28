@@ -1,0 +1,84 @@
+package main
+
+// A method, and a function value, that lend a place or nothing: what an `&` or a write reaches
+// behind the `or` is that place, so the fix stands at the use. One that lends for reading says
+// how it would lend to write.
+
+type Point struct {
+	x int
+}
+
+func (p inout Point) Flip() {
+	p.x = -p.x
+}
+
+type Corner struct {
+	at Point?
+}
+
+type Shelf struct {
+	points  []Point
+	corners []Corner
+	marks   []int
+}
+
+func (s inout Shelf) Mark(i int) int? from s {
+	if i >= len(s.marks) {
+		return none
+	}
+	return s.marks[i]
+}
+
+func (s inout Shelf) Corner(i int) Corner from s {
+	return s.corners[i]
+}
+
+func (s Shelf) Look(i int) Point? from s {
+	if i >= len(s.points) {
+		return none
+	}
+	return s.points[i]
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func flip(p inout Point) {
+	p.Flip()
+}
+
+func lent(s inout Shelf) {
+	bump(&s.Mark(0))
+}
+
+func lentWithoutTheBorrow(s inout Shelf) {
+	bump(s.Mark(0))
+}
+
+func lentByAValue(s inout Shelf, first func(s inout Shelf) (Point?) from s) {
+	first(&s).x = 4
+}
+
+func lentForReading(s inout Shelf) {
+	flip(&s.Look(0))
+	s.Look(0).x = 4
+}
+
+func partOfWhatIsLent(s inout Shelf) {
+	s.Corner(0).at.x = 4
+}
+
+func asserted(held inout any) {
+	flip(held.(Point))
+}
+
+func main() {
+	s := Shelf{[]Point{Point{1}}, []Corner{Corner{none}}, []int{1}}
+	lent(&s)
+	lentWithoutTheBorrow(&s)
+	lentForReading(&s)
+	partOfWhatIsLent(&s)
+	var held any = Point{1}
+	asserted(&held)
+}

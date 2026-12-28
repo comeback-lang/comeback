@@ -6,7 +6,7 @@ error[E0422]: `append` adds to a slice, and `t.rows` is of type `shared []int`
   |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*t.rows)`; change that, and store it as the new value, `t.rows = shared(mine)`: the other owners keep the value that they have
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0422]: `append` adds to a slice, and `t.rows` is of type `shared []int`
   at fail/shared_slice_grown.cb:9:17
@@ -16,7 +16,7 @@ error[E0422]: `append` adds to a slice, and `t.rows` is of type `shared []int`
   |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*t.rows)`; change that, and store it as the new value, `t.rows = shared(mine)`: the other owners keep the value that they have
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0403]: `++` needs a number, and `total` is of type `shared int`
   at fail/shared_slice_grown.cb:17:2

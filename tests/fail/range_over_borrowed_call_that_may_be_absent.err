@@ -18,6 +18,6 @@ error[E0502]: a loop cannot range over `rows()`, which may hold an error
    |                       ^^^^^^^ this is a `[]int ! error`: a `[]int`, or an error of type `error`
    |
 note: a result is handled before its value is used: the program says what happens when it holds an error
-help: `&rows() or { ... }` gives a value to use in its place, and `if v := rows() { ... }` runs only when the value is there
+help: `&rows() or { ... }` gives a value to use in its place, and `if v := rows() { ... } else { ... }` runs the first block only when the value is there
 
 cb: found 2 errors; run `cb explain E0502` to read more about the first

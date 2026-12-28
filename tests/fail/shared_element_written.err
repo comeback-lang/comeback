@@ -7,7 +7,7 @@ error[E1509]: `xs[0]` is assigned, but what `xs` shares is never written
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `rows[0].name` is assigned, but what `rows` shares is never written
   at fail/shared_element_written.cb:18:2
@@ -18,7 +18,7 @@ error[E1509]: `rows[0].name` is assigned, but what `rows` shares is never writte
    |
 note: a `shared []Row` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*rows)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `rows[0].size[1]` is changed, but what `rows` shares is never written
   at fail/shared_element_written.cb:19:2
@@ -29,7 +29,7 @@ error[E1509]: `rows[0].size[1]` is changed, but what `rows` shares is never writ
    |
 note: a `shared []Row` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*rows)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `a[1]` is changed, but what `a` shares is never written
   at fail/shared_element_written.cb:20:2
@@ -40,7 +40,7 @@ error[E1509]: `a[1]` is changed, but what `a` shares is never written
    |
 note: a `shared [2]int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := *a`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `s[0]` is assigned, but what `s` shares is never written
   at fail/shared_element_written.cb:21:2
@@ -51,7 +51,7 @@ error[E1509]: `s[0]` is assigned, but what `s` shares is never written
    |
 note: a `shared string` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := *s`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `&xs[1]` lends `xs[1]` for writing, but what `xs` shares is never written
   at fail/shared_element_written.cb:22:9
@@ -62,7 +62,7 @@ error[E1509]: `&xs[1]` lends `xs[1]` for writing, but what `xs` shares is never 
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `m["a"]` is assigned, but what `m` shares is never written
   at fail/shared_element_written.cb:26:2
@@ -73,7 +73,7 @@ error[E1509]: `m["a"]` is assigned, but what `m` shares is never written
    |
 note: a `shared map[string]int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*m)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `deep[0][1]` is assigned, but what `deep[0]` shares is never written
   at fail/shared_element_written.cb:27:2
@@ -84,7 +84,7 @@ error[E1509]: `deep[0][1]` is assigned, but what `deep[0]` shares is never writt
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*deep[0])`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `xs[1:][0]` is assigned, but what `xs` shares is never written
   at fail/shared_element_written.cb:31:2
@@ -95,7 +95,7 @@ error[E1509]: `xs[1:][0]` is assigned, but what `xs` shares is never written
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `copy` writes into `xs[1:]`, but what `xs` shares is never written
   at fail/shared_element_written.cb:32:15
@@ -106,7 +106,7 @@ error[E1509]: `copy` writes into `xs[1:]`, but what `xs` shares is never written
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0410]: `part[0]` is assigned, but `part` is a read only window
   at fail/shared_element_written.cb:34:2
@@ -118,7 +118,7 @@ error[E0410]: `part[0]` is assigned, but `part` is a read only window
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E1509]: `&xs[1:]` lends `xs[1:]` for writing, but what `xs` shares is never written
   at fail/shared_element_written.cb:35:7
@@ -129,7 +129,7 @@ error[E1509]: `&xs[1:]` lends `xs[1:]` for writing, but what `xs` shares is neve
    |
 note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
 help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
-help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+help: a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`
 
 error[E0701]: `files[0]` cannot be stored in the new variable `f`: that would move it out of what `files` shares
   at fail/shared_element_written.cb:39:7

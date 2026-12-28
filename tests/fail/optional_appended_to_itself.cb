@@ -1,0 +1,16 @@
+package main
+
+// Each of the two uses needs the value, so it is there from the declaration on.
+
+func find(at int) []int? {
+	if at > 1 {
+		return none
+	}
+	return []int{at}
+}
+
+func main() {
+	xs := find(1)
+	xs = append(xs, xs...)
+	println(1)
+}

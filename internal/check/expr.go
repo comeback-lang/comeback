@@ -3192,6 +3192,26 @@ func (c *checker) converted(node int32, target types.Type) operand {
 	if x.mode == modeInvalid {
 		return invalid()
 	}
+	// absent reports an optional or a result where the value that it may hold converts.
+	absent := func() bool {
+		held := c.inside(x.typ)
+		if !c.wraps(x.typ) || c.wraps(target) || held == types.Invalid {
+			return false
+		}
+		converts := T.ConvertibleTo(held, target)
+		if to := c.isEnum(target); to || c.isEnum(held) {
+			converts = (T.IsInteger(held) || c.isEnum(held)) && (to || T.IsInteger(target))
+		}
+		if converts {
+			y := x
+			y.node = arg
+			c.mayBeAbsent(y, "`"+c.text(node)+"` converts `"+c.text(arg)+"`, which "+c.lost(x.typ), false)
+		}
+		return converts
+	}
+	if c.isEnum(target) && absent() {
+		return invalid()
+	}
 	c.convertedFrom = x.typ
 	if c.isEnum(target) || (!T.IsUntyped(x.typ) && c.isEnum(x.typ)) {
 		if y, done := c.enumConversion(node, arg, x, target); done {
@@ -3203,10 +3223,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		}
 	}
 	impossible := func() operand {
-		if c.wraps(x.typ) && !c.wraps(target) && c.inside(x.typ) != types.Invalid && T.ConvertibleTo(c.inside(x.typ), target) {
-			y := x
-			y.node = arg
-			c.mayBeAbsent(y, "`"+c.text(node)+"` converts `"+c.text(arg)+"`, which "+c.lost(x.typ), false)
+		if absent() {
 			return invalid()
 		}
 		d := diag.Diagnostic{

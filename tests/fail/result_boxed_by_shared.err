@@ -8,7 +8,7 @@ error[E0502]: `load(path)` may hold an error, but `shared(load(path))` goes to t
    |                   ^^^^^^^^^^ this is a `Settings ! Missing`: a `Settings`, or an error of type `Missing`
    |
 note: a result is handled before its value is used: the program says what happens when it holds an error
-help: `load(path) or { ... }` gives a value to use in its place, and `if v := load(path) { ... }` runs only when the value is there
+help: `load(path) or { ... }` gives a value to use in its place, and `if v := load(path) { ... } else { ... }` runs the first block only when the value is there
 help: to pass the error on to the caller, write `or return`
    |
 20 |     return shared(load(path) or return)

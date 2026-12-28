@@ -1,0 +1,31 @@
+error[E0502]: `append` adds to a slice, and `xs` may be absent
+  at fail/optional_appended_to_itself.cb:14:14
+   |
+13 |     xs := find(1)
+   |     ~~ `xs` is declared here, as a `[]int?`
+14 |     xs = append(xs, xs...)
+   |                 ^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `xs or { ... }` gives a value to use in its place, and `if v := xs { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `xs` is declared
+   |
+13 |     xs := find(1) or return
+   |                   +++++++++
+
+error[E0502]: `xs...` cannot be added to a `[]int`: it may be absent
+  at fail/optional_appended_to_itself.cb:14:18
+   |
+13 |     xs := find(1)
+   |     ~~ `xs` is declared here, as a `[]int?`
+14 |     xs = append(xs, xs...)
+   |                     ^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `xs or { ... }` gives a value to use in its place, and `if v := xs { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `xs` is declared
+   |
+13 |     xs := find(1) or return
+   |                   +++++++++
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first

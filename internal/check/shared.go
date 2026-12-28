@@ -446,7 +446,7 @@ func (c *checker) sharedNotes(by int32) ([]string, []string) {
 		help = append(help, "build a new value that holds what is to be there, and share that")
 	}
 	if made == 0 {
-		help = append(help, "a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet")
+		help = append(help, "a value that several owners change needs a lock around it: `shared(sync.NewMutex(...))` makes a `shared sync.Mutex[T]`")
 	}
 	return notes, help
 }

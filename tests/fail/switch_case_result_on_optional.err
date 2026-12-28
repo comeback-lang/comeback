@@ -8,6 +8,6 @@ error[E0502]: a `case` is compared using `==`, which needs a value on each side,
    |          ^^^^^^^^^^^^ this is an `int ! string`: an `int`, or an error of type `string`
    |
 note: a result is handled before its value is used: the program says what happens when it holds an error
-help: `parse("abc") or { ... }` gives a value to use in its place, and `if v := parse("abc") { ... }` runs only when the value is there
+help: `parse("abc") or { ... }` gives a value to use in its place, and `if v := parse("abc") { ... } else { ... }` runs the first block only when the value is there
 
 cb: found 1 error; run `cb explain E0502` to read more about it

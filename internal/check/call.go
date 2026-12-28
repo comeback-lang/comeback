@@ -1787,6 +1787,12 @@ func (c *checker) printText(node int32, x operand, builtin string) bool {
 	return true
 }
 
+// spreadAbsent reports the `y` of `append(x, y...)` where it is an optional or a result that may
+// hold the slice. grown is the type of what is grown.
+func (c *checker) spreadAbsent(last int32, y operand, grown types.Type) {
+	c.mayBeAbsent(y, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(grown)+"`: it "+c.lost(y.typ), true)
+}
+
 // appendCall checks a call of append.
 func (c *checker) appendCall(node int32) operand {
 	T := &c.info.Types
@@ -1823,7 +1829,7 @@ func (c *checker) appendCall(node int32) operand {
 			help)
 	}
 	back := target != 0 && c.samePlace(target, first)
-	absent := s.mode != modeMapEntry && c.holdsShape(s, "`append`", "~[]int")
+	absent := s.mode != modeMapEntry && c.holdsShape(s, "`append`", "~[]int") && !T.IsShared(c.inside(s.typ))
 	switch s.mode {
 	case modeVar, modeMapEntry:
 		if back && c.appendFromZero(first, s) {
@@ -1961,7 +1967,17 @@ func (c *checker) appendCall(node int32) operand {
 	}
 	grown := s.typ
 	if absent {
-		c.rest(n.B, 1)
+		// `append(x, y...)`: what is added may be missing as well, and may be `x` itself.
+		y, last := invalid(), c.tree.ListAt(n.B, count-1)
+		if n.Flag&syntax.FlagVariadic != 0 && count == 2 && !c.isBorrow(last) {
+			y = c.argument(last)
+			c.single(&y)
+		} else {
+			c.rest(n.B, 1)
+		}
+		if elem := T.Elem(T.Underlying(c.inside(s.typ))); c.holdsShape(y, "`append` with `...`", "~[]"+c.typeName(elem)) {
+			defer c.spreadAbsent(last, y, c.inside(s.typ))
+		}
 		headline, more := "`append` adds to a slice, and `"+c.text(first)+"` "+c.lost(s.typ), []string{}
 		if _, made := c.declaredFrom(s); !made && c.tree.Node(c.strip(first)).Kind != syntax.NodeCall && T.Under(s.typ) == types.KindOptional && !T.IsDefined(c.inside(s.typ)) {
 			// The type is written in the program, where `[]T?` may stand for `[](T?)`.
@@ -2012,7 +2028,7 @@ func (c *checker) appendCall(node int32) operand {
 		}
 		added := y.typ
 		if c.holdsShape(y, "`append` with `...`", "~[]"+c.typeName(elem)) {
-			c.mayBeAbsent(y, "`"+c.text(last)+"...` cannot be added to a `"+c.typeName(grown)+"`: it "+c.lost(added), true)
+			c.spreadAbsent(last, y, grown)
 			return invalid()
 		}
 		switch {
