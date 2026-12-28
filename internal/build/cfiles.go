@@ -23,15 +23,16 @@ import (
 // which the object is kept, so a header that changes makes a new object, and so does one that
 // appears in a folder that is searched earlier.
 //
-// The second makes LLVM IR of that very text, and no file is read any more. What the file defines
-// stands in the IR, and so does whatever a C file may not do to a program (see readIR). The passes of
-// clang are left out, so that they run once, in the third step, which makes the object.
+// The second makes LLVM IR of that very text, and reads no other file (see readLater). What the file
+// defines stands in the IR, and so does whatever a C file may not do to a program (see readIR). The passes
+// of clang are left out, so that they run once, in the third step, which makes the object.
 
 // cObject is what clang made of a C file.
 type cObject struct {
 	file    mir.CFile
 	path    string // the object file
 	symbols []cSymbol
+	taken   []string // the names that the file uses and that a header of the system declares
 }
 
 // takenAway has the environment variables that would have clang read or write files that no one named
@@ -42,6 +43,7 @@ var takenAway = []string{"CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_
 // whatever folder it is built, so the date is not in it and neither is the folder.
 func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 	args := []string{"-std=gnu17", "-w", "-fno-color-diagnostics", "-fno-autolink", "-fno-diagnostics-show-option",
+		"-fno-crash-diagnostics",
 		"-ffile-compilation-dir=.", "-ffile-prefix-map=" + root + string(filepath.Separator) + "=",
 		"-Wno-builtin-macro-redefined", `-D__DATE__="redacted"`, `-D__TIME__="redacted"`, `-D__TIMESTAMP__="redacted"`}
 	if opts.Target.System == "linux" {
@@ -97,12 +99,16 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		base := temporary + ".c" + strconv.Itoa(i+1)
 		asked := joined(flags, []string{"-E", "-v", "-MD", "-MF", base + ".d", "-MT", "x", "-o", base + ".i", f.Path})
 		out, err := host.RunWithout(takenAway, clang.Path, asked)
-		if err != nil || out.Code != 0 {
-			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err)...)
-			continue
+		failed := err != nil || out.Code != 0
+		if !failed || host.Exists(base+".d") {
+			// Before any mistake, which may show what stands in a file from elsewhere.
+			if found := files.readElsewhere(opts, program, f, out.Stderr, base+".d"); len(found) > 0 {
+				diags = append(diags, found...)
+				continue
+			}
 		}
-		if found := files.readElsewhere(opts, program, f, out.Stderr, base+".d"); len(found) > 0 {
-			diags = append(diags, found...)
+		if failed {
+			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err)...)
 			continue
 		}
 		text, err := host.ReadFile(base + ".i")
@@ -123,13 +129,25 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			if err := host.WriteFile(object.path, code); err != nil {
 				return []cObject{}, files.file, fileError("cannot write `"+object.path+"`", err)
 			}
-			object.symbols = unlisted(listed)
+			object.symbols, object.taken = unlisted(listed)
 			made = append(made, object)
 			continue
 		}
-		asked = joined(flags, []string{"-Xclang", "-disable-llvm-passes", "-S", "-emit-llvm", "-o", base + ".ll", base + ".i"})
+		asked = joined(flags, []string{"-Xclang", "-disable-llvm-passes",
+			"-Xclang", "-dependency-file", "-Xclang", base + ".r", "-Xclang", "-MT", "-Xclang", "x", "-Xclang", "-sys-header-deps",
+			// The driver leaves this one out for a text whose macros are expanded, and `__builtin_FILE()`
+			// is given its value here.
+			"-Xclang", "-fmacro-prefix-map=" + program.Root + string(filepath.Separator) + "=",
+			"-S", "-emit-llvm", "-o", base + ".ll", base + ".i"})
 		out, err = host.RunWithout(takenAway, clang.Path, asked)
-		if err != nil || out.Code != 0 {
+		failed = err != nil || out.Code != 0
+		if !failed || host.Exists(base+".r") {
+			if found := files.readLater(f, base+".i", base+".r"); len(found) > 0 {
+				diags = append(diags, found...)
+				continue
+			}
+		}
+		if failed {
 			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err)...)
 			continue
 		}
@@ -151,9 +169,9 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		if err != nil || out.Code != 0 {
 			return []cObject{}, files.file, clangFailed(opts, clang, asked, out, err, "", program.Libraries)
 		}
-		object.symbols = read.symbols
+		object.symbols, object.taken = read.symbols, takenFrom(text, read.uses)
 		if code, err := host.ReadFile(object.path); err == nil && kept.dir != "" {
-			kept.keep(key, packed(listed(read.symbols), code), maxObjects)
+			kept.keep(key, packed(listed(object.symbols, object.taken), code), maxObjects)
 		}
 		made = append(made, object)
 	}
@@ -211,181 +229,6 @@ func shownBelow(f mir.CFile, path string) string {
 		return shownAs(f, path)
 	}
 	return path
-}
-
-// inTree reports whether a path leads to a file of the tree of the program, every link followed.
-func inTree(program mir.Program, path string) bool {
-	root, err := host.RealPath(program.Root)
-	if err != nil {
-		return false
-	}
-	real, err := host.RealPath(path)
-	return err == nil && strings.HasPrefix(real, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator))
-}
-
-// inFolder reports whether a path that clang gave names a file below a folder of the system. A file
-// that is reached through such a folder is the system's, also where a link leads out of it, and one
-// that is reached by climbing out of it is not.
-func inFolder(path string, folder string) bool {
-	rest, below := strings.CutPrefix(path, strings.TrimSuffix(folder, "/")+"/")
-	if !below {
-		return false
-	}
-	depth := 0
-	for _, element := range strings.Split(rest, "/") {
-		switch element {
-		case "..":
-			depth--
-		case ".", "":
-		default:
-			depth++
-		}
-		if depth < 0 {
-			return false
-		}
-	}
-	return true
-}
-
-// systemFolders returns the folders in which clang says that it looks for headers.
-func systemFolders(said string) []string {
-	folders := []string{}
-	inList := false
-	for _, line := range strings.Split(said, "\n") {
-		line = strings.TrimRight(line, "\r")
-		switch {
-		case strings.HasPrefix(line, "#include "):
-			inList = true
-		case strings.HasPrefix(line, "End of search list"):
-			inList = false
-		case inList && strings.HasPrefix(line, " "):
-			folder := strings.TrimSuffix(strings.TrimSpace(line), " (framework directory)")
-			folders = append(folders, folder)
-			if own, is := strings.CutSuffix(folder, "/include"); is && strings.HasSuffix(filepath.Dir(own), "/clang") {
-				// The folder of clang itself, where the lists of its sanitizers lie as well.
-				folders = append(folders, own)
-			}
-		}
-	}
-	return folders
-}
-
-// filesRead returns the files that a rule for make names behind its colon, as clang writes it: a space
-// in a name stands behind a backslash, and a dollar sign is doubled.
-func filesRead(rule string) []string {
-	_, rest, _ := strings.Cut(rule, ":")
-	files := []string{}
-	name := ""
-	for i := 0; i < len(rest); i++ {
-		b := rest[i]
-		next := byte(0)
-		if i+1 < len(rest) {
-			next = rest[i+1]
-		}
-		switch {
-		case b == '\\' && (next == ' ' || next == '#' || next == '\\'):
-			name += string(rune(next))
-			i++
-		case b == '\\' && (next == '\n' || next == '\r'):
-		case b == '$' && next == '$':
-			name += "$"
-			i++
-		case b == ' ' || b == '\n' || b == '\r' || b == '\t':
-			if name != "" {
-				files = append(files, name)
-			}
-			name = ""
-		default:
-			name += rest[i : i+1]
-		}
-	}
-	if name != "" {
-		files = append(files, name)
-	}
-	return files
-}
-
-// readElsewhere reports each file that a C file reads and that belongs neither to the program nor to
-// the system. A package comes from anyone, and could put any file of the machine that builds it into
-// the program. said is what clang wrote, and rule the file with the list of what it read.
-func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, said string, rule string) []diag.Diagnostic {
-	text, err := host.ReadFile(rule)
-	if err != nil {
-		return fileError("cannot read `"+rule+"`", err)
-	}
-	folders := joined(systemFolders(said), opts.Includes)
-	own, others := []string{}, []string{}
-	for _, path := range filesRead(text) {
-		system := false
-		for _, folder := range folders {
-			system = system || inFolder(path, folder)
-		}
-		switch {
-		case system:
-		case inTree(program, path):
-			own = append(own, path)
-		default:
-			others = append(others, path)
-		}
-	}
-	diags := []diag.Diagnostic{}
-	for _, path := range others {
-		d := diag.Diagnostic{
-			Code:    diag.CFileReads,
-			Message: "the C file `" + f.Shown + "` reads `" + filepath.Clean(shownBelow(f, path)) + "`, which is no file of the program",
-			Notes:   []string{onlyOwn},
-			Help:    []string{"copy the file to the program; or, where it is a header of a library, name its folder when you build: `cb build --c-include=FOLDER`"},
-		}
-		span, found := p.included(f, own, path)
-		d.Primary = diag.Label{Span: span, Text: "read from here"}
-		d.Unlocated = !found
-		diags = append(diags, d)
-	}
-	return diags
-}
-
-// onlyOwn says which files a C file may read: those below the folder of `cb.mod`, or that of the package
-// for a program without one.
-const onlyOwn = "a C file reads the files of its program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program"
-
-// included finds the line of a file of the program that has another file read.
-func (p *pages) included(f mir.CFile, own []string, path string) (source.Span, bool) {
-	for _, from := range own {
-		text, err := host.ReadSource(from)
-		if err != nil {
-			continue
-		}
-		at := 0
-		for _, line := range strings.Split(text, "\n") {
-			start := at
-			at += len(line) + 1
-			word := strings.TrimLeft(line, " \t")
-			rest, directive := strings.CutPrefix(word, "#")
-			if !directive {
-				continue
-			}
-			rest = strings.TrimLeft(rest, " \t")
-			if !strings.HasPrefix(rest, "include") && !strings.HasPrefix(rest, "embed") && !strings.HasPrefix(rest, "import") {
-				continue
-			}
-			open := strings.IndexAny(line, "\"<")
-			if open < 0 {
-				continue
-			}
-			length := strings.IndexAny(line[open+1:], "\">")
-			if length < 0 {
-				continue
-			}
-			written := line[open+1 : open+1+length]
-			if written != path && filepath.Join(filepath.Dir(from), written) != filepath.Clean(path) && !strings.HasSuffix(path, "/"+written) {
-				continue
-			}
-			if part, read := p.page(from, shownAs(f, from)); read {
-				return source.Span{Start: part.Start + start + open, End: part.Start + start + open + length + 2}, true
-			}
-		}
-	}
-	return source.Span{}, false
 }
 
 // cMistake is one thing that clang says about a C file: an error, or a note that belongs to one.
@@ -497,17 +340,54 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 		diags = append(diags, p.mistake(program, f, m, opts.Target))
 	}
 	if len(diags) == 0 {
-		return clangFailed(opts, clang, asked, out, err, "", program.Libraries)
+		return []diag.Diagnostic{gaveUp(f, CommandLine(clang.Path, asked), out.Stderr)}
 	}
 	return diags
 }
 
+// gaveUp returns the message about a C file that clang fails on without a word about its text, as it
+// does where clang itself has a defect. said is what it wrote, behind the folders it looks in.
+func gaveUp(f mir.CFile, command string, said string) diag.Diagnostic {
+	d := diag.Diagnostic{
+		Code:      diag.CFileRefused,
+		Message:   "clang gave up on the C file `" + f.Shown + "`, and names no line of it",
+		Unlocated: true,
+		Notes:     []string{"the command was: " + command},
+		Help:      []string{"compile the file with this command: where clang fails there as well, this is a defect in clang, and else one in cb; please report it"},
+	}
+	if _, behind, listed := strings.Cut(said, "\nEnd of search list.\n"); listed {
+		said = behind
+	}
+	const most = 4
+	lines := strings.Split(strings.TrimSpace(said), "\n")
+	for i, line := range lines {
+		if i == most {
+			d.Notes = append(d.Notes, "clang said "+strconv.Itoa(len(lines)-most)+" more lines, left out here")
+			break
+		}
+		if strings.TrimSpace(line) != "" {
+			d.Notes = append(d.Notes, "clang said: "+strings.TrimSpace(line))
+		}
+	}
+	return d
+}
+
 // place returns where in the files of the program a mistake is. One in a header of the system is
-// shown where the program includes that, which the second result says.
+// shown where the program includes that, which the second result says. A file that a tool wrote may name
+// the one it was made of with `#line`, and the mistake is shown there, or else where it stands.
 func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span, bool, bool) {
-	if inTree(program, m.path) {
-		if part, read := p.page(m.path, shownAs(f, m.path)); read {
+	path := m.path
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(f.Path), path)
+	}
+	if inTree(program, path) {
+		if part, read := p.page(path, shownAs(f, path)); read && m.line <= part.LineCount() {
 			return word(part, m.line, m.column), false, true
+		}
+	}
+	if part, read := p.page(f.Path, f.Shown); read {
+		if line, found := renumbered(part, m.path, m.line); found {
+			return word(part, line, m.column), false, true
 		}
 	}
 	for _, from := range m.from {
@@ -524,10 +404,40 @@ func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span
 	return source.Span{}, false, false
 }
 
+// renumbered returns the line of a C file that `#line` directives give another name and another number.
+func renumbered(part source.File, path string, number int) (int, bool) {
+	name, next := "", 0 // of the line that is looked at
+	for line := 1; line <= part.LineCount(); line++ {
+		if name == path && next == number {
+			return line, true
+		}
+		next++
+		rest, directive := strings.CutPrefix(strings.TrimSpace(part.Line(line)), "#")
+		if !directive {
+			continue
+		}
+		rest = strings.TrimLeft(strings.TrimPrefix(strings.TrimLeft(rest, " \t"), "line"), " \t")
+		digits := 0
+		for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
+			digits++
+		}
+		n, err := strconv.Atoi(rest[:digits])
+		if err != nil {
+			continue
+		}
+		next = n
+		if _, quoted, is := strings.Cut(rest[digits:], "\""); is {
+			name, _, _ = strings.Cut(quoted, "\"")
+		}
+	}
+	return 0, false
+}
+
 // word returns the word, the name of a header, or else the one character at a place that clang names.
 func word(part source.File, line int, column int) source.Span {
-	start := part.LineStart(line) + column - 1
 	text := part.Line(line)
+	column = min(column, len(text)+1)
+	start := part.LineStart(line) + column - 1
 	end := column - 1
 	for end < len(text) && isWordByte(text[end]) {
 		end++
@@ -641,19 +551,24 @@ func assembly(f mir.CFile, d diag.Diagnostic) diag.Diagnostic {
 // option for the linker into the object. It is refused also where the linker of the system would not
 // read it, so that a program is right on every system or on none.
 func optionForLinker(text string) bool {
-	for at := strings.Index(text, "#pragma"); at >= 0; {
-		line, rest, _ := strings.Cut(text[at:], "\n")
+	const pragma = "#pragma"
+	for from := 0; ; {
+		at := strings.Index(text[from:], pragma)
+		if at < 0 {
+			return false
+		}
+		at += from
+		from = at + len(pragma)
+		if start := strings.LastIndexByte(text[:at], '\n') + 1; strings.TrimSpace(text[start:at]) != "" {
+			// It stands in a string.
+			continue
+		}
+		line, _, _ := strings.Cut(text[at:], "\n")
 		words := strings.Fields(strings.ReplaceAll(line, "(", " "))
 		if len(words) > 1 && (words[1] == "comment" || words[1] == "detect_mismatch") {
 			return true
 		}
-		next := strings.Index(rest, "#pragma")
-		if next < 0 {
-			return false
-		}
-		at += len(line) + 1 + next
 	}
-	return false
 }
 
 // option returns the message about a pragma of a C file that speaks to the linker.

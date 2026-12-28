@@ -1,0 +1,10 @@
+package main
+
+import (
+	"taken/calc"
+	"taken/size"
+)
+
+func main() {
+	println(calc.Twice(21), size.Of(-7))
+}

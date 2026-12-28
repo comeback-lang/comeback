@@ -60,7 +60,12 @@ func (l *loader) addC(p int, directory bool) {
 			})
 			continue
 		}
-		l.pkgs[p].c = append(l.pkgs[p].c, CFile{Name: e.Name, Shown: shown, Path: filepath.Join(l.pkgs[p].dir, e.Name)})
+		path := filepath.Join(l.pkgs[p].dir, e.Name)
+		if err := host.CanRead(path); err != nil {
+			l.diags = append(l.diags, fileError("cannot read the C file `"+shown+"`", err)...)
+			continue
+		}
+		l.pkgs[p].c = append(l.pkgs[p].c, CFile{Name: e.Name, Shown: shown, Path: path})
 	}
 }
 

@@ -128,25 +128,11 @@ func ReadSource(path string) (string, error) {
 // ReadRegular returns the contents of a regular file, or of a link to one, that has at
 // most the given number of bytes, and refuses any other as ReadSource does.
 func ReadRegular(path string, most int64) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
-	}
-	if err := regular(info, most); err != nil {
-		return "", err
-	}
-	f, err := os.Open(path)
+	f, err := openRegular(path, most)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	info, err = f.Stat()
-	if err != nil {
-		return "", err
-	}
-	if err := regular(info, most); err != nil {
-		return "", err
-	}
 	data, err := io.ReadAll(io.LimitReader(f, most+1))
 	if err != nil {
 		return "", err
@@ -155,6 +141,40 @@ func ReadRegular(path string, most int64) (string, error) {
 		return "", TooLargeError{Size: int64(len(data))}
 	}
 	return string(data), nil
+}
+
+// CanRead returns the error that ReadSource would meet before it reads a file, which another program
+// is to read.
+func CanRead(path string) error {
+	f, err := openRegular(path, MaxSource)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// openRegular opens a regular file, or a link to one, that has at most the given number of bytes.
+func openRegular(path string, most int64) (*os.File, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := regular(info, most); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	info, err = f.Stat()
+	if err == nil {
+		err = regular(info, most)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 // regular checks that what a path names is a regular file of at most that many bytes.

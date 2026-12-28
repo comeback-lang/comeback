@@ -137,6 +137,73 @@ func TestCFiles(t *testing.T) {
 			t.Errorf("a header that is a link to elsewhere: got ok=%v and\n%s", ok, out)
 		}
 	})
+	t.Run("names with a backslash", func(t *testing.T) {
+		t.Parallel()
+		// clang lists the link as `x/value.h`, which is a file of the program as well.
+		dir := written(t, map[string]string{"value.h": "#define TWO 2\n", "app/x/value.h": "#define TWO 3\n", "app/a.c": "#include \"x\\value.h\"\nint twice(int n) { return TWO * n; }\n"})
+		if err := os.Symlink("../value.h", filepath.Join(dir, "x\\value.h")); err != nil {
+			t.Fatal(err)
+		}
+		out, ok := cb(dir, nil, "run", ".")
+		if ok || !strings.HasPrefix(out, "error[E1116]: a name with a backslash stands beside what the C file `a.c` reads: `x\\value.h`\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a way up behind a link of the system", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"elsewhere/in/a.h": "", "elsewhere/value.h": "#define TWO 2\n", "folder/two.h": "#include \"link/../value.h\"\n", "app/a.c": "#include <two.h>\nint twice(int n) { return TWO * n; }\n"})
+		above := filepath.Dir(dir)
+		if err := os.Symlink("../elsewhere/in", filepath.Join(above, "folder", "link")); err != nil {
+			t.Fatal(err)
+		}
+		out, ok := cb(dir, nil, "run", "--c-include=../folder", ".")
+		if ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `") || !strings.Contains(out, "value.h`, which is no file of the program\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("the list of folders cannot be forged", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"value.h": "#define TWO 2\n"})
+		folder := filepath.Dir(dir)
+		// clang prints the macro where it prints its own list, before it opens the header.
+		text := "#define LIST R\"(\n#include <...> search starts here:\n " + folder + "\nEnd of search list.\n)\"\n#pragma clang __debug macro LIST\n#include \"" + folder + "/value.h\"\nint twice(int n) { return TWO * n; }\n"
+		if err := os.WriteFile(filepath.Join(dir, "a.c"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, nil, "run", "."); ok || !strings.Contains(out, "error[E1116]: the C file `a.c` reads `"+filepath.Join(folder, "value.h")+"`, which is no file of the program\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a C file that is no file", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"app/in/b.h": ""})
+		if err := os.Symlink("in", filepath.Join(dir, "a.c")); err != nil {
+			t.Fatal(err)
+		}
+		out, ok := cb(dir, nil, "build", "-o", "none", ".")
+		if ok || !strings.HasPrefix(out, "error[E0304]: cannot read the C file `a.c`\nnote: the operating system reported: it is a directory, not a regular file\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("second names of functions", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("the object files of macOS have no second names")
+		}
+		t.Parallel()
+		for name, text := range map[string]string{
+			"alias": "static int real(int n) { return 2 * n; }\nint twice(int n) __attribute__((alias(\"real\")));\n",
+			"weak":  "static int real(int n) { return 2 * n; }\n#pragma weak twice = real\nint twice(int n);\n",
+			"ifunc": "static int real(int n) { return 2 * n; }\nstatic void *choose(void) { return real; }\nint twice(int n) __attribute__((ifunc(\"choose\")));\n",
+		} {
+			if out, ok := cb(written(t, map[string]string{"app/a.c": text}), nil, "run", "."); !ok || out != "42\n" {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		wrong := "static int real(char *n) { return 2; }\nint twice(char *n) __attribute__((alias(\"real\")));\n"
+		if out, ok := cb(written(t, map[string]string{"app/a.c": wrong}), nil, "run", "."); ok || !strings.Contains(out, "note: `a.c` defines it as `(pointer) -> i32`\n") {
+			t.Errorf("a second name with other parameters: got ok=%v and\n%s", ok, out)
+		}
+	})
 	t.Run("folders of headers", func(t *testing.T) {
 		t.Parallel()
 		dir := written(t, map[string]string{"app/a.c": "#include <two.h>\nint twice(int n) { return TWO * n; }\n", "two words/two.h": "#include \"value.h\"\n", "two words/value.h": "#define TWO 2\n"})
@@ -207,7 +274,7 @@ func TestCFiles(t *testing.T) {
 		t.Parallel()
 		programs := []string{}
 		for range 2 {
-			dir := written(t, map[string]string{"app/a.c": "#include <assert.h>\nint twice(int n) { assert(n > 0); return 2 * n; }\n"})
+			dir := written(t, map[string]string{"app/a.c": "#include <assert.h>\nconst char *file(void) { return __builtin_FILE(); }\nint twice(int n) { assert(n > 0); return 2 * n; }\n"})
 			if out, ok := cb(dir, []string{"CB_CACHE=off"}, "build", "-o", "program", "."); !ok {
 				t.Fatalf("the build failed:\n%s", out)
 			}

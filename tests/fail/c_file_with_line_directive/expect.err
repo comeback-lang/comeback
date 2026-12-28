@@ -1,0 +1,17 @@
+error[E1115]: use of undeclared identifier `m`
+  at fail/c_file_with_line_directive/parse.c:4:13
+  |
+4 |     return 2 * m;
+  |                ^ clang refuses this
+  |
+note: `parse.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+
+error[E1115]: use of undeclared identifier `k`
+  at fail/c_file_with_line_directive/parse.c:8:27
+  |
+8 | int third(int n) { return k / 3; }
+  |                           ^ clang refuses this
+  |
+note: `parse.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+
+cb: found 2 errors; run `cb explain E1115` to read more about the first

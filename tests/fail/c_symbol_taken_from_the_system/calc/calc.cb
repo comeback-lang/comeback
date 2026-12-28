@@ -1,0 +1,11 @@
+package calc
+
+import "c"
+
+extern func twice(n c.int) c.int
+
+func Twice(n int) int {
+	unsafe {
+		return int(twice(c.int(n)))
+	}
+}

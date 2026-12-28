@@ -1,0 +1,11 @@
+package size
+
+import "c"
+
+extern func size_of(n c.int) c.int
+
+func Of(n int) int {
+	unsafe {
+		return int(size_of(c.int(n)))
+	}
+}

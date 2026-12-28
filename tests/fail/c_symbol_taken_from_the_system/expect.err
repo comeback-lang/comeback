@@ -1,0 +1,15 @@
+error[E1118]: the C file `fail/c_symbol_taken_from_the_system/calc/calc.c` defines `abs`, and `fail/c_symbol_taken_from_the_system/size/size.c`, of the package `size`, means the one of the system
+  at fail/c_symbol_taken_from_the_system/calc/calc.c:6:5
+  |
+6 | int abs(int n) {
+  |     ^^^ this one is the function of the whole program
+  at fail/c_symbol_taken_from_the_system/size/size.c:4:21
+  |
+4 |     int (*size)(int) = abs;
+  |                        ~~~ this means the one of the system
+  |
+note: `fail/c_symbol_taken_from_the_system/size/size.c` has the declaration from a header outside of the program, and the linker would give it this one without a word: what a C file defines without `static` has one name for the whole program
+help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `calc_abs`
+help: or, where the other file means this one, let it include a header of the package `calc` that declares it
+
+cb: found 1 error; run `cb explain E1118` to read more about it

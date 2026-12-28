@@ -1,0 +1,21 @@
+error[E1116]: the C file `fail/c_file_reads_by_macro/twice.c` reads `/etc/passwd` with a directive that a macro or a pragma writes
+  at fail/c_file_reads_by_macro/twice.c:4:15
+  |
+4 | HASH include "/etc/passwd"
+  |               ^^^^^^^^^^^ the file is named here, and the line is no directive in C
+  |
+note: a C file reads the files of its program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program
+note: a directive of the preprocessor stands in the C file itself: one that comes out of a macro is no directive in C, and cb would not know that the program depends on the file
+help: write the directive itself, as `#include "x.h"`
+
+error[E1116]: the C file `fail/c_file_reads_by_macro/users.c` reads `/etc/passwd` with a directive that a macro or a pragma writes
+  at fail/c_file_reads_by_macro/users.c:4:13
+  |
+4 | HASH embed "/etc/passwd"
+  |             ^^^^^^^^^^^ the file is named here, and the line is no directive in C
+  |
+note: a C file reads the files of its program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program
+note: a directive of the preprocessor stands in the C file itself: one that comes out of a macro is no directive in C, and cb would not know that the program depends on the file
+help: write the directive itself, as `#include "x.h"`
+
+cb: found 2 errors; run `cb explain E1116` to read more about the first

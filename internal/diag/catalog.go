@@ -1300,7 +1300,9 @@ Things to check, against the C header that declares the function:
   * the result: a function that returns nothing is declared with no result.
 
 A function that a C file of the package defines is compared with its declaration on every
-target, since cb compiles the file and knows what the function takes.
+target, since cb compiles the file and knows what the function takes. It is compared too in
+the way it is called: an attribute such as ms_abi, vectorcall or preserve_most has a function
+look for its values in other registers than C, and an extern function cannot be called so.
 
 For a function of a library the same declaration links without a word on the other systems
 cb builds for, where a symbol is a name and nothing more, and the call is then wrong in ways
@@ -7003,6 +7005,15 @@ Copy the file to the program. For a library that lies in a folder of its own, wh
 names the folder of its headers:
 
     cb build --c-include=/opt/zlib/include
+
+What a file reads has to be plain from its text. A macro or a pragma that writes a directive
+is refused, whatever file that names:
+
+    #define HASH #
+    HASH include "table.h"
+
+And so is a name with a backslash beside a file that is read, since the list in which clang
+names the files it read shows the backslash as a slash.
 `},
 	{CFileOptions, "assembly, or an option for the linker, in a C file", `
 Two things that a C compiler takes are refused in the C files of a package, since they can
@@ -7044,6 +7055,12 @@ Example of the mistake:
 A linker says nothing about this one. It would give the function to everyone who calls
 write, and the program would print nothing any more, though the file belongs to a package
 that has nothing to do with printing.
+
+The same holds for a C file of another package that calls a function of the system, such as
+abs, whose declaration it has from a header like stdlib.h. And no C file defines what every
+program has from its system, whether or not the program calls it: malloc and the functions
+around it, those with which a program starts and ends, such as _start, and those that find
+the way through the stack, such as _Unwind_RaiseException.
 
 Write static in front of a function that only its file uses, and begin the names of the
 others with that of the package:
