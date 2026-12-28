@@ -1,0 +1,19 @@
+package main
+
+func find(name string) int? {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func short(name string) string? {
+	if 4 > find(name) {
+		return name
+	}
+	return none
+}
+
+func main() {
+	println(short("abc") or { "too long" })
+}

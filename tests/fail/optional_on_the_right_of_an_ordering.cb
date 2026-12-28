@@ -1,0 +1,21 @@
+package main
+
+// The optional is on the right: the message is about it, and not about the limit.
+
+func find(name string) int? {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func fits(name string, limit int) string? {
+	if limit >= find(name) {
+		return name
+	}
+	return none
+}
+
+func main() {
+	println(fits("abc", 3) or { "too long" })
+}

@@ -1,0 +1,24 @@
+package main
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func longer(text string, limit int) int ! Bad {
+	n := size(text)
+	if limit < n {
+		return limit
+	}
+	return n
+}
+
+func main() {
+	println(longer("abc", 2) or { 0 })
+}

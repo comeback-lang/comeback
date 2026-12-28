@@ -1,0 +1,17 @@
+error[E0502]: `>=` needs a value on each side, and `find(name)` may be absent
+  at fail/optional_on_the_right_of_an_ordering.cb:13:14
+   |
+ 5 | func find(name string) int? {
+   |      ~~~~ `find` is declared to return `int?`
+  ...
+13 |     if limit >= find(name) {
+   |                 ^^^^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `find(name) or { ... }` gives a value to use in its place, and `if v := find(name) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+13 |     if limit >= (find(name) or return) {
+   |                 +           ++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1,0 +1,16 @@
+error[E0502]: `<` needs a value on each side, and `n` may hold an error
+  at fail/result_on_the_right_of_an_ordering.cb:16:13
+   |
+15 |     n := size(text)
+   |     ~ `n` is declared here, as an `int ! Bad`
+16 |     if limit < n {
+   |                ^ this is an `int ! Bad`: an `int`, or an error of type `Bad`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+help: to pass the error on to the caller, write `or return` where `n` is declared
+   |
+15 |     n := size(text) or return
+   |                     +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -2677,7 +2677,13 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 		ok, works = T.Ordered(typ), "numbers and strings"
 	}
 	if !ok && c.wraps(typ) {
-		c.mayBeAbsent(before, "`"+text+"` needs a value on each side, and `"+c.text(before.node)+"` "+c.lost(typ), true)
+		// `i < find(k)`: beside an optional or a result, `i` was given that type as well. The
+		// side to unwrap is the one that had it from the start.
+		side := before
+		if !c.wraps(side.typ) {
+			side = after
+		}
+		c.mayBeAbsent(side, "`"+text+"` needs a value on each side, and `"+c.text(side.node)+"` "+c.lost(side.typ), true)
 		return invalid()
 	}
 	if !ok {
