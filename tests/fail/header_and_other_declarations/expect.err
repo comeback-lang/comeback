@@ -1,0 +1,44 @@
+error[E1105]: the C function `twice` is declared in two ways
+  at fail/header_and_other_declarations/main.cb:11:13
+   |
+11 | extern func twice(n c.long) c.int
+   |             ^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 64 bits) and returns an integer of 32 bits
+  at cb:example.com/app/calc.h:7:13
+   |
+ 7 | extern func twice(n c.int) c.int
+   |             ~~~~~~~~~~~~~~~~~~~~ in package `calc` it takes (an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, wherever the program declares it; parameter 1 differs
+help: clang read the header `calc.h`, so its declaration is the one to go by: call `calc.twice`, and take the other declaration out
+
+error[E1105]: the C function `thrice` is declared in two ways
+  at fail/header_and_other_declarations/old/old.cb:8:22
+  |
+8 |         println(int64(calc.thrice(1)))
+  |                            ^^^^^^ this is taken from the header `calc.h`
+  at cb:example.com/app/old/calc.h:5:13
+  |
+5 | extern func thrice(n c.long) c.long
+  |             ~~~~~~~~~~~~~~~~~~~~~~~ here it takes (an integer of 64 bits) and returns an integer of 64 bits
+  at cb:example.com/app/calc.h:9:13
+  |
+9 | extern func thrice(n c.int) c.int
+  |             ~~~~~~~~~~~~~~~~~~~~~ in package `calc` it takes (an integer of 32 bits) and returns an integer of 32 bits
+  |
+note: a symbol is one function for the linker: the headers `example.com/app/calc.h` and `example.com/app/old/calc.h` declare the same function of C, and parameter 1 differs
+help: a library has one of the two functions, and the other header belongs to another library, or to another version of this one: import only the header that belongs to the library that the program is linked with
+
+error[E1106]: `_Unwind_Resume` is a function of C that no program can call
+  at fail/header_and_other_declarations/main.cb:16:8
+   |
+16 |         calc._Unwind_Resume(unsafe.Null)
+   |              ^^^^^^^^^^^^^^ this is taken from the header `calc.h`
+  at cb:example.com/app/calc.h:11:13
+   |
+11 | extern func _Unwind_Resume(with unsafe.Pointer)
+   |             ~~~~~~~~~~~~~~ every panic goes up the stack through this function, and nothing else does
+   |
+note: the cleanups on the way read what the runtime of cb wrote about the panic, and one that a program raises by itself would have nothing of that
+help: call `panic`, which a deferred function can `recover` from
+
+cb: found 3 errors; run `cb explain E1105` to read more about the first

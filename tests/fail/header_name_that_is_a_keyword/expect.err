@@ -1,0 +1,64 @@
+error[E0101]: expected a name after `.`, found keyword `chan`
+  at fail/header_name_that_is_a_keyword/main.cb:5:15
+  |
+5 | var first lib.chan = 1
+  |               ^^^^ a name goes here
+  |
+note: a name of C that is a keyword of comeback is written with a `_` behind it
+help: write `chan_` if a header declares `chan`
+  |
+5 | var first lib.chan_ = 1
+  |                   +
+
+error[E0101]: expected a name after `.`, found keyword `chan`
+  at fail/header_name_that_is_a_keyword/main.cb:7:18
+  |
+7 | func given(n lib.chan) int {
+  |           ~ the parameter list starts here
+  |                  ^^^^ a name goes here
+  |
+note: a name of C that is a keyword of comeback is written with a `_` behind it
+help: write `chan_` if a header declares `chan`
+  |
+7 | func given(n lib.chan_) int {
+  |                      +
+
+error[E0101]: expected an expression, found keyword `type`
+  at fail/header_name_that_is_a_keyword/main.cb:12:24
+   |
+12 |     e := lib.struct_event{type: 3, number: 4}
+   |                           ^^^^ this cannot start an expression
+   |
+note: a name of C that is a keyword of comeback is written with a `_` behind it
+help: write `type_` if a header declares `type`
+   |
+12 |     e := lib.struct_event{type_: 3, number: 4}
+   |                               +
+
+error[E0101]: expected a name after `.`, found keyword `type`
+  at fail/header_name_that_is_a_keyword/main.cb:13:30
+   |
+13 |     println(given(first), int(e.type), lib.range)
+   |                                ~ this `.` selects a field or a method
+   |                                 ^^^^ the name of a field or method goes here
+   |
+note: a name of C that is a keyword of comeback is written with a `_` behind it
+help: write `type_` if a header declares `type`
+   |
+13 |     println(given(first), int(e.type_), lib.range)
+   |                                     +
+
+error[E0101]: expected a name after `.`, found keyword `select`
+  at fail/header_name_that_is_a_keyword/main.cb:15:19
+   |
+15 |         println(int(lib.select(1)))
+   |                        ~ this `.` selects a field or a method
+   |                         ^^^^^^ the name of a field or method goes here
+   |
+note: a name of C that is a keyword of comeback is written with a `_` behind it
+help: write `select_` if a header declares `select`
+   |
+15 |         println(int(lib.select_(1)))
+   |                               +
+
+cb: found 5 errors; run `cb explain E0101` to read more about the first

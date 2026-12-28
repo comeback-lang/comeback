@@ -195,12 +195,12 @@ runs them, in an order that the number n decides and that is the same in every r
 const checkUsage = `usage: cb check [flags] [package]
 
 Checks a package without building it: cb runs every check that cb build runs and stops
-before it would generate code. It writes no file and needs no clang. The package is a
-directory, or the files of one package; without one it is the current directory. A
-package main is checked as a program; any other package is checked as a library, with
-every check but that it be a program. cb check exits with 0 when the package is correct
-and with 1 when it is not, with the messages cb build gives, and with 2 when the command
-line is wrong.
+before it would generate code. It writes no file, and needs clang only where the program
+imports a header of C, which clang reads. The package is a directory, or the files of one
+package; without one it is the current directory. A package main is checked as a program;
+any other package is checked as a library, with every check but that it be a program. cb
+check exits with 0 when the package is correct and with 1 when it is not, with the
+messages cb build gives, and with 2 when the command line is wrong.
 
 Flags:
 
@@ -208,6 +208,8 @@ Flags:
                           check the package for WebAssembly with WASI, with the
                           limits of that target, as cb build --target does
     --link=static         check the package for a static program, as cb build --link does
+    --c-include=folder    look for the headers of C that the program imports in this folder
+                          too, before those of the system; it may be given several times
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
@@ -472,7 +474,7 @@ func buildsSomething(arg string) bool {
 	case arg == "-O", arg == "-o", arg == "--emit-ll", arg == "--emit-mir":
 		return true
 	}
-	return arg == "--c-asm" || arg == "--c-include" || strings.HasPrefix(arg, "--c-include=") || arg == "--c-lib" || strings.HasPrefix(arg, "--c-lib=") || arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
+	return arg == "--c-asm" || arg == "--c-lib" || strings.HasPrefix(arg, "--c-lib=") || arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
 }
 
 // checkRefuses says why cb check takes no such flag, and which command does.
@@ -483,8 +485,8 @@ func checkRefuses(arg string) string {
 		return "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"
 	case "--c-lib":
 		return "cb check links nothing, so it looks for no library: --c-lib belongs to cb build and cb run"
-	case "--c-include", "--c-asm":
-		return "cb check compiles no C: " + flag + " belongs to cb build and cb run"
+	case "--c-asm":
+		return "cb check compiles no C file: --c-asm belongs to cb build and cb run"
 	case "--stack-size":
 		return "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"
 	case "--sanitize":

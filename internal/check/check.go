@@ -937,6 +937,9 @@ type checker struct {
 	// fieldType is the type expression of the field of a struct that is being
 	// resolved: the one place where `nocopy` may stand.
 	fieldType int32
+	// behind is the type expression of what a raw pointer points at, of what an alias stands for, or of a
+	// type argument: the places where a type may stand of which only C makes a value.
+	behind int32
 	// embeds is the type of the embedded field that is being read, which a marker cannot be.
 	embeds int32
 	// orStmt is an `or` expression that stands as a statement: nothing takes its value.

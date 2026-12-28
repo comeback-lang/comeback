@@ -103,7 +103,7 @@ func (t *Table) MethodOf(x Type, name string, pkg int32) Selection {
 func (t *Table) lookup(x Type, name string, pkg int32) Selection {
 	// same reports whether the name, declared by a package, is the name looked for.
 	same := func(declared int32) bool {
-		return pkg == bySpelling || Exported(name) || declared == pkg
+		return pkg == bySpelling || t.Reaches(pkg, name, declared)
 	}
 	type candidate struct {
 		typ   Type
@@ -230,7 +230,7 @@ func (t Table) Names(x Type, pkg int32) []string {
 			}
 			for i := 0; i < t.NumFields(typ) && !t.IsCell(typ); i++ {
 				f := t.Field(typ, i)
-				if !have[f.Name] && (Exported(f.Name) || f.Pkg == pkg) {
+				if !have[f.Name] && f.Name != "_" && t.Reaches(pkg, f.Name, f.Pkg) {
 					have[f.Name] = true
 					names = append(names, f.Name)
 				}

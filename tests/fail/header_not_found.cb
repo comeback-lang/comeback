@@ -1,0 +1,7 @@
+package main
+
+import nowhere "no_such_header_of_c.h"
+
+func main() {
+	println(nowhere.VALUE)
+}

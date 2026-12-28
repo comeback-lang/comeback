@@ -21,7 +21,7 @@ error[E1112]: `get-pid` is no name of a function of C
   at fail/directive_symbol_misused.cb:11:13
    |
 11 | //cb:symbol get-pid
-   |             ^^^^^^^ a name of C has letters, digits and `_`, and starts with no digit
+   |             ^^^^^^^ a name of C has letters, digits, `_` and `$`, and starts with no digit
    |
 help: write the name as the C header has it, as in `//cb:symbol select`
 
@@ -29,7 +29,7 @@ error[E1112]: `2pid` is no name of a function of C
   at fail/directive_symbol_misused.cb:14:13
    |
 14 | //cb:symbol 2pid
-   |             ^^^^ a name of C has letters, digits and `_`, and starts with no digit
+   |             ^^^^ a name of C has letters, digits, `_` and `$`, and starts with no digit
    |
 help: write the name as the C header has it, as in `//cb:symbol select`
 

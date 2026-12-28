@@ -1183,7 +1183,7 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 		Primary: diag.Label{Span: c.span(node), Text: "values of this type cannot be compared with `==`"},
 		Notes:   []string{"a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one"},
 	}
-	if T.HoldsCell(key) && !T.Mentions(key) {
+	if T.HoldsCell(key) && (!T.Mentions(key) || c.holdsOwnCell(key)) {
 		// A key is hashed and compared, which reads it; a cell is not read.
 		why, _ := c.noEquality(key)
 		d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
@@ -1192,6 +1192,11 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 	part := key
 	if !T.IsShared(key) {
 		part, _ = c.partWithoutEquality(key, "", 0)
+	}
+	if part != types.Invalid && T.IsPartial(part) {
+		why, _ := c.noEquality(key)
+		d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
+		d.Help = []string{"use as the key what tells two values apart, such as a name or a number"}
 	}
 	if part != types.Invalid && T.IsShared(part) {
 		why, _ := c.noEquality(key)
@@ -1252,6 +1257,7 @@ func (c *checker) typeArgsAfter(g int32, node int32, args []int32, lead []types.
 	outer := c.indirect
 	c.indirect = 1
 	for _, arg := range args {
+		c.behind = arg
 		t := c.typeExpr(arg)
 		a.valid = a.valid && t != types.Invalid
 		a.given = append(a.given, t)
@@ -1331,6 +1337,10 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 	for i, arg := range given {
 		if i < a.lead {
 			// Checked where the type of the receiver was written.
+			continue
+		}
+		if c.opaqueArg(args[i-a.lead], arg, d, i, false) {
+			valid = false
 			continue
 		}
 		constraint := T.ParamConstraint(d.params[i])

@@ -1,0 +1,26 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+import habits "habits.h"
+
+type both struct {
+	item habits.struct_item
+	mark habits.struct_mark
+}
+
+func main() {
+	unsafe {
+		println(int(habits.measured(21)), habits.PAGE)
+		var all both
+		all.item.number, all.mark.b = 40, 2
+		println(int(habits.number_of(unsafe.Pointer(unsafe.Addr(&all)))))
+		at := habits.home()
+		println(int(habits.last_of(at)), int(*unsafe.Add(unsafe.Ptr[c.uchar](at), 2)))
+		var level unsafe.Ptr[habits.enum_level] = habits.current()
+		println(int(habits.as_number(level)), int(habits.cb_open(8)))
+	}
+}

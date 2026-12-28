@@ -133,6 +133,7 @@ func (c *checker) expand(node int32, obj int32, given []types.Type) types.Type {
 	if len(given) > 0 {
 		c.openArgs(c.info.Objects[obj].generic-1, given)
 	}
+	c.behind = spec.B
 	t := c.constraintExpr(spec.B)
 	if len(given) > 0 {
 		c.close()

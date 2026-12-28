@@ -1,0 +1,45 @@
+type struct_node struct {
+	n c.int
+	next unsafe.Ptr[struct_node]
+}
+type pair_of struct {
+	a struct_node
+	b struct_node
+}
+type unnamed struct {
+	inside unnamed_inside
+	other unnamed_other
+}
+type unnamed_inside struct {
+	n c.int
+}
+type unnamed_other struct {
+	n c.int
+}
+type enum_late c.uint
+type struct_list struct {
+	first unsafe.Ptr[struct_node]
+}
+type node = struct_node
+extern func uses_node(n unsafe.Ptr[struct_node]) c.int
+extern func also_node(n unsafe.Ptr[struct_node], kind unsafe.Ptr[enum_late]) c.int
+extern func list_of(n unsafe.Ptr[struct_node]) unsafe.Ptr[struct_list]
+extern func uses_enum(kind enum_late) c.int
+layout struct_node: size 16, align 8, n at 0, next at 8
+layout pair_of: size 32, align 8, a at 0, b at 16
+layout unnamed_inside: size 4, align 4, n at 0
+layout unnamed_other: size 4, align 4, n at 0
+layout unnamed: size 8, align 4, inside at 0, other at 4
+layout struct_list: size 8, align 8, first at 0
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1
+- layout struct_node: size 16, align 8, n at 0, next at 8
+- layout pair_of: size 32, align 8, a at 0, b at 16
+- layout struct_list: size 8, align 8, first at 0
++ layout struct_node: size 8, align 4, n at 0, next at 4
++ layout pair_of: size 16, align 4, a at 0, b at 8
++ layout struct_list: size 4, align 4, first at 0

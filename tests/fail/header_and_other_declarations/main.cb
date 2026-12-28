@@ -1,0 +1,19 @@
+package main
+
+import (
+	"c"
+	"example.com/app/old"
+	"unsafe"
+)
+
+import calc "calc.h"
+
+extern func twice(n c.long) c.int
+
+func main() {
+	unsafe {
+		println(int(twice(1)), int(calc.twice(1)), int(calc.thrice(1)))
+		calc._Unwind_Resume(unsafe.Null)
+	}
+	old.Use()
+}

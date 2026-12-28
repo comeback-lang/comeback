@@ -186,6 +186,13 @@ func TestCheckFail(t *testing.T) {
 	if p := CheckFail(c, fake(wrongMark), bin, false); len(p) != 1 {
 		t.Errorf("mark one column off: got %d problems, want 1: %v", len(p), p)
 	}
+	write(t, dir, "linked.err", message+"note: the linker said: ...\n")
+	linked := Case{Name: "linked", Source: write(t, dir, "linked.cb", "")}
+	for _, words := range []string{"undefined symbol: _x", "a.o:(.text+0x7): undefined reference to `x'"} {
+		if p := CheckFail(linked, fake(Result{Stderr: message + "note: the linker said: " + words + "\n", Exit: 1}), bin, false); len(p) != 0 {
+			t.Errorf("the words of a linker reported problems: %v", p)
+		}
+	}
 	extra := Result{Stderr: message + "stray line\n", Exit: 1}
 	if p := CheckFail(c, fake(extra), bin, false); len(p) != 1 {
 		t.Errorf("extra output: got %d problems, want 1: %v", len(p), p)

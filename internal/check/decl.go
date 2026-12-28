@@ -138,6 +138,9 @@ func (c *checker) declareType(spec int32) int32 {
 	o := Object{Kind: ObjType, Name: name, Ident: n.A, Func: -1, spec: spec}
 	if n.Flag&syntax.FlagAlias == 0 {
 		o.Type = c.info.Types.NewNamed(name, spec)
+		if written := c.writtenFor(c.at, name); written != name {
+			c.info.Types.SetWritten(o.Type, written)
+		}
 		c.info.Types.SetPackage(o.Type, c.at)
 	}
 	if g := c.gTypes[spec]; g != 0 {
@@ -729,6 +732,9 @@ func (c *checker) resolveType(obj int32) {
 		// is written (see aliasInPlace).
 		c.indirect, c.readFrom = 1, 1
 	}
+	if alias {
+		c.behind = spec.B
+	}
 	under := c.constraintExpr(spec.B)
 	if generic != 0 {
 		c.close()
@@ -736,6 +742,10 @@ func (c *checker) resolveType(obj int32) {
 	if o := c.info.Objects[obj]; o.Name == "Ref" && under != types.Invalid && c.info.Packages[o.Pkg].Held && c.info.Packages[o.Pkg].Path == "arena" {
 		// The number in a Ref is never 0, which leaves 0 for the none of a Ref[T]?.
 		under = c.info.Types.Filled(under)
+	}
+	if !alias && under != types.Invalid && c.unseen(c.info.Objects[obj].Type) != "" {
+		// What C has in it beside the fields would be left out of a comparison.
+		under = c.info.Types.Partial(under)
 	}
 	c.reading, c.readFrom = reading, readFrom
 	c.depth--
@@ -964,6 +974,10 @@ func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
 			c.report(d)
 			return types.Invalid, constant.Value{}
 		}
+		if c.info.Packages[c.at].Header != "" && c.info.Types.IsRaw(declared) && x.mode == modeConst {
+			// An address, which clang computed out of a macro.
+			return declared, x.val
+		}
 		if !c.info.Types.IsBasic(declared) && !c.isEnum(declared) {
 			c.report(diag.Diagnostic{
 				Code:    diag.NotConstant,
@@ -988,6 +1002,11 @@ func (c *checker) constValue(obj int32) (types.Type, constant.Value) {
 				Help:    []string{"declare `" + o.Name + "` with `var` instead of `const`"},
 			}
 			c.unsizedIn(&d, value)
+			if c.address(value) != 0 {
+				d.Message = "`" + o.Name + "` cannot be a constant: `" + c.text(value) + "` is an address"
+				d.Primary.Text = "a macro of the header stands for this address, of the type `" + c.typeName(x.typ) + "`"
+				d.Notes = []string{"the constants that a program declares are numbers, strings and booleans"}
+			}
 			if len(d.Notes) > 1 {
 				d.Help = []string{"declare `" + o.Name + "` with `var` instead of `const`: a variable holds what is computed when the program runs"}
 			}
@@ -1990,6 +2009,9 @@ func (c *checker) typeOf(node int32) types.Type {
 		}
 		if t := c.info.Objects[obj].Type; (t == types.NoCopy || c.info.Types.IsNoShare(t)) && node != c.fieldType {
 			c.noCopyHere(node, t)
+			return types.Invalid
+		} else if why := c.opaque(t); why != "" && node != c.behind {
+			c.onlyBehind(node, t, why)
 			return types.Invalid
 		}
 		if c.isDraft[obj] && c.isAlias(obj) {

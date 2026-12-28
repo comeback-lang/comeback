@@ -189,6 +189,11 @@ const (
 	CFileOptions          = "E1117"
 	CSymbolTwice          = "E1118"
 	CFileNotTaken         = "E1119"
+	HeaderImport          = "E1120"
+	HeaderNotFound        = "E1121"
+	HeaderRefused         = "E1122"
+	HeaderName            = "E1123"
+	HeaderOpaque          = "E1124"
 	EnumSameValue         = "E1201"
 	NoSuchMember          = "E1202"
 	EnumOperator          = "E1203"
@@ -1270,7 +1275,11 @@ Things to check:
     needs, above the import of what the library holds, as with //cb:link sqlite3,
     also one that another library brings along, as libpng does with zlib;
   * the target. wasi-libc leaves out what WebAssembly cannot do, such as processes and
-    signals.
+    signals;
+  * a header that holds the function itself, with its body, as a library that is all in one
+    header does. A program gets the functions of a header that are static or inline. One
+    that is neither belongs into one C file of the program: write a file in the folder of
+    the package that includes the header, in the way that the header describes.
 
 A function that is declared and never called is not looked for, so a declaration that
 no call uses causes no such message.
@@ -2344,6 +2353,10 @@ A value compared with an interface value, or with an optional of one, is stored 
 interface first. When its own type has no ==, the comparison could only stop the program
 with a panic, so it is reported here. A switch compares its value with each case using
 ==, and the same holds for each case. A result is never compared: it is handled first.
+
+A union of a header of C has no ==, and neither has a struct with a field that comeback has
+no type for, such as a bit field: what is not seen may differ. Compare the fields that
+matter.
 `},
 	{InvalidArrayLength, "an array length that is not a constant count", `
 The length of an array is part of its type, so it must be known when the program is
@@ -7139,6 +7152,117 @@ the period, so that it means the same to every C compiler and on every disk.
 
 A C file that is no part of the package, an example or a tool, lies in another directory, or
 has a name that starts with _ or ends in _test.c.
+`},
+	{HeaderImport, "a header of C that is not imported as one", `
+A file imports a header of C by its path, as it stands behind #include, and gives it a name:
+
+    import sqlite "sqlite3.h"
+
+    unsafe {
+        code := sqlite.sqlite3_open(path.Ptr(), &db)
+    }
+
+The name is needed, since a header has no package clause that could give it one. It stands
+before everything that is taken from the header. The import does not put the names of the
+header beside those of the file, as an import with a period does for a package: a header
+declares hundreds of names, and any of them could be one of the program after the next
+update of its library.
+
+The name cannot be c, which is the package with the types of C in every file.
+
+Examples of the mistake:
+
+    import "sqlite3.h"
+    import . "sqlite3.h"
+    import c "sqlite3.h"
+
+The path is made of the letters A to Z in either case, digits, _, +, -, the period and the
+slash. It neither starts at the root of the disk nor leads out of the folder in which it is
+looked for: another machine has other folders. A header that lies in the program outside of
+the folder of the package is reached through a small one in it, which includes the other:
+
+    #include "../shared/table.h"
+`},
+	{HeaderNotFound, "a header of C that was not found", `
+A header is looked for in the folder of the package that imports it, and after that where
+clang looks for the headers of the system.
+
+A header that comes with a library is often a package of the system of its own: the library
+is installed with the system, and its header with what is named libsqlite3-dev on Debian and
+Ubuntu, sqlite-devel on Fedora. For a library in a folder of its own, whoever builds names
+the folder of its headers:
+
+    cb build --c-include=/opt/sqlite/include --c-lib=/opt/sqlite/lib
+
+The path is written as the file is named. A disk that takes upper and lower case for the
+same letter finds Table.h for table.h, and another one does not, so cb compares the names
+itself.
+`},
+	{HeaderRefused, "a header of C that clang refuses", `
+clang reads a header that a program imports, by itself and before anything else, as the C of
+2017 with the extensions of GNU. The message shows what clang says of it, where it says it.
+
+A header ends after a declaration that is whole. Where the last one lacks its semicolon or
+a brace, it goes on in the file that includes the header, and means something else in each.
+
+Many a header needs another one before it, and does not include it. Write a small header in
+the folder of the package that includes both, in their order, and import that one:
+
+    #include <stdio.h>
+    #include <jpeglib.h>
+
+It is also the place for a macro that a library wants to see before its header is read:
+
+    #define PCRE2_CODE_UNIT_WIDTH 8
+    #include <pcre2.h>
+`},
+	{HeaderName, "a name of a header that a program cannot use", `
+A program uses the functions, the constants and the types that a header of C declares. For
+some things of C comeback has no way:
+
+    a macro with parameters, and one that stands for no constant
+    a constant of more than 64 bits, and one that is another at every place or on every
+        day, such as __LINE__ and __DATE__
+    a variable, and the address of one
+    a function that takes any number of arguments, or a struct by value
+    a field of a union, a bit field, and an array whose length C does not say
+    the types long double, _Complex, va_list, and those that are volatile or _Atomic
+
+Each of them can be used from C. So write a function of C around it, in a .c file of the
+package, which takes and returns what comeback has a type for:
+
+    #include <curl/curl.h>
+
+    CURLcode set_url(CURL *handle, const char *url) {
+        return curl_easy_setopt(handle, CURLOPT_URL, url);
+    }
+
+The function is declared with extern in the package, or in a header of the package that the
+program imports beside the other one.
+`},
+	{HeaderOpaque, "a value of a type that only C makes", `
+Of some types of C a program has no value, and only a raw pointer to one: those of which the
+header does not say what is in them, those that C places at a multiple of more bytes than
+comeback does, as aligned and _Alignas ask for, and those that end in an array whose length
+C does not say.
+
+    import sqlite "sqlite3.h"
+
+    var db unsafe.Ptr[sqlite.struct_sqlite3]
+
+The library makes such a value, hands its address out, and takes the value back in the end.
+So a variable, a field, an element or a parameter of the type itself is a mistake, and so is
+reading one through the pointer, or a step from one to the next:
+
+    var db sqlite.struct_sqlite3
+    unsafe {
+        copied := *p
+    }
+
+It is no type argument either, since what is written for every type may make a value of it:
+
+    var held Box[sqlite.struct_sqlite3]
+    var held Box[unsafe.Ptr[sqlite.struct_sqlite3]]    // the pointer can be given
 `},
 	{EnumSameValue, "two members of a closed enum with the same value", `
 The members of a closed enum are its values. Each has a value of its own: a switch

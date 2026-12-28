@@ -1,0 +1,99 @@
+error[E1123]: `ROOM` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:6:18
+  |
+6 |     var bytes [room.ROOM]byte
+  |                     ^^^^ this names a macro
+  |
+note: it stands for `sizeof(FIRST_OF(1, 2, TEXT, 3)(__LINE__))`
+note: `__LINE__` is something else in another line, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `FILE_ROOM` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:7:27
+  |
+7 |     println(len(bytes), room.FILE_ROOM, int(room.FIXED))
+  |                              ^^^^^^^^^ this names a macro
+  |
+note: it stands for `(sizeof(APPLY(TEXT, __FILE__)) + 1)`
+note: `__FILE__` is something else in another file, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `PLACE` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:8:17
+  |
+8 |     var place room.PLACE
+  |                    ^^^^^ this names a macro
+  |
+note: it stands for `struct JOINED(at_, __LINE__) *`
+note: `__LINE__` is something else in another line, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `FIELD` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:10:17
+   |
+10 |     var field room.FIELD
+   |                    ^^^^^ this names a macro
+   |
+note: it stands for `struct { char path[sizeof(TEXT(__FILE__))]; int n; }`
+note: `__FILE__` is something else in another file, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `DEEP` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:11:15
+   |
+11 |     println(room.DEEP, field.n)
+   |                  ^^^^ this names a macro
+   |
+note: it stands for `(sizeof(TEXT(__LINE__)) > 8 ? "deep" : "flat")`
+note: `__LINE__` is something else in another line, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `LEAST` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:12:15
+   |
+12 |     println(room.LEAST, room.SPARE, room.PAGE, room.SIZES)
+   |                  ^^^^^ this names a macro
+   |
+note: it stands for `_Pragma("pop_macro(\"SPARE\")") 20`
+note: the `_Pragma` in it may change what another name of the header means
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `PAGE` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:12:39
+   |
+12 |     println(room.LEAST, room.SPARE, room.PAGE, room.SIZES)
+   |                                          ^^^^ this names a macro
+   |
+note: it stands for `(4096 + CHECK(sizeof(int) >= 2))`
+note: `__LINE__` is something else in another line, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `SIZES` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:12:50
+   |
+12 |     println(room.LEAST, room.SPARE, room.PAGE, room.SIZES)
+   |                                                     ^^^^^ this names a macro
+   |
+note: it stands for `4, 8`
+note: a comma in it stands outside of brackets, so it is a list, and no single value or type
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `LINKED` is a macro that stands for no constant
+  at fail/header_names_that_change_with_their_place/main.cb:13:18
+   |
+13 |     var linked room.LINKED
+   |                     ^^^^^^ this names a macro
+   |
+note: it stands for `extern int`
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `status_of` takes or returns `enum_status` by value, and that type stands behind a raw pointer only
+  at fail/header_names_that_change_with_their_place/main.cb:16:12
+   |
+16 |         _ = room.status_of(3)
+   |                  ^^^^^^^^^ no call of it can be written
+   |
+note: no value of `enum_status` stands in comeback: C declares it without its members, and what clang tells of it leaves out the type of its numbers
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+cb: found 10 errors; run `cb explain E1123` to read more about the first

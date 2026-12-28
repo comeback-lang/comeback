@@ -1,0 +1,39 @@
+error[E1122]: the header `missing.h` was not found
+  at fail/header_that_clang_refuses/first.h:1:10
+  |
+1 | #include "missing.h"
+  |          ^^^^^^^^^^^ clang finds no file of this name
+  at fail/header_that_clang_refuses/main.cb:3:14
+  |
+3 | import first "first.h"
+  |              ~~~~~~~~~ imported here
+  |
+note: clang reads the header `first.h` by itself for the program that imports it, as C17 with the extensions of GNU
+help: where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`
+
+error[E1122]: "define READY first"
+  at fail/header_that_clang_refuses/second/second.h:2:2
+  |
+2 | #error "define READY first"
+  |  ^^^^^ clang refuses this
+  at fail/header_that_clang_refuses/second/second.cb:3:15
+  |
+3 | import second "second.h"
+  |               ~~~~~~~~~~ imported here
+  |
+note: clang reads the header `second.h` by itself for the program that imports it, as C17 with the extensions of GNU
+
+error[E1122]: unknown type name `when_t`
+  at fail/header_that_clang_refuses/second/second.h:4:1
+  |
+4 | when_t later(when_t at);
+  | ^^^^^^ clang refuses this
+  at fail/header_that_clang_refuses/second/second.cb:3:15
+  |
+3 | import second "second.h"
+  |               ~~~~~~~~~~ imported here
+  |
+note: clang reads the header `second.h` by itself for the program that imports it, as C17 with the extensions of GNU
+help: a header that needs another one includes it, and clang reads this one with nothing before it: where you cannot change it, write a header in the folder of the package that includes first the one with the type and then this one, and import that
+
+cb: found 3 errors; run `cb explain E1122` to read more about the first

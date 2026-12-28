@@ -1,0 +1,93 @@
+type LOCK_T struct {
+	n c.int
+}
+type struct_big struct {
+	b [64]c.char
+}
+type ARRAY = [4]c.int
+type map_ = c.int
+const LOCK_SIZE = 4
+const PAIR = 5
+const ENDS_IN_NAME = 6
+const WARNED = 42
+const LOUD = 5
+const DIGRAPHS = 3
+layout LOCK_T: size 4, align 4, n at 0
+layout struct_big: size 64, align 1, b at 0
+refused ROOM: `ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `SECOND(CAT(ROOM_, __INCLUDE_LEVEL__), struct small, 0)`
+	note: `__INCLUDE_LEVEL__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused IS_MAIN: `IS_MAIN` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `SECOND(CAT(MAIN_, CAT(__INCLUDE_, LEVEL__)), 0, 0)`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused KIND: `KIND` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `SECOND(CAT(KIND, __COUNTER__), int, 0)`
+	note: `__COUNTER__` is something else each time it is read, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused NAMED: `NAMED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for a text of 75 bytes
+	note: `__INCLUDE_LEVEL__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused TYPED: `TYPED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for a text of 95 bytes
+	note: `__INCLUDE_LEVEL__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused OPEN_CALL: `OPEN_CALL` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `CALL(`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused PUSHED: `PUSHED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(_Pragma("push_macro(\"STR\")") 1)`
+	note: the `_Pragma` in it may change what another name of the header means
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused TAKEN_BACK: `TAKEN_BACK` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(_Pragma("pop_macro(\"STR\")") CAT(1, 2))`
+	note: the `_Pragma` in it may change what another name of the header means
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused BACK_LINE: `BACK_LINE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `_Pragma("pop_macro(\"__LINE__\")") __LINE__`
+	note: the `_Pragma` in it may change what another name of the header means
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused BUILT_PRAGMA: `BUILT_PRAGMA` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `CAT(_Prag, ma)(STR(pop_macro("STR"))) 5`
+	note: the `_Pragma` in it may change what another name of the header means
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused AS_TEXT: `AS_TEXT` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `STR(_Pragma("pack(1)"))`
+	note: the `_Pragma` in it may change what another name of the header means
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused HALF_DIGRAPH: `HALF_DIGRAPH` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `5 <%`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused CALLED: `CALLED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(STR(CALL __LINE__))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused FUNCTION_NAME: `FUNCTION_NAME` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `SECOND(CAT(FUNCTION_, __func__), 5, 0)`
+	note: `__func__` is something else in another function, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused type_: `type_` is a variable of C, which a program cannot name
+	label: this names a variable
+	note: any thread of C may write to it, and nothing in comeback would know
+	help: write a function of C that returns its address, in a `.c` file of the package, and declare that one: `void *address_of_type_(void) { return (void *)&type_; }`
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

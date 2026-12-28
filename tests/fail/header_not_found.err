@@ -1,0 +1,9 @@
+error[E1121]: the header `no_such_header_of_c.h` was not found
+  at fail/header_not_found.cb:3:16
+  |
+3 | import nowhere "no_such_header_of_c.h"
+  |                ^^^^^^^^^^^^^^^^^^^^^^^ neither the folder of the package nor clang has a header of this name
+  |
+help: where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`
+
+cb: found 1 error; run `cb explain E1121` to read more about it

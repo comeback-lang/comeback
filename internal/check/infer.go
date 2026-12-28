@@ -658,6 +658,13 @@ func (c *checker) checkInferred(a inferCheck) bool {
 		first = append(first, a.bound[i])
 	}
 	for i, arg := range a.bound {
+		if before := len(c.diags); i >= a.given && c.opaqueArg(a.blame[i], arg, d, i, true) {
+			if len(c.diags) > before {
+				c.saysWorkedOut(before, a, d, i)
+			}
+			valid = false
+			continue
+		}
 		declared := T.ParamConstraint(d.params[i])
 		if declared == types.Invalid {
 			continue

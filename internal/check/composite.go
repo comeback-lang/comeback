@@ -437,7 +437,7 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// A pointer to a view: that there is none was reported where its type is written.
 		return
 	}
-	if literal == "" && c.hiddenOfCursor(node, name) {
+	if literal == "" && c.hiddenOfCursor(node, name) || c.fieldOfHeader(at, t, name) {
 		return
 	}
 	candidates := T.Names(t, c.at)
@@ -525,6 +525,10 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		if T.LookupFrom(T.Elem(T.Underlying(T.Elem(T.Underlying(t)))), name, c.at).Kind != types.NotFound {
 			d.Fixes = []diag.Fix{{Span: c.span(over), Replacement: "(*" + c.enclose(over) + ")", Text: "take the first step with `*`"}}
 		}
+	case c.opaque(t) != "":
+		d.Primary.Text = "only C knows what is in it"
+		d.Notes = []string{c.opaque(t)}
+		d.Help = []string{"call a function of the library that returns what you need of it"}
 	case len(candidates) == 0:
 		d.Notes = []string{"`" + c.typeName(t) + "` has no fields and no methods"}
 		if literal == "" {
@@ -1380,7 +1384,7 @@ func (c *checker) fieldsExported(t types.Type) bool {
 		return false
 	}
 	for i := 0; i < T.NumFields(t); i++ {
-		if types.Exported(T.Field(t, i).Name) {
+		if f := T.Field(t, i); f.Name != "_" && T.Reaches(c.at, f.Name, f.Pkg) {
 			return true
 		}
 	}

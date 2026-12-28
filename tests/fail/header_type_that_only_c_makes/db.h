@@ -1,0 +1,10 @@
+typedef struct db db;
+struct blob { int length; char data[]; };
+struct wide { _Alignas(32) int a; };
+db *db_open(void);
+struct blob *blob_of(db *d);
+struct wide *wide_of(db *d);
+enum level : unsigned char;
+typedef struct { int a, b; } pair __attribute__((aligned(16)));
+enum level *level_of(db *d);
+pair *pair_of(db *d);

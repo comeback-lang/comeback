@@ -1,0 +1,17 @@
+package main
+
+import "unsafe"
+
+import shapes "shapes.h"
+
+func main() {
+	var s shapes.struct_shape
+	s.widht = 1
+	var t shapes.shape
+	var c shapes.color = shapes.REDD
+	println(shapes.MAX_SHAPES)
+	unsafe {
+		_ = shapes.shape_aera(unsafe.Addr(&s))
+		_ = shapes.nothing_like_it()
+	}
+}

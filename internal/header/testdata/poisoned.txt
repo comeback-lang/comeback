@@ -1,0 +1,32 @@
+type struct_held struct {
+	n c.int
+}
+const TWICE = 42
+extern func held_by(h unsafe.Ptr[struct_held]) c.int
+layout struct_held: size 4, align 4, n at 0
+refused ROOM: `ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(STR(__LINE__)) * 0 + sizeof(STR(__FILE__)))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused FILE_ROOM: `FILE_ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(STR(__FILE__)) * 0 + sizeof(STR(__LINE__)))`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused NAMED_SIZE: `NAMED_SIZE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(struct PASTE(at_, __LINE__) { char b[3]; })`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused NAMED: `NAMED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `((struct PASTE(at_, __LINE__) *)-1)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

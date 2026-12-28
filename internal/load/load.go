@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/header"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/nfc"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -39,7 +40,8 @@ type Import struct {
 	File    int         // the file, an index into the parts of the build
 	Span    source.Span // the path as it is written, quotes included
 	Path    string
-	Package int // the package it names, an index into Program.Packages; -1 when none was loaded
+	Name    string // the name that the file gives it, `.` for all of its names, or empty
+	Package int    // the package it names, an index into Program.Packages; -1 when none was loaded
 }
 
 // Package is one package of a build.
@@ -63,6 +65,15 @@ type Package struct {
 	// Builtin is set for `unsafe`, a package that cb holds itself and that has no files. It
 	// stands after the packages of the program, and initializes nothing.
 	Builtin bool
+	// Header is for a header of C, whose declarations stand in one file that cb wrote, the path that the
+	// program writes, as `sqlite3.h`, and else empty. Of says what else is known of it, and Uses where the
+	// program first writes each name of it. File is where it lies in the folder of the package that imports
+	// it, or would lie there.
+	Header string
+	Of     header.Made
+	Uses   []Use
+	Beside int // 1 and the number of the package in whose folder the header lies, or 0
+	File   CFile
 }
 
 // CFile is a file of C in the directory of a package.
@@ -171,6 +182,7 @@ type pkg struct {
 	state   uint8
 	at      place // the import that loaded it first
 	named   bool  // at is set: the package was reached through an import
+	header  int   // of a header, its number from 1 on
 }
 
 type problemKind uint8
@@ -214,6 +226,10 @@ type loader struct {
 	runtime int           // the package `runtime` among the packages, or 0 before it has a place
 	// libraries has the packages that come with cb and that the program imports, by path.
 	libraries map[string]library
+	headers   []Header
+	made      []header.Made // of each header, once they are read
+	shown     source.File   // the files that a message about a header shows
+	hasShown  bool
 	cwd       string
 	root      string // the directory of `cb.mod`, absolute; empty when there is none
 	module    string
@@ -259,14 +275,15 @@ func isStandard(path string) bool {
 // Single returns the program that one file is by itself: a package with no module
 // around it, which can import nothing of its own. The file is built for the target
 // given whatever its name and its `//cb:build` line say, as a file that the command
-// line names is.
-func Single(src source.File, on target.Target) (Program, []diag.Diagnostic) {
+// line names is. reader reads the headers of C that it imports.
+func Single(src source.File, on target.Target, reader Reader) (Program, []diag.Diagnostic) {
 	l := loader{on: target.Or(on), byDir: map[string]int{}, libraries: map[string]library{}}
 	l.pkgs = append(l.pkgs, pkg{state: loading})
 	l.stack = append(l.stack, 0)
 	l.via = append(l.via, place{})
 	l.addFile(0, src.Path, src.Text)
 	l.follow(0)
+	l.readHeaders(0, reader)
 	return l.finish(0, strings.TrimSuffix(filepath.Base(src.Path), Extension))
 }
 
@@ -276,6 +293,11 @@ func Single(src source.File, on target.Target) (Program, []diag.Diagnostic) {
 // is built whatever they say, as in Go: so a file can be checked by itself on any
 // machine.
 func Load(targets []string, on target.Target) (Program, []diag.Diagnostic) {
+	return LoadWith(targets, on, NoReader{})
+}
+
+// LoadWith is Load with what reads the headers of C that the program imports.
+func LoadWith(targets []string, on target.Target, reader Reader) (Program, []diag.Diagnostic) {
 	l := loader{on: target.Or(on), byDir: map[string]int{}, libraries: map[string]library{}}
 	cwd, err := host.WorkingDirectory()
 	if err == nil {
@@ -371,6 +393,7 @@ func Load(targets []string, on target.Target) (Program, []diag.Diagnostic) {
 		return l.failed([]diag.Diagnostic{noFile("no file of the package in `"+shown+"` is built for "+l.on.Shown(), source.Span{}, false, l.pkgs[0].left, l.on)})
 	}
 	l.follow(0)
+	l.readHeaders(0, reader)
 	return l.finish(0, name)
 }
 
@@ -530,7 +553,9 @@ func (l *loader) addFile(p int, shown string, text string) {
 					i++
 					continue
 				}
+				name := ""
 				if (toks[i].Kind == syntax.Ident || toks[i].Kind == syntax.Period) && toks[i+1].Kind == syntax.String {
+					name = src.Slice(toks[i].Span)
 					i++
 				}
 				if toks[i].Kind != syntax.String {
@@ -539,7 +564,7 @@ func (l *loader) addFile(p int, shown string, text string) {
 				path, err := strconv.Unquote(src.Slice(toks[i].Span))
 				if err == nil && !toks[i].Bad {
 					span := source.Span{Start: toks[i].Span.Start + f.start, End: toks[i].Span.End + f.start}
-					l.pkgs[p].imports = append(l.pkgs[p].imports, Import{File: index, Span: span, Path: path, Package: -1})
+					l.pkgs[p].imports = append(l.pkgs[p].imports, Import{File: index, Span: span, Path: path, Name: name, Package: -1})
 				}
 				i++
 				if !grouped {
@@ -583,6 +608,10 @@ func (l *loader) follow(p int) {
 	}
 	for i := 0; i < len(l.pkgs[p].imports); i++ {
 		imp := l.pkgs[p].imports[i]
+		if strings.HasSuffix(imp.Path, HeaderExtension) {
+			l.pkgs[p].imports[i].Package = l.headerPackage(p, imp)
+			continue
+		}
 		l.pkgs[p].imports[i].Package = l.resolve(p, place{file: imp.File, span: imp.Span}, imp.Path)
 	}
 	l.pkgs[p].state = loaded
@@ -1079,6 +1108,17 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	for _, p := range order {
 		from := l.pkgs[p]
 		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, C: from.c, CLeft: from.cLeft, Held: p == l.runtime || l.isLibrary(p), Imports: []Import{}, Deps: []int{}}
+		if from.header > 0 {
+			h := l.headers[from.header-1]
+			out.Header, out.Uses, out.Name = h.Written, h.Uses, h.Name
+			out.File = CFile{Name: filepath.Base(h.File), Shown: h.Shown, Path: h.File}
+			if h.Own {
+				out.Beside = position[h.From] + 1
+			}
+			if from.header <= len(l.made) {
+				out.Of = l.made[from.header-1]
+			}
+		}
 		if out.Path == "" {
 			out.Path = out.Name
 		}
@@ -1116,15 +1156,13 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 		}
 	}
 
-	parts := []source.File{}
+	parts := l.parts()
 	prog.Names = []string{}
 	for _, f := range l.files {
 		if f.held {
-			parts = append(parts, source.NewHeld(f.shown, f.text))
 			prog.Names = append(prog.Names, f.shown)
 			continue
 		}
-		parts = append(parts, source.New(f.shown, f.text))
 		prog.Names = append(prog.Names, l.builtName(f))
 	}
 	diags := l.diags
@@ -1140,9 +1178,24 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	if shownMod {
 		parts = append(parts, l.mod)
 		prog.Shown = source.Join(parts)
+	} else if l.hasShown {
+		prog.Shown = l.shown
 	}
 	diag.Sort(diags)
 	return prog, diags
+}
+
+// parts returns the files of the program.
+func (l *loader) parts() []source.File {
+	parts := []source.File{}
+	for _, f := range l.files {
+		if f.held {
+			parts = append(parts, source.NewHeld(f.shown, f.text))
+		} else {
+			parts = append(parts, source.New(f.shown, f.text))
+		}
+	}
+	return parts
 }
 
 // builtName returns the name a built program gives a file: its path below the root of

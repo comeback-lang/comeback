@@ -15,12 +15,23 @@ import (
 // they are not programs (E0202), and cb check, which checks any package, accepts them.
 var libraryCases = map[string]bool{"not_main_package": true}
 
+// withHeader reports whether a case imports a header of C, which its name says. cb check asks clang for
+// what stands in a header, and for nothing else.
+func withHeader(name string) bool {
+	return strings.HasPrefix(name, "header")
+}
+
 // foundByClang reports whether what a must-fail case shows is found by clang, by the linker, or by a look
-// at what clang made of a C file. cb check runs neither, and accepts the package.
-func foundByClang(want string) bool {
+// at what clang made of a C file. cb check runs neither, and accepts the package. What a header reads is
+// found where it is imported.
+func foundByClang(name string, want string) bool {
 	for _, m := range errorHeader.FindAllStringSubmatch(want, -1) {
 		switch m[1] {
-		case diag.ExternNotFound, diag.ExternMismatch, diag.CFileRefused, diag.CFileReads, diag.CFileOptions, diag.CSymbolTwice:
+		case diag.CFileReads:
+			if withHeader(name) {
+				return false
+			}
+		case diag.ExternNotFound, diag.ExternMismatch, diag.CFileRefused, diag.CFileOptions, diag.CSymbolTwice:
 		default:
 			return false
 		}
@@ -34,7 +45,8 @@ func foundByClang(want string) bool {
 // tests/check are libraries, which only cb check takes: one with a file .err beside it
 // must give that text, the others must check clean, and cb build refuses each. The
 // variable CB_CLANG names a program that does not exist, so a check that looked for
-// clang, or went on to build, would fail. Use `just golden`.
+// clang, or went on to build, would fail. Only the cases that import a header of C have
+// the clang of the machine. Use `just golden`.
 func TestCheck(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
@@ -45,7 +57,7 @@ func TestCheck(t *testing.T) {
 	}
 	// The variable is set for the cb of this test alone: the cases run side by side,
 	// and the tests after this one need the clang of the machine.
-	run := runnerWith(bin, "CB_CLANG="+filepath.Join(t.TempDir(), "no-such-clang"))
+	without, with := runnerWith(bin, "CB_CLANG="+filepath.Join(t.TempDir(), "no-such-clang")), runnerWith(bin)
 	shard := part(t)
 	total := 0
 	for _, kind := range []string{"fail", "run", "mir", "check"} {
@@ -58,6 +70,10 @@ func TestCheck(t *testing.T) {
 		for _, c := range cases {
 			t.Run(kind+"/"+c.Name, func(t *testing.T) {
 				t.Parallel()
+				run := without
+				if withHeader(c.Name) {
+					run = with
+				}
 				args := append([]string{"check"}, c.Flags()...)
 				res, err := run(append(args, c.Target()...))
 				if err != nil {
@@ -82,7 +98,7 @@ func TestCheck(t *testing.T) {
 						t.Fatalf("the case is listed as a library, and cb build should report E0202 alone on it:\n%s", want)
 					}
 				}
-				if kind == "run" || kind == "mir" || (kind == "fail" && (libraryCases[c.Name] || err == nil && foundByClang(string(want)))) || (kind == "check" && os.IsNotExist(err)) {
+				if kind == "run" || kind == "mir" || (kind == "fail" && (libraryCases[c.Name] || err == nil && foundByClang(c.Name, string(want)))) || (kind == "check" && os.IsNotExist(err)) {
 					if res.Exit != 0 || res.Stderr != "" {
 						t.Errorf("cb check refused a correct package: exit code %d\n%s", res.Exit, res.Stderr)
 					}
@@ -100,5 +116,5 @@ func TestCheck(t *testing.T) {
 			})
 		}
 	}
-	fmt.Printf("check%s: %d cases, without clang\n", ofPart(shard), total)
+	fmt.Printf("check%s: %d cases, without clang but for headers\n", ofPart(shard), total)
 }

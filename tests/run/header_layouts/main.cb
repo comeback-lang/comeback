@@ -1,0 +1,84 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+import lay "lay.h"
+
+type port struct {
+	up    bool
+	frame lay.struct_frame
+}
+
+// Structs of many shapes: what the program writes into a field is what C reads there. That each struct
+// has the size, the place and the fields that it has in C is compared for every program that cb builds.
+func main() {
+	var plain lay.plain
+	plain.a, plain.b, plain.c = 1, 2.5, 3
+	var packed lay.struct_packed
+	// A field that is not where its type would have it is an array of bytes.
+	packed.a, packed.c[0] = 1, 3
+	var aligned8 lay.struct_aligned8
+	aligned8.a, aligned8.b = 1, 2
+	var fields lay.struct_field_aligned
+	fields.a, fields.b, fields.c = 1, 2, 3
+	var bits lay.struct_bits
+	bits.c, bits.d = 3, 4
+	var holds lay.struct_holds_union
+	holds.tag, holds.end = 1, 2
+	var anon lay.struct_holds_anon
+	anon.tag, anon.x, anon.y, anon.end = 1, 2, 3, 4
+	var nested lay.struct_nested
+	nested.p.a, nested.b.c, nested.q[2].b, nested.in.n = 1, 2, 3.5, 4
+	var grid lay.struct_grid
+	grid.g[1][2], grid.on = 5, true
+	var pack2 lay.struct_pack2
+	pack2.a = 1
+	var tail lay.struct_in_tail
+	tail.t.a, tail.t.b, tail.c = 1, 2, 3
+	var arrays lay.uses_arr
+	arrays.a[3] = 4
+	var outer lay.struct_holds_packal
+	outer.x, outer.p.a, outer.p.c = 1, 2, 3
+	var held port
+	held.frame.port, held.frame.m.b[5], held.frame.m.kind = 1, 2, [2]byte{3, 3}
+	var atomic lay.struct_has_atomic
+	atomic.k, atomic.plain = 3, 4
+	unsafe {
+		println(int(lay.check_plain(unsafe.Addr(&plain))), int(lay.check_packed(unsafe.Addr(&packed))), int(lay.check_aligned8(unsafe.Addr(&aligned8))))
+		println(int(lay.check_field_aligned(unsafe.Addr(&fields))), int(lay.check_bits(unsafe.Addr(&bits))), int(lay.check_union(unsafe.Addr(&holds))))
+		println(int(lay.check_anon(unsafe.Addr(&anon))), int(lay.check_nested(unsafe.Addr(&nested))), int(lay.check_grid(unsafe.Addr(&grid))))
+		println(int(lay.check_pack2(unsafe.Addr(&pack2))), int(lay.check_tail(unsafe.Addr(&tail))), int(lay.check_arrays(unsafe.Addr(&arrays))))
+		println(int(lay.check_holds_packal(unsafe.Addr(&outer))), int(lay.check_atomic(unsafe.Addr(&atomic))))
+		println(int(lay.check_frame(unsafe.Addr(&held.frame))), int(lay.read_odd(lay.odd_int(1234567))))
+		// A field of a union is reached through its address.
+		var number lay.union_u8
+		letters := unsafe.Ptr[c.char](unsafe.Pointer(unsafe.Addr(&number)))
+		*letters = 65
+		*unsafe.Add(letters, 1) = 66
+		println(int(lay.check_number(unsafe.Addr(&number))))
+		// What stands behind the last field has a size that only C knows.
+		f := lay.make_flexible(7)
+		println(int(f.n), int(*lay.data_of(f)))
+		lay.free_flexible(f)
+	}
+	// These are only declared, and have the sizes of C all the same.
+	var self lay.struct_self
+	var holder lay.struct_big_enum_holder
+	var keyword lay.struct_keyword
+	var empty lay.struct_empty
+	var complex lay.struct_has_complex
+	var within lay.struct_packed_in
+	self.next = unsafe.Null
+	keyword.type_, keyword.interface_, keyword.cb = 1, 2, 3
+	holder.s[4] = 9
+	_ = empty
+	_ = complex
+	_ = within
+	println(int(keyword.type_), int(holder.s[4]), self.next == unsafe.Null)
+	var rows lay.struct_rows
+	rows.first, rows.number[2], rows.grid[1][1][7] = 1, [4]byte{1, 1, 1, 1}, 2
+	unsafe { println("rows", int(lay.check_rows(unsafe.Addr(&rows))), len(rows.number), len(rows.grid[1])) }
+}

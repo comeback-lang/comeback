@@ -1,0 +1,24 @@
+package main
+
+import (
+	"unsafe"
+
+	place "place.h"
+)
+
+type box[T any] struct {
+	one T
+}
+
+func main() {
+	var one place.v2
+	var two [2]place.int64
+	var three place.main
+	var four box[place.v2]
+	unsafe {
+		var p unsafe.Ptr[place.v2] = place.v2_of(1)
+		var q unsafe.Ptr[place.int64] = place.int64_of(1)
+		_, _ = p, q
+	}
+	_, _, _, _ = one, two, three, four
+}

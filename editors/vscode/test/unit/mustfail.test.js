@@ -21,6 +21,8 @@ const libraries = new Set(['not_main_package.cb']);
 // What clang, the linker, or a look at what clang made of a C file finds: cb check runs none of
 // them, and accepts the package (tests/check_test.go lists the same).
 const foundByClang = new Set(['E0308', 'E0309', 'E1115', 'E1116', 'E1117', 'E1118']);
+// What a header of C reads is found where the program imports it, by cb check as well.
+const foundInHeader = new Set(['E1116']);
 const cb = process.env.CB_BIN ? path.resolve(process.env.CB_BIN) : '';
 
 // cases lists the must-fail cases as the golden tests find them: a .cb file, or a
@@ -33,19 +35,19 @@ function cases() {
     if (entry.isDirectory()) {
       const listed = readOr(path.join(testsDir, source, 'target'));
       const targets = listed === null ? [source] : lines(listed).map((line) => path.join(source, line));
-      found.push({ name: entry.name, targets, flags: words(readOr(path.join(testsDir, source, 'expect.flags'))), accepted: onlyByClang(path.join(source, 'expect.err')) });
+      found.push({ name: entry.name, targets, flags: words(readOr(path.join(testsDir, source, 'expect.flags'))), accepted: onlyByClang(entry.name, path.join(source, 'expect.err')) });
     } else if (entry.name.endsWith('.cb')) {
-      found.push({ name: entry.name, targets: [source], flags: words(readOr(path.join(testsDir, source.replace(/\.cb$/, '.flags')))), accepted: onlyByClang(source.replace(/\.cb$/, '.err')) });
+      found.push({ name: entry.name, targets: [source], flags: words(readOr(path.join(testsDir, source.replace(/\.cb$/, '.flags')))), accepted: onlyByClang(entry.name, source.replace(/\.cb$/, '.err')) });
     }
   }
   return found;
 }
 
 // onlyByClang reports whether every error of a case is found after cb check has done its work.
-function onlyByClang(expected) {
+function onlyByClang(name, expected) {
   const text = readOr(path.join(testsDir, expected));
   const codes = text === null ? [] : [...text.matchAll(/^error\[(E[0-9]{4})\]/gm)].map((m) => m[1]);
-  return codes.length > 0 && codes.every((code) => foundByClang.has(code));
+  return codes.length > 0 && codes.every((code) => foundByClang.has(code) && !(name.startsWith('header') && foundInHeader.has(code)));
 }
 
 function readOr(file) {

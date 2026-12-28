@@ -193,8 +193,8 @@ for a mistake in the program.
   lines of the source; `strip` removes it.
 * `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
 * `cb check file.cb` runs every check of `cb build` and stops before generating code: it
-  writes no file and needs no clang, and reports exactly what `cb build` would, also as
-  JSON with `--diagnostics=json`. A package that is not `package main` is checked as a
+  writes no file, needs clang only for a program that imports a header of C, and reports
+  exactly what `cb build` would, also as JSON with `--diagnostics=json`. A package that is not `package main` is checked as a
   library, which `cb build` would refuse as not a program. It is what an editor runs on
   save.
 * `cb mod init path` writes the `cb.mod` of a new program.

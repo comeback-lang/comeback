@@ -65,7 +65,7 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 
 // MiddleFor is Middle for a target, whose files of the package `runtime` it takes.
 func MiddleFor(file source.File, on target.Target) (mir.Program, []diag.Diagnostic) {
-	prog, found := load.Single(file, on)
+	prog, found := load.Single(file, on, headerReader{opts: Options{Target: on}})
 	program, _, diags := middle(prog, found, on, true, false)
 	return program, diags
 }
@@ -76,7 +76,7 @@ func MiddleFor(file source.File, on target.Target) (mir.Program, []diag.Diagnost
 // so that the model judges the program the ownership checker judges, also one the
 // checker rejects. A mistake found before lowering is returned as cb build reports it.
 func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
-	prog, found := load.Load(targets, target.Native)
+	prog, found := load.LoadWith(targets, target.Native, headerReader{opts: Options{Target: target.Native}})
 	lowered, _, diags := front(prog, found, target.Native, true, false, []string{})
 	return lowered, diags
 }
@@ -117,7 +117,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	}
 	packages, imports := []check.Package{}, []check.Import{}
 	for _, p := range prog.Packages {
-		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held})
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held, Header: p.Header, Of: p.Of, Beside: int32(p.Beside)})
 		for _, imp := range p.Imports {
 			if imp.Package >= 0 {
 				imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
@@ -133,8 +133,11 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	} else {
 		tree, info, checkDiags = check.CheckPackage(tree, packages, imports, prog.Target, on)
 	}
-	if len(checkDiags) > 0 {
+	if checkDiags = atUses(prog, checkDiags); len(checkDiags) > 0 {
 		return mir.Program{}, prog.File, leftOut(prog, forOtherTargets(prog, checkDiags, on), on)
+	}
+	if wrong := info.WrongLayouts(); len(wrong) > 0 {
+		return mir.Program{}, prog.File, mistake(wrong)
 	}
 	if unused := notUsed(prog, tree); len(unused) > 0 {
 		return mir.Program{}, prog.File, unused
@@ -184,9 +187,13 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 			lowered = mir.Reached(lowered, int32(i), roots)
 		}
 	}
+	declaredAtUses(prog, lowered)
 	lowered.Libraries = libraries(tree, prog)
 	lowered.Root = prog.Root
 	for i, p := range prog.Packages {
+		if p.Of.C != "" {
+			lowered.CFiles = append(lowered.CFiles, mir.CFile{Pkg: int32(i), Name: "cb:" + p.Header + ".c", Shown: p.File.Shown, Path: p.File.Path, Text: p.Of.C})
+		}
 		for _, f := range p.C {
 			lowered.CFiles = append(lowered.CFiles, mir.CFile{Pkg: int32(i), Name: f.Name, Shown: f.Shown, Path: f.Path})
 		}
@@ -431,12 +438,13 @@ func fileError(message string, err error) []diag.Diagnostic {
 func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
-	prog, found := load.Load(targets, opts.Target)
+	prog, found := load.LoadWith(targets, opts.Target, headerReader{opts: opts})
 	return middle(prog, found, opts.Target, asProgram, opts.Turns)
 }
 
 // Check runs every pass that Build runs before it generates code, and reports what they
-// find as Build does. It writes no file and never looks for clang. It returns the text
+// find as Build does. It writes no file, and looks for clang only where the program
+// imports a header of C, which clang reads. It returns the text
 // for standard error and whether the package is correct. A package that is not package
 // main is checked as a library: it need not be a program.
 func Check(opts Options) (string, bool) {
@@ -663,26 +671,11 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 			return file, fileError("cannot write `"+output+".ll`", err)
 		}
 	}
-	both, linker, diags := clangFlags(opts)
+	t, diags := findTools(opts)
 	if len(diags) > 0 {
 		return file, diags
 	}
-	clang, diags := toolchain.FindClang()
-	if len(diags) > 0 {
-		return file, diags
-	}
-	musl := toolchain.Musl{}
-	if opts.Target.Musl() {
-		musl, diags = toolchain.FindMusl(clang, opts.Target.Processor)
-		if len(diags) > 0 {
-			return file, diags
-		}
-		if musl.Own {
-			linker = append(linker, "-static-pie")
-		} else {
-			both = append(both, "--target="+musl.Triple)
-		}
-	}
+	clang, musl, both, linker := t.clang, t.musl, t.both, t.linker
 	libraries, diags := librariesFor(opts, musl, program.Libraries)
 	if len(diags) > 0 {
 		return file, diags
@@ -775,6 +768,39 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		return file, wrong
 	}
 	return file, warned(program, out.Stderr)
+}
+
+// tools is what a program is built with.
+type tools struct {
+	clang  toolchain.Clang
+	musl   toolchain.Musl
+	both   []string // the arguments of every run of clang
+	linker []string // and those of the one that links, besides
+}
+
+// findTools looks for clang, and for the C library of a static program.
+func findTools(opts Options) (tools, []diag.Diagnostic) {
+	both, linker, diags := clangFlags(opts)
+	if len(diags) > 0 {
+		return tools{}, diags
+	}
+	clang, diags := toolchain.FindClang()
+	if len(diags) > 0 {
+		return tools{}, diags
+	}
+	musl := toolchain.Musl{}
+	if opts.Target.Musl() {
+		musl, diags = toolchain.FindMusl(clang, opts.Target.Processor)
+		if len(diags) > 0 {
+			return tools{}, diags
+		}
+		if musl.Own {
+			linker = append(linker, "-static-pie")
+		} else {
+			both = append(both, "--target="+musl.Triple)
+		}
+	}
+	return tools{clang: clang, musl: musl, both: both, linker: linker}, diags
 }
 
 // mostRounds is how often a program is emitted and compiled at the most. The sizes only

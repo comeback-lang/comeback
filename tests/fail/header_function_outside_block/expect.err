@@ -1,0 +1,17 @@
+error[E1003]: `calc.twice` is an `extern` function, which only an `unsafe` block may call
+  at fail/header_function_outside_block/main.cb:6:14
+  |
+6 |     println(int(calc.twice(-1)))
+  |                 ^^^^^^^^^^^^^^ this call stands outside every `unsafe` block
+  at cb:example.com/app/calc.h:5:1
+  |
+5 | extern func twice(n c.int) c.int
+  | ~~~~~~ `twice` is declared `extern` here
+  |
+note: a function of C is not checked by the compiler: that the declaration says what the function really takes, that every pointer it is given points where the function expects, and that it keeps none of them for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+  |
+6 |     unsafe { println(int(calc.twice(-1))) }
+  |     ++++++++                              +
+
+cb: found 1 error; run `cb explain E1003` to read more about it

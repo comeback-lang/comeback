@@ -1,0 +1,96 @@
+error[E0425]: values of type `parts.union_number` cannot be compared with `==`
+  at fail/header_types_without_equality/main.cb:24:12
+   |
+24 |     println(a == b, c != d, e == f)
+   |               ^^ `==` is not defined on `parts.union_number`
+   |
+note: a `parts.union_number` has no `==`: it is a union, and comeback does not know which of its fields has a value
+help: write a function of C that compares two of them, in a `.c` file of the package
+
+error[E0425]: values of type `parts.struct_flags` cannot be compared with `!=`
+  at fail/header_types_without_equality/main.cb:24:20
+   |
+24 |     println(a == b, c != d, e == f)
+   |                       ^^ `!=` is not defined on `parts.struct_flags`
+   |
+note: a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+help: compare the fields that matter, one by one
+
+error[E0425]: values of type `parts.struct_pair` cannot be compared with `==`
+  at fail/header_types_without_equality/main.cb:24:28
+   |
+24 |     println(a == b, c != d, e == f)
+   |                               ^^ `==` is not defined on `parts.struct_pair`
+   |
+note: a `parts.struct_pair` holds a `parts.struct_flags` in its field `first`, and a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+help: compare the fields that matter, one by one
+
+error[E0425]: values of type `Number` cannot be compared with `==`
+  at fail/header_types_without_equality/main.cb:25:12
+   |
+25 |     println(g == h, i == j, k == l)
+   |               ^^ `==` is not defined on `Number`
+   |
+note: a `Number` has no `==`: it is declared over a type of C that holds more than comeback sees
+help: write a function of C that compares two of them, in a `.c` file of the package
+
+error[E0425]: values of type `[2]parts.struct_flags` cannot be compared with `==`
+  at fail/header_types_without_equality/main.cb:25:20
+   |
+25 |     println(g == h, i == j, k == l)
+   |                       ^^ `==` is not defined on `[2]parts.struct_flags`
+   |
+note: a `[2]parts.struct_flags` holds a `parts.struct_flags`, and a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+help: compare the fields that matter, one by one
+
+error[E0425]: values of type `parts.struct_flags?` cannot be compared with `==`
+  at fail/header_types_without_equality/main.cb:25:28
+   |
+25 |     println(g == h, i == j, k == l)
+   |                               ^^ `==` is not defined on `parts.struct_flags?`
+   |
+note: an optional can be compared when the type it holds can, and `parts.struct_flags` cannot: a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+help: to ask whether a value is there, compare with `none`
+
+error[E1403]: `parts.struct_flags` does not satisfy `comparable`
+  at fail/header_types_without_equality/main.cb:27:15
+   |
+12 | func same[T comparable](a T, b T) bool {
+   |           ~ `T` is declared here, with the constraint `comparable`
+  ...
+27 |     println(same(c, d))
+   |                  ^ `parts.struct_flags` cannot be compared with `==`
+   |
+note: a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+note: `T` is `parts.struct_flags` in this call: cb worked it out from this argument
+
+error[E0425]: a `switch` compares its value with each `case`, and values of type `parts.struct_flags` cannot be compared
+  at fail/header_types_without_equality/main.cb:28:9
+   |
+28 |     switch c {
+   |            ^ `==` is not defined on `parts.struct_flags`
+   |
+note: a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+help: compare the fields that matter, one by one
+
+error[E0425]: `parts.struct_flags` cannot be the key type of a map
+  at fail/header_types_without_equality/main.cb:31:14
+   |
+31 |     seen := map[parts.struct_flags]bool{}
+   |                 ^^^^^^^^^^^^^^^^^^ values of this type cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable
+note: a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+help: use as the key what tells two values apart, such as a name or a number
+
+error[E0425]: `Entry` cannot be the key type of a map
+  at fail/header_types_without_equality/main.cb:32:17
+   |
+32 |     entries := map[Entry]int{}
+   |                    ^^^^^ values of this type cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable
+note: an `Entry` holds a `parts.struct_flags` in its field `flags`, and a `parts.struct_flags` has no `==`: C has the field `on` in it, which comeback does not see
+help: use as the key what tells two values apart, such as a name or a number
+
+cb: found 10 errors; run `cb explain E0425` to read more about the first

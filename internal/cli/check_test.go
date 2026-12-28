@@ -8,8 +8,8 @@ import (
 )
 
 // cb check reports what cb build reports, in both forms, and nothing for a correct
-// program. It writes no file, and it never looks for clang: the tests name a clang that
-// does not exist.
+// program. It writes no file, and it looks for clang only where a header of C is imported:
+// the tests name a clang that does not exist.
 func TestCheck(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -43,6 +43,14 @@ func TestCheck(t *testing.T) {
 	// Without clang, cb build of the correct program fails where cb check succeeds.
 	if built := Run([]string{"build", good}); built.Code != ExitError || !strings.Contains(built.Stderr, "no-such-clang") {
 		t.Errorf("cb build without clang: code %d, stderr %q", built.Code, built.Stderr)
+	}
+	// clang reads the headers, so a program with one is not checked without it.
+	header := filepath.Join(t.TempDir(), "header.cb")
+	if err := os.WriteFile(header, []byte("package main\n\nimport own \"own.h\"\n\nfunc main() {\n\tprintln(own.SIZE)\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := Run([]string{"check", header}); res.Code != ExitError || !strings.Contains(res.Stderr, "error[E0301]") || !strings.Contains(res.Stderr, "no-such-clang") {
+		t.Errorf("cb check of a program with a header: code %d, stderr %q", res.Code, res.Stderr)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

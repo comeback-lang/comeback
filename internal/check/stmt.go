@@ -414,7 +414,7 @@ func (c *checker) notAssignable(node int32, x operand) {
 		Primary: diag.Label{Span: c.span(node), Text: "not a variable, a field of one, an element or a map entry"},
 	}
 	switch {
-	case x.mode == modeConst && n.Kind == syntax.NodeIdent && c.info.Ref[inner] != 0:
+	case c.address(inner) != 0 || x.mode == modeConst && n.Kind == syntax.NodeIdent && c.info.Ref[inner] != 0:
 		o := c.info.Objects[c.info.Ref[inner]]
 		o.Name = c.asWritten(c.info.Ref[inner])
 		d.Message = "`" + o.Name + "` is a constant and cannot be assigned to"
@@ -2466,15 +2466,19 @@ func (c *checker) switchStmt(node int32, label string) {
 			if !T.IsUntyped(x.typ) && !T.Comparable(x.typ) && c.viaInterface(x, tag.typ) && c.way(x, tag.typ).state == wayFound {
 				// As for `==`: the case would be stored in an interface value and then
 				// compared, and for a type without `==` that could only panic.
+				notes := []string{"two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic"}
+				why, help := c.noEquality(x.typ)
+				notes = append(notes, why...)
+				if !T.Mentions(x.typ) {
+					help = []string{} // it is about two values of that type
+				}
 				c.report(diag.Diagnostic{
 					Code:    diag.NotComparable,
 					Message: "`" + c.text(v) + "` is of type `" + c.typeName(x.typ) + "`, whose values cannot be compared with `==`",
 					Primary: diag.Label{Span: c.span(v), Text: "this would be stored in " + c.a(tag.typ) + " and then compared"},
 					Related: []diag.Label{{Span: c.span(n.B), Text: "a `switch` compares this with each `case` using `==`"}},
-					Notes: []string{
-						"two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic",
-						"slices and maps have no `==`, and neither has a struct or an array that holds one",
-					},
+					Notes:   notes,
+					Help:    help,
 				})
 				continue
 			}

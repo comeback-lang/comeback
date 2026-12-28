@@ -240,7 +240,9 @@ func irName(text string, system string) (string, string) {
 func unescaped(quoted string) string {
 	var text strings.Builder
 	for i := 0; i < len(quoted); i++ {
-		if quoted[i] == '\\' && i+2 < len(quoted) {
+		if quoted[i] == '\\' && i+1 < len(quoted) && quoted[i+1] == '\\' {
+			i++ // the sign itself, as LLVM writes it
+		} else if quoted[i] == '\\' && i+2 < len(quoted) {
 			if n, err := strconv.ParseUint(quoted[i+1:i+3], 16, 8); err == nil {
 				text.WriteByte(byte(n))
 				i += 2
@@ -912,10 +914,33 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 				d.Message = "`" + s.name + "` is defined in two C files, `" + made[other].file.Shown + "` and `" + object.file.Shown + "`"
 				d.Primary.Text = "defined here"
 				d.Notes = []string{"what a C file defines without `static` has one name for the whole program, and one meaning: of two the linker refuses the second, or takes one and leaves the other out without a word"}
-				if span, found := files.definition(made[other].file, s.name); found {
+				if of, file := made[other].file, object.file; of.Text != "" || file.Text != "" {
+					// One of the two is the file that cb writes for the functions of a header that have their bodies there.
+					if file.Text != "" {
+						of, file = file, of
+					}
+					d.Message = "`" + s.name + "` is defined in the header `" + of.Shown + "`, which `" + file.Shown + "` includes too"
+					if file.Text != "" {
+						d.Message = "`" + s.name + "` is defined in a header that `" + of.Shown + "` and `" + file.Shown + "` both include"
+					}
+					d.Notes = append(d.Notes, "cb includes a header in a C file of its own, where the program calls a function that has its body in the header")
+					d.Help = []string{"only declare it in the header, with `extern`, and define it in one C file"}
+				}
+				span, found := files.definition(made[other].file, s.name)
+				if found {
 					d.Related = append(d.Related, diag.Label{Span: span, Text: "and here"})
 				}
-				diags = append(diags, files.located(object.file, s.name, d))
+				d = files.located(object.file, s.name, d)
+				if d.Unlocated && !found && made[other].file.Text == "" && object.file.Text == "" {
+					d.Help = []string{"neither of the two files has the name in its own text. Where it stands in a file that both include, such as a header, only declare it there, with `extern`, and define it in one C file; where a macro makes the name, give each file one of its own"}
+				}
+				if d.Unlocated && len(d.Related) > 0 {
+					// The one of them comes from a file that the other one includes.
+					d.Unlocated = false
+					d.Primary.Span = d.Related[0].Span
+					d.Related = []diag.Label{}
+				}
+				diags = append(diags, d)
 				continue
 			}
 			first[s.name] = i
@@ -982,9 +1007,12 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 				switch {
 				case program.Packages[f.Pkg].Held:
 					held, asks = true, true
-				case f.Pkg != object.file.Pkg:
+				case program.Owner(f.Pkg) != object.file.Pkg:
 					asks = true
 					elsewhere = diag.Label{Span: f.Span, Text: "the package `" + program.Packages[f.Pkg].Name + "` declares it here"}
+					if program.Packages[f.Pkg].Header != "" {
+						elsewhere.Text = declaredHere(program, f)
+					}
 					held = false
 				default:
 					own = f

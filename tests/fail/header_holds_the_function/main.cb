@@ -1,0 +1,9 @@
+package main
+
+import one "all_in_one.h"
+
+func main() {
+	unsafe {
+		println(int(one.twice(21)))
+	}
+}

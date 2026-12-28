@@ -1,0 +1,13 @@
+package main
+
+import (
+	abs "/usr/include/zlib.h"
+	above "../zlib.h"
+	here "./zlib.h"
+	odd "z lib.h"
+	quote "z\"lib.h"
+	empty "a//b.h"
+	bare ".h"
+)
+
+func main() {}

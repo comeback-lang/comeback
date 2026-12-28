@@ -1,0 +1,24 @@
+error[E0425]: `x` is of type `T`, whose values cannot be compared with `==`
+  at fail/comparison_of_type_parameter_with_any.cb:5:11
+  |
+5 |     return y == x
+  |              ^^ `==` is not defined on `T`
+  |                 ~ this would be stored in an `any` and then compared
+  |
+note: two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic
+note: `T` stands for every type that its constraint admits, also for one that has no `==`
+help: give `T` the constraint `comparable`, alone or embedded in the interface that constrains it
+
+error[E0425]: `x` is of type `T`, whose values cannot be compared with `==`
+  at fail/comparison_of_type_parameter_with_any.cb:10:7
+   |
+ 9 |     switch y {
+   |            ~ a `switch` compares this with each `case` using `==`
+10 |     case x:
+   |          ^ this would be stored in an `any` and then compared
+   |
+note: two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic
+note: `T` stands for every type that its constraint admits, also for one that has no `==`
+help: give `T` the constraint `comparable`, alone or embedded in the interface that constrains it
+
+cb: found 2 errors; run `cb explain E0425` to read more about the first

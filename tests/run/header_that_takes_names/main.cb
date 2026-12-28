@@ -1,0 +1,36 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+import stdlib "stdlib.h"
+import taken "taken.h"
+
+// A header has names of its own for what comeback calls otherwise, also where the program names none of them.
+func main() {
+	var held taken.struct_entry
+	held.foo.a = 7
+	held.struct_entry_foo = 1
+	var one taken.struct_one
+	one.part.s = 3
+	one.struct_one_part = 2
+	unsafe {
+		println(taken.turned(taken.ON) == taken.OFF, int(taken.turned(taken.OFF)), int(taken.letter(65)))
+		println(int(taken.count_of(taken.counted())), int(taken.struct_one_part(1)), int(taken.one_of(unsafe.Addr(&one))))
+		taken.entry_foo(unsafe.Addr(&held))
+		made := taken.entry_of(20)
+		println(int(taken.entry_sum(unsafe.Addr(&held))), int(taken.entry_sum(made)))
+		stdlib.free(unsafe.Pointer(made))
+		var halves taken.int32
+		halves.hi, halves.lo = 3, 4
+		println(int(taken.joined(unsafe.Addr(&halves))))
+		var price taken.struct_price
+		price.whole = 9
+		println(int(taken.price_of(unsafe.Addr(&price))), int(taken.older(6, 7)))
+	}
+	println(taken.PATTERN, taken.PATH, len(taken.NONE), len(taken.ZEROS), taken.SIZE)
+	var n c.int = 3
+	println(int(n))
+}

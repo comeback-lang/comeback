@@ -1,0 +1,5 @@
+error[E1118]: `counted` is defined in two C files, `fail/c_symbol_in_a_file_that_both_include/first.c` and `fail/c_symbol_in_a_file_that_both_include/second.c`
+note: what a C file defines without `static` has one name for the whole program, and one meaning: of two the linker refuses the second, or takes one and leaves the other out without a word
+help: neither of the two files has the name in its own text. Where it stands in a file that both include, such as a header, only declare it there, with `extern`, and define it in one C file; where a macro makes the name, give each file one of its own
+
+cb: found 1 error; run `cb explain E1118` to read more about it

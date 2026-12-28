@@ -1,0 +1,93 @@
+error[E0406]: `failed` cannot be a constant: `store.MAP_FAILED` is an address
+  at fail/header_macro_of_an_address_misused/main.cb:7:16
+  |
+7 | const failed = store.MAP_FAILED
+  |                ^^^^^^^^^^^^^^^^ a macro of the header stands for this address, of the type `unsafe.Pointer`
+  |
+note: the constants that a program declares are numbers, strings and booleans
+help: declare `failed` with `var` instead of `const`
+
+error[E0409]: `store.MAP_FAILED` is a constant and cannot be assigned to
+  at fail/header_macro_of_an_address_misused/main.cb:14:2
+   |
+14 |     store.MAP_FAILED = unsafe.Null
+   |     ^^^^^^^^^^^^^^^^ a constant keeps its value
+  at cb:example.com/app/store.h:7:7
+   |
+ 7 | const MAP_FAILED unsafe.Pointer = 18446744073709551615
+   |       ~~~~~~~~~~ `store.MAP_FAILED` is declared as a constant here, in package `example.com/app/store.h`
+
+error[E0803]: `store.MAP_FAILED` is a constant and cannot be borrowed
+  at fail/header_macro_of_an_address_misused/main.cb:15:8
+   |
+15 |     clear(&store.MAP_FAILED)
+   |           ^^^^^^^^^^^^^^^^^ `&` borrows a place: a variable, a field, an element or what a pointer owns
+   |
+help: store the value in a variable and borrow the variable
+
+error[E1003]: `store.TRANSIENT` is a pointer to a function of C, which only an `unsafe` block may call
+  at fail/header_macro_of_an_address_misused/main.cb:16:2
+   |
+16 |     store.TRANSIENT(unsafe.Null)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call stands outside every `unsafe` block
+   |
+note: the compiler checks neither the pointer nor the function: that the pointer is not null, that a function lies there which takes what its type says, and that the function keeps no pointer it is given for later is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+16 |     unsafe { store.TRANSIENT(unsafe.Null) }
+   |     ++++++++                              +
+
+error[E0401]: `store.MAP_FAILED + 1` mixes two types: `unsafe.Pointer` and an integer constant
+  at fail/header_macro_of_an_address_misused/main.cb:17:23
+   |
+17 |     _ = store.MAP_FAILED + 1
+   |         ~~~~~~~~~~~~~~~~ this is `unsafe.Pointer`
+   |                          ^ `+` needs both sides to be of one type
+   |                            ~ this is an integer constant
+   |
+note: a raw pointer is no number: it is moved by a function, which counts in elements of what it points at
+help: move the pointer with `unsafe.Add`
+   |
+17 |     _ = unsafe.Add(store.MAP_FAILED, 1)
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E1123]: `COUNT_AT` stands for the address of something, which is no constant in comeback
+  at fail/header_macro_of_an_address_misused/main.cb:18:12
+   |
+18 |     _ = store.COUNT_AT
+   |               ^^^^^^^^ this names a macro
+   |
+note: it stands for `(&count)`: an address is a constant here only where C writes it as a number, as in `(void *)-1`
+help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `PLACE` is a macro that stands for no constant
+  at fail/header_macro_of_an_address_misused/main.cb:19:12
+   |
+19 |     _ = store.PLACE
+   |               ^^^^^ this names a macro
+   |
+note: it stands for `__FILE__`
+note: `__FILE__` is something else in another file, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `STAMP` is a macro that stands for no constant
+  at fail/header_macro_of_an_address_misused/main.cb:20:12
+   |
+20 |     _ = store.STAMP
+   |               ^^^^^ this names a macro
+   |
+note: it stands for `"made on " __DATE__`
+note: `__DATE__` is something else at another time, so it is no constant of the header
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E0402]: `store.TRANSIENT` is of type `c.Func[func(unsafe.Pointer)]`, but variable `p` is `unsafe.Pointer`
+  at fail/header_macro_of_an_address_misused/main.cb:21:25
+   |
+21 |     var p unsafe.Pointer = store.TRANSIENT
+   |           ~~~~~~~~~~~~~~ variable `p` is declared here
+   |                            ^^^^^^^^^^^^^^^ expected `unsafe.Pointer`, found `c.Func[func(unsafe.Pointer)]`
+   |
+note: the address of a function of C is no address of a value, and becomes an `unsafe.Pointer` only where the program says so
+help: write `unsafe.Pointer(store.TRANSIENT)`, in an `unsafe` block
+
+cb: found 9 errors; run `cb explain E0406` to read more about the first

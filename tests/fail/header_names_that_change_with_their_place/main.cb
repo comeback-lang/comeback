@@ -1,0 +1,18 @@
+package main
+
+import room "room.h"
+
+func main() {
+	var bytes [room.ROOM]byte
+	println(len(bytes), room.FILE_ROOM, int(room.FIXED))
+	var place room.PLACE
+	_ = place
+	var field room.FIELD
+	println(room.DEEP, field.n)
+	println(room.LEAST, room.SPARE, room.PAGE, room.SIZES)
+	var linked room.LINKED
+	_ = linked
+	unsafe {
+		_ = room.status_of(3)
+	}
+}

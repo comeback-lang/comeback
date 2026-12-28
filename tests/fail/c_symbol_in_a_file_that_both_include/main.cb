@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+extern func first() c.int
+extern func second() c.int
+
+func main() {
+	unsafe {
+		println(int(first()), int(second()))
+	}
+}

@@ -1,0 +1,53 @@
+type struct_blank struct {
+	_ [4]uint8
+	n c.int
+}
+type int64_of_c struct {
+	x c.int
+}
+type type_of_c struct {
+	x c.int
+}
+type __ struct {
+	x c.int
+}
+type bool_of_c struct {
+	x c.int
+}
+type c_ struct {
+	x c.int
+}
+type uint8_of_c c.uint
+type main_of_c struct {
+	x c.int
+}
+type uint8_b struct {
+	x [4]c.int
+}
+extern func use(p unsafe.Ptr[int64_of_c], v int64)
+extern func use2(p unsafe.Ptr[type_of_c])
+extern func use3(p unsafe.Ptr[__])
+extern func use4(p unsafe.Ptr[bool_of_c], b bool)
+extern func use5(p unsafe.Ptr[c_], b c.int)
+extern func use6(p uint8_of_c, b uint8)
+extern func use7(p unsafe.Ptr[main_of_c])
+extern func useb(p unsafe.Ptr[uint8_b])
+extern func same_blank(p1 unsafe.Ptr[struct_blank])
+partial struct_blank: C has the field `_` in it, which comeback does not see
+layout struct_blank: size 8, align 4, n at 4
+layout int64_of_c: size 4, align 4, x at 0
+layout type_of_c: size 4, align 4, x at 0
+layout __: size 4, align 4, x at 0
+layout bool_of_c: size 4, align 4, x at 0
+layout c_: size 4, align 4, x at 0
+layout main_of_c: size 4, align 4, x at 0
+layout uint8_b: size 16, align 4, x at 0
+refused struct_blank._: the field `_` of `struct_blank` has no name in comeback, where `_` stands for what nothing refers to
+	label: this cannot be written
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

@@ -1,0 +1,13 @@
+error[E1121]: the header `in/shapes.h` was not found
+  at fail/header_in_other_case/main.cb:3:15
+  |
+3 | import shapes "in/shapes.h"
+  |               ^^^^^^^^^^^^^ the file in the folder of the package is `in/Shapes.h`
+  |
+note: a disk that takes upper and lower case for the same letter would find it and another would not, so cb compares the names itself: a program that builds on one system builds on all
+help: write the path as the file is named
+  |
+3 | import shapes "in/Shapes.h"
+  |                   ~
+
+cb: found 1 error; run `cb explain E1121` to read more about it

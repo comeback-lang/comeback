@@ -1,0 +1,18 @@
+package main
+
+// What a type parameter stands for may have no `==`, and an `any` would then compare what cannot be compared.
+func same[T any](x T, y any) bool {
+	return y == x
+}
+
+func which[T any](x T, y any) int {
+	switch y {
+	case x:
+		return 1
+	}
+	return 0
+}
+
+func main() {
+	println(same(1, 2), which(3, 4))
+}

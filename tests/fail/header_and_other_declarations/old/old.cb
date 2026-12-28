@@ -1,0 +1,10 @@
+package old
+
+import calc "calc.h"
+
+// Use calls the function of an older header.
+func Use() {
+	unsafe {
+		println(int64(calc.thrice(1)))
+	}
+}

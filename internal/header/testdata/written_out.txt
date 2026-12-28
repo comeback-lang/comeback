@@ -1,0 +1,109 @@
+type LOCK struct {
+	n c.int
+}
+type struct_handle struct{}
+type struct_limit struct {
+	n c.int
+}
+type LOCKS = unsafe.Ptr[LOCK]
+type HANDLE = unsafe.Ptr[struct_handle]
+const UNREAD = "__FILE____LINE__"
+const MOST = 10
+const EVEN_SO = 12
+extern func fits_in() c.int
+const ONE_OF_A_CALL = 4
+const IN_BRACKETS = 8
+opaque struct_handle: C declares it and does not say what is in it
+layout LOCK: size 4, align 4, n at 0
+layout struct_limit: size 4, align 4, n at 0
+refused PAD: `PAD` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `((4 - sizeof(STR(__LINE__)) % 4) % 4)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused FITS: `FITS` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(STR(__LINE__)) < 8)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused DEEP: `DEEP` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(STR(__LINE__)) > 8 ? "wide" : "narrow")`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused DIGIT: `DIGIT` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(STR(__LINE__)[0] - '0')`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused PICKED: `PICKED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for a text of 65 bytes
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused FN: `FN` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(__builtin_choose_expr(sizeof(STR(__LINE__)) < 8, one, two))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused NOBODY: `NOBODY` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `((struct PASTE(at_, __LINE__) *)-1)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused SOMEWHERE: `SOMEWHERE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `((char (*)[sizeof(STR(__LINE__))])0)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused ROOM_T: `ROOM_T` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `__typeof__(char[sizeof(APPLY(HERE, 0))])`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused FIELD_T: `FIELD_T` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `struct { char b[sizeof(APPLY(HERE, 0))]; int c; }`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused NAMED_SIZE: `NAMED_SIZE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(struct PASTE(at_, __LINE__) { char b[3]; })`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused WIDE_PATH: `WIDE_PATH` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `PASTE(L, __FILE__)`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused SPLIT: `SPLIT` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `PASTE(1, __COUNTER__)`
+	note: `__COUNTER__` is something else each time it is read, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused OPENS: `OPENS` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `OPEN(__LINE__)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused OUT_OF_A_CALL: `OUT_OF_A_CALL` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `ALL_OF(4, 8)`
+	note: a comma in it stands outside of brackets, so it is a list, and no single value or type
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused TAKEN_APART: `TAKEN_APART` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `WITHOUT_BRACKETS(("ab", "cde"))`
+	note: a comma in it stands outside of brackets, so it is a list, and no single value or type
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LINE_IS_JOINED: `LINE_IS_JOINED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `SECOND_OF(__builtin_FILE(), JOINED(5, __LINE__))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

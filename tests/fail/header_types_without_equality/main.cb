@@ -1,0 +1,34 @@
+package main
+
+import parts "parts.h"
+
+type Number parts.union_number
+
+type Entry struct {
+	flags parts.struct_flags
+	name  string
+}
+
+func same[T comparable](a T, b T) bool {
+	return a == b
+}
+
+func main() {
+	var a, b parts.union_number
+	var c, d parts.struct_flags
+	var e, f parts.struct_pair
+	var g, h Number
+	var i, j [2]parts.struct_flags
+	var k, l parts.struct_flags?
+	var m, n parts.struct_plain
+	println(a == b, c != d, e == f)
+	println(g == h, i == j, k == l)
+	println(k == none, m == n, same(m, n))
+	println(same(c, d))
+	switch c {
+	case d:
+	}
+	seen := map[parts.struct_flags]bool{}
+	entries := map[Entry]int{}
+	println(len(seen), len(entries))
+}

@@ -1,0 +1,29 @@
+package main
+
+import "unsafe"
+
+import names "names.h"
+
+// Names that mean something in comeback: C has them for types, fields, functions and constants.
+func main() {
+	var m names.struct_map
+	m.type_ = 1
+	m.func_ = 2
+	m.range_ = 3
+	m.chan_ = 4
+	m.type__ = 5
+	var small names.int32 = -3
+	unsafe {
+		println(int(names.select_(unsafe.Addr(&m))), int(names.print(small)))
+		var values [2]names.c
+		values[1].c = 8
+		println(int(names.sum(unsafe.Addr(&values[0]), 1)), int(names.same(1, 2, 3)))
+		next := names.defer_()
+		println(int(next(41)))
+		four := names.of_four(unsafe.Null)
+		println(int((*four).n[3]), len((*four).n))
+	}
+	println(names.string, names.len, names.LETTER, names.LAST, names.nothing)
+	println(uint64(names.BIG), int64(names.SMALL), names.TINY > 0, float32(names.THIRD))
+	println(names.TEXT)
+}

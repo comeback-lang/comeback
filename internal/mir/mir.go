@@ -48,9 +48,22 @@ type Program struct {
 
 // Package is one package of the program.
 type Package struct {
-	Prefix string // what its symbols start with, before the dot
-	Name   string // the name in its package clause
-	Held   bool   // cb holds it: the package `runtime`, which is compiled with every program, or another that comes with cb
+	Prefix string   // what its symbols start with, before the dot
+	Name   string   // the name in its package clause
+	Held   bool     // cb holds it: the package `runtime`, which is compiled with every program, or another that comes with cb
+	Header string   // the header of C that it is made of, as the program writes it: `sqlite3.h`
+	Beside int32    // of a header that lies in the folder of another package, 1 and the number of that one
+	Inline []string // the functions of a header that have a body there which no file has for others
+	Whole  []string // those that it has with their bodies for every file that includes it
+}
+
+// Owner returns the package whose C files hold the functions that a package declares: the one in whose folder
+// the header lies that it is made of, or else the package itself.
+func (p Program) Owner(pkg int32) int32 {
+	if beside := p.Packages[pkg].Beside; beside > 0 {
+		return beside - 1
+	}
+	return pkg
 }
 
 // CFile is a C file in the directory of a package.
@@ -59,6 +72,7 @@ type CFile struct {
 	Name  string // its name in the directory
 	Shown string // its path, as messages show it
 	Path  string // its path from the root of the file system
+	Text  string // of one that cb wrote for a header, whose path the other one is then
 	Why   string // why it is not compiled, for one that is not
 }
 

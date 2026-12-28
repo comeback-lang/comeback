@@ -1,0 +1,74 @@
+error[E0407]: the constant `1.5` is not a whole number, and `c.int` holds only whole numbers
+  at fail/header_types_mixed/main.cb:10:8
+   |
+10 |     i.n = 1.5
+   |           ^^^ this would lose its fraction
+   |
+note: a constant is never rounded silently; a value computed when the program runs can be converted, and then the fraction is cut off
+
+error[E0402]: `i.n` is of type `c.int`, but variable `wide` is `int`
+  at fail/header_types_mixed/main.cb:11:17
+   |
+11 |     var wide int = i.n
+   |              ~~~ variable `wide` is declared here
+   |                    ^^^ expected `int`, found `c.int`
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the value
+   |
+11 |     var wide int = int(i.n)
+   |                    ++++   +
+
+error[E0402]: `b.b_make()` is of type `unsafe.Ptr[b.struct_item]`, but parameter `i` of `a.a_take` is `unsafe.Ptr[a.struct_item]`
+  at fail/header_types_mixed/main.cb:13:12
+   |
+13 |         a.a_take(b.b_make())
+   |                  ^^^^^^^^^^ expected `unsafe.Ptr[a.struct_item]`, found `unsafe.Ptr[b.struct_item]`
+  at cb:example.com/app/a.h:13:20
+   |
+13 | extern func a_take(i unsafe.Ptr[struct_item])
+   |                    ~ parameter `i` of `a.a_take` is declared here
+   |
+note: a raw pointer that says what it points at can stand where an `unsafe.Pointer` is asked for; the other way round is a claim about what lies at the address, and the program writes it
+help: say that the address holds an `a.struct_item`
+   |
+13 |         a.a_take(unsafe.Ptr[a.struct_item](b.b_make()))
+   |                  ++++++++++++++++++++++++++          +
+
+error[E0206]: `a.a_take` takes 1 argument, but 2 were given
+  at fail/header_types_mixed/main.cb:14:29
+   |
+14 |         a.a_take(unsafe.Addr(&i), 1)
+   |                                   ^ unexpected argument
+  at cb:example.com/app/a.h:13:19
+   |
+13 | extern func a_take(i unsafe.Ptr[struct_item])
+   |                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~ `a.a_take` declares 1 parameter
+
+error[E0402]: `"red"` is a string, but parameter `c` of `a.a_color` is `a.enum_color`
+  at fail/header_types_mixed/main.cb:16:13
+   |
+16 |         a.a_color("red")
+   |                   ^^^^^ expected `a.enum_color`, found a string
+  at cb:example.com/app/a.h:15:21
+   |
+15 | extern func a_color(c enum_color)
+   |                     ~ parameter `c` of `a.a_color` is declared here
+
+error[E0402]: `wide` is of type `int`, but parameter `c` of `a.a_color` is `a.enum_color`
+  at fail/header_types_mixed/main.cb:17:13
+   |
+17 |         a.a_color(wide)
+   |                   ^^^^ expected `a.enum_color`, found `int`
+  at cb:example.com/app/a.h:15:21
+   |
+15 | extern func a_color(c enum_color)
+   |                     ~ parameter `c` of `a.a_color` is declared here
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the value
+   |
+17 |         a.a_color(a.enum_color(wide))
+   |                   +++++++++++++    +
+
+cb: found 6 errors; run `cb explain E0407` to read more about the first

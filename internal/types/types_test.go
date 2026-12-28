@@ -1168,6 +1168,33 @@ func TestSpell(t *testing.T) {
 	}
 }
 
+// TestPartial says what a struct has that holds more than its fields show: everything but `==`, which holds
+// for whatever has one in it as well.
+func TestPartial(t *testing.T) {
+	T := New()
+	plain := T.Struct([]Field{{Name: "a", Type: Uint32}, {Name: "b", Type: Uint32}})
+	partial := T.Partial(plain)
+	if partial == plain || partial != T.Partial(plain) || !T.IsPartial(partial) || T.IsPartial(plain) || T.IsPartial(Invalid) {
+		t.Fatalf("a struct with a part that is not seen is one type of its own")
+	}
+	over := T.NewNamed("struct_flags", 0)
+	T.SetUnderlying(over, partial)
+	again := T.NewNamed("Flags", 0)
+	T.SetUnderlying(again, over)
+	l := Layout{Pointer: 8}
+	for _, x := range []Type{partial, over, again, T.Optional(over), T.Array(again, 2), T.Struct([]Field{{Name: "in", Type: over}})} {
+		if T.Comparable(x) || !T.HasZero(x) || !T.IsCopy(x) {
+			t.Errorf("%s: comparable %v, zero value %v, copied %v", T.String(x), T.Comparable(x), T.HasZero(x), T.IsCopy(x))
+		}
+	}
+	if !T.Comparable(plain) || !T.Comparable(T.Raw(over)) || T.Size(over, l) != 8 || !T.IsPartial(again) {
+		t.Errorf("what the part changes besides `==`")
+	}
+	if cell := T.Cell(Uint32); T.Partial(Uint32) != Uint32 || T.Partial(cell) != cell {
+		t.Errorf("a type that is no struct of C was made one with a part that is not seen")
+	}
+}
+
 // TestFilled says what a struct of an integer that is never 0 has: no zero value, and an optional
 // that is as large as it is.
 func TestFilled(t *testing.T) {

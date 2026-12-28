@@ -1,0 +1,29 @@
+error[E0425]: values of type `counted[T]` cannot be compared with `==`
+  at fail/cell_compared_in_generic_struct.cb:11:11
+   |
+11 |     return x == y
+   |              ^^ `==` is not defined on `counted[T]`
+   |
+note: a `counted[T]` holds a cell, and a cell is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading
+help: give the type a method that compares, written by the code that knows when its cells may be read
+
+error[E0425]: values of type `counted[T]` cannot be compared with `==`
+  at fail/cell_compared_in_generic_struct.cb:15:11
+   |
+15 |     return x == y
+   |              ^^ `==` is not defined on `counted[T]`
+   |
+note: a `counted[T]` holds a cell, and a cell is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading
+help: give the type a method that compares, written by the code that knows when its cells may be read
+
+error[E0425]: `counted[T]` cannot be the key type of a map
+  at fail/cell_compared_in_generic_struct.cb:19:13
+   |
+19 |     all := map[counted[T]]int{}
+   |                ^^^^^^^^^^ values of this type cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable
+note: a `counted[T]` holds a cell, and a cell is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading
+help: use as the key what tells two values apart and never changes, such as a name or a number
+
+cb: found 3 errors; run `cb explain E0425` to read more about the first

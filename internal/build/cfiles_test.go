@@ -140,7 +140,7 @@ clang: error: no such file or directory
 // TestGaveUp reports a clang that fails without a word about the text of a C file.
 func TestGaveUp(t *testing.T) {
 	said := "clang version 22.1.8\n#include <...> search starts here:\n /usr/include\nEnd of search list.\nPLEASE submit a bug report\nStack dump:\n\n0.\tProgram arguments: clang\n1.\tParser at end of file\n2.\tand more\n"
-	d := gaveUp(mir.CFile{Shown: "x/a.c"}, "clang a.c", said)
+	d := (&pages{}).gaveUp(mir.CFile{Shown: "x/a.c"}, "clang a.c", said)
 	want := []string{"the command was: clang a.c", "clang said: PLEASE submit a bug report", "clang said: Stack dump:", "clang said: 0.\tProgram arguments: clang", "clang said 2 more lines, left out here"}
 	if !reflect.DeepEqual(d.Notes, want) || d.Message != "clang gave up on the C file `x/a.c`, and names no line of it" {
 		t.Errorf("got %q with the notes %q", d.Message, d.Notes)

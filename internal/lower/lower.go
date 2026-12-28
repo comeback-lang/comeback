@@ -201,7 +201,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}}
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}, Hides: info.Hides}
 	for p, pkg := range info.Packages {
-		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name, Held: pkg.Held})
+		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name, Held: pkg.Held, Header: pkg.Header, Beside: pkg.Beside, Inline: []string{}})
 	}
 	// The `unsafe` blocks of the program, read from the tree and not from the checker:
 	// the verifier holds what the checker allowed against them.

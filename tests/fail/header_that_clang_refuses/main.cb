@@ -1,0 +1,11 @@
+package main
+
+import first "first.h"
+import "example.com/app/second"
+
+func main() {
+	unsafe {
+		_ = first.f()
+	}
+	second.Use()
+}

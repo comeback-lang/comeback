@@ -89,7 +89,7 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 				linked = "with musl, the C library of static programs"
 			}
 			for _, object := range made {
-				if object.file.Pkg == f.Pkg {
+				if object.file.Pkg == program.Owner(f.Pkg) {
 					where = "in the C files of the package or in the C library"
 				}
 			}
@@ -111,7 +111,7 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 			d := diag.Diagnostic{
 				Code:    diag.ExternNotFound,
 				Message: "the linker found no function `" + f.Extern + "` " + where,
-				Primary: diag.Label{Span: f.Span, Text: "declared here as a function of C"},
+				Primary: diag.Label{Span: f.Span, Text: declaredHere(program, f)},
 				Related: []diag.Label{},
 				Notes: []string{
 					"the linker said: " + lines[i],
@@ -119,8 +119,33 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 				},
 				Help: []string{"check the name against the C header that declares the function", more},
 			}
-			if f.Span.End-f.Span.Start < len("extern") {
-				d.Primary.Span = word
+			if h := program.Packages[f.Pkg].Header; h != "" {
+				// The name is that of the header, and the library is what is missing.
+				d.Notes[1] = "a header only declares: the function itself is in a library, or in a C file, and the program is linked " + linked
+				d.Help = []string{"name the library above the import of the header: `//cb:link NAME`"}
+				if program.Packages[f.Pkg].Beside > 0 {
+					d.Help = append(d.Help, "or put the C file that defines it into the folder of the package, beside the header; where a library is all in one header, that is a C file which includes it in the way that the header itself describes")
+				}
+				if belongs, _ := includedOf("#include <"+h+">", program.Libraries); len(belongs) > 0 {
+					d.Help = []string{"name the library above the import of the header: `//cb:link " + strings.Join(belongs, " ") + "`"}
+				}
+				for _, inline := range program.Packages[f.Pkg].Inline {
+					if inline == f.Extern {
+						d.Notes[1] = "the header gives `" + inline + "` a body with `inline` and without `static`: C may put that into a function which calls it, and wants one C file that has the function for everybody else"
+						d.Help = []string{"write a C file in the folder of the package that includes the header and declares the function once more with `extern`: `extern __typeof__(" + inline + ") " + inline + ";`"}
+					}
+				}
+				for _, whole := range program.Packages[f.Pkg].Whole {
+					if whole == f.Extern {
+						d.Notes[1] = "the header holds `" + whole + "` itself, with its body, and belongs into one C file of the program: cb reads it for what it declares, and compiles no function of it that others may call"
+						d.Help = []string{"write a C file in the folder of the package that includes the header, which is all that it needs", "or make the function `static` in the header"}
+					}
+				}
+			} else {
+				d.Primary.Text += " as a function of C"
+				if f.Span.End-f.Span.Start < len("extern") {
+					d.Primary.Span = word
+				}
 			}
 			if file, name := unnamed(lines[i], stderr); file == "" {
 				d = inFiles(program, made, f, d)
@@ -394,7 +419,7 @@ func warned(program mir.Program, stderr string) []diag.Diagnostic {
 			Code:    diag.LinkerWarns,
 			Warning: true,
 			Message: "the linker warns of the C function `" + f.Extern + "`",
-			Primary: diag.Label{Span: f.Span, Text: "declared here, and used by the program"},
+			Primary: diag.Label{Span: f.Span, Text: declaredHere(program, f) + ", and used by the program"},
 			Related: []diag.Label{},
 			Notes: []string{
 				"the linker said: " + words,
@@ -504,7 +529,7 @@ func mismatched(program mir.Program, stderr string, on target.Target) []diag.Dia
 			diags = append(diags, diag.Diagnostic{
 				Code:    diag.ExternMismatch,
 				Message: "the C function `" + f.Extern + "` does not take and return what this declaration says",
-				Primary: diag.Label{Span: f.Span, Text: "declared here: the program calls it as `" + m.called + "`"},
+				Primary: diag.Label{Span: f.Span, Text: declaredHere(program, f) + ": the program calls it as `" + m.called + "`"},
 				Related: []diag.Label{},
 				Notes: []string{
 					"the linker said: function signature mismatch: " + m.name + "; " + where + " defines it as `" + m.defined + "`",

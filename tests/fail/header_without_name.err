@@ -1,0 +1,53 @@
+error[E1120]: the import of the header `sqlite3.h` gives it no name
+  at fail/header_without_name.cb:3:8
+  |
+3 | import "sqlite3.h"
+  |        ^^^^^^^^^^^ a name stands before the path of a header
+  |
+note: a header has no package clause, so the file that imports it gives it a name, and writes what it takes from it behind that: `sqlite.sqlite3_open`
+help: name it after its file
+  |
+3 | import sqlite3 "sqlite3.h"
+  |        +++++++
+
+error[E1120]: the import of the header `zlib/2-way.h` gives it no name
+  at fail/header_without_name.cb:4:8
+  |
+4 | import "zlib/2-way.h"
+  |        ^^^^^^^^^^^^^^ a name stands before the path of a header
+  |
+note: a header has no package clause, so the file that imports it gives it a name, and writes what it takes from it behind that: `sqlite.sqlite3_open`
+help: name it after its file
+  |
+4 | import h2_way "zlib/2-way.h"
+  |        ++++++
+
+error[E1120]: the names of the header `string.h` cannot be used without a name before them
+  at fail/header_without_name.cb:5:10
+  |
+5 | import . "string.h"
+  |          ^^^^^^^^^^ `.` stands where the name belongs
+  |
+note: a header has no package clause, so the file that imports it gives it a name, and writes what it takes from it behind that: `sqlite.sqlite3_open`
+note: a header of C declares hundreds of names, and any of them could be one of the program after the next update of its library
+help: give it a name: `import string "string.h"`
+
+error[E1120]: the import of the header `stdlib.h` does nothing
+  at fail/header_without_name.cb:6:10
+  |
+6 | import _ "stdlib.h"
+  |          ^^^^^^^^^^ `_` imports a package for what it does as the program starts
+  |
+note: a header only declares, and nothing in it runs
+help: remove the import, or give the header a name: `import stdlib "stdlib.h"`
+
+error[E1120]: a header cannot be imported under the name `c`
+  at fail/header_without_name.cb:7:10
+  |
+7 | import c "math.h"
+  |          ^^^^^^^^ this header needs another name
+  |
+note: `c` is the package with the types of C, such as `c.int`, in every file: were it a header here, `c.int` would be looked for in the header
+help: give the header a name of its own, and import the types of C beside it: `import math "math.h"` and `import "c"`
+
+cb: found 5 errors; run `cb explain E1120` to read more about the first

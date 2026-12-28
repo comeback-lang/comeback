@@ -1,0 +1,7 @@
+package main
+
+import calc "calc.h"
+
+func main() {
+	println(int(calc.twice(-1)))
+}

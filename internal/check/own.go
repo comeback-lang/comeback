@@ -586,7 +586,7 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 		x.node = node
 		c.setType(node, x.typ)
 		return x
-	case x.mode == modeConst:
+	case x.mode == modeConst || c.address(n.A) != 0:
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,
 			Message: "`" + c.text(n.A) + "` is a constant and cannot be borrowed",

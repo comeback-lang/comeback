@@ -57,6 +57,10 @@ func (c *checker) externReserved(decl int32) bool {
 		Primary: diag.Label{Span: at},
 		Related: []diag.Label{{Span: c.externWord(decl), Text: "`extern` declares a function that is written in C"}},
 	}
+	if c.at >= 0 && c.info.Packages[c.at].Header != "" {
+		d.Message = "`" + name + "` is a function of C that no program can call"
+		d.Related = []diag.Label{}
+	}
 	switch name {
 	case "main":
 		d.Primary.Text = "every program has a `main` of its own under this name"
@@ -559,7 +563,7 @@ func (c *checker) externSymbol(fi int32) {
 	if other.Pkg == f.Pkg {
 		there = "as `" + other.Name + "` it "
 	}
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.ExternDiffers,
 		Message: "the C function `" + f.Symbol + "` is declared in two ways",
 		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "here it " + passed(params, result)},
@@ -569,7 +573,24 @@ func (c *checker) externSymbol(fi int32) {
 			"two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types",
 		},
 		Help: []string{"read the declaration of `" + f.Symbol + "` in its C header, and correct the one that differs; a package that both import can declare the function once and export a function of comeback around it"},
-	})
+	}
+	switch by, with := c.info.Packages[f.Pkg], c.info.Packages[other.Pkg]; {
+	case by.Header != "" && with.Header != "":
+		one, two := with.Header, by.Header
+		if one == two {
+			one, two = with.Path, by.Path
+		}
+		d.Notes = []string{"a symbol is one function for the linker: the headers `" + one + "` and `" + two + "` declare the same function of C, and " + what + " differs"}
+		d.Help = []string{"a library has one of the two functions, and the other header belongs to another library, or to another version of this one: import only the header that belongs to the library that the program is linked with"}
+	case by.Header != "" || with.Header != "":
+		header, name := by, f.Name
+		if by.Header == "" {
+			header, name = with, other.Name
+		}
+		d.Notes = []string{"a symbol is one function for the linker, wherever the program declares it; " + what + " differs"}
+		d.Help = []string{"clang read the header `" + header.Header + "`, so its declaration is the one to go by: call `" + header.Name + "." + name + "`, and take the other declaration out"}
+	}
+	c.report(d)
 }
 
 // differsFromRuntime reports a declaration of a function that cb calls in every program,

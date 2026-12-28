@@ -1,0 +1,10 @@
+package second
+
+import second "second.h"
+
+// Use calls a function of the header.
+func Use() {
+	unsafe {
+		_ = second.later(1)
+	}
+}

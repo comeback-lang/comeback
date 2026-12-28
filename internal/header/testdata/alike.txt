@@ -1,0 +1,70 @@
+type int64_of_c struct {
+	_ [0]uint64
+	a c.int
+	b c.int
+}
+type int64_of_c_ struct{}
+type uint8_of_c c.uchar
+type uint8_of_c_ struct{}
+type main_of_c struct {
+	c c.char
+}
+type main_of_c_ struct{}
+type type_ struct {
+	n c.int
+}
+type pair8 struct {
+	_ [0]uint64
+	a c.int
+	b c.int
+}
+type v2 struct {
+	x c.double
+	y c.double
+}
+type struct_wide struct {
+	b [16]c.char
+}
+type wide_t struct{}
+type mode c.uchar
+type enum_color c.uchar
+type _٣t struct {
+	x c.int
+}
+type enum_status struct{}
+type at8 = unsafe.Pointer
+extern func of_int64() unsafe.Pointer
+extern func of_uint8(p unsafe.Pointer)
+const TB = 2
+const CB enum_color = 8
+const MA = 300
+extern func of_digit(p unsafe.Ptr[_٣t])
+extern func of_sign(p unsafe.Pointer)
+extern func of_at8(p unsafe.Pointer, q unsafe.Ptr[pair8])
+extern func of_v2() unsafe.Ptr[v2]
+extern func of_wide(p unsafe.Ptr[struct_wide], q unsafe.Pointer)
+opaque int64_of_c_: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque uint8_of_c_: C places it at a multiple of 4 bytes, and comeback at one of 1
+opaque main_of_c_: C places it at a multiple of 2 bytes, and comeback at one of 1
+opaque v2: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque struct_wide: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque wide_t: C places it at a multiple of 32 bytes, and comeback at one of 8
+opaque enum_status: C declares it without its members, and what clang tells of it leaves out the type of its numbers
+renamed int64: int64_of_c_
+renamed uint8: uint8_of_c_
+renamed main: main_of_c_
+layout int64_of_c: size 8, align 8, a at 0, b at 4
+layout main_of_c: size 1, align 1, c at 0
+layout type_: size 4, align 4, n at 0
+layout pair8: size 8, align 8, a at 0, b at 4
+layout _٣t: size 4, align 4, x at 0
+refused describe: `describe` takes or returns `enum_status` by value, and that type stands behind a raw pointer only
+	label: no call of it can be written
+	note: no value of `enum_status` stands in comeback: C declares it without its members, and what clang tells of it leaves out the type of its numbers
+	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

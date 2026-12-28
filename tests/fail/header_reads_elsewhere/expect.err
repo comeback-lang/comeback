@@ -1,0 +1,14 @@
+error[E1116]: the header `own.h` reads `/etc/passwd`, which is no file of the program
+  at fail/header_reads_elsewhere/own.h:1:10
+  |
+1 | #include "/etc/passwd"
+  |          ^^^^^^^^^^^^^ read from here
+  at fail/header_reads_elsewhere/main.cb:3:12
+  |
+3 | import own "own.h"
+  |            ~~~~~~~ imported here
+  |
+note: a header that a program imports reads the files of the program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program
+help: copy the file to the program; or, where it is a header of a library, name its folder when you build: `cb build --c-include=FOLDER`
+
+cb: found 1 error; run `cb explain E1116` to read more about it

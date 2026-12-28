@@ -159,7 +159,7 @@ func TestParseMod(t *testing.T) {
 
 // A file by itself is a program that can import nothing of its own.
 func TestSingle(t *testing.T) {
-	prog, diags := Single(source.New("x/hello.cb", "package main\n\nimport (\n\t\"app/store\"\n\t\"strings\"\n)\n"), target.Native)
+	prog, diags := Single(source.New("x/hello.cb", "package main\n\nimport (\n\t\"app/store\"\n\t\"strings\"\n)\n"), target.Native, NoReader{})
 	if len(diags) != 2 || diags[0].Code != "E0901" || diags[1].Code != "E0199" {
 		t.Fatalf("got %+v", diags)
 	}

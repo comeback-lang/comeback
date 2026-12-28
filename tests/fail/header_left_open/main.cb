@@ -1,0 +1,7 @@
+package main
+
+import shapes "shapes.h"
+
+func main() {
+	println(shapes.SIDES)
+}

@@ -78,6 +78,14 @@ func filesRead(rule string) []string {
 // for a program without one.
 const onlyOwn = "a C file reads the files of its program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program"
 
+// only says which files the one that clang reads may read.
+func (p *pages) only() string {
+	if p.asking != "" {
+		return "a header that a program imports reads the files of the program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program"
+	}
+	return onlyOwn
+}
+
 // included finds the line of a file of the program that has another file read. A line that names just this
 // file goes before one whose name is no more than the end of the path.
 func (p *pages) included(f mir.CFile, own []string, path string) (source.Span, bool) {
@@ -380,10 +388,14 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 	diags := []diag.Diagnostic{}
 	looked, entered := map[string]bool{}, map[string]bool{}
 	for _, path := range filesRead(text) {
+		if path == p.asking {
+			files.read = append(files.read, path)
+			continue
+		}
 		if shown := visible(path); shown != path {
 			return files, []diag.Diagnostic{{
 				Code:      diag.CFileReads,
-				Message:   "the C file `" + f.Shown + "` reads a file with a control character in its name: `" + shown + "`",
+				Message:   p.called(f) + " reads a file with a control character in its name: `" + shown + "`",
 				Unlocated: true,
 				Notes:     []string{"clang names the file in what it makes of the C file, and does not understand such a name when it reads that"},
 				Help:      []string{"give it a name of letters, digits and signs"},
@@ -407,9 +419,9 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 			}
 			return files, []diag.Diagnostic{{
 				Code:      diag.CFileReads,
-				Message:   "a name with " + sign + " in it stands beside what the C file `" + f.Shown + "` reads: `" + strings.ReplaceAll(name, "\n", `\n`) + "`",
+				Message:   "a name with " + sign + " in it stands beside what " + p.called(f) + " reads: `" + strings.ReplaceAll(name, "\n", `\n`) + "`",
 				Unlocated: true,
-				Notes:     []string{onlyOwn, why + ", so with such a name the list does not say which file that was"},
+				Notes:     []string{p.only(), why + ", so with such a name the list does not say which file that was"},
 				Help:      []string{"give it a name without " + sign},
 			}}
 		}
@@ -435,20 +447,20 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 		}
 		d := diag.Diagnostic{
 			Code:    diag.CFileReads,
-			Message: "the C file `" + f.Shown + "` reads `" + shown + "`, which is no file of the program",
-			Notes:   []string{onlyOwn},
+			Message: p.called(f) + " reads `" + shown + "`, which is no file of the program",
+			Notes:   []string{p.only()},
 			Help:    []string{"copy the file to the program; or, where it is a header of a library, name its folder when you build: `cb build --c-include=FOLDER`"},
 		}
 		switch {
 		case ofEach(path):
-			d.Message = "the C file `" + f.Shown + "` reads `" + shown + "` by a path through `/proc` or `/dev/fd`"
+			d.Message = p.called(f) + " reads `" + shown + "` by a path through `/proc` or `/dev/fd`"
 			d.Notes = append(d.Notes, "a process may find files of its own there, so cb cannot say which file clang read")
 			d.Help = []string{"write the path of the file itself: for a file of the program, the one from the folder of the C file on"}
 		case !host.Exists(path):
 			if perhapsMisspelt(path) {
 				d.Notes = append(d.Notes, "there is no file of this name now: clang writes a `/` for a backslash in the list of what it read, so the name may have one in its place")
 			} else {
-				d.Message = "the C file `" + f.Shown + "` reads `" + shown + "`, and there is no file of this name"
+				d.Message = p.called(f) + " reads `" + shown + "`, and there is no file of this name"
 				d.Help = []string{"write the path from the folder of the C file on, and put the file there; or, where it is a header of a library, write `#include <x.h>`, and name its folder when you build: `cb build --c-include=FOLDER`"}
 			}
 		}

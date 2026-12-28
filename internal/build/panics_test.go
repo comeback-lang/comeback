@@ -92,7 +92,7 @@ func main() {}
 
 // TestWhatAPanicDoesWithAFunction holds the inference to the functions of panicky.
 func TestWhatAPanicDoesWithAFunction(t *testing.T) {
-	prog, found := load.Single(source.New("panicky.cb", panicky), target.Native)
+	prog, found := load.Single(source.New("panicky.cb", panicky), target.Native, load.NoReader{})
 	program, file, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatal(rendered(file, diags))

@@ -1,0 +1,254 @@
+type enum_color c.uint
+type enum_yes bool
+type enum_big c.ulonglong
+type struct_place struct {
+	n c.int
+}
+const ONE = 1
+const NEG = -7
+const BIG = 9223372036854775807
+const HUGE = 18446744073709551615
+const MASK = 2147483648
+const CHAR = 65
+const TEXT = "a \"text\"\n\x01"
+const PI = 3.141592653589793
+const THIRD = 0.3333333432674408
+const ADDR unsafe.Pointer = 18446744073709551615
+const SIZE = 8
+const COND = 3
+const GREEN enum_color = 5
+const OTHER = 9
+const STRINGY = "ab"
+const FLOATY = 1e+300
+const NUL = "a\x00b"
+const NOWHERE unsafe.Pointer = 0
+const DESTRUCTOR c.Func[func(unsafe.Pointer)] = 18446744073709551615
+const DEFAULT unsafe.Ptr[struct_place] = 16
+const TEXTP unsafe.Ptr[c.char] = 18446744073709551614
+const ODD unsafe.Pointer = 4
+const NAMED = "__LINE__ is a name in this text"
+const AFTER = 55
+const CAST = "text"
+const WIDE_ENOUGH = 18446744073709551615
+const NEGATIVE_WIDE = -5
+const NO enum_yes = false
+const YES enum_yes = true
+const ALL enum_big = 18446744073709551615
+const DROPPED = 5
+const AT c.Func[func(c.int) c.int] = 512
+const NEWS = 6
+const THIRD_SIGN = 122
+const FIRST_SIGN = 120
+const ALL_OF_TEXT = "abcd"
+const FIELD_OF_VALUE = 2
+layout struct_place: size 4, align 4, n at 0
+refused INF: `INF` stands for infinity, which is no constant in comeback
+	label: this names a macro
+	note: it stands for `__builtin_inff()`
+	help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+refused NAN_: `NAN_` stands for a NaN, which is no constant in comeback
+	label: this names a macro
+	note: it stands for `__builtin_nan("")`
+	help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+refused LD: `LD` stands for a `long double`, which is no constant in comeback
+	label: this names a macro
+	note: it stands for `1.5L`
+	help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+refused WIDE: `WIDE` stands for a value that is no constant in comeback
+	label: this names a macro
+	note: it stands for `L"wide"`: only a number, a text of `char` and an address that is a number are constants here
+	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+refused LOOP: `LOOP` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `for (;;)`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused EMPTY: `EMPTY` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for nothing
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused CALL: `CALL` is a macro with parameters, which only C can use
+	label: this names a macro
+	note: a macro is text that C puts in the place of its name, and has no types
+	help: write a function of C around it, in a `.c` file of the package, and declare that one
+refused UNFINISHED: `UNFINISHED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(1`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused ALIAS: `ALIAS` is a variable of C, which a program cannot name
+	label: this names a variable
+	note: any thread of C may write to it, and nothing in comeback would know
+	help: write a function of C that returns its address, in a `.c` file of the package, and declare that one: `void *address_of_ALIAS(void) { return (void *)&ALIAS; }`
+refused VARIABLE: `VARIABLE` is a variable of C, which a program cannot name
+	label: this names a variable
+	note: any thread of C may write to it, and nothing in comeback would know
+	help: write a function of C that returns its address, in a `.c` file of the package, and declare that one: `void *address_of_VARIABLE(void) { return (void *)&VARIABLE; }`
+refused CONSTVAR: `CONSTVAR` is a variable of C, which a program cannot name
+	label: this names a variable
+	note: C says that nothing writes to it, and its value is known when the program runs: only what a macro or an enum stands for is a constant here
+	help: write a function of C that returns it, in a `.c` file of the package, and declare that one: `__typeof__(CONSTVAR) value_of_CONSTVAR(void) { return CONSTVAR; }`
+refused SELF: `SELF` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `SELF`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused OF: `OF` stands for the address of something, which is no constant in comeback
+	label: this names a macro
+	note: it stands for `(&variable)`: an address is a constant here only where C writes it as a number, as in `(void *)-1`
+	help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+refused ENDOF: `ENDOF` stands for the address of something, which is no constant in comeback
+	label: this names a macro
+	note: it stands for `(&variable + 1)`: an address is a constant here only where C writes it as a number, as in `(void *)-1`
+	help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+refused STAMP: `STAMP` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `"made " __DATE__`
+	note: `__DATE__` is something else at another time, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LINE: `LINE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(__LINE__ + 0)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused BASE: `BASE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `__BASE_FILE__`
+	note: `__BASE_FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused NEXT: `NEXT` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `__COUNTER__`
+	note: `__COUNTER__` is something else each time it is read, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused TWICE: `TWICE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `NEXT + 1`
+	note: `__COUNTER__` is something else each time it is read, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused INNER: `INNER` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `ONCE(4)`
+	note: `__INCLUDE_LEVEL__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused WHERE: `WHERE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `__func__`
+	note: `__func__` is something else in another function, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused PASTED: `PASTED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `PASTE(__FI, LE__)`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused BUILTIN: `BUILTIN` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `__builtin_LINE()`
+	note: `__builtin_LINE` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused QUOTED: `QUOTED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `QUOTES(PASTE(__LI, NE__))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused KEY: `KEY` stands for a value that is no constant in comeback
+	label: this names a macro
+	note: it stands for `((const unsigned char[]){0x0f, 0x18, 0x00, 0x00})`: only a number, a text of `char` and an address that is a number are constants here
+	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+refused ZERO_BYTES: `ZERO_BYTES` stands for a value that is no constant in comeback
+	label: this names a macro
+	note: it stands for `((char[4]){0})`: only a number, a text of `char` and an address that is a number are constants here
+	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+refused WIDEST: `WIDEST` stands for a number of more than 64 bits, which is no constant in comeback
+	label: this names a macro
+	note: it stands for `((__int128)1 << 70)`
+	help: write a function of C that returns it in parts, in a `.c` file of the package, and declare that one
+refused CHECKED: `CHECKED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(4096 + CHECK(4096 > 10))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LENGTH: `LENGTH` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(QUOTES(__LINE__))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused HERE: `HERE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `struct PASTE(at_, __LINE__)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused ACTS: `ACTS` is a macro with parameters, which only C can use
+	label: this names a macro
+	note: a macro is text that C puts in the place of its name, and has no types
+	help: write a function of C around it, in a `.c` file of the package, and declare that one
+refused ROOM: `ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(LOCATION(__LINE__)) + 0)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused FILE_ROOM: `FILE_ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(APPLY(QUOTE, __FILE__)) + 0)`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LATER: `LATER` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(EVAL(DEFER(QUOTE)(__LINE__))) + 0)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused WIDE_ROOM: `WIDE_ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(sizeof(WIDENED(__LINE__)) + 0)`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused DIGRAPH_ROOM: `DIGRAPH_ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(DIGRAPHS(__LINE__))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused SIZED: `SIZED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `((int)(sizeof(APPLY(QUOTE, __LINE__)) * 0 + 7))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused AT_LINE: `AT_LINE` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `struct PASTE(at_, __LINE__) *`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused HOLDS: `HOLDS` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `struct { int PASTE(f_, __LINE__); int b; }`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused READ_AS_INT: `READ_AS_INT` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `(*(int *)"abcd")`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused BEHIND_ONE: `BEHIND_ONE` stands for the address of something, which is no constant in comeback
+	label: this names a macro
+	note: it stands for `(&"abc"[1])`: an address is a constant here only where C writes it as a number, as in `(void *)-1`
+	help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+refused ORIGIN: `ORIGIN` stands for a value that is no constant in comeback
+	label: this names a macro
+	note: it stands for `((struct place){4})`: only a number, a text of `char` and an address that is a number are constants here
+	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+refused ONE_OF_TWO: `ONE_OF_TWO` stands for a value that is no constant in comeback
+	label: this names a macro
+	note: it stands for `((union { int n; float f; }){.f = 1})`: only a number, a text of `char` and an address that is a number are constants here
+	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+- refused LD: `LD` stands for a `long double`, which is no constant in comeback
+- 	note: it stands for `1.5L`
++ const LD = 1.5
+
+wasm32-unknown-wasip1
+- const ADDR unsafe.Pointer = 18446744073709551615
+- const SIZE = 8
+- const DESTRUCTOR c.Func[func(unsafe.Pointer)] = 18446744073709551615
+- const TEXTP unsafe.Ptr[c.char] = 18446744073709551614
++ const ADDR unsafe.Pointer = 4294967295
++ const SIZE = 4
++ const DESTRUCTOR c.Func[func(unsafe.Pointer)] = 4294967295
++ const TEXTP unsafe.Ptr[c.char] = 4294967294

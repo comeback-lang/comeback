@@ -1,0 +1,34 @@
+package main
+
+import "unsafe"
+
+import lib "db.h"
+
+type Box[T any] struct {
+	value T?
+}
+
+type Handle = lib.db
+
+// at takes a pointer to anything, and count a type alone.
+func at[T any](p unsafe.Ptr[T]) bool {
+	return p != unsafe.Null
+}
+
+func count[T any]() int {
+	return len([]T{})
+}
+
+func with(f func(p unsafe.Ptr[lib.db]) bool) bool {
+	return f(unsafe.Null)
+}
+
+func main() {
+	var closed Box[lib.db]
+	var named Box[Handle]
+	var held Box[unsafe.Ptr[lib.db]]
+	println(count[lib.struct_blob](), with(at), closed.value == none, named.value == none, held.value == none)
+	unsafe {
+		println(at(lib.db_open()))
+	}
+}

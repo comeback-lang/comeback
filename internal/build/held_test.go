@@ -68,7 +68,7 @@ func withAllHeld(t *testing.T, on target.Target, turns bool) mir.Program {
 	t.Helper()
 	followsAll = true
 	defer func() { followsAll = false }()
-	prog, found := load.Single(source.New("p.cb", importsAll), on)
+	prog, found := load.Single(source.New("p.cb", importsAll), on, load.NoReader{})
 	program, file, diags := front(prog, found, on, true, turns, emit.Roots())
 	if len(diags) > 0 {
 		t.Fatalf("%s/%s:\n%s", on.System, on.Processor, rendered(file, diags))
@@ -295,7 +295,7 @@ func TestOnlyWhatCbHoldsIsLeftOut(t *testing.T) {
 // TestPackageVariablesAreFollowedInABuild gives a package variable no value before main: what the
 // verifier says about the program as a whole does not depend on the functions that a build leaves out.
 func TestPackageVariablesAreFollowedInABuild(t *testing.T) {
-	prog, found := load.Single(source.New("p.cb", "package main\n\nfunc one() int { return 1 }\n\nvar f func() int = one\n\nfunc main() { println(f()) }\n"), target.Native)
+	prog, found := load.Single(source.New("p.cb", "package main\n\nfunc one() int { return 1 }\n\nvar f func() int = one\n\nfunc main() { println(f()) }\n"), target.Native, load.NoReader{})
 	program, file, diags := front(prog, found, target.Native, true, false, emit.Roots())
 	if len(diags) > 0 {
 		t.Fatal(rendered(file, diags))

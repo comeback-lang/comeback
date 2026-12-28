@@ -1,0 +1,40 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+import (
+	errno "errno.h"
+	limits "limits.h"
+	math "math.h"
+	stdlib "stdlib.h"
+	str "string.h"
+	time "time.h"
+)
+
+// The headers of the C library, with functions, a struct, and constants of every kind that they have.
+func main() {
+	unsafe {
+		p := stdlib.malloc(16)
+		str.memset(p, 65, 15)
+		text := unsafe.Ptr[c.char](p)
+		*unsafe.Add(text, 15) = 0
+		println(int(str.strlen(text)), c.String(text) or { "" })
+		stdlib.free(p)
+		println(float64(math.sqrt(2.25)), int(stdlib.abs(-4)))
+		number := c.NewText("0x2a") or { panic("a zero byte") }
+		println(int64(stdlib.strtol(number.Ptr(), unsafe.Null, 0)))
+	}
+	println(limits.INT_MAX, limits.CHAR_BIT, errno.ENOENT > 0, stdlib.EXIT_FAILURE, math.M_PI)
+	var when time.struct_tm
+	when.tm_year = 126
+	when.tm_mon = 11
+	when.tm_mday = 27
+	when.tm_hour = 12
+	unsafe {
+		at := time.mktime(unsafe.Addr(&when))
+		println(int64(at) > 1_700_000_000, int(when.tm_wday), int(when.tm_yday))
+	}
+}

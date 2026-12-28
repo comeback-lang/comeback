@@ -1,0 +1,121 @@
+type point struct {
+	x c.int
+	y c.int
+}
+type struct_node struct {
+	next unsafe.Ptr[struct_node]
+	in unsafe.Ptr[struct_list]
+	any unsafe.Pointer
+	name unsafe.Ptr[c.char]
+}
+type struct_list struct{}
+type mode c.int
+type struct_next_fn struct {
+	f c.Func[func(unsafe.Pointer, c.int, unsafe.Ptr[c.char]) c.int]
+	stop c.Func[func()]
+	next c.Func[func(unsafe.Ptr[struct_next_fn]) unsafe.Ptr[struct_next_fn]]
+}
+type struct_three struct {
+	a c.char
+	b c.double
+	c c.short
+}
+type union_num struct {
+	_ [1]uint64
+}
+type enum_color c.uint
+type struct_anon struct {
+	tag c.int
+	x c.int
+	y c.int
+	_ [4]uint8
+	end c.int
+}
+type struct_bits struct {
+	_ [4]uint8
+	c c.int
+}
+type struct_packed struct {
+	a c.char
+	b [4]uint8
+}
+type struct_flex struct {
+	n c.int
+}
+type struct_wide struct {
+	a c.int
+}
+type struct_packed_parts struct {
+	a c.char
+	p [8]uint8
+	d [8]uint8
+}
+type struct_packed_rows struct {
+	a c.char
+	rows [3][2][4]uint8
+	at [3][4][4]uint8
+	in [2][24]uint8
+}
+type node = struct_node
+type cells = [3][4]c.int
+type callback = c.Func[func(unsafe.Pointer, c.int, unsafe.Ptr[c.char]) c.int]
+type next_fn = struct_next_fn
+type text = unsafe.Ptr[c.char]
+type any = unsafe.Pointer
+type const_text = unsafe.Ptr[c.char]
+opaque struct_list: C declares it and does not say what is in it
+opaque struct_flex: it ends in the array `data`, whose length C does not say
+opaque struct_wide: C places it at a multiple of 16 bytes, and comeback at one of 8
+partial union_num: it is a union, and comeback does not know which of its fields has a value
+partial struct_anon: C has the field `i` in it, which comeback does not see
+partial struct_bits: C has the field `a` in it, which comeback does not see
+partial struct_flex: C has the field `data` in it, which comeback does not see
+partial struct_packed_parts: its field `d` lies at a place where comeback has only the bytes of it, and equal values may differ in those
+partial struct_packed_rows: its field `in` lies at a place where comeback has only the bytes of it, and equal values may differ in those
+layout point: size 8, align 4, x at 0, y at 4
+layout struct_node: size 32, align 8, next at 0, in at 8, any at 16, name at 24
+layout struct_next_fn: size 24, align 8, f at 0, stop at 8, next at 16
+layout struct_three: size 24, align 8, a at 0, b at 8, c at 16
+layout union_num: size 8, align 8
+layout struct_anon: size 20, align 4, tag at 0, x at 4, y at 8, end at 16
+layout struct_bits: size 8, align 4, c at 4
+layout struct_packed: size 5, align 1, a at 0, b at 1
+layout struct_packed_parts: size 17, align 1, a at 0, p at 1, d at 9
+layout struct_packed_rows: size 121, align 1, a at 0, rows at 1, at at 25, in at 73
+refused union_num.i: `i` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `union_num` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `i` for `T`
+	help: or write a function of C that returns the field
+refused union_num.d: `d` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `union_num` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `d` for `T`
+	help: or write a function of C that returns the field
+refused struct_anon.i: the field `i` of `struct_anon` lies in a union without a name
+	label: comeback does not know which field of the union has a value
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_anon.f: the field `f` of `struct_anon` lies in a union without a name
+	label: comeback does not know which field of the union has a value
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_bits.a: the field `a` of `struct_bits` is a bit field, which has no address
+	label: C keeps it in 3 bits of a number
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_bits.b: the field `b` of `struct_bits` is a bit field, which has no address
+	label: C keeps it in 5 bits of a number
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_flex.data: the field `data` of `struct_flex` is an array without a length
+	label: only C knows how many elements stand here
+	help: write a function of C that returns the address of its first element, in a `.c` file of the package
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1
+- 	p [8]uint8
+- layout struct_node: size 32, align 8, next at 0, in at 8, any at 16, name at 24
+- layout struct_next_fn: size 24, align 8, f at 0, stop at 8, next at 16
+- layout struct_packed_parts: size 17, align 1, a at 0, p at 1, d at 9
++ 	p [4]uint8
++ layout struct_node: size 16, align 4, next at 0, in at 4, any at 8, name at 12
++ layout struct_next_fn: size 12, align 4, f at 0, stop at 4, next at 8
++ layout struct_packed_parts: size 13, align 1, a at 0, p at 1, d at 5

@@ -54,6 +54,10 @@ func TestRunProgramsVerify(t *testing.T) {
 		t.Fatal("no programs found")
 	}
 	for _, path := range paths {
+		if strings.HasPrefix(filepath.Base(path), "header") {
+			// clang reads the header that it imports, which the tests of internal/build ask it for.
+			continue
+		}
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			t.Parallel()
 			p := lowerFile(t, path)

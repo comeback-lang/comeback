@@ -95,7 +95,16 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 	files := pages{file: file}
 	made := []cObject{}
 	for i, f := range program.CFiles {
-		if !inTree(program, f.Path) {
+		base := temporary + ".c" + strconv.Itoa(i+1)
+		files.asking, files.named = "", ""
+		if f.Text != "" {
+			// The functions around those that have their body in a header.
+			files.asking, files.named = base+".h.c", program.Packages[f.Pkg].Header
+			if err := host.WriteFile(files.asking, f.Text); err != nil {
+				return []cObject{}, files.file, fileError("cannot write `"+files.asking+"`", err)
+			}
+			f.Pkg = program.Owner(f.Pkg)
+		} else if !inTree(program, f.Path) {
 			diags = append(diags, diag.Diagnostic{
 				Code:      diag.CFileReads,
 				Message:   "the C file `" + f.Shown + "` is a link that leads out of the program",
@@ -105,40 +114,18 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			})
 			continue
 		}
-		base := temporary + ".c" + strconv.Itoa(i+1)
-		list := base + ".d"
-		asked := expanded(f, flags, list, base+".i")
-		out, err := host.RunWithout(takenAway, clang.Path, asked)
-		failed := err != nil || out.Code != 0
-		if host.Exists(list) {
-			// Before any mistake, which may show what stands in a file from elsewhere.
-			if _, found := files.readElsewhere(opts, program, f, out.Stderr, list, false); len(found) > 0 {
-				diags = append(diags, found...)
-				continue
-			}
-		} else if err == nil {
-			// clang takes the list away where a header is missing.
-			if absent := missingForWASI(opts, clang); len(absent) > 0 {
-				diags = append(diags, absent...)
-			} else {
-				diags = append(diags, files.missing(opts, clang, flags, program, f, asked, base, []string{})...)
-			}
+		text, from, wrong := files.expand(opts, clang, flags, program, f, base)
+		if len(wrong) > 0 {
+			diags = append(diags, wrong...)
 			continue
 		}
-		if failed {
-			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err, base)...)
-			continue
+		raw := rawNames(text, from)
+		if files.asking != "" {
+			// The place of the file is another in every build.
+			raw = strings.ReplaceAll(raw, files.asking, f.Name)
+			from = append(from, f.Name)
 		}
-		text, err := host.ReadFile(base + ".i")
-		if err != nil {
-			return []cObject{}, files.file, fileError("cannot read `"+base+".i`", err)
-		}
-		rule, err := host.ReadFile(list)
-		if err != nil {
-			return []cObject{}, files.file, fileError("cannot read `"+list+"`", err)
-		}
-		from := filesRead(rule)
-		if raw := rawNames(text, from); raw != text {
+		if raw != text {
 			text = raw
 			if err := host.WriteFile(base+".i", text); err != nil {
 				return []cObject{}, files.file, fileError("cannot write `"+base+".i`", err)
@@ -163,7 +150,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			made = append(made, object)
 			continue
 		}
-		asked = joined(flags, []string{"-Xclang", "-disable-llvm-passes",
+		asked := joined(flags, []string{"-Xclang", "-disable-llvm-passes",
 			"-Xclang", "-dependency-file", "-Xclang", base + ".r", "-Xclang", "-MT", "-Xclang", "x", "-Xclang", "-sys-header-deps",
 			// The driver leaves this one out for a text whose macros are expanded, and `__builtin_FILE()`
 			// is given its value here.
@@ -172,8 +159,8 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			// is read here.
 			"-fno-sanitize-ignorelist",
 			"-S", "-emit-llvm", "-o", base + ".ll", base + ".i"})
-		out, err = host.RunWithout(takenAway, clang.Path, asked)
-		failed = err != nil || out.Code != 0
+		out, err := host.RunWithout(takenAway, clang.Path, asked)
+		failed := err != nil || out.Code != 0
 		if !failed || host.Exists(base+".r") {
 			if found := files.readLater(f, base+".i", base+".r"); len(found) > 0 {
 				diags = append(diags, found...)
@@ -230,8 +217,42 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 
 // expanded returns the arguments with which clang expands the includes and the macros of a C file, writes the
 // text that comes of it to a file, and to list what it read for that.
-func expanded(f mir.CFile, flags []string, list string, to string) []string {
-	return joined(flags, []string{"-E", "-v", "-MD", "-MF", list, "-MT", "x", "-o", to, f.Path})
+func (p *pages) expanded(f mir.CFile, flags []string, list string, to string) []string {
+	return joined(flags, []string{"-E", "-v", "-MD", "-MF", list, "-MT", "x", "-o", to, p.given(f)})
+}
+
+// expand has clang expand the includes and the macros of a C file, or only the includes with more, and
+// returns the text and the files that were read for it. base is the start of the paths of the files that go
+// between.
+func (p *pages) expand(opts Options, clang toolchain.Clang, flags []string, program mir.Program, f mir.CFile, base string, more ...string) (string, []string, []diag.Diagnostic) {
+	list := base + ".d"
+	asked := joined(p.expanded(f, flags, list, base+".i"), more)
+	out, err := host.RunWithout(takenAway, clang.Path, asked)
+	failed := err != nil || out.Code != 0
+	if host.Exists(list) {
+		// Before any mistake, which may show what stands in a file from elsewhere.
+		if _, found := p.readElsewhere(opts, program, f, out.Stderr, list, false); len(found) > 0 {
+			return "", []string{}, found
+		}
+	} else if err == nil {
+		// clang takes the list away where a header is missing.
+		if absent := missingForWASI(opts, clang); len(absent) > 0 {
+			return "", []string{}, absent
+		}
+		return "", []string{}, p.missing(opts, clang, flags, program, f, asked, base, []string{})
+	}
+	if failed {
+		return "", []string{}, p.refused(opts, clang, flags, program, f, asked, out, err, base)
+	}
+	text, err := host.ReadFile(base + ".i")
+	if err != nil {
+		return "", []string{}, fileError("cannot read `"+base+".i`", err)
+	}
+	rule, err := host.ReadFile(list)
+	if err != nil {
+		return "", []string{}, fileError("cannot read `"+list+"`", err)
+	}
+	return text, filesRead(rule), []diag.Diagnostic{}
 }
 
 // cKey returns the name under which the object is kept that clang makes of a text of C with its includes
@@ -246,6 +267,26 @@ type pages struct {
 	file  source.File
 	paths []string // the files of C among them, by their full paths
 	parts []source.File
+	// asking is for a header the file of C that includes it, which clang is given in its place, and named
+	// is how the program writes the header. Both are empty for a C file.
+	asking string
+	named  string
+}
+
+// given returns the path of the file that clang is given.
+func (p *pages) given(f mir.CFile) string {
+	if p.asking != "" {
+		return p.asking
+	}
+	return f.Path
+}
+
+// called returns what a message calls the file that clang reads.
+func (p *pages) called(f mir.CFile) string {
+	if p.asking != "" {
+		return "the header `" + p.named + "`"
+	}
+	return "the C file `" + f.Shown + "`"
 }
 
 // page returns a file of C as a part of what messages show, and reads it when it is not there yet.
@@ -272,7 +313,7 @@ func (p *pages) page(path string, shown string) (source.File, bool) {
 // shownAs returns the path that a message shows for a file of the tree of the program, given that of
 // the C file that reads it.
 func shownAs(f mir.CFile, path string) string {
-	above := strings.TrimSuffix(f.Shown, f.Name)
+	above := filepath.Dir(f.Shown)
 	rest, err := filepath.Rel(filepath.Dir(f.Path), path)
 	if err != nil {
 		return path
@@ -369,13 +410,18 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 	if err != nil {
 		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
+	return p.refusedBy(opts, clang, flags, program, f, asked, out, base)
+}
+
+// refusedBy is refused where clang itself ran.
+func (p *pages) refusedBy(opts Options, clang toolchain.Clang, flags []string, program mir.Program, f mir.CFile, asked []string, out host.Output, base string) []diag.Diagnostic {
 	if missing := missingForWASI(opts, clang); len(missing) > 0 {
 		return missing
 	}
 	list := base + ".s"
 	look := joined(flags, []string{"-v", "-fsyntax-only", "-fno-caret-diagnostics",
 		"-Xclang", "-dependency-file", "-Xclang", list, "-Xclang", "-MT", "-Xclang", "x", "-Xclang", "-sys-header-deps"})
-	again, err := host.RunWithout(takenAway, clang.Path, joined(look, []string{f.Path}))
+	again, err := host.RunWithout(takenAway, clang.Path, joined(look, []string{p.given(f)}))
 	if err != nil {
 		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
@@ -388,7 +434,7 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 	}
 	found := mistakes(behindFolders(again.Stderr))
 	diags := []diag.Diagnostic{}
-	reached := map[source.Span]bool{}
+	reached, unknown := map[source.Span]bool{}, map[string]bool{}
 	follows := false
 	if len(found) == 0 {
 		// Some mistakes show only where code is made: a function that is always inlined and asks for an
@@ -437,11 +483,22 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 		if follows = inSystem && reached[span]; follows {
 			continue
 		}
+		if p.asking != "" && unknown[m.text] {
+			// A type that a header does not know is one mistake, however often it names it.
+			follows = true
+			continue
+		}
+		if p.asking != "" && m.path == p.asking && len(m.from) == 0 && len(diags) > 0 {
+			// Behind the header, and it follows from what is told already.
+			follows = true
+			continue
+		}
+		unknown[m.text] = strings.HasPrefix(m.text, "unknown type name '")
 		reached[span] = inSystem
 		diags = append(diags, p.mistake(program, f, m, opts.Target))
 	}
 	if len(diags) == 0 {
-		return []diag.Diagnostic{gaveUp(f, CommandLine(clang.Path, asked), out.Stderr)}
+		return []diag.Diagnostic{p.gaveUp(f, CommandLine(clang.Path, asked), out.Stderr)}
 	}
 	return diags
 }
@@ -465,10 +522,23 @@ func joinedMistakes(first []cMistake, second []cMistake) []cMistake {
 // gaveUp returns the message about a C file that clang fails on without a word about its text, as it
 // does where clang itself has a defect. said is what it wrote, behind the folders it looks in, or nothing
 // where cb does not know which files clang read: it may show a piece of any of them.
-func gaveUp(f mir.CFile, command string, said string) diag.Diagnostic {
+func (p *pages) gaveUp(f mir.CFile, command string, said string) diag.Diagnostic {
+	if _, closed, is := strings.Cut(said, " error: cannot open file '"); is {
+		// A header that is there. The path that clang writes stands before the reason.
+		line, _, _ := strings.Cut(closed, "\n")
+		if at := strings.LastIndex(line, "': "); at >= 0 {
+			return diag.Diagnostic{
+				Code:      diag.CFileRefused,
+				Message:   "clang cannot read `" + visible(shownBelow(f, filepath.Dir(f.Path), line[:at])) + "`",
+				Unlocated: true,
+				Notes:     []string{"the system said: " + strings.TrimSpace(line[at+len("': "):])},
+				Help:      []string{"whoever builds a program needs the right to read each file of it"},
+			}
+		}
+	}
 	d := diag.Diagnostic{
 		Code:      diag.CFileRefused,
-		Message:   "clang gave up on the C file `" + f.Shown + "`, and names no line of it",
+		Message:   "clang gave up on " + p.called(f) + ", and names no line of it",
 		Unlocated: true,
 		Notes:     []string{"the command was: " + command},
 		Help:      []string{"compile the file with this command: where clang fails there as well, this is a defect in clang, and else one in cb; please report it"},
@@ -507,7 +577,7 @@ func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(f.Path), path)
 	}
-	if inTree(program, path) {
+	if p.owns(program, path) {
 		if part, read := p.page(path, shownAs(f, path)); read && m.line <= part.LineCount() {
 			return word(part, m.line, m.column), false, true
 		}
@@ -520,7 +590,7 @@ func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span
 	}
 	for _, from := range m.from {
 		path, line, _ := placeOf(from)
-		if !inTree(program, path) {
+		if !p.owns(program, path) {
 			continue
 		}
 		if part, read := p.page(path, shownAs(f, path)); read {
@@ -622,14 +692,24 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 		Unlocated: !located,
 		Primary:   diag.Label{Span: span, Text: "clang refuses this"},
 		Related:   []diag.Label{},
-		Notes:     []string{compiledWith(program, f)},
+		Notes:     []string{p.compiledWith(program, f)},
 	}
-	if reached {
+	switch {
+	case reached:
+		d.Primary.Text = "clang refuses what is read from here"
+		d.Notes = append(d.Notes, "the mistake is "+lineOfHeader(m.path, m.line))
+	case p.asking != "" && m.path == p.asking && m.line > 1:
+		// The words of clang are about a line that cb wrote (see header.Alone).
+		d.Message = p.called(f) + " leaves something open at its end"
+		d.Primary.Text = "what is read from here goes on behind its last line"
+		d.Help = append(d.Help, "look for a `;`, a `)` or a `}` that is missing, first of all behind the last declaration of the header")
+	case p.asking != "" && !located:
+		// It lies in a folder of the system, or in one that the command names.
 		d.Primary.Text = "clang refuses what is read from here"
 		d.Notes = append(d.Notes, "the mistake is "+lineOfHeader(m.path, m.line))
 	}
 	if strings.Contains(m.text, "inline assembly is disabled") {
-		return assembly(f, d)
+		return p.assembly(f, d)
 	}
 	if _, rest, asks := strings.Cut(m.text, "requires target feature '"); asks && strings.HasPrefix(m.text, "always_inline function") {
 		feature, _, _ := strings.Cut(rest, "'")
@@ -640,18 +720,38 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 		d.Notes = append(d.Notes, "a function of C is made for what every "+who+" has, and for what an attribute `target` of its own adds to that or takes away")
 		d.Help = append(d.Help, "write `__attribute__((target(\""+feature+"\")))` before the function that calls it, or add `"+feature+"` behind a comma to the names that stand there already, and call that function only "+where)
 	}
+	if word, is := strings.CutPrefix(m.text, "unknown type name '"); p.asking != "" && is && ofCPlusPlus(strings.TrimSuffix(word, "'")) || located && strings.Contains(p.lineOf(span), "extern \"C\"") {
+		d.Notes = append(d.Notes, "this is C++, which only a compiler for C++ reads")
+		d.Help = append(d.Help, "a header for both languages has what is C++ in it between `#ifdef __cplusplus` and `#endif`; for a library that has only C++, write functions of C++ around it that are declared `extern \"C\"`, build them as a library, and import a header that declares them")
+	} else if p.asking != "" && is && !strings.Contains(m.text, "did you mean") {
+		d.Help = append(d.Help, "a header that needs another one includes it, and clang reads this one with nothing before it: where you cannot change it, write a header in the folder of the package that includes first the one with the type and then this one, and import that")
+	}
 	return d
 }
 
-// compiledWith says how a C file comes to be compiled.
-func compiledWith(program mir.Program, f mir.CFile) string {
+// ofCPlusPlus reports whether a word begins a declaration of C++.
+func ofCPlusPlus(word string) bool {
+	return word == "class" || word == "namespace" || word == "template" || word == "using"
+}
+
+// lineOf returns the line of a file of C in which a mistake stands.
+func (p *pages) lineOf(span source.Span) string {
+	part := p.file.Parts()[p.file.Index(span.Start)]
+	return part.Line(part.LineOf(span.Start - part.Start))
+}
+
+// compiledWith says how a C file comes to be compiled, or a header to be read.
+func (p *pages) compiledWith(program mir.Program, f mir.CFile) string {
+	if p.asking != "" {
+		return "clang reads the header `" + p.named + "` by itself for the program that imports it, as C17 with the extensions of GNU"
+	}
 	return "`" + f.Name + "` is a C file of the package `" + program.Packages[f.Pkg].Name + "`, and is compiled with it, as C17 with the extensions of GNU"
 }
 
 // assembly returns the message about assembly in a C file.
-func assembly(f mir.CFile, d diag.Diagnostic) diag.Diagnostic {
+func (p *pages) assembly(f mir.CFile, d diag.Diagnostic) diag.Diagnostic {
 	d.Code = diag.CFileOptions
-	d.Message = "the C file `" + f.Shown + "` holds assembly"
+	d.Message = p.called(f) + " holds assembly"
 	d.Primary.Text = "assembly stands here"
 	d.Notes = []string{"assembly can put any file of the machine that builds the program into it, and a package may come from anyone, so whoever builds a program has to allow it"}
 	d.Help = []string{"where you trust the C files of the program, build it with `--c-asm`", "or use what clang has for the purpose, a function such as `__builtin_bswap32` or `__atomic_fetch_add`, which every processor understands"}
@@ -691,7 +791,7 @@ func optionForLinker(text string) bool {
 func (p *pages) option(f mir.CFile) diag.Diagnostic {
 	d := diag.Diagnostic{
 		Code:      diag.CFileOptions,
-		Message:   "the C file `" + f.Shown + "` holds an option for the linker",
+		Message:   p.called(f) + " holds an option for the linker",
 		Unlocated: true,
 		Notes:     []string{"a pragma can name a library, or any file, that the linker then takes into the program without a word"},
 		Help:      []string{"take the pragma out, and name the library above the import that needs it: `//cb:link NAME`"},
@@ -718,7 +818,7 @@ func (p *pages) option(f mir.CFile) diag.Diagnostic {
 func (p *pages) forbidden(opts Options, f mir.CFile, read cRead) []diag.Diagnostic {
 	diags := []diag.Diagnostic{}
 	if read.assembly && !opts.Assembly {
-		diags = append(diags, assembly(f, diag.Diagnostic{Unlocated: true}))
+		diags = append(diags, p.assembly(f, diag.Diagnostic{Unlocated: true}))
 	}
 	if read.options {
 		diags = append(diags, p.option(f))
@@ -735,6 +835,12 @@ func notUsed(prog load.Program, tree syntax.Tree) []diag.Diagnostic {
 			if p := prog.PackageOf(prog.File.Index(n.Span.Start)); p >= 0 {
 				declares[p] = true
 			}
+		}
+	}
+	for i, p := range prog.Packages {
+		for _, imp := range p.Imports {
+			// What a header of the package declares, its C files may hold.
+			declares[i] = declares[i] || imp.Package >= 0 && prog.Packages[imp.Package].Header != ""
 		}
 	}
 	diags := []diag.Diagnostic{}

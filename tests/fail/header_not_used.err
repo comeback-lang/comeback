@@ -1,0 +1,13 @@
+error[E0908]: the header `string.h` is imported and not used
+  at fail/header_not_used.cb:3:12
+  |
+3 | import str "string.h"
+  |            ^^^^^^^^^^ nothing in this file uses `str`
+  |
+note: cb asks clang for the names that the program takes from a header, and for nothing else of it
+help: remove the import
+  |
+3 | import str "string.h"
+  | ---------------------
+
+cb: found 1 error; run `cb explain E0908` to read more about it

@@ -1,0 +1,54 @@
+error[E1124]: `lib.struct_db` cannot be given for the type parameter `T` of `Box`
+  at fail/header_type_argument_that_only_c_makes/main.cb:27:17
+   |
+27 |     var closed Box[lib.db]
+   |                    ^^^^^^ only C makes a value of type `lib.struct_db`
+   |
+note: C declares it and does not say what is in it
+note: what is written for every type may make a value of `T`, copy one, or ask how large it is
+help: give the type of the pointer that the library hands out, `unsafe.Ptr[lib.struct_db]`
+
+error[E1124]: `lib.struct_db` cannot be given for the type parameter `T` of `Box`
+  at fail/header_type_argument_that_only_c_makes/main.cb:28:16
+   |
+28 |     var named Box[Handle]
+   |                   ^^^^^^ only C makes a value of type `lib.struct_db`
+   |
+note: C declares it and does not say what is in it
+note: what is written for every type may make a value of `T`, copy one, or ask how large it is
+help: give the type of the pointer that the library hands out, `unsafe.Ptr[lib.struct_db]`
+
+error[E1124]: `lib.struct_blob` cannot be given for the type parameter `T` of `count`
+  at fail/header_type_argument_that_only_c_makes/main.cb:30:16
+   |
+30 |     println(count[lib.struct_blob](), with(at), closed.value == none, named.value == none, held.value == none)
+   |                   ^^^^^^^^^^^^^^^ only C makes a value of type `lib.struct_blob`
+   |
+note: it ends in the array `data`, whose length C does not say
+note: what is written for every type may make a value of `T`, copy one, or ask how large it is
+help: give the type of the pointer that the library hands out, `unsafe.Ptr[lib.struct_blob]`
+
+error[E1124]: `lib.struct_db` cannot be given for the type parameter `T` of `at`
+  at fail/header_type_argument_that_only_c_makes/main.cb:30:41
+   |
+30 |     println(count[lib.struct_blob](), with(at), closed.value == none, named.value == none, held.value == none)
+   |                                            ^^ only C makes a value of type `lib.struct_db`
+   |
+note: C declares it and does not say what is in it
+note: what is written for every type may make a value of `T`, copy one, or ask how large it is
+note: `T` is `lib.struct_db` here: parameter `f` of `with` asks for a `func(unsafe.Ptr[lib.struct_db]) bool`, and `at` is written without its type arguments, so cb took them from that type
+help: write a function for `unsafe.Ptr[lib.struct_db]` itself, or one whose type parameter stands for the whole pointer
+help: where another `at` is meant, say which with its type arguments: `at[T]`
+
+error[E1124]: `lib.struct_db` cannot be given for the type parameter `T` of `at`
+  at fail/header_type_argument_that_only_c_makes/main.cb:32:14
+   |
+32 |         println(at(lib.db_open()))
+   |                    ^^^^^^^^^^^^^ only C makes a value of type `lib.struct_db`
+   |
+note: C declares it and does not say what is in it
+note: what is written for every type may make a value of `T`, copy one, or ask how large it is
+note: `T` is `lib.struct_db` in this call: cb worked it out from this argument
+help: write a function for `unsafe.Ptr[lib.struct_db]` itself, or one whose type parameter stands for the whole pointer
+
+cb: found 5 errors; run `cb explain E1124` to read more about the first

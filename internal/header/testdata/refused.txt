@@ -1,0 +1,141 @@
+type fields struct{}
+type unions struct {
+	_ [4]uint8
+	named unions_named
+	_ [4]uint8
+}
+type unions_named struct {
+	_ [1]uint32
+}
+type many struct{}
+type struct_flex struct {
+	n c.int
+}
+type enum_bigenum_ c.ulong
+type struct_opq struct{}
+type struct_late struct {
+	n c.int
+}
+type enum_level struct{}
+type enum_later struct{}
+type enum_wide128 struct{}
+type struct_has_level struct {
+	_ [1]uint8
+	next c.char
+}
+type bigenum = enum_bigenum_
+extern func uses_late(p unsafe.Ptr[struct_late]) c.int
+extern func uses_late2(p unsafe.Ptr[struct_late]) c.int
+extern func set_later(p unsafe.Ptr[enum_later], l unsafe.Ptr[enum_level])
+const WIDE_ONE = 1
+opaque fields: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque many: it ends in the array `data`, whose length C does not say
+opaque struct_flex: it ends in the array `data`, whose length C does not say
+opaque struct_opq: C declares it and does not say what is in it
+opaque enum_level: C declares it without its members, and what clang tells of it leaves out the type of its numbers
+opaque enum_later: C declares it and does not say what is in it
+opaque enum_wide128: its values are numbers of 128 bits in C, for which comeback has no type
+partial fields: C has the field `a` in it, which comeback does not see
+partial unions: C has the field `i` in it, which comeback does not see
+partial unions_named: it is a union, and comeback does not know which of its fields has a value
+partial struct_flex: C has the field `data` in it, which comeback does not see
+partial many: C has the field `last` in it, which comeback does not see
+partial struct_has_level: C has the field `l` in it, which comeback does not see
+layout unions_named: size 4, align 4
+layout unions: size 12, align 4, named at 4
+layout struct_late: size 4, align 4, n at 0
+layout struct_has_level: size 2, align 1, next at 1
+refused fields.a: the field `a` of `fields` is a `long double`
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused fields.b: the field `b` of `fields` is a `__int128`
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused fields.c: the field `c` of `fields` is a `_Complex` number
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused fields.d: the field `d` of `fields` is `volatile`
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused fields.e: the field `e` of `fields` is `_Atomic`
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused fields.f: the field `f` of `fields` is an array without a length
+	label: only C knows how many elements stand here
+	help: write a function of C that returns the address of its first element, in a `.c` file of the package
+refused unions.i: the field `i` of `unions` lies in a union without a name
+	label: comeback does not know which field of the union has a value
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused unions.f: the field `f` of `unions` lies in a union without a name
+	label: comeback does not know which field of the union has a value
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused unions_named.j: `j` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `unions_named` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `j` for `T`
+	help: or write a function of C that returns the field
+refused unions.g: the field `g` of `unions` is a bit field, which has no address
+	label: C keeps it in 2 bits of a number
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_flex.data: the field `data` of `struct_flex` is an array without a length
+	label: only C knows how many elements stand here
+	help: write a function of C that returns the address of its first element, in a `.c` file of the package
+refused many.last: the field `last` of `many` is `struct_flex`, which stands behind a raw pointer only
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused volatile_int: `volatile_int` is a `volatile` type of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused atomic: `atomic` is an `_Atomic` type of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused handle: `handle` is another name for `void`, which is the type of no value
+	label: a program has a pointer to one, and no value
+	help: write `unsafe.Pointer` where C has `handle *`
+refused vector: `vector` is a vector of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused ld: `ld` is a `long double` of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused i128: `i128` is a `__int128` of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused cx: `cx` is a `_Complex` number of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused va: `va` is a `va_list` of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused fnt: `fnt` is a function type of C, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused arr_of_flex: `arr_of_flex` is an array of `struct_flex`, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused struct_has_level.l: the field `l` of `struct_has_level` is `enum_level`, which stands behind a raw pointer only
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused stdcall_like: `stdcall_like` is called in another way than the functions of C are
+	label: no call of it can be written
+	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1
+- type enum_bigenum_ c.ulong
+- refused stdcall_like: `stdcall_like` is called in another way than the functions of C are
+- 	label: no call of it can be written
+- 	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
++ type enum_bigenum_ c.ulonglong
++ extern func stdcall_like(a c.int) c.int

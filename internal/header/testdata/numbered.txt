@@ -1,0 +1,17 @@
+const PLAIN = 5
+refused SHORT: `SHORT` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(STR(é))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LONG: `LONG` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(STR(\u00e9))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

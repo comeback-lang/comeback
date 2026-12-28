@@ -1,0 +1,48 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+import shapes "shapes.h"
+import visitor "visitor.h"
+
+// Book is a handle of the library, closed when nothing holds it any more.
+type Book struct {
+	at unsafe.Ptr[shapes.book]
+}
+
+func (b inout Book) cleanup() {
+	unsafe {
+		shapes.book_close(b.at)
+	}
+}
+
+func main() {
+	var s shapes.shape
+	s.at.x = 3
+	s.size = 1.5
+	s.code[0] = 2
+	s.code[3] = 9
+	unsafe {
+		p := unsafe.Addr(&s)
+		println(float64(shapes.shape_area(p)), int(shapes.shape_move(p, 4, 5)), int(s.at.x), int(s.at.y))
+		println(shapes.shape_named(p), int(shapes.shape_code(p, 3)))
+		name := c.NewText("a shape") or { panic("a zero byte") }
+		s.name = name.Ptr()
+		println(shapes.shape_named(p), c.String(shapes.shape_name(p)) or { "" })
+		s.name = unsafe.Null
+		println(shapes.shape_color(1) == shapes.GREEN, shapes.shape_color(2) == shapes.BLUE, shapes.shape_size(0.5) == shapes.SMALL)
+		println(int(shapes.twice(21)), float64(shapes.half(3)))
+		shapes.swapped(unsafe.Addr(&s.at))
+		println(int(s.at.x), int(s.at.y))
+		b := Book{at: shapes.book_open()}
+		_ = shapes.book_add(b.at, p)
+		s.code[0] = 5
+		println(int(shapes.book_add(b.at, p)), int(shapes.book_count(b.at)))
+		factor := c.int(10)
+		println(int(shapes.book_each(b.at, visitor.visitor(), unsafe.Pointer(unsafe.Addr(&factor)))))
+	}
+	println(shapes.MAX_SHAPES, shapes.SCALE, shapes.NAME, shapes.ALL, int(shapes.LARGE))
+}

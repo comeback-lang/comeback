@@ -1,0 +1,12 @@
+error[E0308]: the linker found no function `twice` in the C library
+  at fail/header_holds_the_function/main.cb:7:19
+  |
+7 |         println(int(one.twice(21)))
+  |                         ^^^^^ taken from the header `all_in_one.h` here
+  |
+note: the linker said: ...
+note: the header holds `twice` itself, with its body, and belongs into one C file of the program: cb reads it for what it declares, and compiles no function of it that others may call
+help: write a C file in the folder of the package that includes the header, which is all that it needs
+help: or make the function `static` in the header
+
+cb: found 1 error; run `cb explain E0308` to read more about it

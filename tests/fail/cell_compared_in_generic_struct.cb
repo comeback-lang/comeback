@@ -1,0 +1,26 @@
+package main
+
+import "sync/atomic"
+
+type counted[T any] struct {
+	value T
+	uses  atomic.Int64
+}
+
+func same[T comparable](x counted[T], y counted[T]) bool {
+	return x == y
+}
+
+func alike[T any](x counted[T], y counted[T]) bool {
+	return x == y
+}
+
+func counts[T any]() {
+	all := map[counted[T]]int{}
+	_ = all
+}
+
+func main() {
+	counts[int]()
+	println(same(counted[int]{value: 1}, counted[int]{value: 1}))
+}

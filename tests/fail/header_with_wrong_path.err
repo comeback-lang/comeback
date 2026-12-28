@@ -1,0 +1,62 @@
+error[E1120]: `/usr/include/zlib.h` is no path of a header
+  at fail/header_with_wrong_path.cb:4:6
+  |
+4 |     abs "/usr/include/zlib.h"
+  |         ^^^^^^^^^^^^^^^^^^^^^ this names a place on the disk, which another machine does not have
+  |
+note: a header is looked for in the folder of the package, and after that in the folders in which clang looks for the headers of the system
+help: where the header belongs to a library, write its name alone, and name its folder when you build: `cb build --c-include=FOLDER`
+
+error[E1120]: `../zlib.h` is no path of a header
+  at fail/header_with_wrong_path.cb:5:8
+  |
+5 |     above "../zlib.h"
+  |           ^^^^^^^^^^^ `..` cannot stand in it
+  |
+note: a header is looked for in the folder of the package, and after that in the folders in which clang looks for the headers of the system
+help: write a small header in the folder of the package that includes the other one, `#include "../zlib.h"`, and import that
+
+error[E1120]: `./zlib.h` is no path of a header
+  at fail/header_with_wrong_path.cb:6:7
+  |
+6 |     here "./zlib.h"
+  |          ^^^^^^^^^^ `.` cannot stand in it
+  |
+note: a header is looked for in the folder of the package, and after that in the folders in which clang looks for the headers of the system
+help: write a small header in the folder of the package that includes the other one, `#include "./zlib.h"`, and import that
+
+error[E1120]: `z lib.h` is no path of a header
+  at fail/header_with_wrong_path.cb:7:6
+  |
+7 |     odd "z lib.h"
+  |         ^^^^^^^^^ the path of a header cannot hold the character ' '
+  |
+note: a header is looked for in the folder of the package, and after that in the folders in which clang looks for the headers of the system
+note: it is made of the letters A to Z, digits, `_`, `+`, `-`, `.` and `/`, so that it means the same to every C compiler and on every disk
+
+error[E1120]: `z"lib.h` is no path of a header
+  at fail/header_with_wrong_path.cb:8:8
+  |
+8 |     quote "z\"lib.h"
+  |           ^^^^^^^^^^ the path of a header cannot hold the character '"'
+  |
+note: a header is looked for in the folder of the package, and after that in the folders in which clang looks for the headers of the system
+note: it is made of the letters A to Z, digits, `_`, `+`, `-`, `.` and `/`, so that it means the same to every C compiler and on every disk
+
+error[E1120]: `a//b.h` is no path of a header
+  at fail/header_with_wrong_path.cb:9:8
+  |
+9 |     empty "a//b.h"
+  |           ^^^^^^^^ a part of the path has no name
+  |
+note: a header is looked for in the folder of the package, and after that in the folders in which clang looks for the headers of the system
+
+error[E1120]: `.h` is no path of a header
+  at fail/header_with_wrong_path.cb:10:7
+   |
+10 |     bare ".h"
+   |          ^^^^ a part of the path has no name
+   |
+note: a header is looked for in the folder of the package, and after that in the folders in which clang looks for the headers of the system
+
+cb: found 7 errors; run `cb explain E1120` to read more about the first

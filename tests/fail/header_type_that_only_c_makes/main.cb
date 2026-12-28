@@ -1,0 +1,43 @@
+package main
+
+import "unsafe"
+
+import lib "db.h"
+
+type DB = lib.db
+
+type Handle struct {
+	at unsafe.Ptr[lib.db]
+}
+
+type holds struct {
+	one  lib.db
+	many [2]lib.struct_blob
+	some []DB
+	last lib.struct_wide?
+	how  lib.enum_level
+	both lib.pair
+}
+
+func take(d lib.db) lib.struct_blob {
+	panic("never")
+}
+
+func main() {
+	var one DB
+	var h Handle
+	unsafe {
+		h.at = lib.db_open()
+		_ = *h.at
+		_ = unsafe.Read(h.at)
+		_ = unsafe.Add(h.at, 1)
+		_ = unsafe.Slice(h.at, 3)
+		_ = h.at.pages
+		b := lib.blob_of(h.at)
+		println(int(b.length))
+		_ = b.data
+		*b = *b
+		w := lib.wide_of(h.at)
+		w.a = 1
+	}
+}

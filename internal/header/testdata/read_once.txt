@@ -1,0 +1,52 @@
+const SIGNS = 5
+const GROUPED = 2
+refused API: `API` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `extern int`
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused ROOM_SIGN: `ROOM_SIGN` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `__typeof__(char[sizeof(STR( __FILE__))])`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LENGTH_SIGN: `LENGTH_SIGN` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `sizeof(STR( __LINE__))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused POISON_ROOM: `POISON_ROOM` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `SECOND(CAT(poisoned_, __INCLUDE_LEVEL__), struct small, 0)`
+	note: `__INCLUDE_LEVEL__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused DEFERRED: `DEFERRED` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `__typeof__(char[sizeof(length OPEN STR(__FILE__) ))])`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LINE_NAME: `LINE_NAME` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `IGNORE(__FILE__) sizeof(struct CAT(x_, __LINE__))`
+	note: `__LINE__` is something else in another line, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused FILE_TEXT: `FILE_TEXT` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `IGNORE(__LINE__) CAT(L, __FILE__)`
+	note: `__FILE__` is something else in another file, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused LIST: `LIST` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `1, 2`
+	note: a comma in it stands outside of brackets, so it is a list, and no single value or type
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+refused ENDS_IN_COMMA: `ENDS_IN_COMMA` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `struct small *it,`
+	note: a comma in it stands outside of brackets, so it is a list, and no single value or type
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

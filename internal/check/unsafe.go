@@ -340,6 +340,9 @@ func (c *checker) rawPointee(node int32, pointer int32, x operand) operand {
 	}
 	elem := T.Elem(T.Underlying(x.typ))
 	c.complete(elem)
+	if c.tree.Node(node).Kind == syntax.NodeUnary && c.valueOfC(node, pointer, elem) {
+		return invalid()
+	}
 	// No variable holds the place, and it cannot be left empty.
 	return operand{mode: modeVar, typ: elem, reach: reachInside}
 }
@@ -474,6 +477,10 @@ func (c *checker) rawCall(node int32, b Builtin) operand {
 	}
 	elem := T.Elem(T.Underlying(p.typ))
 	c.complete(elem)
+	if c.valueOfC(node, arg(0), elem) {
+		c.rest(n.B, 1)
+		return invalid()
+	}
 	switch b {
 	case BuiltinRead:
 		c.crossing(node, arg(0), crossRead)

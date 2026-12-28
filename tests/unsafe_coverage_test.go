@@ -15,6 +15,7 @@ const (
 	atomics     = "Atomics"
 	cFunctions  = "C functions"
 	directives  = "Directives"
+	cHeaders    = "C headers"
 	sinkMethods = "`sink` methods in an interface"
 	exitTest    = "The exit test"
 )
@@ -194,7 +195,7 @@ var unsafeRules = []rule{
 	{
 		section:   cells,
 		rule:      "Critique, finding 3: a type that holds a cell is not compared and is no key of a map",
-		fails:     []string{"cell_compared", "cell_as_map_key"},
+		fails:     []string{"cell_compared", "cell_compared_in_generic_struct", "cell_as_map_key"},
 		onlyFails: "the rule refuses; the run cases tell two counters apart by what they count",
 	},
 	{
@@ -333,9 +334,45 @@ var unsafeRules = []rule{
 		section: directives,
 		rule:    "Milestone 11, decision 17: the `.c` files in the directory of a package are compiled with it, those for the system and the processor of the target; they read the files of the program and the headers of the system, hold no assembly and no option for the linker, define no name that the rest of the program has, and what they define is compared with its declaration",
 		runs:    []use{{"c_files_beside_the_system", "println(parser.Parse())"}, {"c_file_with_weak_function", "println(int(größe(20)), int(fallback()))"}, {"c_files_in_packages", "extern func mixed(a c.schar, b c.uchar, s c.short, u c.ushort, l c.long, x c.longlong, f c.float, d c.double) c.double"}, {"c_files_in_packages", "println(calc.Area(6, 7), calc.Calls(), calc.System())"}},
-		fails: []string{"c_file_with_mistakes", "c_file_with_header_that_is_not_there", "c_file_reads_elsewhere", "c_file_holds_assembly", "c_symbol_defined_twice", "extern_differs_from_c_file", "c_file_in_package_without_extern", "c_file_with_a_name_that_is_refused",
+		fails: []string{"c_file_with_mistakes", "c_file_with_header_that_is_not_there", "c_file_reads_elsewhere", "c_file_holds_assembly", "c_symbol_defined_twice", "c_symbol_in_a_file_that_both_include", "extern_differs_from_c_file", "c_file_in_package_without_extern", "c_file_with_a_name_that_is_refused",
 			"c_file_reads_by_macro", "c_file_with_line_directive", "c_symbol_of_the_system", "c_symbol_taken_from_the_system", "c_function_called_in_another_way",
 			"c_file_embeds_a_missing_file", "c_symbol_with_a_version", "c_symbol_of_the_compiler", "c_symbol_that_clang_calls"},
+	},
+	{
+		section: cHeaders,
+		rule:    "Milestone 11, decisions 1 and 2: an import whose path ends in `.h` is a header of C, under a name that the program gives it; its members are written as C writes them, those of a struct, a union or an enum with the word before them, and a word of comeback with a `_` behind it; they are used as what a program declares by hand",
+		runs:    []use{{"header_c_library", "str \"string.h\""}, {"header_c_library", "var when time.struct_tm"}, {"header_with_names_of_comeback", "names.select_(unsafe.Addr(&m))"}, {"header_with_names_of_comeback", "m.type__ = 5"}},
+		fails:   []string{"header_without_name", "header_not_used", "header_name_misspelt", "header_function_outside_block", "header_function_without_library", "header_inline_function_without_file", "header_name_that_is_a_keyword", "header_holds_the_function", "header_defines_a_variable"},
+	},
+	{
+		section: cHeaders,
+		rule:    "Milestone 11, decision 3: a header is one of the system, or one below the folder of the package, written as a path from there; it reads the files of the program and the headers of the system, and clang has to understand it",
+		runs:    []use{{"header_of_a_package", "import visitor \"visitor.h\""}, {"header_c_library", "errno \"errno.h\""}},
+		fails:   []string{"header_with_wrong_path", "header_not_found", "header_in_other_case", "header_that_clang_refuses", "header_left_open", "header_reads_elsewhere"},
+	},
+	{
+		section: cHeaders,
+		rule:    "Milestone 11, decision 4: each declaration of C becomes one of comeback with the size and the places that it has in C; a type that only C can make stands behind a raw pointer; what comeback has no way to write is refused where it is used, and all else in the header can be used",
+		runs:    []use{{"header_layouts", "nested.p.a, nested.b.c, nested.q[2].b, nested.in.n = 1, 2, 3.5, 4"}, {"header_layouts", "println(int(f.n), int(*lay.data_of(f)))"}, {"header_of_a_package", "at unsafe.Ptr[shapes.book]"}, {"header_of_a_package", "println(int(shapes.twice(21)), float64(shapes.half(3)))"}, {"header_with_names_of_comeback", "println(int(next(41)))"}, {"header_that_takes_names", "println(int(taken.joined(unsafe.Addr(&halves))))"}},
+		fails:   []string{"header_names_that_do_not_cross", "header_names_that_change_with_their_place", "header_type_that_only_c_makes", "header_types_in_a_higher_place", "header_types_mixed"},
+	},
+	{
+		section: cHeaders,
+		rule:    "Milestone 11: what comeback does not see of a type of C is never passed over in silence; a type with such a part, and a union, has no `==` and is no key of a map, and a type that only C makes is no type argument, since a function that is written for every type may make a value of it",
+		runs:    []use{{"header_layouts", "bits.c, bits.d = 3, 4"}, {"header_layouts", "var number lay.union_u8"}},
+		fails:   []string{"header_types_without_equality", "header_type_argument_that_only_c_makes"},
+	},
+	{
+		section: cHeaders,
+		rule:    "Milestone 11, decision 5: a macro that stands for a number or for a text is a constant without a type, and so is a member of an enum without a name; a macro that names something else is that. One that stands for an address which C writes as a number is a value of the type that C gives it, and is no place; one that means something else wherever or whenever it is read is none",
+		runs:    []use{{"header_macros_of_addresses", "if p == store.MAP_FAILED {"}, {"header_macros_of_addresses", "var usual = store.STORE_TRANSIENT"}, {"header_c_library", "println(limits.INT_MAX, limits.CHAR_BIT, errno.ENOENT > 0, stdlib.EXIT_FAILURE, math.M_PI)"}, {"header_with_names_of_comeback", "println(names.TEXT)"}},
+		fails:   []string{"header_names_that_do_not_cross", "header_macro_of_an_address_misused"},
+	},
+	{
+		section: cHeaders,
+		rule:    "Milestone 11, choice 11: a type that two headers have in the same way is one type, also in two packages; two functions of one name are one function, which all headers and declarations have to have in the same way",
+		runs:    []use{{"headers_that_share_types", "println(int(more.node_use(unsafe.Addr(&p), n)), int(more.wide_sum(unsafe.Addr(&w))))"}},
+		fails:   []string{"header_types_mixed", "header_and_other_declarations"},
 	},
 	{
 		section: sinkMethods,

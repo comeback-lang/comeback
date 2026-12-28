@@ -1,0 +1,53 @@
+// struct_ends struct_una struct_al8 struct_al16 una get_una get_al8 struct_outer struct_fits union_none sum other struct_pal loose vec unpack vec16 low rows block clear pairs struct_tagged tagged16 four get_four enum_wide set_wide use_wide WIDE_ONE pair_name struct_conn addr least most mode IN_MODE struct_has_mode small_least struct_has_least itself by_itself lower by_lower CELL ROW a_row a_cell wide_too of_wide_too struct_wide_one over get_over next_over raised get_raised take_raised lowered get_lowered take_lowered low_wide get_low_wide enum_up get_enum_up take_enum_up EVEN_A take_even _ struct_cards struct_boxes struct_grid longer struct_has_longer of_longer
+// Places that C counts in another way than comeback, and symbols with a name of their own.
+typedef int una __attribute__((aligned(1)));
+typedef int al8 __attribute__((aligned(8)));
+typedef int al16 __attribute__((aligned(16)));
+struct ends { char a; unsigned b : 24; union { struct { struct { } e; int addr[0]; }; struct { char data[0]; }; } segments; } __attribute__((packed));
+struct una { char c; una n; una m; };
+struct al8 { char c; al8 n; };
+struct al16 { char c; al16 n; };
+una *get_una(void);
+al8 *get_al8(void);
+struct fits { int a; int b; } __attribute__((packed));
+struct outer { char c; struct fits f; int n; };
+struct pal { short s; int *p; } __attribute__((packed, aligned(4)));
+union none { int a[0]; };
+extern int sum(int a, int b) __asm__("_real_sum");
+extern int other(int a) __asm__("other$x");
+typedef struct { _Alignas(16) double x; double y; } loose __attribute__((aligned(8))), vec;
+void unpack(loose *p, vec *q);
+typedef struct { double x, y; } vec16 __attribute__((aligned(16))), low;
+typedef struct { double b[4]; } packed_rows __attribute__((aligned(4))), rows;
+typedef unsigned char block[16] __attribute__((aligned(16)));
+void clear(block *p);
+typedef struct { int a, b; } pairs __attribute__((aligned(16)));
+struct tagged { double x; }; typedef struct tagged tagged16 __attribute__((aligned(16)));
+typedef una four[4];
+typedef unsigned char card[6] __attribute__((aligned(4))); struct cards { card at[3]; char kind; };
+typedef float vec3[3] __attribute__((aligned(8))); struct boxes { vec3 corners[2][3]; int n; };
+typedef vec3 line[3]; struct grid { line rows[2]; line first; int n; };
+four *get_four(char *p);
+enum wide { WIDE_ONE = 1 } __attribute__((aligned(16)));
+void set_wide(enum wide *p); void use_wide(enum wide w);
+struct own_pair { int a; double b; }; typedef struct own_pair pair_name;
+#define own_pair pair_name
+struct conn { struct { short fd; int port; } peer_; int id; };
+#define peer_ peer_addr
+typedef struct { unsigned char mac[6]; } addr __attribute__((aligned(4)));
+typedef struct { short a, b, c; } least __attribute__((aligned(2))); typedef least most __attribute__((aligned(4)));
+typedef enum { NO_MODE, IN_MODE } mode __attribute__((aligned(8)));
+struct has_mode { char c; mode m; };
+typedef struct { int a, b; } small_least __attribute__((aligned(4))), small_most __attribute__((aligned(8)));
+struct has_least { int k; small_least l; }; void of_small_most(small_most *p);
+typedef struct { void *p; long long n; } itself __attribute__((aligned(8))), *at_itself; at_itself by_itself(void);
+typedef struct { int a, b; } lower __attribute__((aligned(8))), *at_lower; at_lower by_lower(void);
+typedef struct __attribute__((packed)) { char c; int n; } CELL __attribute__((aligned(1))), ROW[2]; ROW *a_row(void); CELL *a_cell(void);
+typedef struct wide_one { _Alignas(16) char b[16]; } wide_too __attribute__((aligned(16))); wide_too *of_wide_too(struct wide_one *p);
+typedef struct __attribute__((aligned(4))) { int n, m; } **get_over_, over __attribute__((aligned(16))), *at_over; at_over get_over(void); over *next_over(void);
+typedef struct { int n; } raised __attribute__((aligned(8))), *at_raised; raised *get_raised(void); int take_raised(at_raised p);
+typedef struct { double d; int n; } lowered __attribute__((aligned(4))), *at_lowered; lowered *get_lowered(void); int take_lowered(at_lowered p);
+typedef struct { long double d; int n; } low_wide __attribute__((aligned(8))), *at_low_wide; at_low_wide get_low_wide(void);
+typedef enum { UP_A } enum_up __attribute__((aligned(8))), *at_enum_up; enum_up *get_enum_up(void); int take_enum_up(at_enum_up p);
+typedef enum { EVEN_A } even __attribute__((aligned(4))), *at_even; int take_even(at_even p);
+typedef vec3 longer[3] __attribute__((aligned(4))); struct has_longer { char c; longer l; }; void of_longer(longer *p);

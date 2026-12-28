@@ -1,0 +1,19 @@
+package main
+
+import "unsafe"
+
+import a "a.h"
+import b "b.h"
+
+func main() {
+	var i a.struct_item
+	i.n = 1.5
+	var wide int = i.n
+	unsafe {
+		a.a_take(b.b_make())
+		a.a_take(unsafe.Addr(&i), 1)
+		a.a_color(a.RED)
+		a.a_color("red")
+		a.a_color(wide)
+	}
+}

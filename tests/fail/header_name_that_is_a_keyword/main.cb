@@ -1,0 +1,17 @@
+package main
+
+import lib "event.h"
+
+var first lib.chan = 1
+
+func given(n lib.chan) int {
+	return int(n)
+}
+
+func main() {
+	e := lib.struct_event{type: 3, number: 4}
+	println(given(first), int(e.type), lib.range)
+	unsafe {
+		println(int(lib.select(1)))
+	}
+}

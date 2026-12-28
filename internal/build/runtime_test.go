@@ -31,7 +31,7 @@ var every = []target.Target{
 // where a build keeps what the program reaches of it.
 func withRuntime(t *testing.T, text string, on target.Target) (mir.Program, int32) {
 	t.Helper()
-	prog, found := load.Single(source.New("p.cb", text), on)
+	prog, found := load.Single(source.New("p.cb", text), on, load.NoReader{})
 	toks, diags := syntax.Lex(prog.File)
 	tree, parsed := syntax.Parse(prog.File, toks)
 	diags = append(append(diags, parsed...), found...)

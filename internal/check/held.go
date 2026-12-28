@@ -161,6 +161,7 @@ func (c *checker) instance(node int32, obj int32, args []int32) types.Type {
 	// What a raw pointer points at lives elsewhere, so a type may hold itself behind
 	// one, as behind an owning pointer.
 	c.indirect++
+	c.behind = args[0]
 	elem := c.typeExpr(args[0])
 	c.indirect--
 	if elem == types.Invalid || c.typesDone && c.noRawView(c.span(node), elem) {
@@ -450,6 +451,9 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 		}
 		if T.IsRawTyped(p.typ) {
 			c.complete(T.Elem(T.Underlying(p.typ)))
+			if c.valueOfC(node, arg(0), T.Elem(T.Underlying(p.typ))) {
+				return invalid()
+			}
 		}
 		return operand{mode: modeValue, typ: p.typ}
 	case BuiltinTypeName:

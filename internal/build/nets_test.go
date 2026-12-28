@@ -38,7 +38,7 @@ func loweredCase(t *testing.T, kind string, name string) mir.Program {
 // among them.
 func loweredAt(t *testing.T, path string) mir.Program {
 	t.Helper()
-	prog, found := load.Load([]string{path}, target.Native)
+	prog, found := load.LoadWith([]string{path}, target.Native, headerReader{opts: Options{Target: target.Native}})
 	if len(found) > 0 {
 		t.Fatalf("%s: the program is not loaded: %s", path, found[0].Message)
 	}
@@ -798,7 +798,7 @@ func main() {
 	wrong()
 }
 `
-	prog, found := load.Single(source.New("two.cb", text), target.Native)
+	prog, found := load.Single(source.New("two.cb", text), target.Native, load.NoReader{})
 	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
@@ -853,7 +853,7 @@ func main() {
 	println(len(xs))
 }
 `
-	prog, found := load.Single(source.New("keep.cb", text), target.Native)
+	prog, found := load.Single(source.New("keep.cb", text), target.Native, load.NoReader{})
 	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)

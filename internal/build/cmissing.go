@@ -599,12 +599,12 @@ const notOpened = "cannot open file '"
 func (p *pages) missing(opts Options, clang toolchain.Clang, flags []string, program mir.Program, f mir.CFile, asked []string, base string, names []string) []diag.Diagnostic {
 	list := base + ".m"
 	// The text is written to the output of clang: a file with it would be taken away again after a mistake.
-	out, err := host.RunWithout(takenAway, clang.Path, joined(expanded(f, flags, list, "-"), []string{"-Xclang", "-MG", "-ferror-limit=0", "-dI"}))
+	out, err := host.RunWithout(takenAway, clang.Path, joined(p.expanded(f, flags, list, "-"), []string{"-Xclang", "-MG", "-ferror-limit=0", "-dI"}))
 	if err != nil {
 		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
 	if !host.Exists(list) {
-		return []diag.Diagnostic{gaveUp(f, CommandLine(clang.Path, asked), "")}
+		return []diag.Diagnostic{p.gaveUp(f, CommandLine(clang.Path, asked), "")}
 	}
 	files, elsewhere := p.readElsewhere(opts, program, f, out.Stderr, list, true)
 	if len(elsewhere) > 0 {
@@ -620,7 +620,7 @@ func (p *pages) missing(opts Options, clang toolchain.Clang, flags []string, pro
 		return []diag.Diagnostic{}
 	}
 	if len(absent) == 0 {
-		return []diag.Diagnostic{gaveUp(f, CommandLine(clang.Path, asked), out.Stderr)}
+		return []diag.Diagnostic{p.gaveUp(f, CommandLine(clang.Path, asked), out.Stderr)}
 	}
 	if len(names) == 0 {
 		// clang would read other files behind it if this one were there, so the others may be asked for only
@@ -662,7 +662,7 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 		Code:      diag.CFileRefused,
 		Unlocated: true,
 		Related:   []diag.Label{},
-		Notes:     []string{compiledWith(program, f)},
+		Notes:     []string{p.compiledWith(program, f)},
 	}
 	l, from := lacking{name: name}, -1 // the step that led to the file with the line
 	asked := askedFor(taken, read, name)
@@ -692,7 +692,7 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 			}
 		}
 	}
-	if l.found && inTree(program, l.line.path) {
+	if l.found && p.owns(program, l.line.path) {
 		d = p.noFile(program, l, d, on, folders)
 		if l.line.line == 0 {
 			// A `#line` may give a line any number, so that it is not found by that.
@@ -704,7 +704,7 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 		known := []source.Span{span}
 		for _, i := range asked[:min(len(asked), 12)] { // each of them has its file read again
 			line, is := stepIn(taken[i])
-			if !is || !inTree(program, taken[i].path) || len(d.Related) == 3 {
+			if !is || !p.owns(program, taken[i].path) || len(d.Related) == 3 {
 				continue
 			}
 			if again, read := p.at(f, line); read && !slices.Contains(known, again) {
@@ -719,11 +719,11 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 	if wordFor(l) == "header" || !l.found {
 		d = installed(l.name, d, on)
 	}
-	if !l.found {
+	if !l.found || l.line.path == p.asking {
 		return d
 	}
 	d.Notes = append(d.Notes, "the "+wordFor(l)+" is asked for "+lineOfHeader(l.line.path, l.line.line))
-	for from >= 0 && !inTree(program, taken[from].path) {
+	for from >= 0 && !p.owns(program, taken[from].path) {
 		from = taken[from].above
 	}
 	if from >= 0 {
@@ -733,6 +733,12 @@ func (p *pages) absent(program mir.Program, f mir.CFile, read []string, taken []
 		}
 	}
 	return d
+}
+
+// owns reports whether a file is one of the program: the one that includes a header for cb is none, wherever it
+// lies.
+func (p *pages) owns(program mir.Program, path string) bool {
+	return path != p.asking && inTree(program, path)
 }
 
 // stepIn returns the line with which a step was taken, out of the file in which it stands.

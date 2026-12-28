@@ -1,0 +1,157 @@
+error[E1124]: only C makes a value of type `lib.db`
+  at fail/header_type_that_only_c_makes/main.cb:14:7
+   |
+14 |     one  lib.db
+   |          ^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C declares it and does not say what is in it
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[lib.db]`
+
+error[E1124]: only C makes a value of type `lib.struct_blob`
+  at fail/header_type_that_only_c_makes/main.cb:15:10
+   |
+15 |     many [2]lib.struct_blob
+   |             ^^^^^^^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: it ends in the array `data`, whose length C does not say
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[lib.struct_blob]`
+
+error[E1124]: only C makes a value of type `DB`
+  at fail/header_type_that_only_c_makes/main.cb:16:9
+   |
+16 |     some []DB
+   |            ^^ a program has a raw pointer to one, and no value
+   |
+note: C declares it and does not say what is in it
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[DB]`
+
+error[E1124]: only C makes a value of type `lib.struct_wide`
+  at fail/header_type_that_only_c_makes/main.cb:17:7
+   |
+17 |     last lib.struct_wide?
+   |          ^^^^^^^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C places it at a multiple of 32 bytes, and comeback at one of 8
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[lib.struct_wide]`
+
+error[E1124]: only C makes a value of type `lib.enum_level`
+  at fail/header_type_that_only_c_makes/main.cb:18:7
+   |
+18 |     how  lib.enum_level
+   |          ^^^^^^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C declares it without its members, and what clang tells of it leaves out the type of its numbers
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[lib.enum_level]`
+
+error[E1124]: only C makes a value of type `lib.pair`
+  at fail/header_type_that_only_c_makes/main.cb:19:7
+   |
+19 |     both lib.pair
+   |          ^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C places it at a multiple of 16 bytes, and comeback at one of 8
+help: write the type of the pointer that the library hands out, `unsafe.Pointer`
+
+error[E1124]: only C makes a value of type `lib.db`
+  at fail/header_type_that_only_c_makes/main.cb:22:13
+   |
+22 | func take(d lib.db) lib.struct_blob {
+   |             ^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C declares it and does not say what is in it
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[lib.db]`
+
+error[E1124]: only C makes a value of type `lib.struct_blob`
+  at fail/header_type_that_only_c_makes/main.cb:22:21
+   |
+22 | func take(d lib.db) lib.struct_blob {
+   |                     ^^^^^^^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: it ends in the array `data`, whose length C does not say
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[lib.struct_blob]`
+
+error[E1124]: only C makes a value of type `DB`
+  at fail/header_type_that_only_c_makes/main.cb:27:10
+   |
+27 |     var one DB
+   |             ^^ a program has a raw pointer to one, and no value
+   |
+note: C declares it and does not say what is in it
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[DB]`
+
+error[E1124]: `*h.at` needs to know what a `lib.struct_db` is made of, and only C does
+  at fail/header_type_that_only_c_makes/main.cb:31:8
+   |
+31 |         _ = *h.at
+   |              ^^^^ this points to a value that only C makes
+   |
+note: C declares it and does not say what is in it
+help: hand the pointer to a function of the library, which knows what is there
+
+error[E1124]: `unsafe.Read(h.at)` needs to know what a `lib.struct_db` is made of, and only C does
+  at fail/header_type_that_only_c_makes/main.cb:32:19
+   |
+32 |         _ = unsafe.Read(h.at)
+   |                         ^^^^ this points to a value that only C makes
+   |
+note: C declares it and does not say what is in it
+help: hand the pointer to a function of the library, which knows what is there
+
+error[E1124]: `unsafe.Add(h.at, 1)` needs to know what a `lib.struct_db` is made of, and only C does
+  at fail/header_type_that_only_c_makes/main.cb:33:18
+   |
+33 |         _ = unsafe.Add(h.at, 1)
+   |                        ^^^^ this points to a value that only C makes
+   |
+note: C declares it and does not say what is in it
+help: hand the pointer to a function of the library, which knows what is there
+
+error[E1124]: `unsafe.Slice(h.at, 3)` needs to know what a `lib.struct_db` is made of, and only C does
+  at fail/header_type_that_only_c_makes/main.cb:34:20
+   |
+34 |         _ = unsafe.Slice(h.at, 3)
+   |                          ^^^^ this points to a value that only C makes
+   |
+note: C declares it and does not say what is in it
+help: hand the pointer to a function of the library, which knows what is there
+
+error[E0219]: `lib.struct_db` has no field or method `pages`
+  at fail/header_type_that_only_c_makes/main.cb:35:12
+   |
+35 |         _ = h.at.pages
+   |                  ^^^^^ only C knows what is in it
+  at cb:example.com/app/db.h:7:6
+   |
+ 7 | type struct_db struct{}
+   |      ~~~~~~~~~ `lib.struct_db` is declared here
+   |
+note: C declares it and does not say what is in it
+help: call a function of the library that returns what you need of it
+
+error[E1123]: the field `data` of `struct_blob` is an array without a length
+  at fail/header_type_that_only_c_makes/main.cb:38:9
+   |
+38 |         _ = b.data
+   |               ^^^^ only C knows how many elements stand here
+   |
+help: write a function of C that returns the address of its first element, in a `.c` file of the package
+
+error[E1124]: `*b` needs to know what a `lib.struct_blob` is made of, and only C does
+  at fail/header_type_that_only_c_makes/main.cb:39:4
+   |
+39 |         *b = *b
+   |          ^ this points to a value that only C makes
+   |
+note: it ends in the array `data`, whose length C does not say
+help: hand the pointer to a function of the library, which knows what is there
+
+error[E1124]: `*b` needs to know what a `lib.struct_blob` is made of, and only C does
+  at fail/header_type_that_only_c_makes/main.cb:39:9
+   |
+39 |         *b = *b
+   |               ^ this points to a value that only C makes
+   |
+note: it ends in the array `data`, whose length C does not say
+help: hand the pointer to a function of the library, which knows what is there
+
+cb: found 17 errors; run `cb explain E1124` to read more about the first

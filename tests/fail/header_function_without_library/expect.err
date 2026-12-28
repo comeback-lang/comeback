@@ -1,0 +1,12 @@
+error[E0308]: the linker found no function `calc_twice` in the C library
+  at fail/header_function_without_library/main.cb:7:20
+  |
+7 |         println(int(calc.calc_twice(1)))
+  |                          ^^^^^^^^^^ taken from the header `calc.h` here
+  |
+note: the linker said: ...
+note: a header only declares: the function itself is in a library, or in a C file, and the program is linked with the C library of this machine only
+help: name the library above the import of the header: `//cb:link NAME`
+help: or put the C file that defines it into the folder of the package, beside the header; where a library is all in one header, that is a C file which includes it in the way that the header itself describes
+
+cb: found 1 error; run `cb explain E0308` to read more about it

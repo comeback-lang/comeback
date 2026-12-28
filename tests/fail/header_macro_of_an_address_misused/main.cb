@@ -1,0 +1,23 @@
+package main
+
+import "unsafe"
+
+import store "store.h"
+
+const failed = store.MAP_FAILED
+
+func clear(p inout unsafe.Pointer) {
+	p = unsafe.Null
+}
+
+func main() {
+	store.MAP_FAILED = unsafe.Null
+	clear(&store.MAP_FAILED)
+	store.TRANSIENT(unsafe.Null)
+	_ = store.MAP_FAILED + 1
+	_ = store.COUNT_AT
+	_ = store.PLACE
+	_ = store.STAMP
+	var p unsafe.Pointer = store.TRANSIENT
+	_ = p
+}

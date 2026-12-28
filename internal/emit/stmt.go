@@ -22,7 +22,10 @@ func (e *emitter) constant(o mir.Operand) string {
 	u := T.Stored(o.Type)
 	switch {
 	case T.IsRaw(u):
-		return "null"
+		if o.Value.I.IsZero() {
+			return "null"
+		}
+		return "inttoptr (i64 " + o.Value.I.String() + " to ptr)"
 	case T.IsBoolean(u):
 		if o.Value.B {
 			return "1"

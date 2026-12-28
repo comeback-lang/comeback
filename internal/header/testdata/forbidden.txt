@@ -1,0 +1,13 @@
+extern func works(a c.int) c.int
+const SIZE = 4
+refused WHEN: `WHEN` is a macro that stands for no constant
+	label: this names a macro
+	note: it stands for `"at " __DATE__`
+	note: `__DATE__` is something else at another time, so it is no constant of the header
+	help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

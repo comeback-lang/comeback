@@ -186,7 +186,7 @@ func (c *checker) besideSource(place mir.Place) string {
 	path, t := []int32{}, c.f.Locals[place.Root].Type
 	for i := 0; i < len(place.Proj) && i < most && place.Proj[i].Kind == mir.ProjField && T.Under(t) == types.KindStruct; i++ {
 		field := T.Field(t, int(place.Proj[i].Field))
-		if field.Pkg != c.f.Pkg && !types.Exported(field.Name) {
+		if !T.Reaches(c.f.Pkg, field.Name, field.Pkg) {
 			break // the field cannot be named here
 		}
 		path = append(path, place.Proj[i].Field)

@@ -1,0 +1,11 @@
+error[E1118]: `counted` is defined in the header `fail/header_defines_a_variable/count.h`, which `fail/header_defines_a_variable/count.c` includes too
+  at fail/header_defines_a_variable/count.h:1:5
+  |
+1 | int counted = 3;
+  |     ^^^^^^^ defined here
+  |
+note: what a C file defines without `static` has one name for the whole program, and one meaning: of two the linker refuses the second, or takes one and leaves the other out without a word
+note: cb includes a header in a C file of its own, where the program calls a function that has its body in the header
+help: only declare it in the header, with `extern`, and define it in one C file
+
+cb: found 1 error; run `cb explain E1118` to read more about it

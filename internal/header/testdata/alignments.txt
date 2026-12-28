@@ -1,0 +1,320 @@
+type loose struct {
+	x c.double
+	y c.double
+}
+type low struct {
+	x c.double
+	y c.double
+}
+type vec16 struct{}
+type rows struct {
+	b [4]c.double
+}
+type block struct{}
+type pairs_ struct {
+	_ [0]uint64
+	a c.int
+	b c.int
+}
+type pairs struct{}
+type struct_tagged struct {
+	x c.double
+}
+type tagged16 struct{}
+type struct_own_pair struct {
+	a c.int
+	b c.double
+}
+type addr_ struct {
+	_ [0]uint16
+	mac [6]c.uchar
+}
+type addr struct{}
+type least struct {
+	a c.short
+	b c.short
+	c c.short
+}
+type most struct{}
+type mode_ c.uint
+type mode struct{}
+type small_least struct {
+	a c.int
+	b c.int
+}
+type itself struct {
+	p unsafe.Pointer
+	n c.longlong
+}
+type lower struct {
+	_ [0]uint64
+	a c.int
+	b c.int
+}
+type CELL struct {
+	c c.char
+	n [4]uint8
+}
+type struct_wide_one struct {
+	b [16]c.char
+}
+type over_ struct {
+	_ [0]uint64
+	n c.int
+	m c.int
+}
+type over struct{}
+type raised_ struct {
+	n c.int
+}
+type raised struct{}
+type lowered struct {
+	d [8]uint8
+	n c.int
+	_ [4]uint8
+}
+type low_wide struct {
+	_ [0]uint64
+	_ [16]uint8
+	n c.int
+	_ [12]uint8
+}
+type enum_up_ c.uint
+type enum_up struct{}
+type even c.uint
+type struct_ends struct {
+	a c.char
+}
+type struct_ends_segments struct{}
+type struct_una struct {
+	c c.char
+	n [4]uint8
+	m [4]uint8
+}
+type struct_al8 struct {
+	_ [0]uint64
+	c c.char
+	_ [7]uint8
+	n c.int
+}
+type struct_al16 struct {
+	c c.char
+	_ [15]uint8
+	n c.int
+}
+type struct_outer struct {
+	c c.char
+	f struct_fits
+	n c.int
+}
+type struct_fits struct {
+	a [4]uint8
+	b [4]uint8
+}
+type union_none struct{}
+type struct_pal struct {
+	_ [0]uint32
+	s c.short
+	p [8]uint8
+}
+type enum_wide struct{}
+type struct_conn struct {
+	peer_ struct_conn_peer_
+	id c.int
+}
+type struct_conn_peer_ struct {
+	fd c.short
+	port c.int
+}
+type struct_has_mode struct {
+	_ [0]uint64
+	c c.char
+	_ [7]uint8
+	m mode_
+}
+type struct_has_least struct {
+	k c.int
+	l small_least
+}
+type struct_cards struct {
+	_ [0]uint32
+	_ [20]uint8
+	kind c.char
+	_ [3]uint8
+}
+type struct_boxes struct {
+	_ [0]uint64
+	_ [80]uint8
+	n c.int
+	_ [4]uint8
+}
+type struct_grid struct {
+	_ [0]uint64
+	_ [120]uint8
+	n c.int
+	_ [4]uint8
+}
+type struct_has_longer struct {
+	_ [0]uint32
+	c c.char
+	_ [43]uint8
+}
+type una = c.int
+type vec = loose
+type four = [4]c.int
+type pair_name = struct_own_pair
+type ROW = [2]CELL
+type wide_too = struct_wide_one
+extern func get_una() unsafe.Pointer
+extern func get_al8() unsafe.Pointer
+//cb:symbol _real_sum
+extern func sum(a c.int, b c.int) c.int
+//cb:symbol other$x
+extern func other(a c.int) c.int
+extern func unpack(p unsafe.Pointer, q unsafe.Ptr[loose])
+extern func clear(p unsafe.Pointer)
+extern func get_four(p unsafe.Ptr[c.char]) unsafe.Pointer
+extern func set_wide(p unsafe.Pointer)
+const WIDE_ONE = 1
+const IN_MODE = 1
+extern func by_itself() unsafe.Ptr[itself]
+extern func by_lower() unsafe.Pointer
+extern func a_row() unsafe.Ptr[[2]CELL]
+extern func a_cell() unsafe.Ptr[CELL]
+extern func of_wide_too(p unsafe.Ptr[struct_wide_one]) unsafe.Ptr[struct_wide_one]
+extern func get_over() unsafe.Pointer
+extern func next_over() unsafe.Pointer
+extern func get_raised() unsafe.Pointer
+extern func take_raised(p unsafe.Pointer) c.int
+extern func get_lowered() unsafe.Ptr[lowered]
+extern func take_lowered(p unsafe.Pointer) c.int
+extern func get_low_wide() unsafe.Pointer
+extern func get_enum_up() unsafe.Pointer
+extern func take_enum_up(p unsafe.Pointer) c.int
+const EVEN_A even = 0
+extern func take_even(p unsafe.Ptr[even]) c.int
+extern func of_longer(p unsafe.Pointer)
+opaque loose: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque vec16: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque block: C places it at a multiple of 16 bytes, and comeback at one of 1
+opaque pairs: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque tagged16: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque addr: C places it at a multiple of 4 bytes, and comeback at one of 2
+opaque most: C places it at a multiple of 4 bytes, and comeback at one of 2
+opaque mode: C places it at a multiple of 8 bytes, and comeback at one of 4
+opaque struct_wide_one: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque over: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque raised: C places it at a multiple of 8 bytes, and comeback at one of 4
+opaque enum_up: C places it at a multiple of 8 bytes, and comeback at one of 4
+opaque struct_ends: it ends in the array `addr`, whose length C does not say
+opaque struct_ends_segments: it ends in the array `addr`, whose length C does not say
+opaque struct_al16: C places it at a multiple of 16 bytes, and comeback at one of 8
+opaque union_none: it ends in the array `a`, whose length C does not say
+opaque enum_wide: C places it at a multiple of 16 bytes, and comeback at one of 4
+partial lowered: its field `d` lies at a place where comeback has only the bytes of it, and equal values may differ in those
+partial low_wide: C has the field `d` in it, which comeback does not see
+partial struct_ends: C has the field `b` in it, which comeback does not see
+partial struct_ends_segments: it is a union, and comeback does not know which of its fields has a value
+partial union_none: it is a union, and comeback does not know which of its fields has a value
+partial struct_cards: C has the field `at` in it, which comeback does not see
+partial struct_boxes: C has the field `corners` in it, which comeback does not see
+partial struct_grid: C has the field `rows` in it, which comeback does not see
+partial struct_has_longer: C has the field `l` in it, which comeback does not see
+layout low: size 16, align 8, x at 0, y at 8
+layout rows: size 32, align 8, b at 0
+layout pairs_: size 8, align 8, a at 0, b at 4
+layout struct_tagged: size 8, align 8, x at 0
+layout struct_own_pair: size 16, align 8, a at 0, b at 8
+layout addr_: size 6, align 2, mac at 0
+layout least: size 6, align 2, a at 0, b at 2, c at 4
+layout small_least: size 8, align 4, a at 0, b at 4
+layout itself: size 16, align 8, p at 0, n at 8
+layout lower: size 8, align 8, a at 0, b at 4
+layout CELL: size 5, align 1, c at 0, n at 1
+layout over_: size 8, align 8, n at 0, m at 4
+layout raised_: size 4, align 4, n at 0
+layout lowered: size 16, align 4, d at 0, n at 8
+layout low_wide: size 32, align 8, n at 16
+layout struct_una: size 9, align 1, c at 0, n at 1, m at 5
+layout struct_al8: size 16, align 8, c at 0, n at 8
+layout struct_fits: size 8, align 1, a at 0, b at 4
+layout struct_outer: size 16, align 4, c at 0, f at 1, n at 12
+layout struct_pal: size 12, align 4, s at 0, p at 2
+layout struct_conn_peer_: size 8, align 4, fd at 0, port at 4
+layout struct_conn: size 12, align 4, peer_ at 0, id at 8
+layout struct_has_mode: size 16, align 8, c at 0, m at 8
+layout struct_has_least: size 12, align 4, k at 0, l at 4
+layout struct_cards: size 24, align 4, kind at 20
+layout struct_boxes: size 88, align 8, n at 80
+layout struct_grid: size 128, align 8, n at 120
+layout struct_has_longer: size 44, align 4, c at 0
+refused low_wide.d: the field `d` of `low_wide` is a `long double`
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused longer: `longer` is an array that is longer in C than its elements, for which comeback has no type
+	label: no value of this type crosses
+	note: what the header has besides it can be used
+	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+refused struct_ends.b: the field `b` of `struct_ends` is a bit field, which has no address
+	label: C keeps it in 24 bits of a number
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_ends_segments.e: `e` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `struct_ends_segments` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `e` for `T`
+	help: or write a function of C that returns the field
+refused struct_ends_segments.addr: `addr` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `struct_ends_segments` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `addr` for `T`
+	help: or write a function of C that returns the field
+refused struct_ends_segments.data: `data` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `struct_ends_segments` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `data` for `T`
+	help: or write a function of C that returns the field
+refused struct_ends.segments: the field `segments` of `struct_ends` is `struct_ends_segments`, which stands behind a raw pointer only
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused union_none.a: `a` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `union_none` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `a` for `T`
+	help: or write a function of C that returns the field
+refused struct_cards.at: the field `at` of `struct_cards` is an array that is longer in C than its elements
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_boxes.corners: the field `corners` of `struct_boxes` is an array that is longer in C than its elements
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_grid.rows: the field `rows` of `struct_grid` is an array that is longer in C than its elements
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_grid.first: the field `first` of `struct_grid` is an array that is longer in C than its elements
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_has_longer.l: the field `l` of `struct_has_longer` is an array that is longer in C than its elements
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused use_wide: `use_wide` takes or returns `enum_wide` by value, and that type stands behind a raw pointer only
+	label: no call of it can be written
+	note: no value of `enum_wide` stands in comeback: C places it at a multiple of 16 bytes, and comeback at one of 4
+	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+- 	_ [16]uint8
+- 	_ [12]uint8
+- //cb:symbol _real_sum
+- //cb:symbol other$x
+- extern func get_low_wide() unsafe.Pointer
+- layout low_wide: size 32, align 8, n at 16
++ 	_ [8]uint8
++ //cb:symbol real_sum
++ //cb:symbol cb_h1_other
++ extern func get_low_wide() unsafe.Ptr[low_wide]
++ in C: int cb_h1_other(int cb_p1) { return (int)(other)(cb_p1); }
++ layout low_wide: size 16, align 8, n at 8
+
+wasm32-unknown-wasip1
+- 	p [8]uint8
+- layout struct_pal: size 12, align 4, s at 0, p at 2
++ 	p [4]uint8
++ layout struct_pal: size 8, align 4, s at 0, p at 2

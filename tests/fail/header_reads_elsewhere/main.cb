@@ -1,0 +1,9 @@
+package main
+
+import own "own.h"
+
+func main() {
+	unsafe {
+		_ = own.f()
+	}
+}

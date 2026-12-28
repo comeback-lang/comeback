@@ -1,0 +1,7 @@
+package main
+
+import shapes "in/shapes.h"
+
+func main() {
+	println(shapes.MAX_SHAPES)
+}

@@ -262,6 +262,7 @@ type info struct {
 	dir      ChanDir // Chan: what the channel is used for
 	bits     bool    // Borrow: it is a window, which holds the bits of a slice and no address
 	name     string  // Named
+	written  string  // Named: the name that a program writes, where the declaration has another (see SetWritten)
 	decl     int32   // Named: the syntax node of the declaration
 	pkg      int32   // Named: the package that declares it, plus one; 0 for a predeclared type
 	methods  int32   // Named: the first method in Table.methods, or -1
@@ -269,6 +270,7 @@ type info struct {
 	room     bool    // Struct: the cell is an `unsafe.Room[T]`, which may hold nothing
 	view     bool    // Struct: it is a `view struct`, which may hold borrows
 	filled   bool    // Struct: its one field is an integer that is never 0 (see Filled)
+	partial  bool    // Struct: it holds more than its fields show (see Partial)
 	code     bool    // Raw: the address is that of a function of C (see CFunc)
 	ofC      uint8   // Named: a type of package `c`, or a type defined over one (see OfC)
 	tildes   int32   // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
@@ -343,6 +345,8 @@ type Table struct {
 	// messages are written for at the moment: its own types are written bare.
 	shown  []string
 	viewer int32
+	// open has the packages all of whose names are exported (see SetOpen).
+	open []bool
 	// bytes and runes say how `uint8` and `int32` are written.
 	bytes, runes Spelling
 	// unsafe is the package `unsafe` among those of the program, plus one; 0 when the
@@ -426,6 +430,16 @@ func (t *Table) SetPackages(shown []string) {
 	t.shown = shown
 }
 
+// SetOpen says of which packages every name is exported, whatever its first letter is: those of headers of C.
+func (t *Table) SetOpen(open []bool) {
+	t.open = open
+}
+
+// Reaches reports whether a package can use a field or a method with a name that another one declares.
+func (t Table) Reaches(from int32, name string, declared int32) bool {
+	return from == declared || Exported(name) || declared >= 0 && int(declared) < len(t.open) && t.open[declared]
+}
+
 // Packages returns what SetPackages was last given.
 func (t Table) Packages() []string {
 	return t.shown
@@ -483,6 +497,12 @@ const (
 // SetOfC says that a named type is a type of package `c`, or is defined over one.
 func (t *Table) SetOfC(named Type, class uint8) {
 	t.types[named].ofC = class
+}
+
+// SetWritten gives a named type the name that messages have for it, where a program writes another than the
+// one that it is declared with: a header of C may have an `int32` of its own.
+func (t *Table) SetWritten(named Type, name string) {
+	t.types[named].written = name
 }
 
 // OfC reports whether a type of package `c` is under x, and which kind. The number
@@ -609,12 +629,12 @@ func (t *Table) Map(key Type, value Type) Type {
 
 // Struct returns the struct type with the given fields.
 func (t *Table) Struct(fields []Field) Type {
-	return t.fielded(fields, false, false)
+	return t.fielded(fields, false, false, false)
 }
 
 // ViewStruct returns the type of a `view struct` with the given fields.
 func (t *Table) ViewStruct(fields []Field) Type {
-	return t.fielded(fields, true, false)
+	return t.fielded(fields, true, false, false)
 }
 
 // Filled returns the type of a struct with the fields of x, one of a single integer, whose value
@@ -625,7 +645,27 @@ func (t *Table) Filled(x Type) Type {
 	if n.kind != KindStruct || n.count != 1 || n.view || n.cell || !t.IsInteger(t.fields[n.first].Type) {
 		return x
 	}
-	return t.fielded([]Field{t.fields[n.first]}, false, true)
+	return t.fielded([]Field{t.fields[n.first]}, false, true, false)
+}
+
+// Partial returns the type of a struct with the fields of x that holds more than they show: a struct of C
+// with a field that comeback has no type for, or a union. Two values of it are not compared, since what is
+// not seen may differ.
+func (t *Table) Partial(x Type) Type {
+	n := t.types[t.Underlying(x)]
+	if n.kind != KindStruct || n.view || n.cell || n.filled {
+		return x
+	}
+	fields := []Field{}
+	for i := 0; i < int(n.count); i++ {
+		fields = append(fields, t.fields[int(n.first)+i])
+	}
+	return t.fielded(fields, false, false, true)
+}
+
+// IsPartial reports whether x is a struct that holds more than its fields show, or a type declared over one.
+func (t Table) IsPartial(x Type) bool {
+	return x != Invalid && t.types[t.Underlying(x)].partial
 }
 
 // IsFilled reports whether x is a struct of an integer that is never 0, or a type declared over one.
@@ -633,17 +673,20 @@ func (t Table) IsFilled(x Type) bool {
 	return x != Invalid && t.types[t.Underlying(x)].filled
 }
 
-func (t *Table) fielded(fields []Field, view bool, filled bool) Type {
+func (t *Table) fielded(fields []Field, view bool, filled bool, partial bool) Type {
 	key := fieldsKey(fields, view)
 	if filled {
 		key = "filled " + key
+	}
+	if partial {
+		key = "partial " + key
 	}
 	if found, ok := t.interned[key]; ok {
 		return found
 	}
 	first := int32(len(t.fields))
 	t.fields = append(t.fields, fields...)
-	return t.add(info{kind: KindStruct, first: first, count: int32(len(fields)), view: view, filled: filled}, key)
+	return t.add(info{kind: KindStruct, first: first, count: int32(len(fields)), view: view, filled: filled, partial: partial}, key)
 }
 
 // fieldsKey returns what tells a struct type from every other: its fields.
@@ -2048,6 +2091,9 @@ func (t Table) text(x Type, brief bool) string {
 		return word + "{ " + strings.Join(parts, "; ") + " }"
 	case KindNamed:
 		name := n.name
+		if n.written != "" {
+			name = n.written
+		}
 		if n.origin != Invalid {
 			args := []string{}
 			for i := 0; i < int(n.count); i++ {
@@ -2350,6 +2396,9 @@ func (t Table) comparable(x Type, seen map[Type]bool) bool {
 	case KindStruct:
 		if n.cell {
 			// Nothing reads a cell but the code that reaches into it.
+			return false
+		}
+		if n.partial {
 			return false
 		}
 		seen[u] = true

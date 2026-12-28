@@ -118,7 +118,7 @@ func borrowing(t *testing.T) mir.Program {
 // loweredText returns the MIR of a program as lowering wrote it.
 func loweredText(t *testing.T, text string) mir.Program {
 	t.Helper()
-	prog, found := load.Single(source.New("borrowing.cb", text), target.Native)
+	prog, found := load.Single(source.New("borrowing.cb", text), target.Native, load.NoReader{})
 	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)

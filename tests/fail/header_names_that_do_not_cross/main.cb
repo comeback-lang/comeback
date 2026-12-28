@@ -1,0 +1,44 @@
+package main
+
+import "unsafe"
+
+import all "all.h"
+
+func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+
+func fields(s unsafe.Ptr[all.state]) {
+	unsafe {
+		s.level = 1
+		s.exact = 1
+		s.turns = 1
+		s.ready = 1
+		s.i = 1
+	}
+}
+
+func main() {
+	var s all.state
+	var n all.union_number
+	n.d = 1
+	_ = n
+	_ = all.count
+	_ = all.pairs
+	_ = all.SQUARE
+	_ = all.LOOP
+	_ = all.EMPTY
+	_ = all.COUNT
+	_ = all.WIDE
+	_ = all.ENDLESS
+	_ = all.NOTHING
+	_ = all.FIRST
+	unsafe {
+		_ = all.print(unsafe.Null)
+		_ = all.print_list
+		_ = all.older()
+		_ = all.pair_of(1, 2)
+		_ = all.pair_sum
+		_ = all.exactly(1)
+		_ = all.widest()
+		_ = all.turned(1)
+	}
+}

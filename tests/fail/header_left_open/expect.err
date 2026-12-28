@@ -1,0 +1,10 @@
+error[E1122]: the header `shapes.h` leaves something open at its end
+  at fail/header_left_open/main.cb:3:15
+  |
+3 | import shapes "shapes.h"
+  |               ^^^^^^^^^^ what is read from here goes on behind its last line
+  |
+note: clang reads the header `shapes.h` by itself for the program that imports it, as C17 with the extensions of GNU
+help: look for a `;`, a `)` or a `}` that is missing, first of all behind the last declaration of the header
+
+cb: found 1 error; run `cb explain E1122` to read more about it

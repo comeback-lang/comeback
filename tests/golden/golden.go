@@ -459,6 +459,7 @@ func CheckFail(c Case, run Runner, binPath string, update bool) []string {
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}
+	res.Stderr = withoutLinker(res.Stderr)
 	errPath := c.sibling(".err")
 	if update {
 		if err := os.WriteFile(errPath, []byte(res.Stderr), 0o644); err != nil {
@@ -485,6 +486,19 @@ func CheckFail(c Case, run Runner, binPath string, update bool) []string {
 		problems = append(problems, "standard error:\n got:\n"+indent(res.Stderr)+"\nwant:\n"+indent(string(want)))
 	}
 	return problems
+}
+
+// withoutLinker leaves out of the messages of cb what the linker says in its own words. Each linker has others, and
+// the place of a call in the program is another one on each processor.
+func withoutLinker(text string) string {
+	const said = "note: the linker said: "
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, said) {
+			lines[i] = said + "..."
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // CheckMIR has the compiler write the MIR of a case into the directory dir and returns

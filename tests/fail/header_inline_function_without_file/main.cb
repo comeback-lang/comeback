@@ -1,0 +1,9 @@
+package main
+
+import calc "calc.h"
+
+func main() {
+	unsafe {
+		println(int(calc.calc_twice(1)))
+	}
+}

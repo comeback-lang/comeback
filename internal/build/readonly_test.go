@@ -167,7 +167,7 @@ func TestSecondNetHoldsWritesToWhatIsLentForWriting(t *testing.T) {
 		{"a field lent to a function value", "main.Values", term(mir.TermCallValue, 0, arg(0))},
 		{"a field lent to a method of an interface", "main.Values", term(mir.TermCallMethod, 0, arg(1))},
 	}
-	prog, found := load.Single(source.New("writing.cb", writingText), target.Native)
+	prog, found := load.Single(source.New("writing.cb", writingText), target.Native, load.NoReader{})
 	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)

@@ -1,0 +1,62 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+import store "store.h"
+
+type binding struct {
+	done c.Func[func(unsafe.Pointer)]
+	at   unsafe.Pointer
+}
+
+var failed unsafe.Pointer = store.MAP_FAILED
+var usual = store.STORE_TRANSIENT
+
+func kept(b binding) int {
+	unsafe {
+		return int(store.keep(b.at, b.done))
+	}
+}
+
+func mapped(length int) string {
+	unsafe {
+		p := store.map_page(c.int(length))
+		if p == store.MAP_FAILED {
+			return "failed"
+		}
+		return "mapped"
+	}
+}
+
+func orFailed(p unsafe.Pointer?) unsafe.Pointer {
+	return p or { store.MAP_FAILED }
+}
+
+// A macro that stands for an address is a value of the type that the header gives it, everywhere a value can stand.
+func main() {
+	println(kept(binding{done: store.STORE_STATIC, at: store.NOTHING}), kept(binding{done: usual, at: failed}))
+	println(mapped(1), mapped(0))
+	println(store.NOTHING == unsafe.Null, store.MAP_FAILED == unsafe.Null, store.STORE_STATIC == store.STORE_TRANSIENT)
+	unsafe {
+		println(int(store.is_default(store.DEFAULT_PAGE)), int(store.is_default(store.FIRST_PAGE)), int(store.is_default(unsafe.Null)))
+	}
+
+	last := uintptr(store.MAP_FAILED)
+	println(last >= 1<<32-1, last-uintptr(unsafe.Pointer(store.LAST_TEXT)), uintptr(unsafe.Pointer(store.DEFAULT_PAGE)))
+	all := []unsafe.Pointer{store.MAP_FAILED, store.NOTHING}
+	println(all[0] == failed, all[1] == failed, orFailed(none) == failed, orFailed(store.NOTHING) == failed)
+	names := map[unsafe.Pointer]string{store.MAP_FAILED: "failed", store.NOTHING: "nothing"}
+	println(names[failed] or { "" }, names[unsafe.Null] or { "" })
+	var what any = store.MAP_FAILED
+	if p := what.(unsafe.Pointer) {
+		switch p {
+		case store.NOTHING:
+			println("nothing")
+		case store.MAP_FAILED:
+			println("failed")
+		}
+	}
+}

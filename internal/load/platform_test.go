@@ -145,7 +145,7 @@ func TestNamedFileIsBuilt(t *testing.T) {
 	if _, diags = Load([]string{dir}, target.Native); len(diags) != 1 || diags[0].Code != diag.NoFileForTarget {
 		t.Errorf("the directory: %v", diags)
 	}
-	prog, diags = Single(source.New("gen_windows.cb", "//cb:build js\n\npackage main\n"), target.Native)
+	prog, diags = Single(source.New("gen_windows.cb", "//cb:build js\n\npackage main\n"), target.Native, NoReader{})
 	if len(diags) > 0 || len(prog.Packages[0].Files) != 1 {
 		t.Errorf("the file by itself: %v", diags)
 	}

@@ -1,0 +1,21 @@
+package main
+
+import "unsafe"
+
+import base "base.h"
+import more "more.h"
+
+// One struct of C that two headers have is one type: a value of it and a handle go from one to the other.
+func main() {
+	var p base.pt
+	p.x = 4
+	p.y = 2
+	var w more.struct_wide
+	w.a = p
+	w.b = p
+	unsafe {
+		n := base.node_new(unsafe.Addr(&p))
+		println(int(more.node_use(unsafe.Addr(&p), n)), int(more.wide_sum(unsafe.Addr(&w))))
+		base.node_free(n)
+	}
+}

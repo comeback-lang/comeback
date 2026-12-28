@@ -470,7 +470,7 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			f.Type = t.remake(f.Type, params, args, plainly)
 			fields = append(fields, f)
 		}
-		return t.fielded(fields, n.view, n.filled)
+		return t.fielded(fields, n.view, n.filled, n.partial)
 	case KindNamed:
 		if n.origin == Invalid {
 			return x

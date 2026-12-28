@@ -1,0 +1,11 @@
+error[E0308]: the linker found no function `calc_twice` in the C files of the package or in the C library
+  at fail/header_inline_function_without_file/main.cb:7:20
+  |
+7 |         println(int(calc.calc_twice(1)))
+  |                          ^^^^^^^^^^ taken from the header `calc.h` here
+  |
+note: the linker said: ...
+note: the header gives `calc_twice` a body with `inline` and without `static`: C may put that into a function which calls it, and wants one C file that has the function for everybody else
+help: write a C file in the folder of the package that includes the header and declares the function once more with `extern`: `extern __typeof__(calc_twice) calc_twice;`
+
+cb: found 1 error; run `cb explain E0308` to read more about it

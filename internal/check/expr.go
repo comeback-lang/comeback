@@ -23,6 +23,17 @@ func (c *checker) strip(node int32) int32 {
 	return node
 }
 
+// address returns the constant that an expression names where a macro of a header of C
+// declares it with an address for its value, and 0 for every other expression. What is
+// read out of such a constant is a value of a raw pointer type, not a constant.
+func (c *checker) address(node int32) int32 {
+	obj := c.info.Ref[c.strip(node)]
+	if obj == 0 || c.info.Objects[obj].Kind != ObjConst || !c.info.Types.IsRaw(c.info.Objects[obj].Type) {
+		return 0
+	}
+	return obj
+}
+
 // bare removes the parentheses and the conversions around an expression: what is left
 // says where its value comes from.
 func (c *checker) bare(node int32) int32 {
@@ -299,6 +310,11 @@ func (c *checker) ident(node int32) operand {
 		if o.member != 0 {
 			// What is done with the member asks what its enum is.
 			c.resolveNamed(o.Type)
+		}
+		if c.info.Types.IsRaw(o.Type) {
+			// A macro of a header stands for an address. No other constant is computed from it.
+			c.info.ValueOf[node] = o.Value
+			return operand{mode: modeValue, typ: o.Type}
 		}
 		return operand{mode: modeConst, typ: o.Type, val: o.Value}
 	case ObjVar:
@@ -2372,7 +2388,7 @@ func (c *checker) paramWithoutEquality(typ types.Type, depth int) types.Type {
 }
 
 // neverCompared reports whether a type has no `==` whatever its type parameters stand
-// for: it holds, in itself, a value of a type that is never compared, such as a slice.
+// for: it holds, in itself, a value of a type that is never compared, such as a slice or a cell.
 func (c *checker) neverCompared(typ types.Type, depth int) bool {
 	T := &c.info.Types
 	if typ == types.Invalid || depth > 16 || T.IsParam(typ) {
@@ -2382,6 +2398,9 @@ func (c *checker) neverCompared(typ types.Type, depth int) bool {
 	case types.KindArray, types.KindOptional:
 		return c.neverCompared(T.Elem(typ), depth+1)
 	case types.KindStruct:
+		if T.IsCell(typ) {
+			return true
+		}
 		u := T.Underlying(typ)
 		for i := 0; i < T.NumFields(u); i++ {
 			if c.neverCompared(T.Field(u, i).Type, depth+1) {
@@ -2393,6 +2412,30 @@ func (c *checker) neverCompared(typ types.Type, depth int) bool {
 	return !T.Comparable(typ)
 }
 
+// holdsOwnCell reports whether a type holds a cell whatever its type parameters stand for.
+func (c *checker) holdsOwnCell(typ types.Type) bool {
+	T := &c.info.Types
+	if !T.HoldsCell(typ) || T.IsParam(typ) {
+		return false
+	}
+	under := T.Underlying(typ)
+	switch T.Kind(under) {
+	case types.KindArray, types.KindOptional:
+		return c.holdsOwnCell(T.Elem(under))
+	case types.KindStruct:
+		if T.IsCell(typ) {
+			return true
+		}
+		for i := range T.NumFields(under) {
+			if c.holdsOwnCell(T.Field(under, i).Type) {
+				return true
+			}
+		}
+		return false
+	}
+	return !T.Mentions(typ)
+}
+
 // noEquality says why the values of a type have no `==`, and what to do in its
 // place: the notes and the help of a message. `==`, `!=` and a `switch` say the same.
 func (c *checker) noEquality(typ types.Type) ([]string, []string) {
@@ -2402,6 +2445,11 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 		name := "`" + c.typeName(p) + "`"
 		return []string{c.a(typ) + " can be compared when " + name + " can, and " + name + " stands for every type its constraint admits, also for one that has no `==`"},
 			[]string{"give " + name + " the constraint `comparable`" + c.inPlace(p)}
+	}
+	if T.IsParam(typ) {
+		name := "`" + c.typeName(typ) + "`"
+		return []string{name + " stands for every type that its constraint admits, also for one that has no `==`"},
+			[]string{"give " + name + " the constraint `comparable`" + c.howGiven(typ)}
 	}
 	at, held := typ, T.Kind(typ) == types.KindOptional
 	if held {
@@ -2432,13 +2480,18 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 	case T.Under(typ) == types.KindStruct && T.IsView(typ) && c.refersTo(typ):
 		return []string{c.a(typ) + " is a view, and a field of it borrows: two views may refer to the same values or to equal ones, and `==` would not say which is meant"},
 			[]string{"compare the fields that matter, one by one"}
-	case T.HoldsCell(typ):
+	case T.HoldsCell(typ) && (!T.Mentions(typ) || c.holdsOwnCell(typ)):
 		what := "a cell"
 		if !T.IsCell(typ) {
 			what = c.a(typ) + " holds a cell, and a cell"
 		}
 		return []string{what + " is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading"},
 			[]string{"give the type a method that compares, written by the code that knows when its cells may be read"}
+	case T.IsPartial(typ):
+		if T.NumFields(T.Underlying(typ)) == 1 && T.Field(T.Underlying(typ), 0).Name == "_" {
+			return []string{c.notSeen(typ)}, []string{"write a function of C that compares two of them, in a `.c` file of the package"}
+		}
+		return []string{c.notSeen(typ)}, []string{"compare the fields that matter, one by one"}
 	case T.Under(typ) == types.KindResult:
 		return []string{"a result is a value or an error; it is handled, not compared"},
 			[]string{"take the value out first, with `or` or with `if v := ...`, and compare that"}
@@ -2498,6 +2551,10 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 		if T.HoldsCell(part) {
 			what, why = "a cell", "a cell is never compared"
 		}
+		if T.IsPartial(part) {
+			what, why = c.a(part), c.notSeen(part)
+			help = []string{"compare the fields that matter, one by one"}
+		}
 		return []string{c.a(typ) + " holds " + what + in + ", and " + why}, help
 	}
 	if k := T.Under(typ); T.Kind(typ) == types.KindNamed && (k == types.KindSlice || k == types.KindMap) {
@@ -2515,6 +2572,9 @@ func (c *checker) partWithoutEquality(typ types.Type, path string, depth int) (t
 	T := &c.info.Types
 	if typ == types.Invalid || depth > 16 || T.IsParam(typ) || T.Comparable(typ) {
 		return types.Invalid, ""
+	}
+	if T.IsPartial(typ) {
+		return typ, path
 	}
 	switch T.Kind(T.Underlying(typ)) {
 	case types.KindArray, types.KindOptional:
@@ -2586,15 +2646,19 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			if side.mode == modeNone || other.mode == modeNone || T.IsUntyped(side.typ) || T.IsUntyped(other.typ) || T.Comparable(side.typ) || !c.viaInterface(side, other.typ) || c.way(side, other.typ).state != wayFound {
 				continue
 			}
+			notes := []string{"two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic"}
+			why, help := c.noEquality(side.typ)
+			notes = append(notes, why...)
+			if p := c.paramWithoutEquality(side.typ, 0); p == types.Invalid || c.neverCompared(side.typ, 0) {
+				help = []string{} // it is about two values of that type, and not about a constraint
+			}
 			c.report(diag.Diagnostic{
 				Code:    diag.NotComparable,
 				Message: "`" + c.text(side.node) + "` is of type `" + c.typeName(side.typ) + "`, whose values cannot be compared with `" + text + "`",
 				Primary: diag.Label{Span: at, Text: "`" + text + "` is not defined on `" + c.typeName(side.typ) + "`"},
 				Related: []diag.Label{{Span: c.span(side.node), Text: "this would be stored in " + c.a(other.typ) + " and then compared"}},
-				Notes: []string{
-					"two interface values are equal when they hold values of the same type that are equal; for a type without `==` there is no answer, and the comparison stops the program with a panic",
-					"slices and maps have no `==`, and neither has a struct or an array that holds one",
-				},
+				Notes:   notes,
+				Help:    help,
 			})
 			return invalid()
 		}

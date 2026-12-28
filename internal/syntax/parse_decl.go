@@ -2313,9 +2313,9 @@ func (p *parser) namesOfC(d Directive, next Token, remove []diag.Fix) {
 					out.Fixes = []diag.Fix{{Span: source.Span{Start: spans[i-1].End, End: spans[i].End}, Replacement: "", Text: "remove the second one"}}
 				}
 			}
-		} else if !isNameOfC(word) {
+		} else if !IsNameOfC(word) {
 			wrong = "`" + word + "` is no name of a function of C"
-			out.Primary.Text = "a name of C has letters, digits and `_`, and starts with no digit"
+			out.Primary.Text = "a name of C has letters, digits, `_` and `$`, and starts with no digit"
 			out.Help = []string{"write the name as the C header has it, as in `//cb:symbol select`"}
 		}
 		if wrong != "" {
@@ -2406,7 +2406,7 @@ func (p *parser) wrongLibrary(word string, d *diag.Diagnostic) string {
 func isLibraryName(word string) bool {
 	for i := 0; i < len(word); i++ {
 		ch := word[i]
-		plain := isNameOfC(word[i:i+1]) || ch >= '0' && ch <= '9'
+		plain := IsNameOfC(word[i:i+1]) || ch >= '0' && ch <= '9'
 		if !plain && (i == 0 || ch != '+' && ch != '-' && ch != '.') {
 			return false
 		}
@@ -2414,11 +2414,11 @@ func isLibraryName(word string) bool {
 	return word != ""
 }
 
-// isNameOfC reports whether a word is an identifier of C.
-func isNameOfC(word string) bool {
+// IsNameOfC reports whether a word is an identifier of C.
+func IsNameOfC(word string) bool {
 	for i := 0; i < len(word); i++ {
 		ch := word[i]
-		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch == '_' || i > 0 && ch >= '0' && ch <= '9') {
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch == '_' || ch == '$' || i > 0 && ch >= '0' && ch <= '9') {
 			return false
 		}
 	}

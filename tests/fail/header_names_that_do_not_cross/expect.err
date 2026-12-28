@@ -1,0 +1,249 @@
+error[E1123]: `exact` is a `long double` of C, for which comeback has no type
+  at fail/header_names_that_do_not_cross/main.cb:7:17
+  |
+7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+  |                 ^^^^^ no value of this type crosses
+  |
+note: what the header has besides it can be used
+help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+
+error[E1123]: `four` is a vector of C, for which comeback has no type
+  at fail/header_names_that_do_not_cross/main.cb:7:30
+  |
+7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+  |                              ^^^^ no value of this type crosses
+  |
+note: what the header has besides it can be used
+help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+
+error[E1123]: `handle` is another name for `void`, which is the type of no value
+  at fail/header_names_that_do_not_cross/main.cb:7:42
+  |
+7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+  |                                          ^^^^^^ a program has a pointer to one, and no value
+  |
+help: write `unsafe.Pointer` where C has `handle *`
+
+error[E1123]: `waits` is a `volatile` type of C, for which comeback has no type
+  at fail/header_names_that_do_not_cross/main.cb:7:56
+  |
+7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+  |                                                        ^^^^^ no value of this type crosses
+  |
+note: what the header has besides it can be used
+help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
+
+error[E1123]: the field `level` of `state` is a bit field, which has no address
+  at fail/header_names_that_do_not_cross/main.cb:11:5
+   |
+11 |         s.level = 1
+   |           ^^^^^ C keeps it in 3 bits of a number
+   |
+help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+
+error[E1123]: the field `exact` of `state` is a `long double`
+  at fail/header_names_that_do_not_cross/main.cb:12:5
+   |
+12 |         s.exact = 1
+   |           ^^^^^ comeback has no type for it
+   |
+help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+
+error[E1123]: the field `turns` of `state` is `_Atomic`
+  at fail/header_names_that_do_not_cross/main.cb:13:5
+   |
+13 |         s.turns = 1
+   |           ^^^^^ comeback has no type for it
+   |
+help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+
+error[E1123]: the field `ready` of `state` is `volatile`
+  at fail/header_names_that_do_not_cross/main.cb:14:5
+   |
+14 |         s.ready = 1
+   |           ^^^^^ comeback has no type for it
+   |
+help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+
+error[E1123]: the field `i` of `state` lies in a union without a name
+  at fail/header_names_that_do_not_cross/main.cb:15:5
+   |
+15 |         s.i = 1
+   |           ^ comeback does not know which field of the union has a value
+   |
+help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+
+error[E1124]: only C makes a value of type `all.state`
+  at fail/header_names_that_do_not_cross/main.cb:20:8
+   |
+20 |     var s all.state
+   |           ^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C places it at a multiple of 16 bytes, and comeback at one of 8
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[all.state]`
+
+error[E1123]: `d` is a field of a union of C, which cannot be selected
+  at fail/header_names_that_do_not_cross/main.cb:22:4
+   |
+22 |     n.d = 1
+   |       ^ comeback does not know which field of `union_number` has a value
+   |
+help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `d` for `T`
+help: or write a function of C that returns the field
+
+error[E1123]: `count` is a variable of C, which a program cannot name
+  at fail/header_names_that_do_not_cross/main.cb:24:10
+   |
+24 |     _ = all.count
+   |             ^^^^^ this names a variable
+   |
+note: any thread of C may write to it, and nothing in comeback would know
+help: write a function of C that returns its address, in a `.c` file of the package, and declare that one: `void *address_of_count(void) { return (void *)&count; }`
+
+error[E1123]: `pairs` is a variable of C, which a program cannot name
+  at fail/header_names_that_do_not_cross/main.cb:25:10
+   |
+25 |     _ = all.pairs
+   |             ^^^^^ this names a variable
+   |
+note: any thread of C may write to it, and nothing in comeback would know
+help: write a function of C that returns its address, in a `.c` file of the package, and declare that one: `void *address_of_pairs(void) { return (void *)&pairs; }`
+
+error[E1123]: `SQUARE` is a macro with parameters, which only C can use
+  at fail/header_names_that_do_not_cross/main.cb:26:10
+   |
+26 |     _ = all.SQUARE
+   |             ^^^^^^ this names a macro
+   |
+note: a macro is text that C puts in the place of its name, and has no types
+help: write a function of C around it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `LOOP` is a macro that stands for no constant
+  at fail/header_names_that_do_not_cross/main.cb:27:10
+   |
+27 |     _ = all.LOOP
+   |             ^^^^ this names a macro
+   |
+note: it stands for `for (;;)`
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `EMPTY` is a macro that stands for no constant
+  at fail/header_names_that_do_not_cross/main.cb:28:10
+   |
+28 |     _ = all.EMPTY
+   |             ^^^^^ this names a macro
+   |
+note: it stands for nothing
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `COUNT` is a variable of C, which a program cannot name
+  at fail/header_names_that_do_not_cross/main.cb:29:10
+   |
+29 |     _ = all.COUNT
+   |             ^^^^^ this names a variable
+   |
+note: any thread of C may write to it, and nothing in comeback would know
+help: write a function of C that returns its address, in a `.c` file of the package, and declare that one: `void *address_of_COUNT(void) { return (void *)&COUNT; }`
+
+error[E1123]: `WIDE` stands for a value that is no constant in comeback
+  at fail/header_names_that_do_not_cross/main.cb:30:10
+   |
+30 |     _ = all.WIDE
+   |             ^^^^ this names a macro
+   |
+note: it stands for `L"wide"`: only a number, a text of `char` and an address that is a number are constants here
+help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+
+error[E1123]: `ENDLESS` stands for infinity, which is no constant in comeback
+  at fail/header_names_that_do_not_cross/main.cb:31:10
+   |
+31 |     _ = all.ENDLESS
+   |             ^^^^^^^ this names a macro
+   |
+note: it stands for `__builtin_inf()`
+help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `NOTHING` stands for -0.0, which is no constant in comeback
+  at fail/header_names_that_do_not_cross/main.cb:32:10
+   |
+32 |     _ = all.NOTHING
+   |             ^^^^^^^ this names a macro
+   |
+note: it stands for `(-0.0)`
+help: write a function of C that returns it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `FIRST` is a macro that stands for no constant
+  at fail/header_names_that_do_not_cross/main.cb:33:10
+   |
+33 |     _ = all.FIRST
+   |             ^^^^^ this names a macro
+   |
+note: it stands for `{1, 2}`
+help: write a function of C that uses it, in a `.c` file of the package, and declare that one
+
+error[E1123]: `print` takes any number of arguments, which a function of comeback does not
+  at fail/header_names_that_do_not_cross/main.cb:35:11
+   |
+35 |         _ = all.print(unsafe.Null)
+   |                 ^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `print_list` takes or returns a `va_list`, for which comeback has no type
+  at fail/header_names_that_do_not_cross/main.cb:36:11
+   |
+36 |         _ = all.print_list
+   |                 ^^^^^^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `older` is declared without its parameters
+  at fail/header_names_that_do_not_cross/main.cb:37:11
+   |
+37 |         _ = all.older()
+   |                 ^^^^^ nobody knows what it takes
+   |
+note: empty brackets behind the name of a function say nothing about its parameters in C, where `(void)` says that it takes none
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `pair_of` takes or returns a struct by value
+  at fail/header_names_that_do_not_cross/main.cb:38:11
+   |
+38 |         _ = all.pair_of(1, 2)
+   |                 ^^^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `pair_sum` takes or returns a struct by value
+  at fail/header_names_that_do_not_cross/main.cb:39:11
+   |
+39 |         _ = all.pair_sum
+   |                 ^^^^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `exactly` takes or returns a `long double`, for which comeback has no type
+  at fail/header_names_that_do_not_cross/main.cb:40:11
+   |
+40 |         _ = all.exactly(1)
+   |                 ^^^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `widest` takes or returns a `__int128`, for which comeback has no type
+  at fail/header_names_that_do_not_cross/main.cb:41:11
+   |
+41 |         _ = all.widest()
+   |                 ^^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `turned` takes or returns a `_Complex` number, for which comeback has no type
+  at fail/header_names_that_do_not_cross/main.cb:42:11
+   |
+42 |         _ = all.turned(1)
+   |                 ^^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+cb: found 29 errors; run `cb explain E1123` to read more about the first

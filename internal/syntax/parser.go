@@ -44,6 +44,9 @@ type parser struct {
 	// `G[int]` makes an optional type, where the checker says what `G` is.
 	listParens int
 	listBraces int
+	// readsC is set once the file that is parsed imports a header of C, whose names may be
+	// keywords of comeback.
+	readsC bool
 }
 
 // contextual lists the words comeback adds to Go's keywords. They are keywords only where
@@ -70,6 +73,7 @@ func Parse(file source.File, toks []Token) (Tree, []diag.Diagnostic) {
 		p.pos = 0
 		p.quiet = false
 		p.unclosed = false
+		p.readsC = false
 		p.tree.Files = append(p.tree.Files, p.parseFile())
 	}
 	if len(p.tree.Files) > 0 {
@@ -382,6 +386,12 @@ func (p *parser) expected(what string, label string) diag.Diagnostic {
 		Message: "expected " + what + ", found " + p.describe(p.tok()),
 		Primary: diag.Label{Span: p.tok().Span, Text: label},
 	}
+	if p.tok().Kind == Period && p.peek().Kind.IsKeyword() {
+		// `var x lib.map`: a type was read as far as the name of its package.
+		d.Message = "expected a name after `.`, found " + p.describe(p.peek())
+		d.Primary = diag.Label{Span: p.peek().Span, Text: "a name goes here"}
+	}
+	p.nameOfC(&d)
 	if p.tok().Kind == Tilde && len(what) >= 6 && what[:6] == "a type" {
 		// `var n ~int`: a term of a constraint where a type is read.
 		d.Notes = []string{"`~T` stands for every type whose underlying type is `T`, and is no type itself; it is written in a constraint only: in the union of an interface, or after the name of a type parameter"}
@@ -391,6 +401,33 @@ func (p *parser) expected(what string, label string) diag.Diagnostic {
 	}
 	p.partOfOr(&d)
 	return d
+}
+
+// nameOfC offers the spelling that a name of C has where the name is a keyword of comeback:
+// behind a dot, and before the colon in a composite literal.
+func (p *parser) nameOfC(d *diag.Diagnostic) {
+	if !p.readsC || p.pos == 0 {
+		return
+	}
+	name := p.tok()
+	before := p.kindAt(p.pos - 1)
+	switch {
+	case name.Kind == Period:
+		name = p.peek()
+	case before == Period:
+	case (before == LeftBrace || before == Comma) && p.peek().Kind == Colon:
+	default:
+		return
+	}
+	switch name.Kind {
+	case Chan, Defer, Fallthrough, Func, Go, Import, Interface, Map, Package, Range, Select, Type, Var:
+	default:
+		// The other keywords are keywords of C too, so nothing there has such a name.
+		return
+	}
+	word := name.Kind.String()
+	d.Notes = []string{"a name of C that is a keyword of comeback is written with a `_` behind it"}
+	d.Fixes = []diag.Fix{{Span: name.Span, Replacement: word + "_", Text: "write `" + word + "_` if a header declares `" + word + "`"}}
 }
 
 // partOfOr offers the parentheses where a part is read of what an `or` with a block gives, or that is
@@ -958,5 +995,8 @@ func (p *parser) importSpec(keyword Token, grouped bool) (int32, bool) {
 	at := p.tok()
 	p.advance()
 	path := p.add(Node{Kind: NodeString, Span: at.Span})
+	if text := p.file.Slice(at.Span); len(text) > 4 && text[len(text)-3:len(text)-1] == ".h" {
+		p.readsC = true
+	}
 	return p.add(Node{Kind: NodeImportSpec, Flag: flag, Span: p.span(start), A: name, B: path}), true
 }

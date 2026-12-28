@@ -1,0 +1,51 @@
+error[E1124]: only C makes a value of type `place.v2`
+  at fail/header_types_in_a_higher_place/main.cb:14:10
+   |
+14 |     var one place.v2
+   |             ^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C places it at a multiple of 16 bytes, and comeback at one of 8
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[place.v2]`
+
+error[E1124]: only C makes a value of type `place.int64`
+  at fail/header_types_in_a_higher_place/main.cb:15:13
+   |
+15 |     var two [2]place.int64
+   |                ^^^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C places it at a multiple of 16 bytes, and comeback at one of 8
+help: write the type of the pointer that the library hands out, `unsafe.Pointer`
+
+error[E1124]: only C makes a value of type `place.main`
+  at fail/header_types_in_a_higher_place/main.cb:16:12
+   |
+16 |     var three place.main
+   |               ^^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C places it at a multiple of 2 bytes, and comeback at one of 1
+help: write the type of the pointer that the library hands out, `unsafe.Pointer`
+
+error[E1124]: `place.v2` cannot be given for the type parameter `T` of `box`
+  at fail/header_types_in_a_higher_place/main.cb:17:15
+   |
+17 |     var four box[place.v2]
+   |                  ^^^^^^^^ only C makes a value of type `place.v2`
+   |
+note: C places it at a multiple of 16 bytes, and comeback at one of 8
+note: what is written for every type may make a value of `T`, copy one, or ask how large it is
+help: give the type of the pointer that the library hands out, `unsafe.Ptr[place.v2]`
+
+error[E0402]: `place.int64_of(1)` is of type `unsafe.Pointer`, but variable `q` is `unsafe.Ptr[place.int64]`
+  at fail/header_types_in_a_higher_place/main.cb:20:35
+   |
+20 |         var q unsafe.Ptr[place.int64] = place.int64_of(1)
+   |               ~~~~~~~~~~~~~~~~~~~~~~~ variable `q` is declared here
+   |                                         ^^^^^^^^^^^^^^^^^ expected `unsafe.Ptr[place.int64]`, found `unsafe.Pointer`
+   |
+note: a raw pointer that says what it points at can stand where an `unsafe.Pointer` is asked for; the other way round is a claim about what lies at the address, and the program writes it
+help: say that the address holds a `place.int64`
+   |
+20 |         var q unsafe.Ptr[place.int64] = unsafe.Ptr[place.int64](place.int64_of(1))
+   |                                         ++++++++++++++++++++++++                 +
+
+cb: found 5 errors; run `cb explain E1124` to read more about the first

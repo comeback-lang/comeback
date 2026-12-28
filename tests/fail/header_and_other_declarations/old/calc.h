@@ -1,0 +1,1 @@
+long thrice(long n);

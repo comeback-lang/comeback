@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/header"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -23,6 +24,11 @@ type Package struct {
 	// Held is set for a package that comes with cb and has files: `runtime`. Nobody who
 	// writes a program can change it.
 	Held bool
+	// Header is the path of a header of C, as the program writes it, whose declarations are the package,
+	// and else empty. Of says what else the header has.
+	Header string
+	Of     header.Made
+	Beside int32 // 1 and the number of the package in whose folder the header lies, or 0
 }
 
 // Import is one import of a file: At is the offset where its path is written, and
@@ -61,6 +67,11 @@ func (c *checker) setUp(packages []Package, imports []Import, target int) {
 		shown = append(shown, name)
 	}
 	c.info.Types.SetPackages(shown)
+	open := []bool{}
+	for _, p := range packages {
+		open = append(open, p.Header != "")
+	}
+	c.info.Types.SetOpen(open)
 	c.shownAll = shown
 	c.holdPackages()
 	c.offered = map[string]bool{}
@@ -442,9 +453,13 @@ func (c *checker) unusedImports() {
 			Fixes:   []diag.Fix{{Span: c.wholeLines(c.importSpan(spec)), Replacement: "", Text: "remove the import"}},
 			Help:    []string{"to import a package only for what its `init` functions do, name it `_`: `import _ " + c.text(s.B) + "`"},
 		}
-		if p.Builtin || p.Held {
-			// A package that is part of cb has no `init` function that a program could want.
+		if p.Builtin || p.Held || p.Header != "" {
+			// A package that is part of cb has no `init` function that a program could want, nor has a header.
 			d.Help = []string{}
+		}
+		if p.Header != "" {
+			d.Message = "the header `" + p.Header + "` is imported and not used"
+			d.Notes = []string{"cb asks clang for the names that the program takes from a header, and for nothing else of it"}
 		}
 		c.report(d)
 	}
@@ -515,7 +530,7 @@ func bare(name string) string {
 // hidden reports whether a field or a method of that name, declared in a package, is
 // out of reach of the package being checked.
 func (c *checker) hidden(name string, pkg int32) bool {
-	return pkg != c.at && !types.Exported(name)
+	return !c.info.Types.Reaches(c.at, name, pkg)
 }
 
 // member resolves `q.Name` for a package q of the file: the name must be one that the
@@ -525,7 +540,7 @@ func (c *checker) member(node int32, q int32) {
 	pkg := c.info.Objects[q].Imported
 	c.info.Objects[q].Used = true
 	c.info.Ref[n.A] = q
-	name := c.tree.Name(n.B)
+	name := c.nameInC(pkg, c.tree.Name(n.B))
 	obj, declared := c.scopes[c.pkgScopes[pkg]].names[name]
 	if !declared && c.unsure[q] {
 		// Two imports of the file have this name: the other one may declare it.
@@ -562,7 +577,7 @@ func (c *checker) member(node int32, q int32) {
 // with an upper case letter, and in package `c` each type of C, which has the name that C gives
 // it. Those types stand in no file; what the file of package `c` declares follows the rule.
 func (c *checker) exports(pkg int32, name string) bool {
-	if types.Exported(name) {
+	if types.Exported(name) || c.info.Packages[pkg].Header != "" {
 		return true
 	}
 	o := c.info.Objects[c.scopes[c.pkgScopes[pkg]].names[name]]
@@ -575,6 +590,10 @@ func (c *checker) notInPackage(node int32, q int32) {
 	o := c.info.Objects[q]
 	p := c.info.Packages[o.Imported]
 	name := c.tree.Name(n.B)
+	if p.Header != "" {
+		c.notInHeader(node, q)
+		return
+	}
 	if c.leftOut[c.leftKey(o.Imported, name)] {
 		// A function or a type with type parameters: reported where it is declared.
 		if g := c.gAt[c.leftKey(o.Imported, name)]; g != 0 && !types.Exported(name) {

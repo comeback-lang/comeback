@@ -417,8 +417,9 @@ func (v *verifier) operand(o Operand) types.Type {
 		case constant.String:
 			ok = T.IsString(o.Type)
 		case constant.Integer, constant.Float:
-			// The one constant of a raw pointer type is the null pointer.
-			ok = T.IsNumeric(o.Type) || (T.IsRaw(o.Type) && o.Value.Kind == constant.Integer && o.Value.I.IsZero())
+			// A constant of a raw pointer type is the null pointer, or an address that a macro of a header of C
+			// stands for.
+			ok = T.IsNumeric(o.Type) || (T.IsRaw(o.Type) && o.Value.Kind == constant.Integer && o.Value.I.Sign() >= 0)
 			if T.IsEnum(o.Type) && o.Value.Kind == constant.Integer {
 				// A closed enum has the values of its members and no other.
 				if !v.member(o.Type, o.Value) {

@@ -1,0 +1,79 @@
+error[E0219]: `shapes.struct_shape` has no field or method `widht`
+  at fail/header_name_misspelt/main.cb:9:4
+  |
+9 |     s.widht = 1
+  |       ^^^^^ nothing in `shapes.struct_shape` has this name
+  at cb:example.com/app/shapes.h:5:6
+  |
+5 | type struct_shape struct {
+  |      ~~~~~~~~~~~~ `shapes.struct_shape` is declared here
+  |
+help: a field or method with a similar name exists
+  |
+9 |     s.width = 1
+  |          ~~
+
+error[E0911]: the header `shapes.h` has no `shape`
+  at fail/header_name_misspelt/main.cb:10:15
+   |
+10 |     var t shapes.shape
+   |                  ^^^^^ C writes `struct shape`, and has nothing that is called `shape` alone
+   |
+help: write the kind before the name
+   |
+10 |     var t shapes.struct_shape
+   |                   +++++++
+
+error[E0911]: the header `shapes.h` has no `color`
+  at fail/header_name_misspelt/main.cb:11:15
+   |
+11 |     var c shapes.color = shapes.REDD
+   |                  ^^^^^ C writes `enum color`, and has nothing that is called `color` alone
+   |
+help: write the kind before the name
+   |
+11 |     var c shapes.enum_color = shapes.REDD
+   |                  +++++
+
+error[E0911]: the header `shapes.h` has no `REDD`
+  at fail/header_name_misspelt/main.cb:11:30
+   |
+11 |     var c shapes.color = shapes.REDD
+   |                                 ^^^^ nothing in the header has this name, nor in those that it includes
+   |
+help: the header has `RED`, a similar name
+   |
+11 |     var c shapes.color = shapes.REDD
+   |                                    -
+
+error[E0911]: the header `shapes.h` has no `MAX_SHAPES`
+  at fail/header_name_misspelt/main.cb:12:17
+   |
+12 |     println(shapes.MAX_SHAPES)
+   |                    ^^^^^^^^^^ nothing in the header has this name, nor in those that it includes
+   |
+help: the header has `MOST_SHAPES`, a similar name
+   |
+12 |     println(shapes.MOST_SHAPES)
+   |                     ~~~
+
+error[E0911]: the header `shapes.h` has no `shape_aera`
+  at fail/header_name_misspelt/main.cb:14:14
+   |
+14 |         _ = shapes.shape_aera(unsafe.Addr(&s))
+   |                    ^^^^^^^^^^ nothing in the header has this name, nor in those that it includes
+   |
+help: the header has `shape_area`, a similar name
+   |
+14 |         _ = shapes.shape_area(unsafe.Addr(&s))
+   |                           ~~
+
+error[E0911]: the header `shapes.h` has no `nothing_like_it`
+  at fail/header_name_misspelt/main.cb:15:14
+   |
+15 |         _ = shapes.nothing_like_it()
+   |                    ^^^^^^^^^^^^^^^ nothing in the header has this name, nor in those that it includes
+   |
+note: a name of C is written as C writes it, and that of a struct, a union or an enum with its kind before it, as in `shapes.struct_tm` for `struct tm`
+
+cb: found 7 errors; run `cb explain E0219` to read more about the first
