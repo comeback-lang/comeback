@@ -1,0 +1,20 @@
+package main
+
+type Dog struct {
+	name string
+	age  int
+}
+
+func older(p inout *(Dog?)) {
+	p.age++
+}
+
+func renamed(p shared (Dog?)) {
+	p.name = "Rex"
+}
+
+func main() {
+	p := new(Dog?(Dog{"Rex", 1}))
+	older(&p)
+	renamed(shared(Dog?(Dog{"Max", 2})))
+}

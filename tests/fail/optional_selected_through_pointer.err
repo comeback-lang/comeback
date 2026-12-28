@@ -1,0 +1,16 @@
+error[E0502]: `p.Name` reads from `*p`, which may be absent
+  at fail/optional_selected_through_pointer.cb:15:9
+   |
+14 | func called(p sink *(Dog?)) string? {
+   |             ~ `p` is declared here, as a `*(Dog?)`
+15 |     return p.Name()
+   |            ^ `*p` is a `Dog?`: a `Dog`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `(*p) or { ... }` gives a value to use in its place, and `if v := *p { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+15 |     return ((*p) or return).Name()
+   |            +++ ++++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

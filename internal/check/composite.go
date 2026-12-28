@@ -137,7 +137,7 @@ func (c *checker) selector(node int32) operand {
 	if c.wraps(x.typ) && !(sel.Kind == types.MethodSel && len(sel.Path) == 0) {
 		// A named optional or result type may have methods of its own, and those are
 		// called on the value as it is. Everything else is read from what it holds.
-		c.mayBeAbsent(x, "`"+c.text(node)+"` reads from `"+c.text(n.A)+"`, which "+c.lost(x.typ), true)
+		c.mayBeAbsent(x, "`"+c.text(node)+"` reads from `"+c.absentText(x, c.text(n.A), false)+"`, which "+c.lost(x.typ), true)
 		return invalid()
 	}
 	switch {

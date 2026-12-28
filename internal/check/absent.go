@@ -530,6 +530,9 @@ func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
 	case syntax.NodeIdent:
 		if obj := c.info.Ref[inner]; obj != 0 && c.info.Objects[obj].Ident != 0 {
 			o := c.info.Objects[obj]
+			if T := &c.info.Types; o.Type != t && T.Points(o.Type) {
+				name = c.a(o.Type) // `p` in `p.Name()`, where it is `*p` that may be missing
+			}
 			d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here, as " + name})
 		}
 	case syntax.NodeCall:
@@ -573,7 +576,7 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		c.changesAbsent(x, headline)
 		return
 	}
-	text, written := c.beforeOr(x.node, c.text(x.node)), c.beforeOr(x.node, c.tree.Text(x.node))
+	text, written := c.absentText(x, c.text(x.node), true), c.absentText(x, c.tree.Text(x.node), true)
 	d := c.absentValue(x, headline)
 	failing := c.info.Types.Under(x.typ) == types.KindResult
 	leaves := c.orReturn(0, x, true)
@@ -610,7 +613,7 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		}
 	}
 	if c.inside(x.typ) != types.Invalid {
-		tested := c.text(x.node)
+		tested := c.absentText(x, c.text(x.node), false)
 		if c.isBorrow(x.node) && c.tree.Node(c.strip(c.operandOf(x.node))).Kind == syntax.NodeCall {
 			tested = c.text(c.operandOf(x.node)) // what a call returns is held by the test itself
 		}
@@ -630,6 +633,9 @@ func (c *checker) absentValue(x operand, headline string) diag.Diagnostic {
 		Message: headline,
 		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
 	}
+	if c.selectedThrough(x) {
+		d.Primary.Text = "`" + c.absentText(x, c.text(x.node), false) + "` is " + c.a(x.typ) + ": " + c.holds(x.typ)
+	}
 	c.origin(&d, x.node, x.typ)
 	if c.info.Types.Under(x.typ) == types.KindResult {
 		d.Notes = append(d.Notes, "a result is handled before its value is used: the program says what happens when it holds an error")
@@ -639,13 +645,49 @@ func (c *checker) absentValue(x operand, headline string) diag.Diagnostic {
 	return d
 }
 
+// absentText returns what may be missing as the program would write it, from the text of the
+// expression, and with or set as it is written before an `or`. That is the expression, and
+// with a `*` where a field or a method was selected through a pointer: in `p.Name()` for a `p`
+// of the type `*(Dog?)` it is `*p` that may be missing, and `p` is always there.
+func (c *checker) absentText(x operand, text string, or bool) string {
+	switch {
+	case c.selectedThrough(x):
+		return pick(or, "(*"+text+")", "*"+text)
+	case or:
+		return c.beforeOr(x.node, text)
+	}
+	return text
+}
+
+// selectedThrough reports whether an operand is what the pointer, or the shared value, at its
+// node leads to.
+func (c *checker) selectedThrough(x operand) bool {
+	T := &c.info.Types
+	t := c.info.TypeOf[c.strip(x.node)]
+	return t != types.Invalid && t != x.typ && T.Points(t) && T.Elem(T.Underlying(t)) == x.typ
+}
+
+// sharedAbove is sharedOn for an operand: the shared value that it is reached through, which
+// is the one at its node where a field or a method was selected through that.
+func (c *checker) sharedAbove(x operand) int32 {
+	if at := c.strip(x.node); c.selectedThrough(x) && c.info.Types.IsShared(c.info.TypeOf[at]) {
+		return at
+	}
+	return c.sharedOn(x.node)
+}
+
 // beforeOr returns an expression as it is written before an `or`, from its text. An `or`
 // binds tighter than the prefix operators, but for the `<-` and the `&` that it handles, and
 // tighter than all others: `(*p) or return`, and `&(*p) or return` for a borrow of the same.
 // What follows an `or return` is the value that it returns, which it does not take, so that
-// is put in parentheses as well.
+// is put in parentheses as well. A borrow has none around it: `(&x) or return` borrows
+// nothing.
 func (c *checker) beforeOr(node int32, text string) string {
 	n := c.tree.Node(node)
+	for n.Kind == syntax.NodeParen && c.isBorrow(node) && strings.HasPrefix(text, "(") && strings.HasSuffix(text, ")") {
+		node, text = n.A, strings.TrimSpace(text[1:len(text)-1])
+		n = c.tree.Node(node)
+	}
 	switch {
 	case n.Kind == syntax.NodeUnary && n.Op == syntax.And:
 		of := c.tree.Node(n.A)
@@ -715,7 +757,7 @@ func (c *checker) borrowFirst(x operand, leaves bool, enclosed bool, taken bool)
 	if ok, _ := c.movable(x); ok {
 		return none
 	}
-	name, place, first := c.spare("v", "found"), c.text(x.node), ""
+	name, place, first := c.spare("v", "found"), c.absentText(x, c.text(x.node), false), ""
 	if declared, part, ok := c.keptFirst(x); ok {
 		place, first = part, "after `"+declared+"`, "
 	}
@@ -782,7 +824,7 @@ func (c *checker) changedThrough(x operand) bool {
 	if c.tree.Node(at).Kind != syntax.NodeIdent || c.inside(x.typ) == types.Invalid {
 		return false
 	}
-	sealed := c.sharedOn(x.node) != 0 || c.sealed(c.rootOf(x.node), x.node)
+	sealed := c.sharedAbove(x) != 0 || c.sealed(c.rootOf(x.node), x.node)
 	kept := sealed || T.IsCopy(x.typ)
 	for _, n := range c.tree.Nodes {
 		switch {
@@ -866,7 +908,7 @@ func (c *checker) changesAbsent(x operand, headline string, more ...string) {
 	d := c.absentValue(x, headline)
 	leaves := c.orReturn(0, x, true)
 	d.Help = c.changeFirst(x, leaves)
-	if u, ok := c.declaredFrom(x); ok && leaves && c.sharedOn(x.node) == 0 && !c.sealed(c.rootOf(x.node), x.node) {
+	if u, ok := c.declaredFrom(x); ok && leaves && c.sharedAbove(x) == 0 && !c.sealed(c.rootOf(x.node), x.node) {
 		u.moved = true
 		if c.borrowsValue(u.value) {
 			u.held = len(d.Help)
@@ -881,12 +923,12 @@ func (c *checker) changesAbsent(x operand, headline string, more ...string) {
 // is borrowed first, or what keeps it from being changed at all. leaves says that `or return`
 // may stand here.
 func (c *checker) changeFirst(x operand, leaves bool) []string {
-	text, name := c.text(x.node), c.spare("v", "found")
+	text, name := c.absentText(x, c.text(x.node), false), c.spare("v", "found")
 	if x.mode != modeVar && x.mode != modeMapEntry && !x.place {
-		return []string{"store the value in a variable, and change that: `" + name + " := " + c.beforeOr(x.node, text) + " or " + pick(leaves, "return", "{ ... }") + "`"}
+		return []string{"store the value in a variable, and change that: `" + name + " := " + c.absentText(x, c.text(x.node), true) + " or " + pick(leaves, "return", "{ ... }") + "`"}
 	}
 	root := c.rootOf(x.node)
-	if by := c.sharedOn(x.node); by != 0 {
+	if by := c.sharedAbove(x); by != 0 {
 		_, help := c.sharedNotes(by)
 		return help
 	}

@@ -1,0 +1,13 @@
+package main
+
+// The parentheses go, for `(&start) or return` borrows nothing.
+
+func next(start inout int?) int? {
+	n := (&start)
+	return n + 1
+}
+
+func main() {
+	var n int? = 1
+	println(next(&n) or { 0 })
+}

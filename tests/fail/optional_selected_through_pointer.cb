@@ -1,0 +1,20 @@
+package main
+
+// The pointer is always there: what may be missing is the value that it owns.
+
+type Dog struct {
+	name string
+	toys []string
+}
+
+func (d Dog) Name() string {
+	return d.name
+}
+
+func called(p sink *(Dog?)) string? {
+	return p.Name()
+}
+
+func main() {
+	println(called(new(Dog?(Dog{"Rex", []string{}}))) or { "" })
+}

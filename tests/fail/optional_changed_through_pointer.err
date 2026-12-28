@@ -1,0 +1,25 @@
+error[E0502]: `p.age` reads from `*p`, which may be absent
+  at fail/optional_changed_through_pointer.cb:9:2
+  |
+8 | func older(p inout *(Dog?)) {
+  |            ~ `p` is declared here, as a `*(Dog?)`
+9 |     p.age++
+  |     ^ `*p` is a `Dog?`: a `Dog`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &(*p) or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &*p { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `p.name` reads from `*p`, which may be absent
+  at fail/optional_changed_through_pointer.cb:13:2
+   |
+12 | func renamed(p shared (Dog?)) {
+   |              ~ `p` is declared here, as a `shared (Dog?)`
+13 |     p.name = "Rex"
+   |     ^ `*p` is a `Dog?`: a `Dog`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change a copy of your own, make it first: `mine := *p`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first
