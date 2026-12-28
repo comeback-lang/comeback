@@ -4,7 +4,7 @@ error[E1102]: a parameter of the `extern` function `one` cannot have the type `R
 12 | extern func one(r Row) c.int
    |                   ^^^ a view refers to values of comeback, and is not passed to C
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare the parameters that the C function takes, and pass what the fields of a view hold, one at a time
 
 error[E1102]: a parameter of the `extern` function `many` cannot have the type `[]Row`
@@ -13,7 +13,7 @@ error[E1102]: a parameter of the `extern` function `many` cannot have the type `
 14 | extern func many(r []Row) c.int
    |                    ^^^^^ the views in a `[]Row` refer to values of comeback, and are not passed to C
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare the parameters that the C function takes, and pass what the fields of a view hold, one at a time
 
 error[E1102]: a parameter of the `extern` function `four` cannot have the type `[4]Row`
@@ -22,7 +22,7 @@ error[E1102]: a parameter of the `extern` function `four` cannot have the type `
 16 | extern func four(r [4]Row) c.int
    |                    ^^^^^^ the views in a `[4]Row` refer to values of comeback, and are not passed to C
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare the parameters that the C function takes, and pass what the fields of a view hold, one at a time
 
 error[E1102]: the result of the `extern` function `next` cannot have the type `Row`
@@ -31,7 +31,7 @@ error[E1102]: the result of the `extern` function `next` cannot have the type `R
 18 | extern func next() Row
    |                    ^^^ a view refers to values of comeback, and C makes none
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare the type that the C function returns, and make the view in the function around the call, from what that function is lent
 
 error[E1102]: the result of the `extern` function `all` cannot have the type `[]Row`
@@ -40,7 +40,7 @@ error[E1102]: the result of the `extern` function `all` cannot have the type `[]
 20 | extern func all() []Row
    |                   ^^^^^ a view refers to values of comeback, and C makes none
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare the type that the C function returns, and make the view in the function around the call, from what that function is lent
 
 cb: found 5 errors; run `cb explain E1102` to read more about the first

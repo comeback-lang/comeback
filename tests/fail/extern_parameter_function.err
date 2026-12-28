@@ -4,7 +4,7 @@ error[E1102]: a parameter of the `extern` function `atexit` cannot have the type
 5 | extern func atexit(f func()) c.int
   |                      ^^^^^^ a function value of comeback is not a function pointer of C
   |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 note: a function value holds what it captured beside its code and is called in comeback's own way: C could not call it
 help: a pointer to a function of C is of type `c.Func[func()]`: a function that is declared with `extern func` is a value of that type by its name
 

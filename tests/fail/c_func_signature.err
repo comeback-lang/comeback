@@ -46,7 +46,7 @@ error[E1102]: a parameter of `c.Func` cannot have the type `int`
 15 |     f c.Func[func(int, string) bool]
    |                   ^^^ `int` has 64 bits in comeback, and `int` has 32 in C
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: write `c.int` where the C declaration says `int`, `c.size_t` where it says `size_t`, and `int64` where it says `int64_t`
 
 error[E1102]: a parameter of `c.Func` cannot have the type `string`
@@ -55,18 +55,9 @@ error[E1102]: a parameter of `c.Func` cannot have the type `string`
 15 |     f c.Func[func(int, string) bool]
    |                        ^^^^^^ a string of comeback is bytes with a length, and C reads up to a byte that is 0
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare `unsafe.Ptr[c.char]`: `text := c.NewText(s) or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
 help: a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `unsafe.StringData(s)` and `len(s)`
-
-error[E1102]: the result of `c.Func` cannot have the type `bool`
-  at fail/c_func_signature.cb:15:29
-   |
-15 |     f c.Func[func(int, string) bool]
-   |                                ^^^^ a `bool` of comeback is not promised to be what C calls `bool`
-   |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
-help: write `uint8` where the C declaration says `bool` or `_Bool`, and `c.int` where it says `int`, as most of the C library does; compare the number with 0
 
 error[E1103]: a parameter of `c.Func` cannot be `inout`
   at fail/c_func_signature.cb:16:18
@@ -115,7 +106,7 @@ error[E1102]: a parameter of `c.Func` cannot have the type `int`
 19 |     j c.Func[func(a, b c.int, n int)]
    |                                 ^^^ `int` has 64 bits in comeback, and `int` has 32 in C
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: write `c.int` where the C declaration says `int`, `c.size_t` where it says `size_t`, and `int64` where it says `int64_t`
 
 error[E1102]: a parameter of `c.Func` cannot have the type `func(c.int)`
@@ -124,7 +115,7 @@ error[E1102]: a parameter of `c.Func` cannot have the type `func(c.int)`
 20 |     k c.Func[func(func(c.int))]
    |                   ^^^^^^^^^^^ a function value of comeback is not a function pointer of C
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 note: a function value holds what it captured beside its code and is called in comeback's own way: C could not call it
 help: a pointer to a function of C is of type `c.Func[func(c.int)]`: a function that is declared with `extern func` is a value of that type by its name
 
@@ -134,7 +125,7 @@ error[E1102]: a parameter of `c.Func` cannot have the type `[]byte`
 21 |     l c.Func[func(c.Func[func([]byte)])]
    |                               ^^^^^^ a slice is a pointer, a length and a capacity, and C has no such value
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare two parameters, `unsafe.Ptr[byte]` and `c.size_t`, and pass `unsafe.SliceData(&xs)` and `c.size_t(len(xs))`
 
 error[E1102]: a parameter of `c.Func` cannot have the type `T`
@@ -143,7 +134,7 @@ error[E1102]: a parameter of `c.Func` cannot have the type `T`
 24 | func call[T any](f c.Func[func(T)], x T) {
    |                                ^ a type parameter stands for types that C does not have
    |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: write the signature with the types that the C function has, and take the `c.Func` itself for a type parameter where any will do, as in `func same[F comparable](f F)`
 
 error[E1102]: the result of `c.Func` cannot have the type `unsafe.Ptr[T]`
@@ -155,4 +146,4 @@ error[E1102]: the result of `c.Func` cannot have the type `unsafe.Ptr[T]`
 note: a function of C has one signature, and what lies behind a pointer there is of one type
 help: where the C function takes a pointer to anything, write `unsafe.Pointer`, and convert the pointer that is passed
 
-cb: found 16 errors; run `cb explain E1102` to read more about the first
+cb: found 15 errors; run `cb explain E1102` to read more about the first

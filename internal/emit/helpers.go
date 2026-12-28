@@ -203,6 +203,9 @@ func (e *emitter) hashAt(t types.Type, at string, h string) string {
 	}
 	word := e.def("load " + ty + ", ptr " + at)
 	switch {
+	case e.kind(t) == types.KindBool:
+		// What is equal hashes alike (see compare).
+		word = e.def("zext i1 " + e.def("icmp ne i8 "+word+", 0") + " to i64")
 	case ty == "ptr":
 		// A raw pointer hashes as the address it is.
 		word = e.def("ptrtoint ptr " + word + " to i64")

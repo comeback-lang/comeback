@@ -6706,13 +6706,13 @@ sides:
     the types of package c       c.int, c.long, c.size_t, c.char, c.double, ...
     raw pointers                 unsafe.Ptr[T], unsafe.Pointer
     pointers to functions of C   c.Func[func(c.int) c.int], for int (*)(int)
+    bool                         for bool and _Bool; most of the C library says int
     numbers of a fixed width     int8 to int64, uint8 to uint64, float32, float64
 
 Everything else is refused, each with what to write in its place.
 
     int, uint         64 bits in comeback, 32 in C: c.int, c.uint, or c.size_t for a size
     uintptr           64 bits in comeback on every target: c.uintptr_t, or uint64
-    bool              uint8 where C says bool, c.int where it says int
     a string          unsafe.Ptr[c.char]: c.NewText makes a copy for C, which ends in a
                       zero byte, and c.String copies a text of C into a string
     a slice           its data pointer and its length, as two parameters

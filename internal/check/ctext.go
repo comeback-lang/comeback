@@ -123,7 +123,7 @@ func (c *checker) textConverted(d *diag.Diagnostic, arg int32, from types.Type, 
 var fixedInC = map[string]string{
 	"int8_t": "int8", "int16_t": "int16", "int32_t": "int32", "int64_t": "int64",
 	"uint8_t": "uint8", "uint16_t": "uint16", "uint32_t": "uint32", "uint64_t": "uint64",
-	"float32_t": "float32", "float64_t": "float64", "bool": "uint8", "_Bool": "uint8",
+	"float32_t": "float32", "float64_t": "float64", "bool": "bool", "_Bool": "bool",
 }
 
 // exportedByC reports whether package `c` exports a name, or one that a program used to cgo looks for
@@ -178,12 +178,10 @@ func (c *checker) notInC(d *diag.Diagnostic, name string, at source.Span, whole 
 		return true
 	}
 	if own := fixedInC[name]; own != "" {
-		if own == "uint8" && name != "uint8_t" {
-			d.Notes = []string{"C has one byte for a `bool`, which a number of comeback holds: 0 is false, and any other is true"}
-			d.Help = []string{"write `uint8` in the signature of the function, pass 1 or 0, and compare what comes back with 0"}
-			return true
-		}
 		d.Notes = []string{"the types of C whose width their name fixes are types of comeback, under its own names"}
+		if own == "bool" {
+			d.Notes = []string{"the `bool` of C is that of comeback: one byte, where 0 is false and any other is true"}
+		}
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: whole.Start, End: at.End}, Replacement: own, Text: "write `" + own + "`"}}
 		return true
 	}

@@ -4,7 +4,7 @@ error[E1102]: the result of the `extern` function `getenv` cannot have the type 
 8 | extern func getenv(name unsafe.Ptr[c.char]) string
   |                                             ^^^^^^ a string of comeback is bytes with a length, and C reads up to a byte that is 0
   |
-note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
 help: declare `unsafe.Ptr[c.char]`: `c.String(p)` copies the text up to its zero byte, and returns a `string?`, which is none where the pointer is null
 
 cb: found 1 error; run `cb explain E1102` to read more about it

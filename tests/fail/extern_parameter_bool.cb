@@ -1,9 +1,0 @@
-package main
-
-extern func setflag(on bool)
-
-func main() {
-	unsafe {
-		setflag(true)
-	}
-}

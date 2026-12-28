@@ -1,0 +1,39 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Flag bool
+
+type State struct {
+	N   c.int
+	On  bool
+	Off bool
+}
+
+extern func both(a bool, b Flag) bool
+
+extern func priced(a bool) c.int
+
+extern func spoil(s unsafe.Ptr[State])
+
+// A `bool` crosses in both directions, by value and in a struct, and a byte that C
+// wrote is true for every number but 0: where it is a condition, where it is compared,
+// as the key of a map, and where C takes it again.
+func main() {
+	seen := map[bool]int{true: 1}
+	var s State
+	unsafe {
+		println(both(true, true), both(true, false), both(true, true) == true)
+		spoil(unsafe.Addr(&s))
+		off := !s.On
+		println(int(priced(s.On)), int(priced(off)), int(priced(s.On && !off)))
+	}
+	println(int(s.N), s.On, s.Off, !s.On, s.On == true, s.On != true, s.On && !s.Off)
+	println(s == State{N: 7, On: true}, seen[s.On] or { 0 }, seen[s.Off] or { 0 })
+	if s.On {
+		println("on")
+	}
+}

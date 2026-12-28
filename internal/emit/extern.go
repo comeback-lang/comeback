@@ -120,7 +120,12 @@ func (e *emitter) extern(s mir.Stmt) {
 	args := []string{}
 	for i := first; i < len(e.f.Params); i++ {
 		param := e.f.Params[i]
-		args = append(args, f.params[i-first]+" "+e.value(mir.Copy(mir.LocalPlace(param), e.f.Locals[param].Type)))
+		v := e.value(mir.Copy(mir.LocalPlace(param), e.f.Locals[param].Type))
+		if e.kind(e.f.Locals[param].Type) == types.KindBool {
+			// C counts on 0 or 1, and the byte may be one that C wrote as something else.
+			v = e.truth(e.def("icmp ne i8 " + v + ", 0"))
+		}
+		args = append(args, f.params[i-first]+" "+v)
 	}
 	call := "call " + f.returns + " " + name + "(" + strings.Join(args, ", ") + ")" + ends
 	if f.result.IR == "void" {

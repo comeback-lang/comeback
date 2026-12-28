@@ -38,8 +38,11 @@ error[E0911]: package `c` has no `bool`
 9 |     e := c.bool(true)
   |            ^^^^ `c` exports nothing with this name
   |
-note: C has one byte for a `bool`, which a number of comeback holds: 0 is false, and any other is true
-help: write `uint8` in the signature of the function, pass 1 or 0, and compare what comes back with 0
+note: the `bool` of C is that of comeback: one byte, where 0 is false and any other is true
+help: write `bool`
+  |
+9 |     e := c.bool(true)
+  |          --
 
 error[E0911]: package `c` has no `puts`
   at fail/c_name_misspelt.cb:10:9

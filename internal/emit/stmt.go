@@ -177,7 +177,8 @@ func (e *emitter) assign(s mir.Stmt) {
 		ty := e.ty(dt)
 		switch {
 		case s.Op == mir.OpNot:
-			set(e.def("xor i8 " + x + ", 1"))
+			// A byte that C wrote is true for every number but 0.
+			set(e.truth(e.def("icmp eq i8 " + x + ", 0")))
 		case s.Op == mir.OpCompl:
 			set(e.def("xor " + ty + " " + x + ", -1"))
 		case e.isFloat(dt):
@@ -542,6 +543,9 @@ func (e *emitter) compare(op mir.Op, t types.Type, x string, y string) string {
 		return e.def("icmp s" + intCompare[op] + " i32 " + order + ", 0")
 	case e.isFloat(t):
 		return e.def("fcmp " + floatCompare[op] + " " + ty + " " + x + ", " + y)
+	case e.kind(t) == types.KindBool:
+		// A byte that C wrote is true for every number but 0.
+		return e.def("icmp " + intCompare[op] + " i1 " + e.def("icmp ne i8 "+x+", 0") + ", " + e.def("icmp ne i8 "+y+", 0"))
 	}
 	cond := intCompare[op]
 	if op != mir.OpEq && op != mir.OpNe {

@@ -93,7 +93,7 @@ func TestVerifyHoldsAFunctionOfCToItsForm(t *testing.T) {
 		{"a parameter that C has not", func(p *Program) { p.Funcs[0].Locals[0].Type = types.Int }, "parameter 1 of the function abs of C is no value that C has"},
 		{"a string parameter", func(p *Program) { p.Funcs[0].Locals[0].Type = types.String }, "parameter 1 of the function abs of C is no value that C has"},
 		{"a parameter that is lent", func(p *Program) { p.Funcs[0].Locals[0].Ref = true }, "parameter 1 of the function abs of C is no value that C has"},
-		{"a result that C has not", func(p *Program) { p.Funcs[0].Locals[1].Type = types.Bool }, "the result of the function abs of C is no value that C has, or goes elsewhere"},
+		{"a result that C has not", func(p *Program) { p.Funcs[0].Locals[1].Type = types.Int }, "the result of the function abs of C is no value that C has, or goes elsewhere"},
 		{"the result goes to the parameter", func(p *Program) { p.Funcs[0].Blocks[0].Stmts[0].Dest = LocalPlace(0) }, "the result of the function abs of C is no value that C has, or goes elsewhere"},
 		{"the result goes to no local", func(p *Program) { p.Funcs[0].Blocks[0].Stmts[0].Dest = LocalPlace(9) }, "the result of the function abs of C goes to something that is no local"},
 		{"several results", func(p *Program) { p.Funcs[0].Results = []int32{1, 1} }, "a function declared for the function abs of C with captures or several results"},

@@ -30,8 +30,8 @@ func (v CValue) Text() string {
 
 // CValueOf returns how a value of type x is passed to a function of C, and whether C
 // has such a value at all. The types that pass are those an `extern` signature may
-// name: a raw pointer, and a number whose width its name fixes, which the types of
-// package `c` are on each target. `int`, `uint` and `uintptr` do not pass: their width
+// name: a raw pointer, a `bool`, which is a byte that is 0 or 1 in C too, and a number
+// whose width its name fixes, which the types of package `c` are on each target. `int`, `uint` and `uintptr` do not pass: their width
 // is comeback's, and no type of C is promised to have it. C's `uintptr_t` is
 // `c.uintptr_t`.
 func (t Table) CValueOf(x Type) (CValue, bool) {
@@ -42,6 +42,8 @@ func (t Table) CValueOf(x Type) (CValue, bool) {
 		return CValue{IR: "ptr"}, true
 	}
 	switch t.Under(x) {
+	case KindBool:
+		return CValue{IR: "i8", Extend: "zeroext"}, true
 	case KindFloat32:
 		return CValue{IR: "float"}, true
 	case KindFloat64:
