@@ -1,0 +1,31 @@
+turns
+  end
+  closed turn!
+  freed turn!
+  after turn! 2 3
+  closed turn!
+  freed turn!
+  after turn! 1 2
+  closed turn!
+  freed turn!
+  after turn! 0 1
+on the spot
+  closed spot!
+  freed spot!
+  after spot! 2
+  got 1
+  closed spot!
+  freed spot!
+  after spot! 2
+  got 3
+wrapped
+  the rest b!
+  freed b!
+  end
+  closed a!
+  freed a!
+  after a! 10 5
+changed
+  then 1 now 7
+  closed changed!
+  freed changed!

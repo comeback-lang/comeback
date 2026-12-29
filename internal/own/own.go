@@ -395,6 +395,8 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		}
 	}
 	slot, value, by := false, "", ""
+	itself := false     // a deferred literal takes it over, whose variable may end before the function does
+	waits := deferral{} // the deferred call that took it over
 	if move.stmt >= 0 {
 		// A function literal that is called at most once takes over what its body gives away.
 		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && !s.Dest.Global && c.f.Locals[s.Dest.Root].Slot {
@@ -405,6 +407,14 @@ func (c *checker) noValue(facts Facts, pr problem) {
 				label.Text = "`" + goneName + "` is given away here, by a method value that takes it over"
 				if value != "" {
 					label.Text = "`" + goneName + "` is given away here: the method value `" + value + "` takes it over"
+				}
+			}
+			if on, ok := c.waitsWith(s.Dest.Root); ok {
+				waits = deferral{by: on, is: true}
+			}
+			if waits.is && slot {
+				if _, itself = c.literalOf(waits.by, s.Dest.Root); itself {
+					label.Text = "the literal gives `" + goneName + "` away here, so the deferred call takes it over at the `defer` statement"
 				}
 			}
 		}
@@ -432,10 +442,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	}
 	// The value went into a deferred call, which takes it where the `defer` statement
 	// stands and not where the call runs.
-	deferred := false
 	if move.stmt >= 0 && !consumed && !goneHeld {
 		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer {
-			deferred = true
+			waits = deferral{by: s, is: true, plain: true}
 			label.Text = "`" + goneName + "` is given to the deferred call here, which holds it until the function returns"
 		}
 	}
@@ -478,7 +487,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	if started || ships {
 		d.Notes = append(d.Notes, diag.GoGives)
 	}
-	if slot {
+	if itself {
+		d.Notes = append(d.Notes, "a deferred call runs when the function returns, and the block that declares `"+c.f.Locals[gone.Root].Name+"` may end before that: the call then owns what its literal gives away, from the `defer` statement on")
+	} else if slot {
 		d.Notes = append(d.Notes, "a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not")
 	}
 	if by != "" && !started && !ships {
@@ -504,6 +515,8 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or `none` to end the loop"}
 	case again && (started || ships):
 		d.Help = c.forGoroutine(goneName, t, as, changes, c.isParam(pr.place))
+	case again && waits.is && !waits.plain:
+		d.Help = []string{"defer the call once, outside of the loop"}
 	case again:
 		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or move it once, outside the loop"}
 	case !goneHeld && whole && whileThere(c.header(move.span)):
@@ -519,6 +532,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			d.Related = append(d.Related, diag.Label{Span: all, Text: "another deferred function literal names all of `" + usedName + "`"})
 			d.Notes = append(d.Notes, goesWhole)
 			d.Help = []string{"name the fields of `" + usedName + "` in the other function literal as well, in place of `" + usedName + "`"}
+		} else if waits.is {
+			d.Help = []string{"the parts of `" + usedName + "` that were not moved can still be used by name"}
+			c.afterDefer(&d, pr, move, waits, itself, usedName, goneName)
 		}
 	case started || ships:
 		d.Help = c.forGoroutine(goneName, t, as, changes, c.isParam(pr.place))
@@ -565,8 +581,8 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		}
 		if consumed {
 			d.Help = append(d.Help, "a method that an interface lists as `sink` takes over the value it is called on, so the call is the last use of `"+goneName+"`: read what is needed from `"+goneName+"` before `"+method+"` is called")
-		} else if deferred {
-			d.Help = append(d.Help, "a deferred call that takes a value over takes it where the `defer` statement stands, and runs when the function returns: make the call where `"+goneName+"` is last used, without `defer`, or use `"+goneName+"` before the `defer` statement")
+		} else if waits.is {
+			c.afterDefer(&d, pr, move, waits, itself, goneName, goneName)
 		} else if kind := c.f.Blocks[move.block].Term.Kind; move.stmt < 0 && (kind == mir.TermCall || kind == mir.TermCallMethod || kind == mir.TermCallValue) {
 			d.Help = append(d.Help, "a function that only reads a value borrows it: a parameter without `sink` leaves `"+goneName+"` with its caller")
 		} else if pr.how == howRead && c.isResult(gone.Root) && returning(c.p.File, move.span) && pr.span.Start > move.span.Start && c.p.File.LineOf(pr.span.Start) == c.p.File.LineOf(move.span.Start) {

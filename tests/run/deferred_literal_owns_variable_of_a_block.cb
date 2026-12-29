@@ -1,0 +1,200 @@
+package main
+
+// A deferred literal that gives away a variable of a block which ends before the function does
+// takes it over where the `defer` statement stands: at every turn of a loop, in a branch and in a
+// case. Each deferred call owns what its literal took over, and the last one runs first. What is
+// declared around the block is still used where it is.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f sink File) Close() { println("  closed", f.name, len(f.rows)) }
+
+func (f sink File) Flush(fails bool) (! string) {
+	if fails { return "full" }
+	println("  flushed", f.name)
+}
+
+func open(name string, n int) File {
+	f := File{name: name, rows: []int{}}
+	for i := range n { f.rows = append(f.rows, i) }
+	return f
+}
+
+func turns(names []string) {
+	println("turns")
+	count := 0
+	for i := range names {
+		f := open(names[i], i)
+		f.rows = append(f.rows, 9)
+		defer func() {
+			f.Close()
+			count++
+			println("  count", count)
+		}()
+		count += 10
+	}
+	println("  end", count)
+}
+
+func someTurns(names []string, stop int) {
+	println("some turns", stop)
+	for i := range names {
+		f := open(names[i], 0)
+		if i%2 == 1 { continue }
+		defer func() { f.Close() }()
+		if i == stop { break }
+	}
+	for i := 0; i < 2; i++ {
+		f := open("three clauses", i)
+		if i == stop { return }
+		defer func() { f.Close() }()
+	}
+	println("  end")
+}
+
+func branch(n int) {
+	println("branch", n)
+	if f := open("condition", n); n > 0 {
+		defer func() { f.Close() }()
+	} else {
+		println("  not taken over", f.name)
+	}
+	{
+		f := open("block", n)
+		defer func() { func() { f.Close() }() }()
+	}
+	println("  end")
+}
+
+// Where the function returns in the block, the variable stays usable until then.
+func returns(n int) {
+	println("returns", n)
+	for i := range 3 {
+		f := open("turn", i)
+		if i == n {
+			defer func() { f.Close() }()
+			f.rows = append(f.rows, 7)
+			println("  still here", f.name, len(f.rows))
+			return
+		}
+	}
+}
+
+func handles() {
+	println("handles")
+	for i := range 2 {
+		f := open([]string{"works", "fails"}[i], i)
+		fails := f.name == "fails"
+		defer func(fails bool) {
+			f.Flush(fails) or err { println("  not flushed:", err) }
+		}(fails)
+	}
+}
+
+type Pair struct {
+	a File
+	b File
+	n int
+}
+
+// Only the field goes to the call, and the rest is freed with the turn.
+func fields() {
+	println("fields")
+	for i := range 2 {
+		p := Pair{a: open("a", i), b: open("b", i), n: i}
+		defer func() { p.a.Close() }()
+		p.n += 5
+		println("  left", p.b.name, p.n)
+	}
+	println("  end")
+}
+
+// Each literal has a variable of its own, and what one of them gives away on one of its ways only is
+// freed by it on the others.
+func several() {
+	println("several")
+	for i := range 2 {
+		f := open("f", i)
+		g := open("g", i)
+		way := i
+		defer func(way int) {
+			if way == 0 { g.Close() }
+		}(way)
+		defer func() { f.Close() }()
+	}
+	println("  end")
+}
+
+func inner(n int) {
+	println("inner")
+	for i := range 2 {
+		f := open("outer turn", i)
+		for j := range 3 {
+			g := open("inner turn", j)
+			if j == 2 { break }
+			defer func() { g.Close() }()
+			if j == n {
+				defer func() { f.Close() }()
+				break
+			}
+		}
+	}
+	println("  end")
+}
+
+type Shape interface { File | Pair }
+
+func cases(shapes sink []Shape) {
+	println("cases")
+	for len(shapes) > 0 {
+		switch s := pop(&shapes) or { return }; v := s.(type) {
+		case File:
+			defer func() { v.Close() }()
+		case Pair:
+			defer func() { v.b.Close() }()
+			println("  a pair", v.a.name)
+		}
+	}
+	println("  end")
+}
+
+func each[T any](xs sink []T, use func(x sink T)) {
+	for len(xs) > 0 {
+		x := pop(&xs) or { return }
+		defer func() { use(x) }()
+	}
+	println("  end")
+}
+
+func main() {
+	turns([]string{"a", "b", "c"})
+	someTurns([]string{"a", "b", "c", "d"}, 1)
+	someTurns([]string{"a", "b", "c", "d"}, 2)
+	branch(0)
+	branch(1)
+	returns(1)
+	returns(5)
+	handles()
+	fields()
+	several()
+	inner(0)
+	inner(7)
+	cases([]Shape{open("last", 1), Pair{a: open("a", 1), b: open("b", 2), n: 3}, open("first", 3)})
+	println("each")
+	each([]File{open("x", 1), open("y", 2)}, func(f sink File) { f.Close() })
+	each([]string{"x", "y"}, func(s sink string) { println("  given", s) })
+	func() {
+		println("in a literal")
+		for i := range 2 {
+			f := open("literal", i)
+			defer func() { f.Close() }()
+		}
+		println("  end")
+	}()
+	println("main")
+}

@@ -116,6 +116,58 @@ func (c *checker) changedBy(s mir.Stmt, gone mir.Place) bool {
 	return false
 }
 
+// waitsWith returns the `defer` statement whose call owns what a literal took over in a slot.
+func (c *checker) waitsWith(slot int32) (mir.Stmt, bool) {
+	for _, b := range c.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer {
+				continue
+			}
+			for _, arg := range s.Args {
+				if arg.Kind == mir.OperandMove && whole(arg) == slot {
+					return s, true
+				}
+			}
+		}
+	}
+	return mir.Stmt{}, false
+}
+
+// literalOf returns the function literal for which a deferred call owns what a slot holds, or -1, and
+// whether the `defer` statement calls it itself. The function that cb wrote for the call makes a literal
+// that the call is lent.
+func (c *checker) literalOf(s mir.Stmt, slot int32) (int32, bool) {
+	if s.Func < 0 || int(s.Func) >= len(c.p.Funcs) || !c.p.Funcs[s.Func].Made {
+		return -1, false
+	}
+	fn, param := c.p.Funcs[s.Func], int32(-1)
+	for i, arg := range s.Args {
+		if arg.Kind == mir.OperandMove && whole(arg) == slot && i < len(fn.Params) {
+			param = fn.Params[i]
+		}
+	}
+	for _, b := range fn.Blocks {
+		for _, made := range b.Stmts {
+			if made.Kind != mir.StmtAssign || made.Rv != mir.RvClosure {
+				continue
+			}
+			for _, arg := range made.Args {
+				if arg.Reads() && !arg.Place.Global && arg.Place.Root == param {
+					return made.Func, false
+				}
+			}
+		}
+		if b.Term.Kind == mir.TermCall {
+			for _, arg := range b.Term.Args {
+				if arg.Value.Reads() && !arg.Value.Place.Global && arg.Value.Place.Root == param {
+					return b.Term.Func, true
+				}
+			}
+		}
+	}
+	return -1, false
+}
+
 // refilled reports whether a function literal that takes over a variable at a move gives the
 // variable another value in its body.
 func (c *checker) refilled(move site, name string) bool {
@@ -132,6 +184,9 @@ func (c *checker) refilled(move site, name string) bool {
 	literal := int32(-1)
 	if b.Term.Kind == mir.TermCall && is(b.Term.Args) {
 		literal = b.Term.Func
+	}
+	if s, ok := c.waitsWith(slot); ok {
+		literal, _ = c.literalOf(s, slot)
 	}
 	for _, s := range b.Stmts {
 		if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure {

@@ -1,0 +1,127 @@
+turns
+  end 30
+  closed c 3
+  freed c
+  count 31
+  closed b 2
+  freed b
+  count 32
+  closed a 1
+  freed a
+  count 33
+some turns 1
+  freed b
+  freed d
+  closed three clauses 0
+  freed three clauses
+  closed c 0
+  freed c
+  closed a 0
+  freed a
+  freed three clauses
+some turns 2
+  freed b
+  end
+  closed three clauses 1
+  freed three clauses
+  closed three clauses 0
+  freed three clauses
+  closed c 0
+  freed c
+  closed a 0
+  freed a
+branch 0
+  not taken over condition
+  freed condition
+  end
+  closed block 0
+  freed block
+branch 1
+  end
+  closed block 1
+  freed block
+  closed condition 1
+  freed condition
+returns 1
+  freed turn
+  still here turn 2
+  closed turn 2
+  freed turn
+returns 5
+  freed turn
+  freed turn
+  freed turn
+handles
+  freed fails
+  not flushed: full
+  flushed works
+  freed works
+fields
+  left b 5
+  freed b
+  left b 6
+  freed b
+  end
+  closed a 1
+  freed a
+  closed a 0
+  freed a
+several
+  end
+  closed f 1
+  freed f
+  freed g
+  closed f 0
+  freed f
+  closed g 0
+  freed g
+inner
+  end
+  closed outer turn 1
+  freed outer turn
+  closed inner turn 0
+  freed inner turn
+  closed outer turn 0
+  freed outer turn
+  closed inner turn 0
+  freed inner turn
+inner
+  freed inner turn
+  freed outer turn
+  freed inner turn
+  freed outer turn
+  end
+  closed inner turn 1
+  freed inner turn
+  closed inner turn 0
+  freed inner turn
+  closed inner turn 1
+  freed inner turn
+  closed inner turn 0
+  freed inner turn
+cases
+  a pair a
+  freed a
+  end
+  closed last 1
+  freed last
+  closed b 2
+  freed b
+  closed first 3
+  freed first
+each
+  end
+  closed x 1
+  freed x
+  closed y 2
+  freed y
+  end
+  given x
+  given y
+in a literal
+  end
+  closed literal 1
+  freed literal
+  closed literal 0
+  freed literal
+main

@@ -1,0 +1,168 @@
+package main
+
+// A block may end before the function does, so a deferred literal takes a variable of the block over
+// where the `defer` statement stands. After the statement the block neither uses the variable nor
+// gives it away, and no other deferred call does.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f sink File) Close() { println("  closed", f.name) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func run(f once func()) { f() }
+
+type Shape interface { File | string }
+
+type Pair struct {
+	a File
+	b File
+}
+
+func usedInTurn(names []string) {
+	for i := range names {
+		f := open(names[i])
+		defer func() { f.Close() }()
+		println(f.name)
+	}
+}
+
+func usedInBranch(n int) {
+	if n > 0 {
+		f := open("branch")
+		defer func() {
+			if n > 1 { f.Close() }
+		}()
+		f.rows = append(f.rows, 2)
+	}
+	println("end")
+}
+
+func givenAwayTwice(names []string) {
+	for i := range names {
+		f := open(names[i])
+		defer func() { f.Close() }()
+		f.Close()
+	}
+}
+
+func byAnotherCall(names []string) {
+	for i := range names {
+		f := open(names[i])
+		defer func() { f.Close() }()
+		defer func() { println("read", f.name) }()
+	}
+}
+
+func field(n int) {
+	{
+		p := Pair{a: open("a"), b: open("b")}
+		defer func() { p.a.Close() }()
+		println(p.b.name)
+		println(p.a.name)
+	}
+	println(n)
+}
+
+func inCase(s sink Shape) {
+	switch v := s.(type) {
+	case File:
+		defer func() { v.Close() }()
+		println(v.name)
+	case string:
+		println(v)
+	}
+}
+
+func lent(names []string) {
+	f := open("outside")
+	defer run(func() { f.Close() })
+	println(f.name)
+}
+
+func itselfAndLent(names []string) {
+	for i := range names {
+		f := open(names[i])
+		g := open("lent")
+		defer func(h once func()) { h(); f.Close() }(func() { g.Close() })
+		println(f.name)
+		println(g.name)
+	}
+}
+
+func both(f once func(), g once func()) { f(); g() }
+
+func filledAgain() {
+	f := open("f")
+	g := open("g")
+	defer both(func() { f.Close() }, func() { g.Close(); g = open("another"); println(g.name) })
+	println(g.name)
+}
+
+func outside(n int) {
+	f := open("outside")
+	for range n {
+		if n == 1 {
+			defer func() { f.Close() }()
+		}
+	}
+	println("end")
+}
+
+func innerLoop(names []string) {
+	for i := range names {
+		f := open(names[i])
+		for range 2 {
+			defer func() { f.Close() }()
+		}
+	}
+}
+
+func show(p Pair) { println(p.a.name, p.b.name) }
+
+func partAndWhole(n int) {
+	if n > 0 {
+		p := Pair{a: open("a"), b: open("b")}
+		defer func() { p.a.Close() }()
+		show(p)
+	}
+	println(n)
+}
+
+func argument(n int) {
+	for range n {
+		f := open("argument")
+		defer func(rows []int) { f.Close(); println(len(rows)) }(f.rows)
+	}
+}
+
+func named(f once func(), name string) { f(); println(name) }
+
+func behind(n int) {
+	for range n {
+		f := open("behind")
+		defer named(func() { f.Close() }, f.name)
+	}
+}
+
+func main() {
+	outside(1)
+	innerLoop([]string{"a"})
+	partAndWhole(1)
+	argument(1)
+	behind(1)
+	itselfAndLent([]string{"a"})
+	filledAgain()
+	usedInTurn([]string{"a"})
+	usedInBranch(1)
+	givenAwayTwice([]string{"a"})
+	byAnotherCall([]string{"a"})
+	field(1)
+	inCase(open("c"))
+	lent([]string{"a"})
+}

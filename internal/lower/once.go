@@ -214,44 +214,31 @@ func (l *lowerer) spend(obj int32, span source.Span) {
 	l.use(mir.LocalPlace(l.temp(t, span)), call, span)
 }
 
-// waits makes the slots of the literals that a deferred call is lent. The call runs when the
-// function returns, so what such a literal took over stays until then: its slots belong to the
-// function, and hold nothing until the statement runs. What the literal that a `defer`
-// statement calls itself takes over stays with the function (see late.go).
-func (l *lowerer) waits(node int32) {
-	call := l.tree.Node(l.strip(l.tree.Node(node).A))
-	if call.Kind != syntax.NodeCall {
-		return
+// givesAway reports whether a literal takes over what it captured, or a part of it.
+func (l *lowerer) givesAway(fi int32) bool {
+	for _, c := range l.lits[fi] {
+		if c.given {
+			return true
+		}
 	}
-	for i := range l.tree.ListLen(call.B) {
-		lit := l.strip(l.tree.ListAt(call.B, i))
-		if l.tree.Node(lit).Kind != syntax.NodeFuncLit {
-			continue
-		}
-		fi, ok := l.literal(lit)
-		if !ok {
-			continue
-		}
-		slots := []int32{}
-		for _, c := range l.lits[fi] {
-			at := int32(-1)
-			if c.given && !l.info.Funcs[fi].Escapes {
-				l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: c.typ, Slot: true, Span: l.span(lit)})
-				at = int32(len(l.f.Locals) - 1)
-				l.keep(at)
-				l.build(mir.LocalPlace(at), mir.AltAbsent, []mir.Operand{}, l.span(lit))
-			}
-			slots = append(slots, at)
-		}
-		l.waiting[fi] = slots
-	}
+	return false
 }
 
-// slot returns the local in which a literal is handed capture i, which it takes over.
-func (l *lowerer) slot(fi int32, i int, t types.Type, span source.Span) int32 {
-	if slots, ok := l.waiting[fi]; ok && slots[i] >= 0 {
-		return slots[i]
+// takesNow reports whether a literal takes over what it gives away where it is called, and not when
+// the function returns, as one does that a `defer` statement calls (see late.go).
+func (l *lowerer) takesNow(call int32, fi int32) bool {
+	for _, c := range l.lits[fi] {
+		if c.given && (l.deferring != call || l.atOnce[litKey(l.fn, c.obj)]) {
+			return true
+		}
 	}
+	return false
+}
+
+// slot returns a local for what a literal is handed of a place that it takes over. One that is
+// made for a deferred call moves into it, so each call owns what its literal took over: also where
+// a loop comes to the statement again.
+func (l *lowerer) slot(fi int32, t types.Type, span source.Span) int32 {
 	if f := l.info.Funcs[fi]; f.Held && !f.Escapes {
 		// A variable holds the literal, which is lent the slot: that lives as long.
 		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Slot: true, Span: span})

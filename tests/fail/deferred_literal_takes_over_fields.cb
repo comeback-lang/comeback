@@ -17,14 +17,6 @@ type Pair struct {
 	b Buf
 }
 
-func inBlock(x bool) {
-	if x {
-		p := Pair{a: Buf{1}, b: Buf{2}}
-		defer func() { eat(p.a) }()
-		show(p.b)
-	}
-}
-
 func whole(p sink Pair) {
 	defer func() { eat(p.a) }()
 	q := p
@@ -50,7 +42,6 @@ func twice(p sink Pair) {
 }
 
 func main() {
-	inBlock(true)
 	whole(Pair{a: Buf{1}, b: Buf{2}})
 	part(Pair{a: Buf{1}, b: Buf{2}})
 	lent(Pair{a: Buf{1}, b: Buf{2}})

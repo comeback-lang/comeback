@@ -171,7 +171,7 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		// Every argument is computed: what the receiver lends was held until here.
 		l.stand(mir.LocalPlace(held), l.f.Locals[held].Type, false, span)
 	}
-	list = l.apart(list, span)
+	list = l.apart(list, false, span)
 	return l.yielding(node, callee, list, callee.Method, func(args []mir.Arg, dests []mir.Place) mir.Term {
 		return mir.Term{Kind: mir.TermCall, Func: l.funcAt[target.Func], Args: args, Dests: dests, Span: span}
 	}, span)
@@ -440,15 +440,15 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 		}
 		out = append(out, pending{pass: l.passTo(callee, obj), typ: st, value: packed, span: span})
 	}
-	return l.apart(out, span)
+	return l.apart(out, false, span)
 }
 
 // apart reads the arguments that are copied before the call takes over the ones that
 // are moved. `eat(d, d.n)` gives `d` away and passes what `d.n` held, as
 // `eat(d, len(d.xs))` does: the arguments are computed in the order they are written,
-// and the call takes them when all are known.
-func (l *lowerer) apart(list []pending, span source.Span) []pending {
-	moved := false
+// and the call takes them when all are known. moved says that the call takes something over
+// already: what the function literal gives away that it is a call of.
+func (l *lowerer) apart(list []pending, moved bool, span source.Span) []pending {
 	for _, p := range list {
 		moved = moved || p.pass == mir.PassMove
 	}
@@ -1100,7 +1100,7 @@ func (l *lowerer) callConsuming(node int32, sel types.Selection, receiver path, 
 		for _, p := range l.arguments(node, callee) {
 			list = append(list, p)
 		}
-		list = l.apart(list, span)
+		list = l.apart(list, false, span)
 		args := []mir.Arg{}
 		for _, p := range list {
 			args = append(args, l.settle(p))
@@ -1116,7 +1116,7 @@ func (l *lowerer) callConsuming(node int32, sel types.Selection, receiver path, 
 		for _, p := range l.arguments(node, callee) {
 			list = append(list, p)
 		}
-		list = l.apart(list, span)
+		list = l.apart(list, false, span)
 		dests, results := l.yields(callee, span)
 		t := mir.Term{Kind: mir.TermCall, Dests: dests, Span: span}
 		for _, p := range list {
@@ -1128,7 +1128,7 @@ func (l *lowerer) callConsuming(node int32, sel types.Selection, receiver path, 
 	}
 	held := l.hold(v, span).Root
 	l.f.Locals[held].Given = sel.Asked.Name
-	rest := l.apart(l.arguments(node, callee), span)
+	rest := l.apart(l.arguments(node, callee), false, span)
 	dests, results := l.yields(callee, span)
 	l.dispatch(held, xt, sel.Asked.Name, sel.Asked.Pkg, true, func() []mir.Arg {
 		args := []mir.Arg{}

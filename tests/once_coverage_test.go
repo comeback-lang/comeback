@@ -135,9 +135,9 @@ var onceRules = []bodyRule{
 		onlyAccepts: "the program with a literal that may run again is refused with E0818, which has its cases among the closures",
 	},
 	{
-		section: onceDefer, rule: "A deferred call of the parameter uses it up where the statement stands. What a literal took over for a deferred call waits for it until the function returns, in one place for each statement: in a loop the deferred call has to own the literal",
-		accepts: []use{{"once_in_deferred_calls", "defer f()"}, {"once_in_deferred_calls", "defer run(f)"}, {"once_in_deferred_calls", "defer run(func() { eat(f) })"}, {"once_in_deferred_calls", "defer keep(func() { eat(f) })"}},
-		fails:   []string{"once_literal_deferred_in_a_loop", "once_held_literal_deferred_in_a_block", "once_func_that_borrows_deferred"},
+		section: onceDefer, rule: "A deferred call of the parameter uses it up where the statement stands. What a literal took over for a deferred call belongs to that call, in a loop too, and is freed when the call has run, whether the literal was called or not",
+		accepts: []use{{"once_in_deferred_calls", "defer f()"}, {"once_in_deferred_calls", "defer run(f)"}, {"once_in_deferred_calls", "defer run(func() { eat(f) })"}, {"once_in_deferred_calls", "defer keep(func() { eat(f) })"}, {"deferred_call_owns_what_its_literal_took", "defer skip(func() { f.Close() })"}, {"deferred_call_owns_what_its_literal_took", "defer s.Run(func() { g.Close() })"}, {"deferred_call_owns_what_its_literal_took", "defer both(i, func() int {"}, {"deferred_call_lent_a_literal_that_reaches_the_rest", "names = append(names, \"c\")"}},
+		fails:   []string{"once_literal_deferred_in_a_loop", "once_held_literal_deferred_in_a_block", "once_func_that_borrows_deferred", "deferred_literal_took_variable_given_another_value", "deferred_call_lent_a_literal_beside_what_changes"},
 	},
 }
 

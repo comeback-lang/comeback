@@ -1,0 +1,87 @@
+package main
+
+// What a deferred literal takes over may borrow. What it borrows from has to be there until the
+// function returns, also where the call owns the value from the `defer` statement on.
+
+type Buf struct{ xs []int }
+
+func (b inout Buf) cleanup() { println("  freed", len(b.xs)) }
+
+type Part view struct {
+	xs  []int
+	own sink Buf
+}
+
+func part(b Buf) Part from b { return Part{xs: b.xs, own: Buf{xs: []int{}}} }
+
+func end(p sink Part) { println("end", len(p.xs), len(p.own.xs)) }
+
+func eat(b sink Buf) { println("eat", len(b.xs)) }
+
+func run(f once func()) { f() }
+
+func ofTheTurn() {
+	for i := range 2 {
+		b := Buf{xs: []int{i}}
+		p := part(b)
+		defer func() { end(p) }()
+	}
+}
+
+func lentOfTheTurn() {
+	for i := range 2 {
+		b := Buf{xs: []int{i}}
+		p := part(b)
+		defer run(func() { end(p) })
+	}
+}
+
+func changed() {
+	b := Buf{xs: []int{1}}
+	for i := range 2 {
+		p := part(b)
+		defer func() { end(p) }()
+		b.xs = append(b.xs, i)
+	}
+}
+
+func movedAfterwards(n int) {
+	b := Buf{xs: []int{1}}
+	if n > 0 {
+		p := part(b)
+		defer run(func() { end(p) })
+	}
+	eat(b)
+}
+
+func borrowedInTheTurn() {
+	for i := range 2 {
+		b := Buf{xs: []int{i}}
+		row := b.xs[:]
+		defer func() { eat(b) }()
+		println(len(row))
+	}
+}
+
+func fine() {
+	b := Buf{xs: []int{1}}
+	for i := range 2 {
+		p := part(b)
+		defer func() { end(p) }()
+		println(i, len(b.xs))
+	}
+	for i := range 2 {
+		p := part(b)
+		defer run(func() { end(p) })
+		println(i, len(b.xs))
+	}
+}
+
+func main() {
+	ofTheTurn()
+	lentOfTheTurn()
+	changed()
+	movedAfterwards(1)
+	borrowedInTheTurn()
+	fine()
+}

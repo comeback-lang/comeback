@@ -307,46 +307,6 @@ func (c *checker) usesUp(node int32, x operand, doing string) bool {
 	return false
 }
 
-// takesTurns reports a deferred call in a loop that is lent a function literal which gives away
-// what it captured. The literal is lent until the function returns, and what it took over waits
-// for it in one place of the function, where the next turn would put another value. first is
-// where the functions begin that were written in the call.
-func (c *checker) takesTurns(call int32, first int32) {
-	loop := false
-	for _, t := range c.targets {
-		loop = loop || t.loop
-	}
-	n := c.tree.Node(call)
-	if !loop || n.Kind != syntax.NodeCall {
-		return
-	}
-	for i := 0; i < c.tree.ListLen(n.B); i++ {
-		lit := c.strip(c.tree.ListAt(n.B, i))
-		for fi := first; int(fi) < len(c.info.Funcs); fi++ {
-			f := c.info.Funcs[fi]
-			if f.Decl != lit || !f.Lit || f.Escapes || len(f.Gives) == 0 {
-				continue
-			}
-			node := c.capturedFor(f.Gives[0], fi)
-			name := "`" + c.text(node) + "`"
-			d := diag.Diagnostic{
-				Code:    diag.BorrowOutlives,
-				Message: "a deferred call in a loop cannot be lent a function literal that gives away " + name,
-				Primary: diag.Label{Span: c.span(f.Gives[0]), Text: "the literal gives " + name + " away when the deferred call runs, which is when the function returns"},
-				Notes:   []string{"a function literal that is lent to a deferred call stays in the function until that returns, with what it took over. There is one place for it, and the next turn of the loop would put another value there"},
-				Help:    []string{"do in the loop what does not have to wait, or give " + name + " to a deferred function literal as an argument, and call the function in that one, as in `defer func(" + c.lastName(node) + " sink " + c.typeName(c.info.TypeOf[node]) + ") { ... }(" + c.text(node) + ")`: each deferred call then owns what it was given"},
-			}
-			if f.GivenFor != 0 {
-				if p := c.info.Objects[f.GivenFor]; p.Ident != 0 && p.Func >= 0 && c.info.Funcs[p.Func].Pkg == c.at && p.Name != "" && p.Name != "_" {
-					d.Help = append(d.Help, "or declare the parameter `"+p.Name+" sink "+c.typeName(p.Type)+"`: the deferred call of every turn then owns the literal")
-				}
-			}
-			c.report(d)
-			return
-		}
-	}
-}
-
 // onceWanted returns the help for a function literal that may give away nothing of what it
 // captured, where the parameter that it is given for could promise to call it once.
 func (c *checker) onceWanted() []string {

@@ -1,0 +1,195 @@
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:31:11
+   |
+30 |         defer func() { f.Close() }()
+   |                        ~ the literal gives `f` away here, so the deferred call takes it over at the `defer` statement
+31 |         println(f.name)
+   |                 ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: write the `defer` statement after the last use of `f`: the deferred call takes `f` over where the statement stands
+help: or put what one turn of the loop does into a function of its own: `f` can be used there until that function returns
+
+error[E0703]: `f.rows` is used after `f` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:41:3
+   |
+39 |             if n > 1 { f.Close() }
+   |                        ~ the literal gives `f` away here, so the deferred call takes it over at the `defer` statement
+40 |         }()
+41 |         f.rows = append(f.rows, 2)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: write the `defer` statement after the last use of `f`: the deferred call takes `f` over where the statement stands
+help: or put what the block does into a function of its own: `f` can be used there until that function returns
+
+error[E0703]: `f` is used after it was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:50:3
+   |
+49 |         defer func() { f.Close() }()
+   |                        ~ the literal gives `f` away here, so the deferred call takes it over at the `defer` statement
+50 |         f.Close()
+   |         ^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: write the `defer` statement after the last use of `f`: the deferred call takes `f` over where the statement stands
+help: or put what one turn of the loop does into a function of its own: `f` can be used there until that function returns
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:58:34
+   |
+57 |         defer func() { f.Close() }()
+   |                        ~ the literal gives `f` away here, so the deferred call takes it over at the `defer` statement
+58 |         defer func() { println("read", f.name) }()
+   |                                        ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: put what one turn of the loop does into a function of its own: `f` can be used there until that function returns
+
+error[E0703]: `p.a.name` is used after `p.a` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:67:11
+   |
+65 |         defer func() { p.a.Close() }()
+   |                        ~~~ the literal gives `p.a` away here, so the deferred call takes it over at the `defer` statement
+66 |         println(p.b.name)
+67 |         println(p.a.name)
+   |                 ^^^^^^^^ `p.a` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `p` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: write the `defer` statement after the last use of `p.a`: the deferred call takes `p.a` over where the statement stands
+help: or put what the block does into a function of its own: `p.a` can be used there until that function returns
+
+error[E0703]: `v.name` is used after `v` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:76:11
+   |
+75 |         defer func() { v.Close() }()
+   |                        ~ the literal gives `v` away here, so the deferred call takes it over at the `defer` statement
+76 |         println(v.name)
+   |                 ^^^^^^ `v` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `v` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: write the `defer` statement after the last use of `v`: the deferred call takes `v` over where the statement stands
+help: or put what the block does into a function of its own: `v` can be used there until that function returns
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:85:10
+   |
+84 |     defer run(func() { f.Close() })
+   |                        ~ `f` is given away here, by a function literal that takes it over
+85 |     println(f.name)
+   |             ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: defer a function literal that makes the call: it takes `f` over when the function returns, and `f` can be used until then
+   |
+84 |     defer func() { run(func() { f.Close() }) }()
+   |           ++++++++                           +++
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:93:11
+   |
+92 |         defer func(h once func()) { h(); f.Close() }(func() { g.Close() })
+   |                                          ~ the literal gives `f` away here, so the deferred call takes it over at the `defer` statement
+93 |         println(f.name)
+   |                 ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: write the `defer` statement after the last use of `f`: the deferred call takes `f` over where the statement stands
+help: or put what one turn of the loop does into a function of its own: `f` can be used there until that function returns
+
+error[E0703]: `g.name` is used after `g` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:94:11
+   |
+92 |         defer func(h once func()) { h(); f.Close() }(func() { g.Close() })
+   |                                                               ~ `g` is given away here, by a function literal that takes it over
+93 |         println(f.name)
+94 |         println(g.name)
+   |                 ^^^^^^ `g` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: write the `defer` statement after the last use of `g`: the deferred call takes `g` over where the statement stands
+help: or put what one turn of the loop does into a function of its own, and defer a function literal there, `defer func() { ... }()`: it takes `g` over when that function returns
+
+error[E0703]: `g.name` is used after `g` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:104:10
+    |
+103 |     defer both(func() { f.Close() }, func() { g.Close(); g = open("another"); println(g.name) })
+    |                                               ~ `g` is given away here, by a function literal that takes it over
+104 |     println(g.name)
+    |             ^^^^^^ `g` holds no value here
+    |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+note: the literal gives `g` a new value, and that is a variable of its own then: what it stores there does not come back to the function around it
+help: defer a function literal that makes the call: it takes `g` over when the function returns, and `g` can be used until then
+    |
+103 |     defer func() { both(func() { f.Close() }, func() { g.Close(); g = open("another"); println(g.name) }) }()
+    |           ++++++++                                                                                        +++
+
+error[E0811]: `f` is given away by a function literal that a loop defers more than once
+  at fail/deferred_literal_took_variable_of_a_block.cb:111:19
+    |
+111 |             defer func() { f.Close() }()
+    |             ~~~~~ a later turn of the loop comes here again, and defers another call
+    |                            ^ `f` is given away here, when the function returns
+    |
+note: every turn of the loop defers a call of its own, and they all run when the function returns: the first to run takes `f` over, and the next one would find nothing
+help: defer the function literal once, outside of the loop
+
+error[E0703]: `f` is used after it was moved in an earlier turn of the loop
+  at fail/deferred_literal_took_variable_of_a_block.cb:121:19
+    |
+121 |             defer func() { f.Close() }()
+    |                            ^ `f` is moved here, and a later turn of the loop comes here again
+    |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: defer the call once, outside of the loop
+
+error[E0703]: `p` is used after a part of it, `p.a`, was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:132:8
+    |
+131 |         defer func() { p.a.Close() }()
+    |                        ~~~ the literal gives `p.a` away here, so the deferred call takes it over at the `defer` statement
+132 |         show(p)
+    |              ^ `p` is not whole here
+    |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `p` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: the parts of `p` that were not moved can still be used by name
+help: write the `defer` statement after the last use of `p`: the deferred call takes `p.a` over where the statement stands
+help: or put what the block does into a function of its own: `p` can be used there until that function returns
+
+error[E0703]: `f.rows` is used after `f` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:140:60
+    |
+140 |         defer func(rows []int) { f.Close(); println(len(rows)) }(f.rows)
+    |                                  ~ the literal gives `f` away here, so the deferred call takes it over at the `defer` statement
+    |                                                                  ^^^^^^ `f` holds no value here
+    |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
+help: name `f.rows` in the function literal, before it gives `f` away, in place of passing it
+help: or read `f.rows` into a variable before the `defer` statement, and pass that: a copy, or a `clone` where its type is a move type
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/deferred_literal_took_variable_of_a_block.cb:149:37
+    |
+149 |         defer named(func() { f.Close() }, f.name)
+    |                              ~ `f` is given away here, by a function literal that takes it over
+    |                                           ^^^^^^ `f` holds no value here
+    |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: read `f.name` into a variable before the `defer` statement, and pass that: a copy, or a `clone` where its type is a move type
+
+cb: found 15 errors; run `cb explain E0703` to read more about the first

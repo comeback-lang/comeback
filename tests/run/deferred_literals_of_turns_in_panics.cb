@@ -1,0 +1,80 @@
+package main
+
+// Deferred calls that own what a turn gave them, on the way of a panic: each of them runs, the last one
+// first, and what it took over is freed once, also where the deferred call panics itself, and where the
+// panic comes between the value and the `defer` statement.
+
+type File struct {
+	name string
+	n    int
+}
+
+func (f inout File) cleanup() { println("  freed", f.name, f.n) }
+
+func (f sink File) Close() {
+	if f.n == 7 { panic("close of seven") }
+	println("  closed", f.name, f.n)
+}
+
+func run(f once func()) {
+	println("  run")
+	f()
+}
+
+func skip(f once func()) { panic("skip") }
+
+func inTurns(stop int, first int) {
+	println("in turns", stop, first)
+	defer func() {
+		r := recover() or { return }
+		println("  recovered", r.(string) or { "?" })
+	}()
+	for i := range 4 {
+		f := File{name: "literal", n: first + i}
+		if i == stop { panic("stop") }
+		g := File{name: "lent", n: first + i}
+		defer func() { f.Close() }()
+		defer run(func() { g.Close() })
+	}
+	println("  end")
+}
+
+func neverCalled() {
+	println("never called")
+	defer func() {
+		r := recover() or { return }
+		println("  recovered", r.(string) or { "?" })
+	}()
+	for i := range 2 {
+		f := File{name: "skipped", n: i}
+		defer skip(func() { f.Close() })
+	}
+}
+
+func half(n int) {
+	println("half", n)
+	defer func() {
+		r := recover() or { return }
+		println("  recovered", r.(string) or { "?" })
+	}()
+	for i := range 2 {
+		f := File{name: "half", n: i}
+		defer func(limit int) {
+			if i2 := limit; i2 == n { panic("before") }
+			f.Close()
+			panic("after")
+		}(i)
+	}
+}
+
+func main() {
+	inTurns(9, 0)
+	inTurns(2, 0)
+	inTurns(9, 5)
+	inTurns(0, 0)
+	neverCalled()
+	half(0)
+	half(1)
+	half(2)
+	println("main")
+}

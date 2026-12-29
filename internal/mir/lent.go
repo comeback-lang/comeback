@@ -159,8 +159,9 @@ func holder(p Program, f Func, place Place) Place {
 // captured, in the functions the compiler writes for deferred calls: such a function
 // takes the pieces of the call it holds back, and hands them on when it runs. A piece
 // that it hands on as what a literal captured is the captured variable itself, as it
-// is for the literal, and not a value that the function was lent as a parameter. The
-// result is by function and by position among the parameters.
+// is for the literal, and not a value that the function was lent as a parameter. It
+// hands such a piece to a literal that it calls, or to one that it makes and lends to the
+// call. The result is by function and by position among the parameters.
 func carries(p Program) [][]bool {
 	out := make([][]bool, len(p.Funcs))
 	held := make([]bool, len(p.Funcs))
@@ -178,13 +179,12 @@ func carries(p Program) [][]bool {
 		if !held[i] {
 			continue
 		}
-		for _, block := range f.Blocks {
-			t := block.Term
-			if t.Kind != TermCall || t.Func < 0 || int(t.Func) >= len(p.Funcs) {
-				continue
+		captured := func(callee int32, args []Arg) {
+			if callee < 0 || int(callee) >= len(p.Funcs) {
+				return
 			}
-			g := p.Funcs[t.Func]
-			for k, arg := range t.Args {
+			g := p.Funcs[callee]
+			for k, arg := range args {
 				if k >= int(g.Captures) {
 					break
 				}
@@ -196,6 +196,17 @@ func carries(p Program) [][]bool {
 						out[i][at] = true
 					}
 				}
+			}
+		}
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				// The receiver of a method value is lent as a parameter is.
+				if s.Kind == StmtAssign && s.Rv == RvClosure && s.Func >= 0 && int(s.Func) < len(p.Funcs) && !p.Funcs[s.Func].Bound {
+					captured(s.Func, s.Passed())
+				}
+			}
+			if t := block.Term; t.Kind == TermCall {
+				captured(t.Func, t.Args)
 			}
 		}
 	}

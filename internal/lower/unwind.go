@@ -145,9 +145,10 @@ func (l *lowerer) unwinds() {
 	}
 	// in has, for each block, the locals that may hold a value where it starts, one bit
 	// a local, and after those one bit that says whether a `defer` statement may have run,
-	// and one for each place that deferred literals take over, which says whether one that
-	// was handed the holder of the place may have run.
-	words := (locals+len(l.taking))/64 + 1
+	// and two for each place that deferred literals take over. The first says whether a statement
+	// may have run that hands a literal the holder of the place, and the second whether that
+	// literal may still wait: the deferred calls have not run since.
+	words := (locals+2*len(l.taking))/64 + 1
 	in := [][]uint64{}
 	reached := []bool{}
 	for i := 0; i < count; i++ {
@@ -182,9 +183,16 @@ func (l *lowerer) unwinds() {
 						out[locals/64] |= uint64(1) << uint(locals%64)
 						for _, arg := range s.Args {
 							if t := l.handedAt(arg); t >= 0 {
-								bit := locals + 1 + t
-								out[bit/64] |= uint64(1) << uint(bit%64)
+								for _, bit := range []int{locals + 1 + t, locals + 1 + len(l.taking) + t} {
+									out[bit/64] |= uint64(1) << uint(bit%64)
+								}
 							}
+						}
+					}
+					if s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
+						for t := range l.taking {
+							bit := locals + 1 + len(l.taking) + t
+							out[bit/64] &^= uint64(1) << uint(bit%64)
 						}
 					}
 				case mir.StmtEnd:
@@ -193,6 +201,10 @@ func (l *lowerer) unwinds() {
 						if t := l.holderAt(local); t >= 0 {
 							bit := locals + 1 + t
 							out[bit/64] &^= uint64(1) << uint(bit%64)
+							if bit += len(l.taking); out[bit/64]&(uint64(1)<<uint(bit%64)) != 0 {
+								l.endsEarly(l.late[l.fn][t].obj)
+								out[bit/64] &^= uint64(1) << uint(bit%64)
+							}
 						}
 					}
 				}

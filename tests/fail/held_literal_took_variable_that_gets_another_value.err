@@ -18,7 +18,7 @@ error[E0818]: `f` is given another value after a function literal took it over
   at fail/held_literal_took_variable_that_gets_another_value.cb:35:2
    |
 34 |     defer run(func() { f.Close() })
-   |     ~~~~~ and it may run when the function returns
+   |     ~~~~~ the deferred call runs when the function returns
    |               ~~~~ this literal gives `f` away, so it takes it over here
 35 |     f = open("d")
    |     ^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has

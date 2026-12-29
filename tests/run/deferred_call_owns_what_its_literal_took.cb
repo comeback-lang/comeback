@@ -1,0 +1,156 @@
+package main
+
+// A deferred call that is lent a literal owns what the literal took over: in a loop too, where each
+// turn defers a call with a value of its own. What the literal only uses is used where it is, and what
+// no call gives away is freed when the deferred call has run.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f sink File) Close() { println("  closed", f.name, len(f.rows)) }
+
+func open(name string, n int) File {
+	f := File{name: name, rows: []int{}}
+	for i := range n { f.rows = append(f.rows, i) }
+	return f
+}
+
+func run(f once func()) { f() }
+
+func skip(f once func()) { println("  skipped") }
+
+func both(n int, f once func() int, g once func(n int)) { g(n + f()) }
+
+func later(f once func()) { defer run(f) }
+
+type Runner struct {
+	name string
+}
+
+func (r Runner) Run(f once func()) {
+	println("  runner", r.name)
+	f()
+}
+
+type Runs interface {
+	Run(f once func())
+}
+
+func turns() {
+	println("turns")
+	total := 0
+	for i := range 3 {
+		f := open("turn", i)
+		if i == 1 { continue }
+		defer run(func() {
+			total += len(f.rows) + 1
+			f.Close()
+			println("  total", total)
+		})
+	}
+	total = 100
+	println("  end")
+}
+
+func never() {
+	println("never")
+	for i := range 2 {
+		f := open("never", i)
+		defer skip(func() { f.Close() })
+	}
+	g := open("outside", 0)
+	defer skip(func() { g.Close() })
+	println("  end")
+}
+
+func two() {
+	println("two")
+	for i := range 2 {
+		f := open("f", i)
+		g := open("g", i)
+		defer both(i, func() int { f.Close(); return 10 }, func(n int) { println("  got", n); g.Close() })
+	}
+	println("  end")
+}
+
+func methods(r Runner, s Runs) {
+	println("methods")
+	for i := range 2 {
+		f := open("f", i)
+		g := open("g", i)
+		defer r.Run(func() { f.Close() })
+		defer s.Run(func() { g.Close() })
+	}
+	println("  end")
+}
+
+func values() {
+	println("values")
+	call := func(f once func()) { f() }
+	for i := range 2 {
+		f := open("value", i)
+		defer call(func() { f.Close() })
+		g := open("literal", i)
+		defer func(h once func()) { h() }(func() { g.Close() })
+	}
+	println("  end")
+}
+
+// The variable stands outside of the loop, which comes to the statement once.
+func once1(names []string) {
+	println("once")
+	f := open("once", 1)
+	for i := range names {
+		if names[i] == "here" {
+			defer run(func() { f.Close() })
+			break
+		}
+	}
+	println("  end")
+}
+
+func nested(names []string) {
+	println("nested")
+	for i := range names {
+		f := open(names[i], i)
+		defer run(func() {
+			g := open("inside", 0)
+			defer run(func() { g.Close() })
+			later(func() { f.Close() })
+			println("  literal")
+		})
+	}
+	println("  end")
+}
+
+type Pair struct {
+	a File
+	b File
+}
+
+func fields() {
+	println("fields")
+	for i := range 2 {
+		p := Pair{a: open("a", i), b: open("b", i)}
+		defer run(func() { p.a.Close() })
+		println("  left", p.b.name)
+	}
+	println("  end")
+}
+
+func main() {
+	turns()
+	never()
+	two()
+	methods(Runner{name: "own"}, Runner{name: "behind"})
+	values()
+	once1([]string{"no", "here", "no"})
+	once1([]string{"no"})
+	nested([]string{"a", "b"})
+	fields()
+	println("main")
+}

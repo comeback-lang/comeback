@@ -1,0 +1,2 @@
+panic: stop
+  at deferred_literals_of_turns_in_panics.cb:34:18, in main.inTurns

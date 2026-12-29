@@ -1,0 +1,83 @@
+turns
+  freed turn
+  end
+  closed turn 2
+  freed turn
+  total 103
+  closed turn 0
+  freed turn
+  total 104
+never
+  end
+  skipped
+  freed outside
+  skipped
+  freed never
+  skipped
+  freed never
+two
+  end
+  closed f 1
+  freed f
+  got 11
+  closed g 1
+  freed g
+  closed f 0
+  freed f
+  got 10
+  closed g 0
+  freed g
+methods
+  end
+  runner behind
+  closed g 1
+  freed g
+  runner own
+  closed f 1
+  freed f
+  runner behind
+  closed g 0
+  freed g
+  runner own
+  closed f 0
+  freed f
+values
+  end
+  closed literal 1
+  freed literal
+  closed value 1
+  freed value
+  closed literal 0
+  freed literal
+  closed value 0
+  freed value
+once
+  end
+  closed once 1
+  freed once
+once
+  end
+  freed once
+nested
+  end
+  closed b 1
+  freed b
+  literal
+  closed inside 0
+  freed inside
+  closed a 0
+  freed a
+  literal
+  closed inside 0
+  freed inside
+fields
+  left b
+  freed b
+  left b
+  freed b
+  end
+  closed a 1
+  freed a
+  closed a 0
+  freed a
+main

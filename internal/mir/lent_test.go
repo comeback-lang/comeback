@@ -273,6 +273,17 @@ func TestWindowIsNeverReplaced(t *testing.T) {
 				Args: []Operand{Copy(LocalPlace(0), ints)}, Passes: []PassKind{PassInout},
 			}
 		}, parameter},
+		{"an exchange by a function literal that captured such a parameter, lent to a deferred call", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growThunk].Blocks[0].Stmts[0] = Stmt{
+				Kind: StmtAssign, Rv: RvClosure, Dest: LocalPlace(3), Func: growLiteral,
+				Args: []Operand{Copy(LocalPlace(0), ints)}, Passes: []PassKind{PassInout},
+			}
+			p.Funcs[growPut].Blocks[0].Stmts[0] = Stmt{
+				Kind: StmtAssign, Rv: RvDefer, Dest: LocalPlace(3), Func: growThunk,
+				Args: []Operand{Copy(LocalPlace(0), ints)}, Passes: []PassKind{PassInout},
+			}
+		}, parameter},
 		{"a window lent to an `inout var` parameter", func(p *Program) {
 			p.Funcs[growMain].Blocks[1].Term.Func = growFill
 		}, "_1, a window, is lent to a call as the variable that owns the slice"},
@@ -337,6 +348,17 @@ func TestLentFunctionIsNeverReplaced(t *testing.T) {
 		{"an exchange by a deferred function literal that captured such a parameter", func(p *Program) {
 			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
 			p.Funcs[growThunk].Blocks[0].Term = lend(growLiteral, 0)
+			p.Funcs[growPut].Blocks[0].Stmts[0] = Stmt{
+				Kind: StmtAssign, Rv: RvDefer, Dest: LocalPlace(3), Func: growThunk,
+				Args: []Operand{Copy(LocalPlace(0), gen)}, Passes: []PassKind{PassInout},
+			}
+		}, parameter},
+		{"an exchange by a function literal that captured such a parameter, lent to a deferred call", func(p *Program) {
+			p.Funcs[growLiteral].Blocks[0].Stmts[0] = exchange
+			p.Funcs[growThunk].Blocks[0].Stmts[0] = Stmt{
+				Kind: StmtAssign, Rv: RvClosure, Dest: LocalPlace(3), Func: growLiteral,
+				Args: []Operand{Copy(LocalPlace(0), gen)}, Passes: []PassKind{PassInout},
+			}
 			p.Funcs[growPut].Blocks[0].Stmts[0] = Stmt{
 				Kind: StmtAssign, Rv: RvDefer, Dest: LocalPlace(3), Func: growThunk,
 				Args: []Operand{Copy(LocalPlace(0), gen)}, Passes: []PassKind{PassInout},

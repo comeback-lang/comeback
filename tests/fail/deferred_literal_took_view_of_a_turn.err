@@ -1,0 +1,80 @@
+error[E0813]: `b` does not live as long as the borrow of it
+  at fail/deferred_literal_took_view_of_a_turn.cb:26:13
+   |
+26 |         p := part(b)
+   |                   ^ the result of `part(b)` borrows `b` here
+27 |         defer func() { end(p) }()
+28 |     }
+   |     ~ `b` is freed here, where its scope ends
+29 | }
+   | ~ and a deferred call uses `p` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: declare `b` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `b` does not live as long as the borrow of it
+  at fail/deferred_literal_took_view_of_a_turn.cb:34:13
+   |
+34 |         p := part(b)
+   |                   ^ the result of `part(b)` borrows `b` here
+35 |         defer run(func() { end(p) })
+36 |     }
+   |     ~ `b` is freed here, where its scope ends
+37 | }
+   | ~ and a deferred call uses `p` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: declare `b` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `b.xs` is changed while `p` borrows from `b`
+  at fail/deferred_literal_took_view_of_a_turn.cb:44:3
+   |
+42 |         p := part(b)
+   |                   ~ the result of `part(b)` borrows `b` here
+43 |         defer func() { end(p) }()
+44 |         b.xs = append(b.xs, i)
+   |         ^^^^^^^^^^^^^^^^^^^^^^ `b.xs` is changed here
+45 |     }
+46 | }
+   | ~ a deferred call uses `p` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: make the change before `p` is declared: the deferred call uses `p` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0811]: `b` is moved while `p` borrows from it
+  at fail/deferred_literal_took_view_of_a_turn.cb:54:6
+   |
+51 |         p := part(b)
+   |                   ~ the result of `part(b)` borrows `b` here
+  ...
+54 |     eat(b)
+   |         ^ `b` is moved here
+55 | }
+   | ~ a deferred call uses `p` here, when the function returns
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `p` for the last time before `b` is moved: a borrow ends where it is last used
+
+error[E0811]: `b` is moved while `row` borrows from it
+  at fail/deferred_literal_took_view_of_a_turn.cb:61:22
+   |
+60 |         row := b.xs[:]
+   |                ~~~~~~~ `row` borrows from `b` here
+61 |         defer func() { eat(b) }()
+   |                            ^ `b` is moved here
+62 |         println(len(row))
+   |                     ~~~ `row` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `row` for the last time before `b` is moved: a borrow ends where it is last used
+
+cb: found 5 errors; run `cb explain E0813` to read more about the first

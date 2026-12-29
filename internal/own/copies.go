@@ -63,6 +63,9 @@ type kept struct {
 	// hands is set for a literal that is not kept and gives the variable away: the local that hands it the
 	// value, plus one. The literal has the value from where it is written, and may run until its last use.
 	hands int32
+	// waits is the word `defer` of the statement whose call owns the value, for a literal that a deferred
+	// call makes or is: it runs when the function returns.
+	waits source.Span
 	// late is set for a copy that a deferred literal makes, of a variable that it borrows: it is made
 	// when the function ends, so only what runs or is read later than that can tell. again is the
 	// place in the list of the same copy as the next run of the function that is checked finds it,
@@ -223,7 +226,8 @@ func slots(f mir.Func) map[int32]mir.Place {
 }
 
 // unslotted returns what a statement that makes a function value hands to it. What a deferred call is
-// handed stays in its optional until the function ends, and holders follow it there.
+// handed stays in its optional until the function ends: the holders of the function follow it there,
+// and awaited follows what the call owns.
 func unslotted(given map[int32]mir.Place, s mir.Stmt) []mir.Arg {
 	if s.Rv == mir.RvDefer {
 		return s.Passed()
@@ -460,6 +464,9 @@ func (c *checker) copies() {
 					if s.Rv == mir.RvClosure && !s.Flag {
 						found = append(found, c.handed(s, given)...)
 					}
+					if s.Rv == mir.RvDefer {
+						found = append(found, c.awaited(s, given)...)
+					}
 				}
 			} else if t := block.Term; t.Kind == mir.TermCall {
 				found = c.held(t.Func, throughSlots(given, t.Args), false, t.Span, 0)
@@ -482,6 +489,7 @@ func (c *checker) copies() {
 					}
 					continue
 				}
+				late := late && k.waits.End == k.waits.Start // what the call owns is taken here
 				k.block, k.stmt, k.late = int32(b), int32(j), late
 				ids = append(ids, len(list))
 				if late && c.again && c.capture(k.place.Root) {
@@ -675,7 +683,9 @@ func (c *checker) copies() {
 							continue
 						}
 						x := strayed{copy: id, how: useAssigned, span: a.span}
-						if k.hands > 0 {
+						if x.last = k.waits; k.waits.End > k.waits.Start {
+							x.defers = true
+						} else if k.hands > 0 {
 							if lent.words == 0 || len(later) == 0 {
 								continue
 							}
@@ -786,6 +796,31 @@ func (c *checker) handed(s mir.Stmt, given map[int32]mir.Place) []kept {
 		}
 	}
 	return out
+}
+
+// awaited returns what a `defer` statement gives to its call, since a literal gives it away that is
+// deferred, or that the call is lent. The call owns it from the statement on.
+func (c *checker) awaited(s mir.Stmt, given map[int32]mir.Place) []kept {
+	out := []kept{}
+	for _, arg := range s.Passed() {
+		if place, ok := given[whole(arg.Value)]; ok && arg.Pass == mir.PassMove {
+			slot := arg.Value.Place.Root
+			out = append(out, kept{place: place, lit: filledAt(c.f, slot), moved: true, hands: slot + 1, waits: source.Span{Start: s.Span.Start, End: s.Span.Start + len("defer")}})
+		}
+	}
+	return out
+}
+
+// filledAt returns the function literal for which a slot is given its value.
+func filledAt(f mir.Func, slot int32) source.Span {
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && !s.Dest.Global && s.Dest.Root == slot && len(s.Args) == 1 {
+				return s.Span
+			}
+		}
+	}
+	return source.Span{}
 }
 
 // runsLater returns where the literal that is lent the local slot is used after a position, or no span, and
@@ -902,8 +937,16 @@ func (c *checker) changesLent(f mir.Func, b int, j int, lent mir.Place, part []m
 		return changes || !found
 	}
 	if callee := c.p.Funcs[fn]; callee.Made && at < len(callee.Params) {
-		// What cb makes for a deferred call hands what it is lent on to the literal.
+		// What cb makes for a deferred call hands what it is lent on to the literal, which it
+		// calls, or makes for the call that is given one.
 		for i, block := range callee.Blocks {
+			for k, s := range block.Stmts {
+				for _, arg := range s.Passed() {
+					if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && whole(arg.Value) == callee.Params[at] {
+						return c.changesLent(callee, i, k, mir.LocalPlace(callee.Params[at]), part, depth+1)
+					}
+				}
+			}
 			for _, arg := range block.Term.Args {
 				if block.Term.Kind == mir.TermCall && whole(arg.Value) == callee.Params[at] {
 					return c.changesLent(callee, i, len(block.Stmts), mir.LocalPlace(callee.Params[at]), part, depth+1)
@@ -1186,6 +1229,13 @@ func (c *checker) changesTaken(fn int32, i int, part []mir.Proj, slot bool, dept
 	if slot && f.Made {
 		// What cb makes for a deferred call hands the slot on to the literal.
 		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				for k, arg := range s.Passed() {
+					if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && whole(arg.Value) == f.Params[i] {
+						return c.changesTaken(s.Func, k, part, slot, depth+1)
+					}
+				}
+			}
 			if block.Term.Kind != mir.TermCall {
 				continue
 			}
@@ -1513,6 +1563,9 @@ func (c *checker) replaced(k kept, x strayed, text string) {
 		at := diag.Label{Span: x.last, Text: "and it may run here, afterwards"}
 		if x.defers {
 			at.Text = "and it may run when the function returns"
+		}
+		if k.waits.End > k.waits.Start {
+			at.Text = "the deferred call runs when the function returns"
 		}
 		if covers(k.lit, x.last) || covers(x.last, k.lit) {
 			// It is passed on in the statement that gives the variable another value further on.

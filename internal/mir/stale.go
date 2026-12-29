@@ -2906,24 +2906,39 @@ func (c *staleCheck) namedBorrow(place Place) bool {
 	return true
 }
 
-// literalCaptures returns how many of the first values that a `defer` statement holds
-// are what a function literal uses of the function around it: the function that is
-// held back calls a literal, which is no method value, and the literal says how many
-// of its parameters are captures.
-func (c *staleCheck) literalCaptures(s Stmt) int {
+// literalCaptures says of each value that a `defer` statement holds whether a function literal
+// uses it of the function around it. The function that is held back calls a literal, which is no
+// method value and says how many of its parameters are captures, or it makes one of what it was
+// given, to lend it to the call.
+func (c *staleCheck) literalCaptures(s Stmt) []bool {
+	out := make([]bool, len(s.Args))
 	if s.Rv != RvDefer || s.Func < 0 || int(s.Func) >= len(c.p.Funcs) {
-		return 0
+		return out
 	}
-	for _, block := range c.p.Funcs[s.Func].Blocks {
-		t := block.Term
-		if t.Kind != TermCall || t.Func < 0 || int(t.Func) >= len(c.p.Funcs) {
-			continue
-		}
-		if callee := c.p.Funcs[t.Func]; !callee.Bound {
-			return int(callee.Captures)
+	f, called := c.p.Funcs[s.Func], false
+	for _, block := range f.Blocks {
+		if t := block.Term; !called && t.Kind == TermCall && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) && !c.p.Funcs[t.Func].Bound {
+			called = true
+			for i := range out {
+				out[i] = i < int(c.p.Funcs[t.Func].Captures)
+			}
 		}
 	}
-	return 0
+	for _, block := range f.Blocks {
+		for _, made := range block.Stmts {
+			if made.Kind != StmtAssign || made.Rv != RvClosure || made.Func < 0 || int(made.Func) >= len(c.p.Funcs) || c.p.Funcs[made.Func].Bound {
+				continue
+			}
+			for _, held := range made.Args {
+				for i, param := range f.Params {
+					if i < len(out) && wholeLocal(held) == param {
+						out[i] = true
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // wholeOf reports whether parameter i of a function stands for a variable of the caller
@@ -3790,7 +3805,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 			captures := c.literalCaptures(s)
 			for i, arg := range s.Passed() {
-				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < captures, s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, s.Func, arg))
+				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, s.Func, arg))
 			}
 			return
 		}

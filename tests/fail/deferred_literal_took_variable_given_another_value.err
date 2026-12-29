@@ -1,0 +1,57 @@
+error[E0818]: `f` is given another value after a function literal took it over
+  at fail/deferred_literal_took_variable_given_another_value.cb:25:3
+   |
+24 |         defer func() { f.Close() }()
+   |         ~~~~~ the deferred call runs when the function returns
+   |               ~~~~ this literal gives `f` away, so it takes it over here
+25 |         f = File{name: "another"}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := f`
+help: where the function literal is meant to have the last value, make it after the last change of `f`
+
+error[E0818]: `f` is given another value after a function literal took it over
+  at fail/deferred_literal_took_variable_given_another_value.cb:34:3
+   |
+33 |         defer run(func() { f.Close() })
+   |         ~~~~~ the deferred call runs when the function returns
+   |                   ~~~~ this literal gives `f` away, so it takes it over here
+34 |         f = File{name: "another"}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := f`
+help: where the function literal is meant to have the last value, make it after the last change of `f`
+
+error[E0818]: `f` is given another value after a function literal took it over
+  at fail/deferred_literal_took_variable_given_another_value.cb:42:2
+   |
+41 |     defer run(func() { f.Close() })
+   |     ~~~~~ the deferred call runs when the function returns
+   |               ~~~~ this literal gives `f` away, so it takes it over here
+42 |     f = File{name: "another"}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := f`
+help: where the function literal is meant to have the last value, make it after the last change of `f`
+
+error[E0818]: `p.a` is given another value after a function literal took it over
+  at fail/deferred_literal_took_variable_given_another_value.cb:50:3
+   |
+49 |         defer func() { p.a.Close() }()
+   |         ~~~~~ the deferred call runs when the function returns
+   |               ~~~~ this literal gives `p.a` away, so it takes it over here
+50 |         p.a = File{name: "another"}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p.a`
+help: where the function literal is meant to have the last value, make it after the last change of `p.a`
+
+cb: found 4 errors; run `cb explain E0818` to read more about the first

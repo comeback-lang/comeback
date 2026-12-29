@@ -1,0 +1,82 @@
+package main
+
+// What a literal uses that a deferred call is lent has to be there, and to stay as it is, until the
+// call has run: also where the literal gives something else away.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("closed", f.name) }
+
+func file() File { return File{name: "f", rows: []int{}} }
+
+func run(f once func()) { f() }
+
+func changedBelow() {
+	f := file()
+	xs := []int{1, 2}
+	w := xs[:1]
+	defer run(func() { println(len(w)); f.Close() })
+	xs = append(xs, 3)
+}
+
+func movedBelow() {
+	f := file()
+	xs := []int{1, 2}
+	defer run(func() { println(len(xs)); f.Close() })
+	eat(xs)
+}
+
+func eat(xs sink []int) { println(len(xs)) }
+
+func turns() {
+	for i := range 2 {
+		f := file()
+		xs := []int{i}
+		defer run(func() { println(len(xs)); f.Close() })
+	}
+}
+
+func rebound(a []int, b []int) {
+	f := file()
+	w := a[:1]
+	defer run(func() { println(len(w)); f.Close() })
+	w = b[:1]
+	println(len(w))
+}
+
+func conflict() {
+	f := file()
+	xs := []int{1, 2}
+	w := xs[:1]
+	defer func() { println(len(w)) }()
+	defer run(func() { xs = append(xs, 3); f.Close() })
+}
+
+func argument() {
+	f := file()
+	xs := []int{1, 2}
+	defer both(xs[:1], func() { xs = append(xs, 3); f.Close() })
+}
+
+func both(xs []int, f once func()) { f(); println(xs[0]) }
+
+func pair() {
+	f := file()
+	xs := []int{1, 2}
+	defer two(func() { xs = append(xs, 3); f.Close() }, func() { println(len(xs)) })
+}
+
+func two(f once func(), g func()) { f(); g() }
+
+func main() {
+	changedBelow()
+	movedBelow()
+	turns()
+	rebound([]int{1}, []int{2})
+	conflict()
+	argument()
+	pair()
+}

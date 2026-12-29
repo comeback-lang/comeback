@@ -1632,11 +1632,17 @@ func (c *checker) turnBorrowDeferred(ls loans, x clash, l loan, name string) {
 	for i, local := range c.f.Locals {
 		if local.Name == name && int32(i) != l.holder && !local.Ref && local.Dependent {
 			kind = "a window"
+			if c.p.Types.Under(local.Type) == types.KindFunc {
+				kind = "a function value"
+			}
 			break
 		}
 	}
 	if h := c.f.Locals[l.holder]; h.Name == name && !h.Ref {
 		kind = "a window"
+		if c.p.Types.Under(h.Type) == types.KindFunc {
+			kind = "a function value"
+		}
 	}
 	d := diag.Diagnostic{
 		Code:    diag.BorrowOutlives,

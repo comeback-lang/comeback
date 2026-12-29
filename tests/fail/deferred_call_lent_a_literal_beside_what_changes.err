@@ -1,0 +1,93 @@
+error[E0810]: `xs` is changed while `w` borrows from it
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:22:2
+   |
+20 |     w := xs[:1]
+   |          ~~~~~~ `w` borrows `xs` here
+21 |     defer run(func() { println(len(w)); f.Close() })
+22 |     xs = append(xs, 3)
+   |     ^^^^^^^^^^^^^^^^^^ `xs` is changed here
+23 | }
+   | ~ a deferred call uses `w` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `w` is declared: the deferred call uses `w` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0811]: `xs` is moved while a deferred call still needs it
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:29:6
+   |
+28 |     defer run(func() { println(len(xs)); f.Close() })
+   |                                    ~~ a deferred call uses `xs` here, and it runs when the function returns
+29 |     eat(xs)
+   |         ^^ `xs` is moved here
+30 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`
+
+error[E0813]: `xs` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:38:34
+   |
+38 |         defer run(func() { println(len(xs)); f.Close() })
+   |                                        ^^ a deferred call uses `xs` here, and it runs when the function returns
+39 |     }
+   |     ~ `xs` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0810]: `w` is given another value while a deferred function literal reaches it
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:46:2
+   |
+45 |     defer run(func() { println(len(w)); f.Close() })
+   |                                    ~ the deferred function literal uses `w` here, when the function returns
+46 |     w = b[:1]
+   |     ^^^^^^^^^ `w` is given another value here
+47 |     println(len(w))
+48 | }
+   | ~ the deferred function literal runs here
+   |
+note: a deferred function literal reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the literal, and may be gone when the function returns
+help: declare a second variable for the other value, and leave `w` as it is
+help: or pass what `w` holds now to the deferred function as an argument that is only read
+
+error[E0810]: a deferred call changes `xs` while another deferred call has it lent
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:55:21
+   |
+53 |     w := xs[:1]
+   |          ~~~~~~ `w` borrows `xs` here, and a deferred call is lent that borrow until the function returns
+54 |     defer func() { println(len(w)) }()
+   |                                ~ a deferred call uses `w` here, and reads `xs` through it when it runs
+55 |     defer run(func() { xs = append(xs, 3); f.Close() })
+   |                        ^^ this deferred call changes `xs` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `xs` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `xs` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `xs`, which the same call is lent as well
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:61:30
+   |
+61 |     defer both(xs[:1], func() { xs = append(xs, 3); f.Close() })
+   |                ~~~~~~ `xs` is lent to the same call here, until it has run
+   |                                 ^^ the deferred call changes `xs` here, when it runs
+   |
+note: what a call is lent for writing, nothing else in it reaches until it has run, and what it is lent for reading, nothing in it changes
+help: give the call `xs` once, and let it do both through that
+help: or give it a value of its own for what is only read: a copy or a `clone`
+
+error[E0814]: `xs` is borrowed for writing and borrowed by one statement
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:69:21
+   |
+69 |     defer two(func() { xs = append(xs, 3); f.Close() }, func() { println(len(xs)) })
+   |                        ^^ `xs` is borrowed for writing here
+   |                                                                              ~~ and `xs` is borrowed here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

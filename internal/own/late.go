@@ -57,7 +57,8 @@ func (c *checker) handings(holder int32) []handing {
 }
 
 // takesAt reports whether the function literal of a `defer` statement takes over what it is
-// handed as value k: it has no holder for it then.
+// handed as value k: it has no holder for it then. A literal that the call is lent takes nothing
+// out of a holder: what it gives away goes to the call at the statement.
 func (c *checker) takesAt(s mir.Stmt, k int) bool {
 	f := c.p.Funcs[s.Func]
 	if k >= len(f.Params) {

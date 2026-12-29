@@ -794,7 +794,7 @@ func (v *verifier) capturedCarried(index int32, k int, pass PassKind) bool {
 
 // handedToLiteral reports whether the function index, which a deferred call runs, does
 // nothing with its parameter k but hand it to function literals that captured it, as
-// capturedCarried says.
+// capturedCarried says: to one that it calls, or to one that it makes and lends to the call.
 func (v *verifier) handedToLiteral(index int32, k int) bool {
 	if int(index) < 0 || int(index) >= len(v.p.Funcs) || k >= len(v.p.Funcs[index].Params) {
 		return false
@@ -802,13 +802,21 @@ func (v *verifier) handedToLiteral(index int32, k int) bool {
 	held := v.p.Funcs[index]
 	local := held.Params[k]
 	handed := 0
-	for _, block := range held.Blocks {
-		if t := block.Term; t.Kind == TermCall {
-			for i, arg := range t.Args {
-				if arg.Value.Kind == OperandCopy && !arg.Value.Place.Global && arg.Value.Place.Root == local && len(arg.Value.Place.Proj) == 0 && v.capturedCarried(t.Func, i, arg.Pass) {
-					handed++
-				}
+	count := func(literal int32, args []Arg) {
+		for i, arg := range args {
+			if arg.Value.Kind == OperandCopy && !arg.Value.Place.Global && arg.Value.Place.Root == local && len(arg.Value.Place.Proj) == 0 && v.capturedCarried(literal, i, arg.Pass) {
+				handed++
 			}
+		}
+	}
+	for _, block := range held.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == StmtAssign && s.Rv == RvClosure && !s.Flag {
+				count(s.Func, s.Passed())
+			}
+		}
+		if t := block.Term; t.Kind == TermCall {
+			count(t.Func, t.Args)
 		}
 	}
 	return handed > 0 && handed == timesNamed(held, local)
@@ -850,8 +858,13 @@ func timesNamed(f Func, local int32) int {
 	}
 	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
-			place(s.Dest)
-			place(s.Base)
+			// A place that a statement does not use names no local, though its root is 0.
+			if s.Kind == StmtAssign || s.Kind == StmtBorrow || s.Kind == StmtSwap || s.Kind == StmtHeld {
+				place(s.Dest)
+			}
+			if s.usesBase() || s.Kind == StmtHeld {
+				place(s.Base)
+			}
 			operand(s.A)
 			operand(s.B)
 			for _, o := range s.Args {

@@ -235,6 +235,13 @@ The features themselves are described, with programs, in the pages of the
   in `defer func() { f.Close() or { log(err.Error()) } }()` for a `Close` that takes `f`
   over. The function has the variable until it returns, and does not give it away itself.
   Another deferred literal that names it is deferred below that one, so that it runs before.
+  A variable of a block that may end before the function does, such as a turn of a loop,
+  goes to the deferred call at the `defer` statement: each call owns the value of its turn,
+  and the block does not use the variable afterwards.
+* `defer f.Close()` takes `f` over at the `defer` statement where `Close` consumes it, as a
+  deferred call takes everything it is given, and so does a literal that is handed to a
+  deferred function, as in `defer run(func() { f.Close() })`. A program that uses `f` below
+  the statement defers a literal that makes the call: `defer func() { f.Close() }()`.
 * `recover()` yields an `any?`, which is none when there is nothing to recover:
   `r := recover() or { return }`. It yields a panic only in the function that a `defer`
   statement names, a literal or not, and `defer recover()` is an error.

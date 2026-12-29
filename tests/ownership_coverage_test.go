@@ -677,6 +677,15 @@ var ownershipRules = []rule{
 		fails: []string{"deferred_literal_takes_over_then_moved", "deferred_literal_takes_over_and_a_part_moves", "deferred_literal_takes_over_before_another_runs", "deferred_literal_takes_over_what_is_borrowed", "deferred_literal_takes_over_what_it_cannot", "deferred_literal_takes_over_without_a_value", "deferred_literal_takes_over_its_argument", "deferred_literal_takes_over_fields", "deferred_literal_takes_over_what_borrows", "deferred_literal_takes_over_view"},
 	},
 	{
+		section: functions, rule: "A deferred function literal that gives away a variable of a block which may end before the function returns takes it over at the `defer` statement: each turn of a loop has a call with a value of its own, and the block neither uses the variable below the statement nor gives it another value",
+		runs: []use{
+			{"deferred_literal_owns_variable_of_a_block", "defer func() { f.Close() }()\n\t} else {"}, {"deferred_literal_owns_variable_of_a_block", "defer func() { p.a.Close() }()\n\t\tp.n += 5"},
+			{"deferred_literal_owns_variable_of_a_block", "defer func() { v.b.Close() }()"}, {"deferred_literal_owns_variable_of_a_block", "defer func() { use(x) }()"},
+			{"deferred_literal_owns_variable_of_a_block", "f.Flush(fails) or err {"}, {"argument_read_before_a_literal_takes_over", "}(f.name, f.id, f.rows[1])\n\t}\n\tprintln(\"  end\")"},
+		},
+		fails: []string{"deferred_literal_took_variable_of_a_block", "deferred_call_took_value_before_its_last_use", "deferred_literal_took_variable_given_another_value", "deferred_literal_took_view_of_a_turn"},
+	},
+	{
 		section: functions, rule: "A package variable is read only once the package is initialized, and one that is lent for writing during initialization is not also used by name",
 		runs:  []use{{"package_variables_frozen", "listen(&config, 443)"}, {"closures_places", "bump := func() { hits++ }"}},
 		fails: []string{"package_variable_assigned", "package_variable_assigned_in_main", "package_variable_grown", "package_variable_map_changed", "package_variable_method_changes", "package_variable_lent_for_writing", "package_variable_written_through_borrow", "literal_writes_package_variable", "package_variable_lent_and_named", "package_variable_lent_through_borrow", "literal_in_init_calls_function_that_names", "literal_in_init_beside_borrow", "move_out_of_package_variable", "deferred_call_lends_package_variable_it_names", "deferred_function_value_lends_package_variable", "deferred_interface_call_lends_package_variable", "deferred_literal_lends_package_variable", "deferred_method_lends_package_variable_it_names", "package_variable_lent_to_function_that_calls_through_interface", "escaping_literal_writes_package_variable_by_method", "escaping_literal_writes_package_variable_through_borrow"},

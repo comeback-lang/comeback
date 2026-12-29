@@ -1,0 +1,80 @@
+in turns 9 0
+  end
+  run
+  closed lent 3
+  freed lent 3
+  closed literal 3
+  freed literal 3
+  run
+  closed lent 2
+  freed lent 2
+  closed literal 2
+  freed literal 2
+  run
+  closed lent 1
+  freed lent 1
+  closed literal 1
+  freed literal 1
+  run
+  closed lent 0
+  freed lent 0
+  closed literal 0
+  freed literal 0
+in turns 2 0
+  run
+  closed lent 1
+  freed lent 1
+  closed literal 1
+  freed literal 1
+  run
+  closed lent 0
+  freed lent 0
+  closed literal 0
+  freed literal 0
+  recovered stop
+  freed literal 2
+in turns 9 5
+  end
+  run
+  closed lent 8
+  freed lent 8
+  closed literal 8
+  freed literal 8
+  run
+  freed lent 7
+  freed literal 7
+  run
+  closed lent 6
+  freed lent 6
+  closed literal 6
+  freed literal 6
+  run
+  closed lent 5
+  freed lent 5
+  closed literal 5
+  freed literal 5
+  recovered close of seven
+in turns 0 0
+  recovered stop
+  freed literal 0
+never called
+  freed skipped 1
+  freed skipped 0
+  recovered skip
+half 0
+  closed half 1
+  freed half 1
+  freed half 0
+  recovered before
+half 1
+  freed half 1
+  closed half 0
+  freed half 0
+  recovered after
+half 2
+  closed half 1
+  freed half 1
+  closed half 0
+  freed half 0
+  recovered after
+main

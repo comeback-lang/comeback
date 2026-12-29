@@ -1,0 +1,93 @@
+package main
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("closed", f.name) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func end(f sink File) { println("ended", f.name) }
+
+func put(f sink File, n int) { println("put", f.name, n) }
+
+type Pair struct {
+	a File
+	b File
+}
+
+type Closer interface {
+	sink Close()
+	Name() string
+}
+
+func (f File) Name() string { return f.name }
+
+func usual() {
+	f := open("usual")
+	defer f.Close()
+	println(f.name, len(f.rows))
+}
+
+func parameter(f sink File, early bool) {
+	defer end(f)
+	if early { return }
+	println(f.name)
+}
+
+func part(p sink Pair) {
+	defer p.a.Close()
+	println(p.b.name)
+	println(p.a.name)
+}
+
+func listed(c sink Closer) {
+	defer c.Close()
+	println(c.Name())
+}
+
+func returned(n int) {
+	if n > 0 {
+		f := open("returned")
+		defer f.Close()
+		println(f.name)
+		return
+	}
+	println("end")
+}
+
+func branch(n int) {
+	if n > 0 {
+		f := open("branch")
+		defer f.Close()
+		println(f.name)
+	}
+	println("end")
+}
+
+func turns(names []string) {
+	for i := range names {
+		f := open(names[i])
+		defer f.Close()
+		println(f.name)
+	}
+}
+
+func beside(n int) {
+	f := open("beside")
+	defer put(f, n)
+	println(f.name)
+}
+
+func main() {
+	usual()
+	parameter(open("parameter"), false)
+	part(Pair{a: open("a"), b: open("b")})
+	listed(open("listed"))
+	returned(1)
+	branch(1)
+	turns([]string{"x", "y"})
+	beside(2)
+}

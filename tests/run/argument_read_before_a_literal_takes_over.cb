@@ -1,0 +1,85 @@
+package main
+
+// A function literal is called with arguments that are read out of what it gives away: a field, an
+// element, a value behind an optional. What is copied is read first, and then the literal takes the
+// variable over, where it is called on the spot as well as where a `defer` statement calls it.
+
+type File struct {
+	name string
+	id   int
+	rows []int
+	next int?
+}
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f sink File) Close() { println("  closed", f.name) }
+
+func open(name string, id int) File { return File{name: name + "!", id: id, rows: []int{id, id + 1}, next: id * 2} }
+
+type Pair struct {
+	a File
+	b File
+}
+
+type Named interface { Name() string }
+
+type Tag struct { text string }
+
+func (t Tag) Name() string { return t.text }
+
+func turns() {
+	println("turns")
+	for i := range 3 {
+		f := open("turn", i)
+		defer func(name string, id int, row int) {
+			f.Close()
+			println("  after", name, id, row)
+		}(f.name, f.id, f.rows[1])
+	}
+	println("  end")
+}
+
+func spot() {
+	println("on the spot")
+	for i := range 2 {
+		f := open("spot", i)
+		got := func(name string, more ...int) int {
+			f.Close()
+			println("  after", name, len(more))
+			return more[0] + more[1]
+		}(f.name, f.id, f.rows[1])
+		println("  got", got)
+	}
+}
+
+func wrapped() {
+	println("wrapped")
+	{
+		p := Pair{a: open("a", 5), b: open("b", 6)}
+		t := Tag{text: p.a.name}
+		defer func(n Named, next int?, id int?) {
+			p.a.Close()
+			println("  after", n.Name(), next or { 0 }, id or { 0 })
+		}(t, p.a.next, p.a.id)
+		println("  the rest", p.b.name)
+	}
+	println("  end")
+}
+
+func changed() {
+	println("changed")
+	f := open("changed", 1)
+	defer func(id int) {
+		println("  then", id, "now", f.id)
+		f.Close()
+	}(f.id)
+	f.id = 7
+}
+
+func main() {
+	turns()
+	spot()
+	wrapped()
+	changed()
+}

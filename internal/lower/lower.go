@@ -119,6 +119,13 @@ type lowerer struct {
 	late   map[int32][]takenLate
 	taking []int32
 	mates  map[int32][]int32
+	// atOnce has the variables that a deferred call takes over where the statement stands, by
+	// the function and the variable (see litKey), since their block may end before the function
+	// does. ending has those that were found to be so in this run, and untouched the table of
+	// types as the next run is given it.
+	atOnce    map[int64]bool
+	ending    []int64
+	untouched types.Table
 	// received has, for each place that the literal being lowered captured, the variable
 	// that the place is in where the literal took it over, and -1 for every other. single has,
 	// for each variable with a `once func` that it does not own, the temporary that stands for
@@ -130,9 +137,6 @@ type lowerer struct {
 	// came has, for the receive of a case of a `select`, what it received, once the case that
 	// it is in was taken.
 	came map[int32]mir.Operand
-	// waiting has the slots of each literal that a deferred call is lent, one for each
-	// place that it captured, and -1 for a place that it does not take over.
-	waiting map[int32][]int32
 	// carriers has, for each local of the function being lowered that is a carrier,
 	// the owner that it borrows and what that owner borrows from (see carry).
 	carriers map[int32]carried
@@ -169,18 +173,20 @@ type lowerer struct {
 	// value when it runs.
 	shows map[int32]shown
 	// lends says the same of a temporary that holds a method value which borrows its
-	// receiver. It is only kept while the call of a `defer` statement is lowered.
-	lends map[int32]lentMethod
+	// receiver, and of one that stands for a function literal which gives away what it
+	// captured. It is only kept while the call of a `defer` statement is lowered.
+	lends map[int32]lentFunc
 }
 
-// A lentMethod is what a method value that borrows its receiver was made of: the function
-// that calls the method, and the receiver, for which a temporary stands. whole is set where the
-// receiver is the variable that owns a slice.
-type lentMethod struct {
-	fn       int32
-	receiver mir.Arg
-	typ      types.Type
-	whole    bool
+// A lentFunc is what a function value that a deferred call is lent is made of, when the call
+// runs: the function, and what it holds. For a method value that is the receiver, for which a
+// temporary stands, and whole is set where that is the variable that owns a slice. A literal
+// holds what it captured, with a slot for each place that it took over.
+type lentFunc struct {
+	fn    int32
+	held  []mir.Arg
+	typ   types.Type
+	whole bool
 }
 
 // A shown is what a lent interface value was made of: the value, the first of the
@@ -198,8 +204,27 @@ type shown struct {
 // with type parameters and never built: the instances for stand in types with their
 // bodies, and every other function as a signature (see stub). The package variables
 // are given no values in it.
+//
+// Where a deferred literal takes over a variable whose block ends before the function
+// does, the program is lowered again, with what the first time has shown (see late.go).
 func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
-	l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}}
+	atOnce := map[int64]bool{}
+	for {
+		l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}, atOnce: atOnce}
+		prog := l.program()
+		if len(l.ending) == 0 {
+			return prog
+		}
+		for _, key := range l.ending {
+			atOnce[key] = true
+		}
+		info.Types = l.untouched
+	}
+}
+
+// program lowers the whole program once.
+func (l *lowerer) program() mir.Program {
+	tree, info := l.tree, l.info
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}, Hides: info.Hides}
 	for p, pkg := range info.Packages {
 		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name, Held: pkg.Held, Header: pkg.Header, Beside: pkg.Beside, Inline: []string{}})
@@ -255,7 +280,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
 	l.late, l.taking, l.mates = map[int32][]takenLate{}, []int32{}, map[int32][]int32{}
-	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
+	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
@@ -263,7 +288,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.started, l.yielded = map[string]int{}, map[int32][]mir.Operand{}
 	l.parts = map[int32][]mir.Operand{}
 	l.shows = map[int32]shown{}
-	l.lends = map[int32]lentMethod{}
+	l.lends = map[int32]lentFunc{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
 			l.pins[c.Obj] = true
@@ -434,6 +459,9 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		if info.Compiled(int32(fi)) && info.Bodied(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
 			l.takenOver(int32(fi))
 		}
+	}
+	if len(l.late) > 0 {
+		l.untouched = l.info.Types.Clone()
 	}
 	for fi, cf := range info.Funcs {
 		if info.Compiled(int32(fi)) && info.Bodied(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
@@ -748,7 +776,7 @@ func (l *lowerer) body(fi int32) {
 	for range l.late[fi] {
 		l.taking = append(l.taking, -1)
 	}
-	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
+	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
@@ -812,7 +840,6 @@ func (l *lowerer) body(fi int32) {
 		l.holders[node] = holder
 		l.order = append(l.order, holder)
 		l.use(mir.LocalPlace(holder), mir.Int(0), l.span(node))
-		l.waits(node)
 	}
 	for _, r := range declared {
 		// A result with a name starts at its zero value, as a variable does, and one of

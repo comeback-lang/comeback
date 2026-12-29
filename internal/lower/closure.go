@@ -350,7 +350,7 @@ func (l *lowerer) capturedWith(fi int32, owning bool, span source.Span) ([]mir.A
 		case c.given:
 			// The place leaves the function here, in the slot that the literal is handed.
 			v.Type = T.Elem(c.typ)
-			slot := mir.LocalPlace(l.slot(fi, i, c.typ, span))
+			slot := mir.LocalPlace(l.slot(fi, c.typ, span))
 			l.build(slot, mir.AltPresent, []mir.Operand{v}, span)
 			arg.Value = mir.Copy(slot, c.typ)
 			if owning {
@@ -560,6 +560,14 @@ func (l *lowerer) literalAs(node int32, t types.Type) mir.Operand {
 	owning := l.info.Funcs[fi].Escapes
 	span := l.span(node)
 	held, sources := l.capturedWith(fi, owning, span)
+	if !owning && l.heldBack(node) && l.givesAway(fi) {
+		// An argument of a deferred call, which owns what the literal took over: it is given
+		// all that the literal holds, and makes the literal when it runs.
+		at := l.temp(t, span)
+		l.f.Locals[at].Dependent = true
+		l.lends[at] = lentFunc{fn: l.funcAt[fi], held: held, typ: t}
+		return mir.Copy(mir.LocalPlace(at), t)
+	}
 	o := l.closure(t, l.funcAt[fi], held, owning, span)
 	if owning && l.info.Funcs[fi].Returned {
 		// A function with `from` returns the literal: it borrows what the clause
@@ -824,7 +832,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		held.Value.Place = mir.LocalPlace(l.stand(place, recvType, recvPass == mir.PassInout, v.Span))
 	}
 	o := l.closure(l.typeOf(node), fn, []mir.Arg{held}, false, span)
-	l.lends[o.Place.Root] = lentMethod{fn: fn, receiver: held, typ: o.Type, whole: sel.Kind == types.MethodSel && l.obj(callee.Recv).Whole}
+	l.lends[o.Place.Root] = lentFunc{fn: fn, held: []mir.Arg{held}, typ: o.Type, whole: sel.Kind == types.MethodSel && l.obj(callee.Recv).Whole}
 	return o
 }
 
@@ -997,7 +1005,7 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 		if !ok {
 			broken("a function literal the checker did not record")
 		}
-		rest := l.arguments(node, callee)
+		rest := l.apart(l.arguments(node, callee), l.takesNow(node, fi), span)
 		held := l.captured(fi, false, l.span(fn))
 		return l.yielding(node, callee, rest, false, func(args []mir.Arg, dests []mir.Place) mir.Term {
 			held = append(held, args...)
@@ -1069,11 +1077,10 @@ type frame struct {
 	loops   int
 	defers  int
 	held    map[int32]int32
-	// received, single, beside and waiting are as in the lowerer.
+	// received, single and beside are as in the lowerer.
 	received []int32
 	single   map[int32]int32
 	beside   map[int32]int32
-	waiting  map[int32][]int32
 	// taking and mates are as in the lowerer.
 	taking []int32
 	mates  map[int32][]int32
@@ -1091,7 +1098,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 // captured: lead says how many they are. The last of them is what a clause of sig that names
 // the receiver is about.
 func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, lead int32, sig types.Type, body func(params []int32, results []int32)) int32 {
-	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.beside, l.waiting, l.taking, l.mates}
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.beside, l.taking, l.mates}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	f.From = []types.Source{}
 	for _, s := range l.info.Types.Sources(sig) {
@@ -1123,7 +1130,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.loose, l.writes, l.unused = false, false, 0
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
-	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
+	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
 	l.taking, l.mates = []int32{}, map[int32][]int32{}
 	carriers, literals, leads, parts := l.carriers, l.literals, l.leads, l.parts
@@ -1141,7 +1148,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
-	l.received, l.single, l.waiting = saved.received, saved.single, saved.waiting
+	l.received, l.single = saved.received, saved.single
 	l.beside = saved.beside
 	l.taking, l.mates = saved.taking, saved.mates
 	l.carriers, l.literals, l.leads, l.parts = carriers, literals, leads, parts
@@ -1201,7 +1208,7 @@ func (l *lowerer) deferStmt(node int32) {
 	held := heldCall{yields: []types.Type{}}
 	// The interface values that the arguments of the call were shown as.
 	made := map[int32]shown{}
-	methods := map[int32]lentMethod{}
+	funcs := map[int32]lentFunc{}
 	around := l.deferring // this statement may stand among the arguments of another one
 	l.deferring = 0
 	if target := l.callOf(call); target.Kind == check.CallBuiltin {
@@ -1232,7 +1239,7 @@ func (l *lowerer) deferStmt(node int32) {
 		}
 	} else {
 		outer, lends := l.shows, l.lends
-		l.shows, l.lends = map[int32]shown{}, map[int32]lentMethod{}
+		l.shows, l.lends = map[int32]shown{}, map[int32]lentFunc{}
 		l.deferring = call
 		l.call(call)
 		if l.deferring != 0 {
@@ -1240,7 +1247,7 @@ func (l *lowerer) deferStmt(node int32) {
 		}
 		held = l.deferred
 		made, l.shows = l.shows, outer
-		methods, l.lends = l.lends, lends
+		funcs, l.lends = l.lends, lends
 	}
 	// The pieces of the call, as the function the compiler writes takes them. A
 	// function value that is called comes first.
@@ -1262,30 +1269,14 @@ func (l *lowerer) deferStmt(node int32) {
 	// address of a temporary of this function, which a later turn of a loop fills
 	// again before the deferred call runs.
 	//
-	// It is the same for a method value that borrows its receiver: what it holds lies in
-	// this function, and a later turn fills it again. The deferred call is given the
-	// receiver, and makes the method value.
+	// It is the same for a method value that borrows its receiver, and for a literal that
+	// gives away what it captured: what they hold lies in this function, and a later turn
+	// fills it again. The deferred call is given the receiver, or all that the literal
+	// captured, and makes the function value.
 	showAs, takes := []int32{}, []types.Type{}
-	binds := []lentMethod{}
-	for i, piece := range pieces {
-		v, pass := piece.Value, piece.Pass
-		onward = append(onward, pass)
-		takes = append(takes, v.Type)
-		first, bind := int32(0), lentMethod{fn: -1}
-		// What the call that is held back takes as the variable that owns a slice.
-		whole := pass == mir.PassInout && l.takesWhole(held, i)
-		if v.Kind == mir.OperandCopy && !v.Place.Global && len(v.Place.Proj) == 0 {
-			if s, ok := made[v.Place.Root]; ok && !s.write && pass == mir.PassLend {
-				first, v = s.first, s.from
-			} else if m, ok := methods[v.Place.Root]; ok {
-				bind, whole = m, m.whole
-				v, pass = m.receiver.Value, m.receiver.Pass
-				if pass == mir.PassRef && l.isTemp(v) && l.bits(v.Place) {
-					pass = mir.PassLend // the bits of a window made for the call, and not where they lie
-				}
-			}
-		}
-		showAs, binds = append(showAs, first), append(binds, bind)
+	binds := []lentFunc{}
+	starts := []int{} // where what stands for each piece begins among the arguments
+	hand := func(v mir.Operand, pass mir.PassKind, whole bool, reads bool) {
 		switch {
 		case pass == mir.PassCopy && v.Reads() && !T.IsCopy(v.Type):
 			broken("a value of a move type that a deferred call would copy")
@@ -1303,10 +1294,37 @@ func (l *lowerer) deferStmt(node int32) {
 		passes = append(passes, pass)
 		param := paramFor("", v.Type, pass)
 		param.Whole = param.Ref && whole
-		// What the call that is held back only reads, the function that holds it
-		// only reads: it hands the value on and does nothing else with it.
-		param.ReadOnly = param.ReadOnly || (pass == mir.PassLend && bind.fn < 0 && l.onlyReads(held, i))
+		param.ReadOnly = param.ReadOnly || pass == mir.PassLend && reads
 		params = append(params, param)
+	}
+	for i, piece := range pieces {
+		v, pass := piece.Value, piece.Pass
+		onward = append(onward, pass)
+		takes = append(takes, v.Type)
+		starts = append(starts, len(args))
+		first, bind := int32(0), lentFunc{fn: -1}
+		if v.Kind == mir.OperandCopy && !v.Place.Global && len(v.Place.Proj) == 0 {
+			if s, ok := made[v.Place.Root]; ok && !s.write && pass == mir.PassLend {
+				first, v = s.first, s.from
+			} else if f, ok := funcs[v.Place.Root]; ok {
+				bind = f
+			}
+		}
+		showAs, binds = append(showAs, first), append(binds, bind)
+		if bind.fn < 0 {
+			// What the call that is held back takes as the variable that owns a slice is that
+			// variable here, and what it only reads, the function that holds it only reads: it
+			// hands the value on and does nothing else with it.
+			hand(v, pass, pass == mir.PassInout && l.takesWhole(held, i), l.onlyReads(held, i))
+			continue
+		}
+		for _, c := range bind.held {
+			as := c.Pass
+			if as == mir.PassRef && l.isTemp(c.Value) && l.bits(c.Value.Place) {
+				as = mir.PassLend // the bits of a window made for the call, and not where they lie
+			}
+			hand(c.Value, as, bind.whole, false)
+		}
 	}
 	hands := held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Recovers && held.union == types.Invalid && !held.print && !held.quiet
 	if hands {
@@ -1319,25 +1337,34 @@ func (l *lowerer) deferStmt(node int32) {
 		l.f.Recovers = hands
 		// piece returns what the call that was held back takes as piece i.
 		piece := func(i int) mir.Arg {
-			o := mir.Copy(mir.LocalPlace(ps[i]), l.f.Locals[ps[i]].Type)
+			p, o := int32(0), mir.Operand{}
+			if starts[i] < len(ps) { // a literal may hold nothing
+				p = ps[starts[i]]
+				o = mir.Copy(mir.LocalPlace(p), l.f.Locals[p].Type)
+			}
 			switch {
 			case showAs[i] != 0:
 				o = l.shownAs(o, showAs[i], false, span)
 			case binds[i].fn >= 0:
-				o = l.closure(binds[i].typ, binds[i].fn, []mir.Arg{{Value: o, Pass: binds[i].receiver.Pass}}, false, span)
+				lent := []mir.Arg{}
+				for k, c := range binds[i].held {
+					p := ps[starts[i]+k]
+					lent = append(lent, mir.Arg{Value: mir.Copy(mir.LocalPlace(p), l.f.Locals[p].Type), Pass: c.Pass})
+				}
+				o = l.closure(binds[i].typ, binds[i].fn, lent, false, span)
 			case i == 0 && held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Extern == mir.ThroughPointer:
 				// A pointer to a function of C, also under a type with a cleanup method.
 				o.Type = T.Underlying(o.Type)
 				return mir.Arg{Value: o, Pass: mir.PassCopy}
 			default:
-				return forward(ps[i], o.Type, onward[i])
+				return forward(p, o.Type, onward[i])
 			}
 			o.Type = takes[i]
 			return mir.Arg{Value: o, Pass: onward[i]}
 		}
 		rest := func(from int) []mir.Arg {
 			out := []mir.Arg{}
-			for i := from; i < len(args); i++ {
+			for i := from; i < len(pieces); i++ {
 				out = append(out, piece(i))
 			}
 			if hands {

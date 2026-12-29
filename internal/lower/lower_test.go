@@ -192,20 +192,29 @@ func main() {
 	if seen != len(taken) {
 		t.Fatalf("found %d of %d literals", seen, len(taken))
 	}
-	// The slot of a literal that a deferred call is lent is made where the function starts,
-	// on every way to where it returns, and holds nothing until the statement runs.
+	// The slot of a literal that a deferred call is lent goes to the call, which owns what
+	// the literal took over: nothing of it stays in the function.
 	for _, f := range p.Funcs {
 		if f.Name != "main.waits" {
 			continue
 		}
-		made := false
-		for _, s := range f.Blocks[0].Stmts {
-			if s.Rv == mir.RvBuild && f.Locals[s.Dest.Root].Slot && s.Alt == mir.AltAbsent {
-				made = true
+		made, given := 0, 0
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && f.Locals[s.Dest.Root].Slot {
+					made++
+				}
+				if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer {
+					for k, o := range s.Args {
+						if o.Kind == mir.OperandMove && s.Passes[k] == mir.PassMove && f.Locals[o.Place.Root].Slot {
+							given++
+						}
+					}
+				}
 			}
 		}
-		if !made {
-			t.Error("main.waits: the slot of the deferred literal is not made where the function starts")
+		if made != 1 || given != 1 {
+			t.Errorf("main.waits: %d slots are made and %d are given to the deferred call, want one of each", made, given)
 		}
 	}
 }

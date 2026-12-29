@@ -3702,6 +3702,28 @@ it where it is.
 A literal that is a once func takes over, where it is written, what its body gives away,
 whether it is called or not.
 
+A deferred literal gives away a variable of the function when the function returns, which
+has the variable until then. A block inside of the function may end before that, so what
+the block declares goes to the deferred call at the defer statement:
+
+    for name := range 3 {
+        f := open(name)
+        defer func() { f.Close() }()
+        println(f.size)
+    }
+
+Close takes f over here, and f.size is read too late. Write the defer statement after the
+last use of f, or put what one turn does into a function of its own: there f can be used
+until that function returns.
+
+Every other deferred call takes over at the defer statement what it is given, and a literal
+that it is given for a once func does the same, in the outermost block of the function too.
+To use f until the function returns, defer a literal that makes the call:
+
+    defer f.Close()                    // takes f over here
+    defer run(func() { f.Close() })    // takes f over here
+    defer func() { f.Close() }()       // takes f over when the function returns
+
 A call of a once func uses it up, since the function may have given away what it captured. A
 second call is this error, and so is a call in a loop:
 
@@ -4896,6 +4918,15 @@ A call that changes the value, or that uses one with a cleanup method, takes it 
         defer func(f sink File) { f.Flush() }(f)
     }
 
+A literal that gives the value away needs no argument. It takes the value over where the
+defer statement stands, and each deferred call owns the one of its turn. Here Close is a
+method that is declared with func (f sink File):
+
+    for name := range 3 {
+        f := open(name)
+        defer func() { f.Close() }()
+    }
+
 Where the call does not have to wait for the function, put what one turn does into a
 function of its own. What that one defers runs when it returns, at the end of the turn.
 
@@ -4903,25 +4934,6 @@ The same holds for a borrow that a loop makes in every turn, as r in
 for _, r := range &rows: a deferred call that is lent r would hold it after the turn
 ended. Do in the loop what does not have to wait, or defer one call outside the loop
 that goes through the values again.
-
-And it holds for a function literal that a deferred call in a loop is lent, where the
-literal gives away what it captured. What it took over waits for the call in one place
-of the function, which the next turn would need:
-
-    func run(f once func()) { f() }
-
-    for name := range 3 {
-        f := open(name)
-        defer run(func() { send(f) })
-    }
-
-Give the value to a deferred literal as an argument. Each deferred call then owns the
-one of its turn:
-
-    for name := range 3 {
-        f := open(name)
-        defer func(f sink File) { run(func() { send(f) }) }(f)
-    }
 
 A value that no variable holds lives until its statement ends. A deferred call owns
 such a value when it is given the whole of it, as in defer show(load()) and

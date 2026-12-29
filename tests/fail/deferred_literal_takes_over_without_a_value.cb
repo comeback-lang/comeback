@@ -11,17 +11,17 @@ func eat(b sink Buf) { println("eat", len(b.xs)) }
 
 func show(b Buf) { println("show", len(b.xs)) }
 
-func ofBlock(x bool) {
-	if x {
-		b := Buf{xs: []int{1, 2, 3}}
-		defer func() { b.Close() }()
-	}
+func givenAway(x bool) {
+	b := Buf{xs: []int{1, 2, 3}}
+	if x { eat(b) }
+	defer func() { b.Close() }()
 	println("after")
 }
 
-func ofTurn() {
+func inTurn() {
 	for i := range 3 {
 		b := Buf{xs: []int{i}}
+		if i == 1 { eat(b) }
 		defer func() { b.Close() }()
 	}
 }
@@ -39,7 +39,7 @@ func withoutValue(x bool) {
 }
 
 func main() {
-	ofBlock(true)
-	ofTurn()
+	givenAway(true)
+	inTurn()
 	withoutValue(true)
 }

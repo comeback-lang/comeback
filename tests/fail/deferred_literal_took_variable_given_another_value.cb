@@ -1,0 +1,60 @@
+package main
+
+// What a deferred literal took over for its call stays with the call. Another value for the variable
+// would never reach the literal, which is said where the value is given.
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f sink File) Close() { println("  closed", f.name) }
+
+func run(f once func()) { f() }
+
+type Pair struct {
+	a File
+	b File
+}
+
+func inTurn() {
+	for i := range 2 {
+		f := File{name: "turn"}
+		defer func() { f.Close() }()
+		f = File{name: "another"}
+		println(i, f.name)
+	}
+}
+
+func lentInTurn() {
+	for i := range 2 {
+		f := File{name: "lent"}
+		defer run(func() { f.Close() })
+		f = File{name: "another"}
+		println(i)
+	}
+}
+
+func lentOnce() {
+	f := File{name: "once"}
+	defer run(func() { f.Close() })
+	f = File{name: "another"}
+	println(f.name)
+}
+
+func field() {
+	for i := range 2 {
+		p := Pair{a: File{name: "a"}, b: File{name: "b"}}
+		defer func() { p.a.Close() }()
+		p.a = File{name: "another"}
+		println(i, p.b.name)
+	}
+}
+
+func main() {
+	inTurn()
+	lentInTurn()
+	lentOnce()
+	field()
+}

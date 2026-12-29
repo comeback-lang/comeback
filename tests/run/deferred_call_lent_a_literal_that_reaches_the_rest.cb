@@ -1,0 +1,167 @@
+package main
+
+import "iter"
+
+// A literal that a deferred call is lent, and that gives a value away, reaches everything else that it
+// names where it is, as a literal does which the statement calls itself: the function goes on using
+// that, and the literal finds it as it is when the function returns.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("closed", f.name) }
+
+func run(f once func()) { f() }
+
+type Box struct {
+	a []int
+	b []int
+	n int
+}
+
+func windows() {
+	f := File{name: "f", rows: []int{}}
+	names := []string{"a", "b"}
+	w := names[:1]
+	defer run(func() { println(len(names)); f.Close() })
+	defer func() { println(len(w)) }()
+	println(names[0], len(w))
+}
+
+func written() {
+	f := File{name: "f", rows: []int{}}
+	n := 1
+	names := []string{"a", "b"}
+	defer run(func() { n++; names = append(names, "c"); println(n, len(names)); f.Close() })
+	n = 5
+	names = append(names, "d")
+	println(n, len(names))
+}
+
+func both(xs []int, box inout Box) {
+	f := File{name: "f", rows: []int{}}
+	defer run(func() { println(len(xs), box.n); box.a = append(box.a, 1); f.Close() })
+	for _, b := range box.b { println(b) }
+	box.n = 7
+	println(len(xs))
+}
+
+func two() {
+	f := File{name: "f", rows: []int{}}
+	g := File{name: "g", rows: []int{}}
+	names := []string{"a", "b"}
+	defer run(func() { println(len(names)); f.Close() })
+	defer run(func() { println(len(names)); g.Close() })
+	println(len(names))
+}
+
+func among(names []string, k once func() int, l once func() int) { println(len(names), k() + l()) }
+
+func several() {
+	f := File{name: "f", rows: []int{}}
+	g := File{name: "g", rows: []int{}}
+	names := []string{"a", "b"}
+	defer among(names, func() int { f.Close(); return len(names) }, func() int { g.Close(); return len(names) })
+	println(len(names))
+}
+
+func reader(p *File) *File {
+	f := File{name: "f", rows: []int{}}
+	q := p.rows[:]
+	defer run(func() { println(p.name, len(p.rows)); f.Close() })
+	println(len(q))
+	return new(File{name: "x", rows: []int{}})
+}
+
+func nested(xs []int) {
+	f := File{name: "f", rows: []int{}}
+	total := 0
+	add := func(n int) { total += n; println(total) }
+	defer run(func() { add(len(xs)); println("nested"); f.Close() })
+	add(2)
+}
+
+func count(seq iter.Seq[int]) int {
+	n := 0
+	for range seq { n++ }
+	return n
+}
+
+// It walks a sequence that the function took over, as the function does afterwards.
+func walked(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	return func(yield func(int) bool) {
+		f := File{name: "seq", rows: []int{}}
+		defer run(func() {
+			for v := range seq { println("after", v) }
+			f.Close()
+		})
+		println("counted", count(seq))
+		for v := range seq {
+			if !yield(v) { return }
+		}
+	}
+}
+
+func (f File) Each() iter.Seq[int] from f {
+	return func(yield func(int) bool) {
+		for i := range len(f.rows) {
+			if !yield(f.rows[i]) { return }
+		}
+	}
+}
+
+// The deferred calls of a loop change what stands around it, the last one first.
+func inTurns() {
+	names := []string{}
+	last := ""
+	for i := range 3 {
+		f := File{name: "turn", rows: []int{i}}
+		defer run(func() {
+			names = append(names, f.name)
+			last = names[len(names)-1] + last
+			println(len(names), last)
+			f.Close()
+		})
+	}
+	names = append(names, "first")
+}
+
+type Page struct {
+	n    int
+	rows []int
+}
+
+func keep(p sink Page) { println("page", p.n, len(p.rows)) }
+
+func show(p Page) { println("page", p.n, len(p.rows)) }
+
+// A kept literal has a copy of a field, and the deferred one changes another field, or gives the
+// whole value away: what the first one holds stays as it is in Go.
+func besideACopy() {
+	f := File{name: "copy", rows: []int{}}
+	p := Page{n: 1, rows: []int{}}
+	kept := []func() int{func() int { return p.n }}
+	defer run(func() { p.rows = append(p.rows, 2); show(p); f.Close() })
+	println(kept[0]())
+	q := Page{n: 3, rows: []int{4}}
+	kept = append(kept, func() int { return q.n })
+	defer run(func() { q.rows = append(q.rows, 5); keep(q) })
+	println(kept[1]())
+}
+
+func main() {
+	besideACopy()
+	windows()
+	written()
+	b := Box{a: []int{1}, b: []int{2}, n: 3}
+	both(b.b[:], &Box{a: []int{1}, b: []int{2}, n: 3})
+	two()
+	several()
+	println(reader(new(File{name: "p", rows: []int{1}})).name)
+	nested([]int{1})
+	numbers := File{name: "numbers", rows: []int{4, 5}}
+	for v := range walked(numbers.Each()) { println("given", v) }
+	inTurns()
+}

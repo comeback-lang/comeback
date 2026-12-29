@@ -429,13 +429,13 @@ func (ls *loans) windowVar(p mir.Place) bool {
 // each place it is given to reach where it is, and one for each value it is lent.
 func (ls *loans) lent(s mir.Stmt) []loan {
 	out := []loan{}
-	captures := ls.deferredCaptures(s)
+	captured := capturedBy(ls.p, s)
 	for i, arg := range s.Passed() {
 		o := arg.Value
 		if o.Kind != mir.OperandCopy && !(o.Kind == mir.OperandMove && ls.viewed(o.Place)) {
 			continue // what is moved, and is no view, borrows nothing
 		}
-		l := loan{kind: loanShared, place: o.Place, holder: s.Dest.Root, span: pick(o, s.Span), via: viaClosure, literal: i < captures}
+		l := loan{kind: loanShared, place: o.Place, holder: s.Dest.Root, span: pick(o, s.Span), via: viaClosure, literal: i < len(captured) && captured[i]}
 		if s.Rv == mir.RvDefer {
 			l.via = viaDefer
 		} else if int(s.Func) >= 0 && int(s.Func) < len(ls.p.Funcs) && ls.p.Funcs[s.Func].Bound {
@@ -528,23 +528,43 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 	return out
 }
 
-// deferredCaptures returns how many of the first values a `defer` statement holds are
-// what a function literal uses of the function around it: the statement defers a
-// literal that is called where it is written, as `defer func() { ... }()`.
-func (ls *loans) deferredCaptures(s mir.Stmt) int {
-	if s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) {
-		return 0
+// capturedBy says of each value that a `defer` statement holds whether a function literal uses
+// it of the function around it. The statement defers a literal that is called where it is
+// written, as `defer func() { ... }()`, which has the first of the values, or the function that
+// cb wrote for the call makes a literal that the call is lent.
+func capturedBy(p mir.Program, s mir.Stmt) []bool {
+	out := make([]bool, len(s.Args))
+	if s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(p.Funcs) {
+		return out
 	}
-	for _, block := range ls.p.Funcs[s.Func].Blocks {
+	fn := p.Funcs[s.Func]
+	for _, block := range fn.Blocks {
 		t := block.Term
-		if t.Kind != mir.TermCall || int(t.Func) < 0 || int(t.Func) >= len(ls.p.Funcs) {
+		if t.Kind != mir.TermCall || int(t.Func) < 0 || int(t.Func) >= len(p.Funcs) {
 			continue
 		}
-		if callee := ls.p.Funcs[t.Func]; !callee.Bound {
-			return int(callee.Captures)
+		if callee := p.Funcs[t.Func]; !callee.Bound {
+			for i := 0; i < int(callee.Captures) && i < len(out); i++ {
+				out[i] = true
+			}
+			break
 		}
 	}
-	return 0
+	for _, block := range fn.Blocks {
+		for _, made := range block.Stmts {
+			if made.Kind != mir.StmtAssign || made.Rv != mir.RvClosure || int(made.Func) < 0 || int(made.Func) >= len(p.Funcs) || p.Funcs[made.Func].Bound {
+				continue
+			}
+			for _, held := range made.Args {
+				for i, param := range fn.Params {
+					if i < len(out) && whole(held) == param {
+						out[i] = true
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // literal returns the statement that makes the function value of a local, with its

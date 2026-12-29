@@ -22,6 +22,13 @@ import (
 // What no literal took over stays in the holder, as after a `defer` statement in a branch that
 // was not reached. Drop elaboration frees it where the variable, or the field, has its place.
 //
+// The block of a variable may end before the function does, as at the end of every turn of a loop.
+// The variable then has no place in which it could wait for the end of the function, so the deferred
+// call takes it over where the statement stands, as it takes what a literal gives away that it is lent
+// (see once.go), and owns it until it runs. Which variables these are is known once the function is
+// lowered: where the storage of a holder ends after a `defer` statement that handed it to a literal,
+// and before the deferred calls have run (see unwinds). The program is then lowered again.
+//
 // The ownership checker sees to it that the variable has a value from the `defer` statement
 // on, and that no deferred call which names it runs after the one that takes it over (see
 // own.late).
@@ -52,7 +59,7 @@ func (l *lowerer) takenOver(fi int32) {
 	all := []takenLate{}
 	for _, lit := range lits {
 		for _, c := range l.lits[lit] {
-			if c.given {
+			if c.given && !l.atOnce[litKey(fi, c.obj)] {
 				all = append(all, takenLate{obj: c.obj, fields: c.fields})
 			}
 		}
@@ -104,6 +111,17 @@ func (l *lowerer) takenOver(fi int32) {
 			l.prog.Funcs[l.funcAt[lit]] = l.signature(l.prog.Funcs[l.funcAt[lit]].Name, l.info.Funcs[lit], caps)
 		}
 	}
+}
+
+// endsEarly notes that the block of a variable may end while a deferred literal waits that takes it over.
+func (l *lowerer) endsEarly(obj int32) {
+	key := litKey(l.fn, obj)
+	for _, known := range l.ending {
+		if known == key {
+			return
+		}
+	}
+	l.ending = append(l.ending, key)
 }
 
 // lateOf returns the number of the place in a list that holds a place, or -1.

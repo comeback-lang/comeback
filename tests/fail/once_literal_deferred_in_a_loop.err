@@ -1,11 +1,14 @@
-error[E0813]: a deferred call in a loop cannot be lent a function literal that gives away `f`
-  at fail/once_literal_deferred_in_a_loop.cb:24:8
+error[E0813]: `i` does not live until the function returns, where a deferred call uses it
+  at fail/once_literal_deferred_in_a_loop.cb:25:12
    |
-24 |             eat(f)
-   |                 ^ the literal gives `f` away when the deferred call runs, which is when the function returns
+25 |             println(i)
+   |                     ^ a deferred call uses `i` here, and it runs when the function returns
+  ...
+28 |     }
+   |     ~ `i` is freed here, where its scope ends
    |
-note: a function literal that is lent to a deferred call stays in the function until that returns, with what it took over. There is one place for it, and the next turn of the loop would put another value there
-help: do in the loop what does not have to wait, or give `f` to a deferred function literal as an argument, and call the function in that one, as in `defer func(f sink File) { ... }(f)`: each deferred call then owns what it was given
-help: or declare the parameter `f sink once func()`: the deferred call of every turn then owns the literal
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
 
 cb: found 1 error; run `cb explain E0813` to read more about it

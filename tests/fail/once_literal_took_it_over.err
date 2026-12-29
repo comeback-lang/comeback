@@ -89,6 +89,9 @@ error[E0703]: `f.name` is used after `f` was moved
    |
 note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
 note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
-help: use `f` before it is moved, or read the value afterwards from where it went
+help: defer a function literal that makes the call: it takes `f` over when the function returns, and `f` can be used until then
+   |
+77 |     defer func() { run(func() { eat(f) }) }()
+   |           ++++++++                        +++
 
 cb: found 8 errors; run `cb explain E0703` to read more about the first

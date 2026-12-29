@@ -63,7 +63,6 @@ func (c *checker) deferStmt(node int32) {
 	if callee := c.strip(c.tree.Node(inner).A); c.tree.Node(callee).Kind == syntax.NodeFuncLit && int(first) < len(c.info.Funcs) && c.info.Funcs[first].Decl == callee {
 		names = first
 	}
-	c.takesTurns(inner, first)
 	if c.fn >= 0 {
 		f := c.info.Funcs[c.fn]
 		f.Defers = append(f.Defers, node)
@@ -139,13 +138,8 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 		Notes:   []string{"an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace, and a deferred call is no exception"},
 	}
 	call := c.info.Calls[inner]
-	sink, recv := false, types.Invalid
+	recv := types.Invalid
 	if f, found := c.declared(call); found {
-		sink = f.Recv != 0 && c.info.Objects[f.Recv].Mode == types.ModeSink
-		if callee := c.strip(c.tree.Node(inner).A); call.Kind == CallInterface && c.tree.Node(callee).Kind == syntax.NodeSelector {
-			// A method that an interface lists as `sink` consumes the value as well.
-			sink = c.info.Selections[c.info.Sel[callee]].Asked.Mode == types.ModeSink
-		}
 		if sig := c.tree.Node(c.tree.Node(f.Decl).B); f.Decl != 0 && sig.C != 0 {
 			d.Related = append(d.Related, diag.Label{Span: c.span(sig.C), Text: "`" + f.Name + "` is declared with this error type"})
 		}
@@ -167,14 +161,8 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 			blanks += ", _"
 		}
 	}
-	if sink {
-		// A function literal cannot give away what it captured, so it cannot make this
-		// call for the function.
-		d.Help = append(d.Help, "`"+c.info.Funcs[call.Func].Name+"` takes its receiver over, so it is called where the value is last used, not deferred: write `"+text+" or { ... }` there")
-	} else {
-		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + c.tree.Text(n.A) + " }()", Text: "to discard the error on purpose, defer a function literal that says so"})
-		d.Help = append(d.Help, "to handle the error, defer a function literal that does: `defer func() { "+text+" or { ... } }()`")
-	}
+	d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + c.tree.Text(n.A) + " }()", Text: "to discard the error on purpose, defer a function literal that says so"})
+	d.Help = append(d.Help, "to handle the error, defer a function literal that does: `defer func() { "+text+" or { ... } }()`")
 	c.report(d)
 }
 

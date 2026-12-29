@@ -16,6 +16,8 @@ func run(f once func()) {
 	f()
 }
 
+// The deferred call owns `f`, which its literal gives away, and has only a borrow of `i`, which ends
+// with the turn.
 func main() {
 	for i := range 3 {
 		f := File{name: "f"}
