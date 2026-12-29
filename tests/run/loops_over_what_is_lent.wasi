@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [4] with length 4
+  at loops_over_what_is_lent.cb:110:18, in main.stopped

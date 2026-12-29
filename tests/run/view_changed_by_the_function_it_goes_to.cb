@@ -1,0 +1,101 @@
+// A view goes to a function as a copy, which is the function's own: it may change it, and the view
+// of whoever calls stays what it was. A result that goes to the place of the view that the function
+// reads is written when all of it is read.
+package main
+
+type Look view struct {
+	left, right []int
+	at          int
+	marks       [2]int
+}
+
+func over(left []int, right []int) Look from (left, right) {
+	return Look{left: left, right: right, at: 1}
+}
+
+func turned(v Look) Look from v {
+	return Look{left: v.right, right: v.left, at: v.at + 1, marks: [2]int{v.marks[1], v.marks[0]}}
+}
+
+func (v Look) Show(name string) { println(name, v.left[0], v.right[0], v.at, v.marks[0], v.marks[1]) }
+
+func field(v Look) int {
+	v.at += 10
+	v.marks[1] = 9
+	return v.at + v.marks[1]
+}
+
+func whole(v Look) int {
+	v = turned(v)
+	v = turned(turned(v))
+	v.Show("  whole")
+	return v.at
+}
+
+func in(n inout int, marks inout [2]int) {
+	n += 5
+	marks[0] = n
+}
+
+func handed(v Look) int {
+	in(&v.at, &v.marks)
+	return v.at + v.marks[0]
+}
+
+func borrowed(v Look) int {
+	n := &v.at
+	n += 7
+	for _, m := range &v.marks {
+		m += 3
+	}
+	return v.at + v.marks[0] + v.marks[1]
+}
+
+func captured(v Look) int {
+	add := func() { v.at += 2 }
+	add()
+	add()
+	return v.at
+}
+
+func given(v Look) int {
+	defer func() { v.Show("  late") }()
+	v.at = 40
+	v.left = v.left[1:]
+	return v.left[0]
+}
+
+func both(v Look, w Look) (Look, Look) from (v, w) { return turned(w), turned(v) }
+
+func (v Look) Next() int {
+	v.at++
+	return v.at
+}
+
+type Stepper interface{ Next() int }
+
+func step(s Stepper) int { return s.Next() + s.Next() }
+
+func main() {
+	a, b := []int{1, 2}, []int{30, 40}
+	v := over(a, b)
+	v.marks[0] = 6
+	println(field(v), whole(v), handed(v), borrowed(v), captured(v), given(v), v.Next())
+	v.Show("unchanged")
+	v = turned(v)
+	v.Show("turned")
+	v = turned(turned(v))
+	v.Show("twice more")
+	w := over(b, a)
+	v, w = both(v, w)
+	v.Show("v")
+	w.Show("w")
+	for range 3 {
+		v = turned(v)
+	}
+	v.Show("three times")
+	f := turned
+	v = f(v)
+	v.Show("by a value")
+	println(a[0], a[1], b[0], b[1])
+}

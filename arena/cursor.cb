@@ -211,9 +211,18 @@ func links[G unshared, T unshared, U unshared](c Cursor[G, T], at uintptr) Links
 	return Links[G, U]{graph: c.graph, span: field[G, T, Span[Ref[U]]](c, at)}
 }
 
-// same is a == b for two cursors: the same place of the same graph.
+// same is a == b for two cursors: the same place of the same graph. A graph is known by where its
+// elements lie, since a small one is lent to a function as a copy of its few words. Only one whose
+// elements lie nowhere, as those without a size, is known by its own place.
 func same[G unshared, T unshared](a Cursor[G, T], b Cursor[G, T]) bool {
-	return a.ref == b.ref && unsafe.Addr(&a.graph) == unsafe.Addr(&b.graph)
+	if a.ref != b.ref {
+		return false
+	}
+	at := unsafe.SliceData(&logIn(a.graph, a.ref).items)
+	if at != unsafe.SliceData(&logIn(b.graph, b.ref).items) {
+		return false
+	}
+	return at != unsafe.Ptr[T](unsafe.Null) || unsafe.Addr(&a.graph) == unsafe.Addr(&b.graph)
 }
 
 // sameMaybe is a == b where one of them, or each, may be none.

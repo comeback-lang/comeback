@@ -284,7 +284,7 @@ func (e *emitter) held(o mir.Operand) string {
 // header returns the header of the map at a place, to read from, and the type of
 // the map. A map that never held an entry reads as the empty one.
 func (e *emitter) header(p mir.Place) (string, types.Type) {
-	at, t := e.address(p)
+	at, t := e.reads(p)
 	held := e.def("load ptr, ptr " + at)
 	return e.def("call ptr " + e.rt("cb.map.view") + "(ptr " + held + ")"), t
 }

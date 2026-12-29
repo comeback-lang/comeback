@@ -185,7 +185,7 @@ var viewRules = []bodyRule{
 	},
 	{
 		section: viewOwned, rule: "A parameter that is marked `sink` takes a view over, and a view in the default mode is a copy: the function may change it and hand it back, and what it hands back borrows only what the caller lent",
-		accepts: []use{{"view_taken_over_and_converted", "func three(b []byte, w sink W) W from w {\n\tw.list = append("}, {"view_taken_over_and_converted", "func two(v sink V) V from v {\n\tv.q = v.q[1:]"}},
+		accepts: []use{{"view_changed_by_the_function_it_goes_to", "in(&v.at, &v.marks)"}, {"view_changed_by_the_function_it_goes_to", "v = turned(turned(v))"}, {"view_taken_over_and_converted", "func three(b []byte, w sink W) W from w {\n\tw.list = append("}, {"view_taken_over_and_converted", "func two(v sink V) V from v {\n\tv.q = v.q[1:]"}},
 		fails:   []string{"view_taken_over_and_given_back"},
 	},
 	{

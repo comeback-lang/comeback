@@ -1,0 +1,32 @@
+Rows
+14 25 12 -1 12
+  freed 23
+25 34 89
+  freed 89
+  freed 34
+nothing there
+81 3 78
+  freed 56
+67 57
+late 78 4
+  freed 67
+  freed 78
+  freed 12
+  freed 12
+  freed 12
+Table
+114 125 112 -1 112
+  freed 123
+125 134 189
+  freed 189
+  freed 134
+nothing there
+181 3 178
+  freed 156
+167 157
+late 178 4
+  freed 167
+  freed 178
+  freed 112
+  freed 112
+  freed 112

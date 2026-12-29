@@ -108,8 +108,12 @@ func (e *emitter) plain(s mir.Stmt) {
 		e.copy(b, held, t)
 		return
 	case mir.StmtBorrow:
-		at, t := e.address(s.Base)
 		dest := s.Dest.Root
+		from := e.address
+		if e.f.Locals[dest].Ref && !s.Mut {
+			from = e.lends
+		}
+		at, t := from(s.Base)
 		switch {
 		case e.f.Locals[dest].Ref:
 			// The local stands for the place: it holds its address.
@@ -467,7 +471,11 @@ func (e *emitter) text(o mir.Operand) string {
 // window emits `base[low:high]`.
 func (e *emitter) window(s mir.Stmt) string {
 	T := e.p.Types
-	base, bt := e.address(s.Base)
+	from := e.address
+	if e.kind(mir.PlaceType(e.p, e.f, s.Base)) != types.KindArray {
+		from = e.reads
+	}
+	base, bt := from(s.Base)
 	low, high := e.value(s.A), e.value(s.B)
 	e.atMost(low, high)
 	size := e.def("sub i64 " + high + ", " + low)
@@ -894,11 +902,19 @@ func (e *emitter) arguments(t mir.Term, first int, sig signature) []string {
 	for i := first; i < len(t.Args); i++ {
 		arg := t.Args[i]
 		switch {
-		case arg.Pass == mir.PassInout || arg.Pass == mir.PassRef:
-			at, _ := e.address(arg.Value.Place)
-			args = append(args, "ptr "+at)
-		case e.inPlace(arg):
-			at, _ := e.address(arg.Value.Place)
+		case sig.params[i-first].how == byPlace:
+			if arg.Pass == mir.PassLend && arg.Value.Kind != mir.OperandCopy {
+				// A value that lies nowhere yet.
+				at := e.room(arg.Value.Type)
+				e.put(at, arg.Value)
+				args = append(args, "ptr "+at)
+				break
+			}
+			from := e.address
+			if arg.Pass != mir.PassInout && e.merges(t) {
+				from = e.lends
+			}
+			at, _ := from(arg.Value.Place)
 			args = append(args, "ptr "+at)
 		case e.inMemory(arg.Value.Type) && sig.params[i-first].how == asValue:
 			at := e.pointer(arg.Value)

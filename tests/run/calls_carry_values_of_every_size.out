@@ -1,0 +1,36 @@
+late 7 7
+Empty 7 7 7 7 37 77 7 7 7
+in a literal 7 8
+deferred 7 9
+late 2 3
+Byte 2 4 5 2 32 74 1 4 2
+in a literal 4 8
+deferred 2 6
+late 23 34
+Odd 23 45 56 23 53 115 12 45 23
+in a literal 45 8
+deferred 23 47
+late 23 34
+Two 23 45 56 23 53 115 12 45 23
+in a literal 45 8
+deferred 23 47
+late 212 318
+Mixed 212 424 530 212 242 494 106 424 212
+in a literal 424 8
+deferred 212 426
+late 234 345
+Three 234 456 567 234 264 526 123 456 234
+in a literal 456 8
+deferred 234 458
+late 2097 3097
+Name 2097 4097 5097 2097 2127 4167 1097 4097 2097
+in a literal 4097 8
+deferred 2097 4099
+late 2345 3456
+Over 2345 4567 5678 2345 2375 4637 1234 4567 2345
+in a literal 4567 8
+deferred 2345 4569
+late 232 333
+Large 232 434 535 232 262 504 131 434 232
+in a literal 434 8
+deferred 232 436

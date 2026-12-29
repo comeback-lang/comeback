@@ -33,7 +33,7 @@ type manner int
 const (
 	asValue manner = iota // the value itself
 	byCopy                // the address of a copy, which is the function's own
-	byPlace               // the address of the place where the value lies
+	byPlace               // the address of the place where the value lies, which the function does not own
 )
 
 // A passed is how one value goes to a function, and the type that LLVM knows of it.
@@ -48,16 +48,20 @@ type signature struct {
 	back    string   // the type of what the function returns, or nothing where it is given addresses
 }
 
-// goesAs returns how a value of a type goes to a function. place says that the function is given the
-// place where it lies.
-func (e *emitter) goesAs(t types.Type, place bool) passed {
+// goesAs returns how a value of a type goes to a function. What is lent for reading does not change until
+// the function has returned, so a large value is not copied for that. One that holds a cell never is: what
+// the function writes through the cell is written in the value of whoever calls, and what another writes
+// there meanwhile is seen by the function.
+func (e *emitter) goesAs(t types.Type, pass mir.PassKind) passed {
 	switch {
-	case place:
+	case pass == mir.PassInout || pass == mir.PassRef:
 		return passed{how: byPlace, ty: "ptr"}
-	case e.inMemory(t) && !e.small(t):
-		return passed{how: byCopy, ty: "ptr"}
+	case !e.inMemory(t) || e.small(t):
+		return passed{how: asValue, ty: e.ty(t)}
+	case pass == mir.PassLend:
+		return passed{how: byPlace, ty: "ptr"}
 	}
-	return passed{how: asValue, ty: e.ty(t)}
+	return passed{how: byCopy, ty: "ptr"}
 }
 
 // small reports whether a value of a type that is kept in memory goes to a function as itself. One that
@@ -140,7 +144,7 @@ func (e *emitter) comesBack(results []types.Type) ([]string, string) {
 func (e *emitter) signature(f mir.Func) signature {
 	s, results := signature{}, []types.Type{}
 	for _, local := range f.Params {
-		s.params = append(s.params, e.goesAs(f.Locals[local].Type, f.Locals[local].Ref))
+		s.params = append(s.params, e.goesAs(f.Locals[local].Type, mir.PassOf(e.p.Types, f.Locals[local])))
 	}
 	for _, local := range f.Results {
 		results = append(results, f.Locals[local].Type)
@@ -159,8 +163,7 @@ func (e *emitter) signatureOf(t types.Type) signature {
 	}
 	s.results, s.back = e.comesBack(results)
 	for i := range T.Count(t) {
-		pass := mir.PassAt(T, t, i)
-		s.params = append(s.params, e.goesAs(T.At(t, i), pass == mir.PassInout || pass == mir.PassRef))
+		s.params = append(s.params, e.goesAs(T.At(t, i), mir.PassAt(T, t, i)))
 	}
 	return s
 }

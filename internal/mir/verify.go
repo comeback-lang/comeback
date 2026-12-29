@@ -1640,10 +1640,11 @@ func shared(place Place) bool {
 func (v *verifier) results(dests []Place, yields []types.Type, callee string, args []Arg) {
 	// A result never goes to a local that the same call lends: the callee would have
 	// two names for one value, and what is known of a plain local rests on its having
-	// one.
+	// one. What is lent for reading goes to the callee where it lies, so a result that is
+	// written there would change what the callee still reads.
 	for _, d := range dests {
 		for _, arg := range args {
-			if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && arg.Value.Place.Global == d.Global && arg.Value.Place.Root == d.Root {
+			if (arg.Pass == PassInout || arg.Pass == PassLend) && arg.Value.Kind == OperandCopy && arg.Value.Place.Global == d.Global && arg.Value.Place.Root == d.Root {
 				v.fail("a result of " + callee + " goes to a place that the call lends")
 			}
 		}

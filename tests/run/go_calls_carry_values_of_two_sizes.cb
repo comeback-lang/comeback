@@ -1,0 +1,48 @@
+// A goroutine is given a value, lends it to its calls and sends it back, and it is the same value with
+// one owner, whether it goes to a function in registers or by its address.
+package main
+
+type Rows struct{ rows []int }
+
+func (v inout Rows) cleanup() { println("  freed", v.Sum()) }
+
+func (v Rows) Sum() int { return v.rows[0]*10 + v.rows[1] }
+
+type Table struct {
+	name string
+	rows []int
+}
+
+func (v inout Table) cleanup() { println("  freed", v.Sum()) }
+
+func (v Table) Sum() int { return len(v.name)*100 + v.rows[0]*10 + v.rows[1] }
+
+func rowsTo(out chan<- Rows, v sink Rows, more [2]int) {
+	v.rows[0] += more[0] + more[1]
+	out <- v
+}
+
+func tableTo(out chan<- Table, v sink Table, more [4]int) {
+	v.rows[1] += more[0] + more[3]
+	out <- v
+}
+
+func sum(r Rows, t Table) int { return r.Sum() + t.Sum() }
+
+// there lends both again, on the stack of another goroutine, and frees them before that one sends anything.
+func there(r sink Rows, t sink Table) int {
+	println("lent there", sum(r, t))
+	return 1
+}
+
+func main() {
+	small, large := make(chan Rows, 1), make(chan Table, 1)
+	go rowsTo(small, Rows{rows: []int{1, 2}}, [2]int{1, 1})
+	go tableTo(large, Table{name: "t", rows: []int{3, 4}}, [4]int{1, 0, 0, 1})
+	r := <-small or { return }
+	t := <-large or { return }
+	println(r.Sum(), t.Sum(), sum(r, t))
+	done := make(chan int)
+	go func() { done <- there(r, t) }()
+	<-done
+}

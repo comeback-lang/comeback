@@ -1,0 +1,145 @@
+// What is moved into a call, lent to it and given back is the same value whatever its size is, and
+// has one owner: small values travel in registers, a large one that is lent stays where it lies.
+package main
+
+type Summed interface{ Sum() int }
+
+type Taker interface{ sink Done() int }
+
+type Rows struct{ rows []int }
+
+func (v inout Rows) cleanup() { println("  freed", v.Sum()) }
+
+func (v Rows) Sum() int { return v.rows[0]*10 + v.rows[1] }
+
+func (v sink Rows) Done() int { return v.Sum() + 1 }
+
+func (v inout Rows) Grow() int {
+	v.rows = append(v.rows, len(v.rows))
+	return len(v.rows)
+}
+
+func makeRows(n int) Rows { return Rows{rows: []int{n, n + 1}} }
+
+func maybeRows(n int) Rows? {
+	if n == 0 {
+		return none
+	}
+	return makeRows(n)
+}
+
+func triedRows(n int) Rows ! string {
+	if n == 0 {
+		return "nothing there"
+	}
+	return makeRows(n)
+}
+
+func pairRows(n int) (Rows, Rows?) { return makeRows(n), maybeRows(n - 1) }
+
+func lentRows(a int, v Rows, b int) int { return a + v.Sum() + b }
+
+func givenRows(a int, v sink Rows, b int) int { return a + v.Sum() + b }
+
+func askedRows(v Rows?) int {
+	if w := &v {
+		return w.Sum()
+	}
+	return -1
+}
+
+func throughRows(v sink Rows) Rows { return v }
+
+func tryRows() {
+	println("Rows")
+	v := makeRows(1)
+	first, second := pairRows(2)
+	none, last := pairRows(1)
+	println(lentRows(1, v, 1), lentRows(1, first, 1), askedRows(second), askedRows(last), none.Sum())
+	println(givenRows(1, first, 1), (triedRows(3) or { makeRows(9) }).Sum(), (maybeRows(0) or { makeRows(8) }).Sum())
+	w := triedRows(0) or err {
+		println(err)
+		makeRows(7)
+	}
+	f, g := lentRows, func(v sink Rows) Rows { return throughRows(v) }
+	x := g(w)
+	println(f(1, x, 2), x.Grow(), x.Sum())
+	var s Summed = makeRows(6)
+	var t Taker = makeRows(5)
+	println(s.Sum(), t.Done())
+	defer lentRows(0, x, 0)
+	defer func(v Rows, n int) { println("late", v.Sum(), n) }(x, 4)
+}
+
+type Table struct {
+	name string
+	rows []int
+}
+
+func (v inout Table) cleanup() { println("  freed", v.Sum()) }
+
+func (v Table) Sum() int { return len(v.name)*100 + v.rows[0]*10 + v.rows[1] }
+
+func (v sink Table) Done() int { return v.Sum() + 1 }
+
+func (v inout Table) Grow() int {
+	v.rows = append(v.rows, len(v.rows))
+	return len(v.rows)
+}
+
+func makeTable(n int) Table { return Table{name: "t", rows: []int{n, n + 1}} }
+
+func maybeTable(n int) Table? {
+	if n == 0 {
+		return none
+	}
+	return makeTable(n)
+}
+
+func triedTable(n int) Table ! string {
+	if n == 0 {
+		return "nothing there"
+	}
+	return makeTable(n)
+}
+
+func pairTable(n int) (Table, Table?) { return makeTable(n), maybeTable(n - 1) }
+
+func lentTable(a int, v Table, b int) int { return a + v.Sum() + b }
+
+func givenTable(a int, v sink Table, b int) int { return a + v.Sum() + b }
+
+func askedTable(v Table?) int {
+	if w := &v {
+		return w.Sum()
+	}
+	return -1
+}
+
+func throughTable(v sink Table) Table { return v }
+
+func tryTable() {
+	println("Table")
+	v := makeTable(1)
+	first, second := pairTable(2)
+	none, last := pairTable(1)
+	println(lentTable(1, v, 1), lentTable(1, first, 1), askedTable(second), askedTable(last), none.Sum())
+	println(givenTable(1, first, 1), (triedTable(3) or { makeTable(9) }).Sum(), (maybeTable(0) or { makeTable(8) }).Sum())
+	w := triedTable(0) or err {
+		println(err)
+		makeTable(7)
+	}
+	f, g := lentTable, func(v sink Table) Table { return throughTable(v) }
+	x := g(w)
+	println(f(1, x, 2), x.Grow(), x.Sum())
+	var s Summed = makeTable(6)
+	var t Taker = makeTable(5)
+	println(s.Sum(), t.Done())
+	defer lentTable(0, x, 0)
+	defer func(v Table, n int) { println("late", v.Sum(), n) }(x, 4)
+}
+
+func main() {
+	tryRows()
+	tryTable()
+}

@@ -124,6 +124,11 @@ func (v *verifier) shown(o Operand, where string) {
 
 // expected returns how an argument goes to a parameter of a function.
 func (v *verifier) expected(param Local) PassKind {
+	return PassOf(v.p.Types, param)
+}
+
+// PassOf returns how an argument goes to a parameter of a function.
+func PassOf(table types.Table, param Local) PassKind {
 	switch {
 	case param.Ref && param.ReadOnly:
 		return PassRef
@@ -131,7 +136,7 @@ func (v *verifier) expected(param Local) PassKind {
 		return PassInout
 	case param.Dependent:
 		return PassLend
-	case v.moves(param.Type):
+	case param.Type != types.Invalid && !table.IsCopy(param.Type):
 		return PassMove
 	}
 	return PassCopy
@@ -162,6 +167,7 @@ func (v *verifier) ownership(index int) {
 		}
 	}
 	writable := v.writable()
+	v.unchanged()
 	// written checks a place that a statement writes to or lends for writing.
 	written := func(p Place) {
 		if p.Global {

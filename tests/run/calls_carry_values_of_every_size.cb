@@ -1,0 +1,388 @@
+// What crosses a call arrives as it was sent, whatever its size is: small values travel in
+// registers, larger ones by an address, and each function has a copy of its own.
+package main
+
+type Summed interface{ Sum() int }
+
+type Empty struct{}
+
+func (v Empty) Sum() int { return 7 }
+
+func makeEmpty(n int) Empty { return Empty{} }
+
+func bothEmpty(n int) (int, Empty) { return n * 2, makeEmpty(n) }
+
+func givenEmpty(a int, v Empty, b int) int { return a + v.Sum() + b }
+
+func changedEmpty(v Empty) (Empty, int) {
+	old := v.Sum()
+	v = makeEmpty(5)
+	return v, old
+}
+
+func lateEmpty(v Empty) (out Empty) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeEmpty(3)
+}
+
+func tryEmpty() {
+	v := makeEmpty(2)
+	twice, w := bothEmpty(4)
+	kept, old := changedEmpty(v)
+	f, g := givenEmpty, func(w Empty) Empty {
+		if w.Sum() == v.Sum() {
+			return makeEmpty(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenEmpty(1, w, 1))
+	defer func(x Empty, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Empty", v.Sum(), w.Sum(), kept.Sum(), old, givenEmpty(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateEmpty(v).Sum())
+}
+
+type Byte struct { a uint8 }
+
+func (v Byte) Sum() int { return int(v.a) }
+
+func makeByte(n int) Byte { return Byte{a: uint8(n)} }
+
+func bothByte(n int) (int, Byte) { return n * 2, makeByte(n) }
+
+func givenByte(a int, v Byte, b int) int { return a + v.Sum() + b }
+
+func changedByte(v Byte) (Byte, int) {
+	old := v.Sum()
+	v = makeByte(5)
+	return v, old
+}
+
+func lateByte(v Byte) (out Byte) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeByte(3)
+}
+
+func tryByte() {
+	v := makeByte(2)
+	twice, w := bothByte(4)
+	kept, old := changedByte(v)
+	f, g := givenByte, func(w Byte) Byte {
+		if w.Sum() == v.Sum() {
+			return makeByte(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenByte(1, w, 1))
+	defer func(x Byte, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Byte", v.Sum(), w.Sum(), kept.Sum(), old, givenByte(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateByte(v).Sum())
+}
+
+type Odd struct { a [7]uint8 }
+
+func (v Odd) Sum() int { return int(v.a[0])*10 + int(v.a[6]) }
+
+func makeOdd(n int) Odd { return Odd{a: [7]uint8{uint8(n), 1, 2, 3, 4, 5, uint8(n + 1)}} }
+
+func bothOdd(n int) (int, Odd) { return n * 2, makeOdd(n) }
+
+func givenOdd(a int, v Odd, b int) int { return a + v.Sum() + b }
+
+func changedOdd(v Odd) (Odd, int) {
+	old := v.Sum()
+	v = makeOdd(5)
+	return v, old
+}
+
+func lateOdd(v Odd) (out Odd) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeOdd(3)
+}
+
+func tryOdd() {
+	v := makeOdd(2)
+	twice, w := bothOdd(4)
+	kept, old := changedOdd(v)
+	f, g := givenOdd, func(w Odd) Odd {
+		if w.Sum() == v.Sum() {
+			return makeOdd(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenOdd(1, w, 1))
+	defer func(x Odd, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Odd", v.Sum(), w.Sum(), kept.Sum(), old, givenOdd(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateOdd(v).Sum())
+}
+
+type Two struct { a, b int }
+
+func (v Two) Sum() int { return v.a*10 + v.b }
+
+func makeTwo(n int) Two { return Two{a: n, b: n + 1} }
+
+func bothTwo(n int) (int, Two) { return n * 2, makeTwo(n) }
+
+func givenTwo(a int, v Two, b int) int { return a + v.Sum() + b }
+
+func changedTwo(v Two) (Two, int) {
+	old := v.Sum()
+	v = makeTwo(5)
+	return v, old
+}
+
+func lateTwo(v Two) (out Two) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeTwo(3)
+}
+
+func tryTwo() {
+	v := makeTwo(2)
+	twice, w := bothTwo(4)
+	kept, old := changedTwo(v)
+	f, g := givenTwo, func(w Two) Two {
+		if w.Sum() == v.Sum() {
+			return makeTwo(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenTwo(1, w, 1))
+	defer func(x Two, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Two", v.Sum(), w.Sum(), kept.Sum(), old, givenTwo(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateTwo(v).Sum())
+}
+
+type Mixed struct {
+	a int
+	b bool
+	c float32
+	d uint16
+}
+
+func (v Mixed) Sum() int { return v.a*100 + int(v.c*10) + int(v.d) }
+
+func makeMixed(n int) Mixed { return Mixed{a: n, b: n == 2, c: float32(n) / 2, d: uint16(n)} }
+
+func bothMixed(n int) (int, Mixed) { return n * 2, makeMixed(n) }
+
+func givenMixed(a int, v Mixed, b int) int { return a + v.Sum() + b }
+
+func changedMixed(v Mixed) (Mixed, int) {
+	old := v.Sum()
+	v = makeMixed(5)
+	return v, old
+}
+
+func lateMixed(v Mixed) (out Mixed) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeMixed(3)
+}
+
+func tryMixed() {
+	v := makeMixed(2)
+	twice, w := bothMixed(4)
+	kept, old := changedMixed(v)
+	f, g := givenMixed, func(w Mixed) Mixed {
+		if w.Sum() == v.Sum() {
+			return makeMixed(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenMixed(1, w, 1))
+	defer func(x Mixed, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Mixed", v.Sum(), w.Sum(), kept.Sum(), old, givenMixed(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateMixed(v).Sum())
+}
+
+type Three struct { a, b, c int }
+
+func (v Three) Sum() int { return v.a*100 + v.b*10 + v.c }
+
+func makeThree(n int) Three { return Three{a: n, b: n + 1, c: n + 2} }
+
+func bothThree(n int) (int, Three) { return n * 2, makeThree(n) }
+
+func givenThree(a int, v Three, b int) int { return a + v.Sum() + b }
+
+func changedThree(v Three) (Three, int) {
+	old := v.Sum()
+	v = makeThree(5)
+	return v, old
+}
+
+func lateThree(v Three) (out Three) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeThree(3)
+}
+
+func tryThree() {
+	v := makeThree(2)
+	twice, w := bothThree(4)
+	kept, old := changedThree(v)
+	f, g := givenThree, func(w Three) Three {
+		if w.Sum() == v.Sum() {
+			return makeThree(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenThree(1, w, 1))
+	defer func(x Three, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Three", v.Sum(), w.Sum(), kept.Sum(), old, givenThree(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateThree(v).Sum())
+}
+
+type Name struct { name string }
+
+func (v Name) Sum() int { return len(v.name)*1000 + int(v.name[0]) }
+
+func makeName(n int) Name { return Name{name: "abcdef"[:n]} }
+
+func bothName(n int) (int, Name) { return n * 2, makeName(n) }
+
+func givenName(a int, v Name, b int) int { return a + v.Sum() + b }
+
+func changedName(v Name) (Name, int) {
+	old := v.Sum()
+	v = makeName(5)
+	return v, old
+}
+
+func lateName(v Name) (out Name) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeName(3)
+}
+
+func tryName() {
+	v := makeName(2)
+	twice, w := bothName(4)
+	kept, old := changedName(v)
+	f, g := givenName, func(w Name) Name {
+		if w.Sum() == v.Sum() {
+			return makeName(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenName(1, w, 1))
+	defer func(x Name, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Name", v.Sum(), w.Sum(), kept.Sum(), old, givenName(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateName(v).Sum())
+}
+
+type Over struct {
+	a, b, c int
+	d uint8
+}
+
+func (v Over) Sum() int { return v.a*1000 + v.b*100 + v.c*10 + int(v.d) }
+
+func makeOver(n int) Over { return Over{a: n, b: n + 1, c: n + 2, d: uint8(n + 3)} }
+
+func bothOver(n int) (int, Over) { return n * 2, makeOver(n) }
+
+func givenOver(a int, v Over, b int) int { return a + v.Sum() + b }
+
+func changedOver(v Over) (Over, int) {
+	old := v.Sum()
+	v = makeOver(5)
+	return v, old
+}
+
+func lateOver(v Over) (out Over) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeOver(3)
+}
+
+func tryOver() {
+	v := makeOver(2)
+	twice, w := bothOver(4)
+	kept, old := changedOver(v)
+	f, g := givenOver, func(w Over) Over {
+		if w.Sum() == v.Sum() {
+			return makeOver(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenOver(1, w, 1))
+	defer func(x Over, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Over", v.Sum(), w.Sum(), kept.Sum(), old, givenOver(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateOver(v).Sum())
+}
+
+type Large struct {
+	names [2]string
+	n int
+}
+
+func (v Large) Sum() int { return len(v.names[0])*100 + len(v.names[1])*10 + v.n }
+
+func makeLarge(n int) Large { return Large{names: [2]string{"abcdef"[:n], "xyz"}, n: n} }
+
+func bothLarge(n int) (int, Large) { return n * 2, makeLarge(n) }
+
+func givenLarge(a int, v Large, b int) int { return a + v.Sum() + b }
+
+func changedLarge(v Large) (Large, int) {
+	old := v.Sum()
+	v = makeLarge(5)
+	return v, old
+}
+
+func lateLarge(v Large) (out Large) {
+	defer func() {
+		println("late", v.Sum(), out.Sum())
+		out = v
+	}()
+	return makeLarge(3)
+}
+
+func tryLarge() {
+	v := makeLarge(2)
+	twice, w := bothLarge(4)
+	kept, old := changedLarge(v)
+	f, g := givenLarge, func(w Large) Large {
+		if w.Sum() == v.Sum() {
+			return makeLarge(1)
+		}
+		return w
+	}
+	var s Summed = g(v)
+	defer println("deferred", v.Sum(), givenLarge(1, w, 1))
+	defer func(x Large, n int) { println("in a literal", x.Sum(), n) }(w, twice)
+	println("Large", v.Sum(), w.Sum(), kept.Sum(), old, givenLarge(10, v, 20), f(30, w, 40), s.Sum(), g(w).Sum(), lateLarge(v).Sum())
+}
+
+func main() {
+	tryEmpty()
+	tryByte()
+	tryOdd()
+	tryTwo()
+	tryMixed()
+	tryThree()
+	tryName()
+	tryOver()
+	tryLarge()
+}

@@ -255,13 +255,13 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	if taken && (!consumes || len(sel.Path) > 0 || sel.Method.Mode != types.ModeSink) {
 		broken("a method table with the method " + callee.Name + ", which takes over a receiver that it is only lent")
 	}
-	if changes || (!owned && T.HoldsCell(t)) {
+	if gets := e.signature(callee).params[0].how; gets == byPlace {
 		// The method works on the value where the interface value holds it: one
-		// that changes its receiver, one that lends a part of it, and one that
-		// reads a receiver which holds a cell, since a copy of that would be a
-		// second cell.
+		// that changes its receiver, one that lends a part of it, and one that is lent
+		// a large receiver, or one with a cell, since a copy of that would be a second
+		// cell.
 		args = append(args, "ptr "+at)
-	} else if e.signature(callee).params[0].how == byCopy {
+	} else if gets == byCopy {
 		own := e.room(t)
 		e.copy(own, at, t)
 		if owned {

@@ -347,10 +347,11 @@ func (e *emitter) deferCall(s mir.Stmt) {
 			switch {
 			case e.reached(s, i):
 				args = append(args, "ptr "+e.def("load ptr, ptr "+field))
-			case p.how == byCopy:
-				args = append(args, "ptr "+field)
-			default:
+			case p.how == asValue:
 				args = append(args, p.ty+" "+e.def("load "+p.ty+", ptr "+field))
+			default:
+				// The value lies in the record, also one that the call is only lent.
+				args = append(args, "ptr "+field)
 			}
 		}
 		if f.Recovers {

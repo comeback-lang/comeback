@@ -85,7 +85,7 @@ func TestAMethodListedAsSinkConsumesTheValue(t *testing.T) {
 			{"and nothing is freed after it", entry("; File.Close" + consuming), "call void @cb.drop.", 0},
 			{"a method that is lent the value is called", entry("; Pipe.Close" + consuming), "call void @main.Pipe.Close(", 1},
 			{"and the value is freed after it", entry("; Pipe.Close" + consuming), "call void @cb.drop.", 1},
-			{"what is freed is the value the entry was given", entry("; Pipe.Close" + consuming), "(ptr %self)\n", 1},
+			{"it is lent where it lies, and what is freed is that value", entry("; Pipe.Close" + consuming), "(ptr %self)\n", 2},
 			{"a copy type that owns nothing has nothing to free", entry("; Code.Close" + consuming), "call void @cb.drop.", 0},
 			{"the entry of a method listed without a mode frees nothing", entry("; Pipe.Close" + lending), "call void @cb.drop.", 0},
 			{"a call that consumes frees the box", entry("define internal void @main.shut({ ptr, ptr } %p0)" + attributesOf(ir, "@main.shut") + " {"), "call void @cb.iface.release(ptr %l0)", ways},

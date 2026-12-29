@@ -1,0 +1,109 @@
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	next arena.Ref[Node]?
+}
+
+// A graph of three words, which goes to a function as they are.
+type Tree struct{ nodes arena.Log[Node] }
+
+// One that is lent where it lies, and small enough to be copied for a loop.
+type Mid struct {
+	nodes arena.Log[Node]
+	words []string
+	pad   [2]int
+}
+
+type Wide struct {
+	nodes arena.Log[Node]
+	pad   [40]int
+}
+
+type Mark struct{}
+
+// The nodes have no size, and lie nowhere.
+type Marks struct {
+	all arena.Log[Mark]
+	pad [4]int
+}
+
+func isAt(t Tree, c arena.Cursor[Tree, Node], r arena.Ref[Node]) bool { return arena.CursorOf(t, r) == c }
+
+func isAtMid(t Mid, c arena.Cursor[Mid, Node], r arena.Ref[Node]) bool { return arena.CursorOf(t, r) == c }
+
+func isAtWide(t Wide, c arena.Cursor[Wide, Node], r arena.Ref[Node]) bool { return arena.CursorOf(t, r) == c }
+
+func isAtMark(t Marks, c arena.Cursor[Marks, Mark], r arena.Ref[Mark]) bool { return arena.CursorOf(t, r) == c }
+
+// The loops lend the graph, ask for its nodes, and range over them with a function.
+func find(t Mid, c arena.Cursor[Mid, Node], rs []arena.Ref[Node]) int {
+	n := 0
+	for i, r := range rs {
+		if arena.CursorOf(t, r) == c {
+			n += i + 1
+		}
+	}
+	return n
+}
+
+func long(t Mid, i int) bool { return len(t.words[i]) > 3 && t.nodes.Len() > i }
+
+func others(t Mid, me arena.Ref[Node]) int {
+	self := arena.CursorOf(t, me)
+	n := 0
+	for i := range t.words {
+		if long(t, i) {
+			n += 100
+		}
+	}
+	for r := range t.nodes.Refs() {
+		if arena.CursorOf(t, r) != self {
+			n++
+		}
+	}
+	return n
+}
+
+func kept(t Mid, me arena.Ref[Node]) int {
+	self := arena.CursorOf(t, me)
+	n := 0
+	for i := range t.words {
+		if long(t, i) {
+			n += 10
+		}
+	}
+	here := func(r arena.Ref[Node]) bool { return arena.CursorOf(t, r) == self }
+	for r := range t.nodes.Refs() {
+		if here(r) {
+			n++
+		}
+	}
+	return n
+}
+
+func main() {
+	t, u := Tree{nodes: arena.Log[Node]{}}, Tree{nodes: arena.Log[Node]{}}
+	r := t.nodes.Push(Node{name: "a"})
+	_ = u.nodes.Push(Node{name: "a"})
+	println("small:", isAt(t, arena.CursorOf(t, r), r), isAt(u, arena.CursorOf(t, r), r))
+
+	m := Mid{nodes: arena.Log[Node]{}, words: []string{"a", "word"}}
+	a := m.nodes.Push(Node{name: "a"})
+	b := m.nodes.Push(Node{name: "b", next: a})
+	d := m.nodes.Push(Node{name: "d", next: b})
+	println("lent:", isAtMid(m, arena.CursorOf(m, b), b), isAtMid(m, arena.CursorOf(m, b), d))
+	println("in a loop:", find(m, arena.CursorOf(m, b), []arena.Ref[Node]{a, b, d}))
+	println("ranged over:", others(m, a), kept(m, b))
+
+	w := Wide{nodes: arena.Log[Node]{}}
+	v := w.nodes.Push(Node{name: "a"})
+	println("large:", isAtWide(w, arena.CursorOf(w, v), v))
+
+	x, y := Marks{all: arena.Log[Mark]{}}, Marks{all: arena.Log[Mark]{}}
+	k := x.all.Push(Mark{})
+	_ = y.all.Push(Mark{})
+	println("without a size:", isAtMark(x, arena.CursorOf(x, k), k), isAtMark(y, arena.CursorOf(x, k), k))
+}

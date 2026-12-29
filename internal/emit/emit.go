@@ -58,13 +58,17 @@ type emitter struct {
 	clones map[types.Type]string // the functions that make the bytes of a value a copy of its own
 	// keyDescs has the descriptors of the map types for an entry whose value left it.
 	keyDescs map[types.Type]string
-	made     []string              // helper functions generated on the way, in order
-	absent   map[types.Type]bool   // the optional types that the program has a constant `none` of
-	tys      map[types.Type]string // the LLVM type of each type asked for so far
-	drops    map[types.Type]string // the functions that free what a value of a type owns
-	deletes  map[deletion]string   // the functions that delete from a map of a type
-	keeps    map[types.Type]string // the functions that take a count for every string a value of a type holds
-	sized    []types.Type          // the types with alternatives whose room the compiler computed itself, in order
+	made     []string            // helper functions generated on the way, in order
+	absent   map[types.Type]bool // the optional types that the program has a constant `none` of
+	// addressed has the types whose addresses the program can look at, and watched what that says of each
+	// type asked for so far.
+	addressed mir.Addressed
+	watched   map[types.Type]bool
+	tys       map[types.Type]string // the LLVM type of each type asked for so far
+	drops     map[types.Type]string // the functions that free what a value of a type owns
+	deletes   map[deletion]string   // the functions that delete from a map of a type
+	keeps     map[types.Type]string // the functions that take a count for every string a value of a type holds
+	sized     []types.Type          // the types with alternatives whose room the compiler computed itself, in order
 
 	// Interface values: see iface.go.
 	typeDescs  map[types.Type]string // the descriptors of the types an interface value may hold
@@ -85,6 +89,8 @@ type emitter struct {
 	n      int      // numbers the values and labels of the function
 	addr   []string // for each local, the address of its slot
 	direct []string // for a Ref parameter, the address it stands for
+	nears  []near   // the copies of what the loops read of large values that are lent
+	loops  []bool   // the blocks that lie in loops, once that was asked for
 	defers string   // the address of the list of deferred calls, when the function has one
 	// putOff has the deferred calls of a function that needs no list of them, in the order in
 	// which they are put off, and records what it keeps of each (see mir.PutOff).
@@ -159,6 +165,7 @@ type emitter struct {
 func Emit(p mir.Program, opts Options) string {
 	e := emitter{p: p, opts: opts, used: map[string]bool{}, eqs: map[types.Type]string{}, hashes: map[types.Type]string{}, descs: map[types.Type]string{}, absent: map[types.Type]bool{}, made: []string{}}
 	e.tys, e.sized = map[types.Type]string{}, []types.Type{}
+	e.addressed, e.watched = mir.FindAddressed(p), map[types.Type]bool{}
 	e.drops, e.keeps = map[types.Type]string{}, map[types.Type]string{}
 	e.deletes, e.worked = map[deletion]string{}, map[string]work{}
 	e.keyDescs = map[types.Type]string{}
@@ -766,18 +773,6 @@ func (e *emitter) inMemory(t types.Type) bool {
 	return false
 }
 
-// inPlace reports whether an argument that is lent goes to the function as the address
-// of the place it lives in, and not as a copy of its bytes: a value that holds a cell.
-// What the function writes through the cell is then written in the value of the
-// caller, and what another writes there meanwhile is seen by the function; a copy
-// would be a second cell that nobody else looks at.
-//
-// Every other value that is lent may be handed over as a copy of its bytes: outside a
-// cell, storage that is lent for reading does not change.
-func (e *emitter) inPlace(arg mir.Arg) bool {
-	return arg.Pass == mir.PassLend && arg.Value.Kind == mir.OperandCopy && e.p.Types.HoldsCell(arg.Value.Type)
-}
-
 // size returns the size of a type in bytes, as a constant LLVM computes for the
 // target, so that the IR itself holds no fact about a target.
 func (e *emitter) size(t types.Type) string {
@@ -850,6 +845,7 @@ func (e *emitter) function(at int32) string {
 	e.enter()
 	e.addr = make([]string, len(f.Locals))
 	e.direct = make([]string, len(f.Locals))
+	e.nears, e.loops = []near{}, []bool{}
 	params, sig := []string{}, e.signature(f)
 	for k, local := range f.Params {
 		l := f.Locals[local]
@@ -857,7 +853,14 @@ func (e *emitter) function(at int32) string {
 		params = append(params, sig.params[k].ty+" "+name)
 		switch sig.params[k].how {
 		case byPlace:
-			e.direct[local] = name
+			if l.Ref {
+				e.direct[local] = name
+			} else {
+				e.addr[local] = name // lent for reading: no function changes it
+				if !e.p.Types.HoldsCell(l.Type) {
+					e.draws(local)
+				}
+			}
 		case byCopy:
 			e.addr[local] = name
 		case asValue:
@@ -993,7 +996,12 @@ func (e *emitter) guard(text string) {
 
 // address returns the address of a place and the type of what it holds.
 func (e *emitter) address(place mir.Place) (string, types.Type) {
-	T := e.p.Types
+	if e.leadsOn(place) {
+		// What a field leads to is the same through a copy of the field.
+		if n, ok := e.nearest(place); ok {
+			return e.steps(n.at, n.t, place.Proj, len(n.way))
+		}
+	}
 	at := ""
 	t := mir.RootType(e.p, e.f, place)
 	switch {
@@ -1006,7 +1014,15 @@ func (e *emitter) address(place mir.Place) (string, types.Type) {
 	default:
 		at = e.addr[place.Root]
 	}
-	for _, step := range place.Proj {
+	return e.steps(at, t, place.Proj, 0)
+}
+
+// steps goes from the address of a value of a type to a part of it, or to what it leads to, by the steps
+// from the one numbered first on, and returns the address and the type of what is there.
+func (e *emitter) steps(at string, t types.Type, way []mir.Proj, first int) (string, types.Type) {
+	T := e.p.Types
+	for i := first; i < len(way); i++ {
+		step := way[i]
 		u := T.Underlying(t)
 		switch step.Kind {
 		case mir.ProjField:
@@ -1076,7 +1092,7 @@ func (e *emitter) value(o mir.Operand) string {
 		}
 		return "zeroinitializer"
 	case mir.OperandCopy, mir.OperandMove:
-		at, _ := e.address(o.Place)
+		at, _ := e.reads(o.Place)
 		return e.def("load " + e.ty(o.Type) + ", ptr " + at)
 	}
 	broken("an operand without a value")

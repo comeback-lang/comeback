@@ -1,0 +1,44 @@
+// The results of a call go to a part of the very value that the call is lent. The function reads the
+// value where it lies, and all of it, before any result is written there.
+package main
+
+type Table struct {
+	rows []int
+	sums [5]int
+	n    int
+}
+
+func sums(t Table) [5]int {
+	return [5]int{t.sums[4], t.sums[3], t.sums[2], t.sums[1], t.sums[0]}
+}
+
+func two(t Table) ([5]int, int) {
+	return [5]int{t.sums[4], t.sums[3], t.sums[2], t.sums[1], t.sums[0]}, t.sums[0]
+}
+
+func within(t inout Table) {
+	t.sums = sums(t)
+	t.sums, t.n = two(t)
+}
+
+func show(s [5]int) { println(s[0], s[1], s[2], s[3], s[4]) }
+
+func main() {
+	t := Table{rows: []int{1}, sums: [5]int{1, 2, 3, 4, 5}}
+	t.sums = sums(t)
+	show(t.sums)
+	t.sums, t.n = two(t)
+	show(t.sums)
+	e := &t
+	t.sums = sums(e)
+	show(t.sums)
+	within(&t)
+	show(t.sums)
+	ts := []Table{Table{rows: []int{1}, sums: [5]int{1, 2, 3, 4, 5}}}
+	for i, u := range &ts {
+		u.sums = sums(u)
+		show(u.sums)
+		println(i)
+	}
+	show(ts[0].sums)
+}

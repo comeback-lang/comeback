@@ -19,6 +19,7 @@ var runtimeRules = []bodyRule{
 		accepts: []use{
 			{"go_takes_over_what_the_call_needs", "go sum(xs, 4)"}, {"go_takes_over_what_the_call_needs", "go sum(two())"}, {"go_takes_over_what_the_call_needs", "go b.loop()"},
 			{"go_takes_over_what_the_call_needs", "go c.finish()"}, {"go_takes_over_what_the_call_needs", "go f()"}, {"go_takes_over_what_the_call_needs", "println(\"arguments\", next(&n), next(&n))"},
+			{"go_calls_carry_values_of_two_sizes", "go rowsTo(small, Rows{rows: []int{1, 2}}, [2]int{1, 1})"}, {"go_calls_carry_values_of_two_sizes", "go tableTo(large, Table{name: \"t\", rows: []int{3, 4}}, [4]int{1, 0, 0, 1})"},
 		},
 		fails: []string{"go_argument_used_afterwards", "go_lends_a_parameter", "go_lends_a_part", "go_is_given_a_literal", "go_is_given_a_literal_that_borrows"},
 	},

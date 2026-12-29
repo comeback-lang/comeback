@@ -1,0 +1,52 @@
+// A place has one address while it is lent, whichever way a function comes to it: by the parameter, by a
+// borrow, in a function literal or through a call, and also where loops read the value.
+package main
+
+import "unsafe"
+
+type Page struct {
+	rows []int
+	arr  [4]int
+	n    int
+}
+
+func size(p Page) int { return len(p.rows) + p.arr[3] }
+
+func whole(p Page) uintptr { return uintptr(unsafe.Pointer(unsafe.Addr(&p))) }
+
+// The sum of the first three from the first address to the last, and of the first two once more.
+func sum(p Page) int {
+	all := &p.arr
+	t := 0
+	for i := range 2 {
+		t += all[i]
+	}
+	at := unsafe.Addr(&all[0])
+	end := unsafe.Addr(&p.arr[3])
+	for at != end {
+		unsafe { t += *at }
+		at = unsafe.Add(at, 1)
+	}
+	return t
+}
+
+func same(p Page) {
+	t := 0
+	for i := range 3 {
+		t += size(p) + i + p.n
+	}
+	here := uintptr(unsafe.Pointer(unsafe.Addr(&p)))
+	f := func() uintptr { return whole(p) }
+	println("lent on:", whole(p) == here, "in a literal:", f() == here)
+	r := &p.arr
+	println("by a borrow:", unsafe.Addr(&r[0]) == unsafe.Addr(&p.arr[0]), t)
+	w := p.arr[1:]
+	println("in a window:", unsafe.Addr(&w[0]) == unsafe.Addr(&p.arr[1]), unsafe.SliceData(&w) == unsafe.Addr(&r[1]))
+}
+
+func main() {
+	p := Page{rows: []int{1}, arr: [4]int{1, 2, 3, 4}, n: 3}
+	println(sum(p))
+	println("from the caller:", uintptr(unsafe.Pointer(unsafe.Addr(&p))) == whole(p))
+	same(p)
+}

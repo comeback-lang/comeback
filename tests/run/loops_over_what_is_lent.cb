@@ -1,0 +1,146 @@
+// A loop reads a large value that the function is lent: its fields, what they lead to, a borrow of a
+// part, and through the calls that the loop lends it to. It writes elsewhere meanwhile, and every turn
+// reads what is there.
+package main
+
+type Mat struct {
+	data       []int
+	rows, cols int
+}
+
+func newMat(rows int, cols int, first int) Mat {
+	m := Mat{data: make([]int, rows*cols), rows: rows, cols: cols}
+	for i := range m.data {
+		m.data[i] = first + i
+	}
+	return m
+}
+
+func (m Mat) At(i int, j int) int { return m.data[i*m.cols+j] }
+
+func (m Mat) Row(i int) []int from m { return m.data[i*m.cols : (i+1)*m.cols] }
+
+func (m Mat) Whole() Mat from m { return m }
+
+func (m inout Mat) Add(i int, j int, v int) { m.data[i*m.cols+j] += v }
+
+func product(a Mat, b Mat, c inout Mat) {
+	for i := range a.rows {
+		for j := range b.cols {
+			for k := range a.cols {
+				c.Add(i, j, a.At(i, k)*b.data[k*b.cols+j])
+			}
+		}
+	}
+}
+
+func rowSums(m Mat, out inout []int) {
+	for i := range m.rows {
+		for _, v := range m.Row(i) {
+			out[i] += v
+		}
+		out[i] += m.Whole().rows
+	}
+}
+
+func maybe(m Mat?, out inout []int) int {
+	turns := 0
+	if v := &m {
+		w := &v.data
+		for i := range out {
+			out[i] = w[i] + v.cols
+			turns += v.rows
+		}
+	}
+	return turns
+}
+
+type Sub struct {
+	name  string
+	marks [3]int
+	rows  []int
+}
+
+type Wide struct {
+	cells [20]int
+	names map[string]int
+	sub   Sub
+	next  *Wide?
+	n     int
+}
+
+func (s Sub) Mark(i int) int { return s.marks[i%3] + len(s.name) }
+
+func wide(w Wide, out inout []int) {
+	for i := range out {
+		out[i] = w.cells[i] + w.n + w.sub.rows[i%len(w.sub.rows)] + w.sub.Mark(i) + (w.names[w.sub.name] or { 0 })
+	}
+}
+
+func depth(w Wide) int {
+	deepest := 0
+	for range 2 {
+		if next := &w.next {
+			deepest = max(deepest, depth(*next)+w.n)
+		}
+	}
+	return deepest + 1
+}
+
+type Look view struct {
+	mat  Mat
+	mine sink []int
+	at   int
+}
+
+func along(l Look, out inout []int) {
+	for i := range l.mine {
+		out[i] = l.mine[i] + l.mat.data[l.at+i] + l.mat.At(0, i)
+	}
+}
+
+func stopped(m Mat, out inout []int) (last int) {
+	defer func() {
+		if recover() != none {
+			last = m.cols + out[0]
+		}
+	}()
+	for i := range 100 {
+		out[0] = i
+		last += m.data[i]
+	}
+	return last
+}
+
+func show(xs []int) {
+	for i, x := range xs {
+		if i > 0 {
+			print(" ")
+		}
+		print(x)
+	}
+	println()
+}
+
+func main() {
+	mats := []Mat{newMat(2, 3, 1), newMat(3, 2, 10), newMat(2, 2, 0)}
+	c := newMat(2, 2, 0)
+	product(mats[0], mats[1], &c)
+	show(c.data)
+	sums := make([]int, 3)
+	rowSums(mats[1], &sums)
+	show(sums)
+	println(maybe(newMat(1, 3, 7), &sums), maybe(none, &sums))
+	show(sums)
+	w := Wide{names: map[string]int{"sub": 1000}, sub: Sub{name: "sub", marks: [3]int{1, 2, 3}, rows: []int{100, 200}}, n: 5}
+	for i := range 20 {
+		w.cells[i] = i * 10000
+	}
+	out := make([]int, 4)
+	wide(w, &out)
+	show(out)
+	println(depth(Wide{next: new(w), n: 7}))
+	along(Look{mat: mats[0], mine: []int{1, 2}, at: 3}, &out)
+	show(out)
+	println(stopped(mats[2], &out))
+}

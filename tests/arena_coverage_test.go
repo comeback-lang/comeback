@@ -190,6 +190,7 @@ var arenaRules = []bodyRule{
 		accepts: []use{
 			{"arena_cursor_compared", "for at != whole {"}, {"arena_cursor_compared", "n.parent == l, l == n.parent"},
 			{"arena_cursor_compared", "arena.CursorOf(u, other) == arena.CursorOf(t, root)"},
+			{"arena_cursor_of_a_lent_graph", "println(\"small:\", isAt(t, arena.CursorOf(t, r), r), isAt(u, arena.CursorOf(t, r), r))"},
 		},
 		fails: []string{"arena_cursor_for_a_ref"},
 	},
