@@ -68,15 +68,32 @@ func (r headerReader) Read(root string, headers []load.Header, file source.File)
 
 // readHeader has clang read one header, the one with a number among those of the program, and makes what the
 // program gets of it.
+//
+// clang has declarations of its own for the functions of C that it knows, such as malloc and strlen, and puts their
+// types in place of those that the header writes: `unsigned long` where it says `size_t`. So it reads the header
+// without them. A header that is refused then may need them, as with `strlen("abc")` where C wants a constant, and is
+// read again with them. Where it is refused once more, that is what the program is told: clang then knows in which
+// header a function stands that nothing declares.
 func readHeader(opts Options, t tools, root string, h load.Header, file source.File, dir string, number int) (header.Made, source.File, []diag.Diagnostic) {
+	made, read, diags := readHeaderWith(opts, t, root, h, file, filepath.Join(dir, "h"+strconv.Itoa(number+1)), number, []string{"-fno-builtin"})
+	refused := false
+	for _, d := range diags {
+		refused = refused || d.Code == diag.HeaderRefused
+	}
+	if !refused {
+		return made, read, diags
+	}
+	return readHeaderWith(opts, t, root, h, file, filepath.Join(dir, "k"+strconv.Itoa(number+1)), number, []string{})
+}
+
+// readHeaderWith does the work of readHeader with some more flags for clang. base is the path of the files that it
+// writes, without what tells them apart.
+func readHeaderWith(opts Options, t tools, root string, h load.Header, file source.File, base string, number int, more []string) (header.Made, source.File, []diag.Diagnostic) {
 	// A header may hold assembly in a function that the program does not take. A file that is compiled for
 	// the program with the header in it is asked about that (see forbidden).
 	opts.Assembly = true
-	// clang has declarations of its own for the functions of C that it knows, such as malloc and strlen, and
-	// puts their types in place of those that the header writes: `unsigned long` where it says `size_t`.
-	flags := joined(t.both, cFlags(opts, t.musl, root), []string{"-fno-builtin"})
+	flags := joined(t.both, cFlags(opts, t.musl, root), more)
 	program := mir.Program{Root: root}
-	base := filepath.Join(dir, "h"+strconv.Itoa(number+1))
 	files := pages{file: file, asking: base + ".c", named: h.Written}
 	f := mir.CFile{Name: filepath.Base(h.File), Shown: h.Shown, Path: h.File}
 	fails := func(diags []diag.Diagnostic) (header.Made, source.File, []diag.Diagnostic) {
@@ -118,7 +135,7 @@ func readHeader(opts Options, t tools, root string, h load.Header, file source.F
 			written = append(written, use.Name)
 		}
 	}
-	names := header.Named(written, h.Given, scan)
+	names := header.Named(written, h.ForC, scan)
 	label := "cb_h" + strconv.Itoa(number+1)
 	if len(names) == 0 {
 		return header.Write(names, "", map[int]bool{}, scan, label), files.file, diags

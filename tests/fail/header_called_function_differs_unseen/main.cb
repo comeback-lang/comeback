@@ -1,0 +1,76 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+
+	h "app.h"
+)
+
+type tree struct {
+	first c.Func[func(c.int) c.int]
+	visit c.Func[func(tree) c.int]
+}
+
+type state struct {
+	on [2]uint8
+	n  c.int
+}
+
+type visits struct {
+	visit c.Func[func(c.int, c.int) c.int]
+	count c.int
+}
+
+// The header has a struct and a function that the program writes alike. The program takes the struct.
+//
+//cb:symbol struct_page
+extern func page(number c.int) c.int {
+	return number
+}
+
+// So it is with a constant.
+//
+//cb:symbol app_level
+extern func level(n c.int) c.int {
+	return n
+}
+
+//cb:symbol app_each
+extern func each(v visits) c.int {
+	unsafe { return v.visit(1, v.count) }
+}
+
+//cb:symbol app_even
+extern func even(n c.int) uint8 {
+	return uint8(n)
+}
+
+//cb:symbol app_walk
+extern func walk(t tree) c.int {
+	unsafe { return t.first(1) + t.visit(t) }
+}
+
+//cb:symbol app_state
+extern func stateOf(n c.int) state {
+	return state{on: [2]uint8{4, 2}, n: n}
+}
+
+extern func odd(n c.int) uint8 {
+	return uint8(n % 2)
+}
+
+//cb:symbol app_test
+extern func test(n c.int) c.Func[func(c.int) uint8] {
+	return odd
+}
+
+//cb:symbol app_work
+extern func work(n c.int) c.int {
+	return n
+}
+
+func main() {
+	p := h.struct_page{number: 4}
+	unsafe { println(h.app_run(unsafe.Addr(&p), h.app_level)) }
+}

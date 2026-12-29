@@ -1,0 +1,37 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type point struct {
+	x, y c.int
+}
+
+func (p point) sum() c.int { return p.x + p.y }
+
+func twice(n c.int) c.int { return n + n }
+
+const most = 10
+
+const word = "a word"
+
+extern func use(at unsafe.Pointer)
+
+func main() {
+	p := point{x: 1, y: 2}
+	name := "a name"
+	ages := map[string]c.int{"ada": 36}
+	unsafe {
+		use(unsafe.Pointer(&name[0]))
+		use(unsafe.Pointer(&ages["ada"]))
+		use(unsafe.Pointer(&most))
+		use(unsafe.Pointer(&twice))
+		use(unsafe.Pointer(&p.sum))
+		use(unsafe.Pointer(&point))
+		use(unsafe.Pointer(&word))
+		use(unsafe.Pointer(&println))
+		use(unsafe.Pointer(&unsafe.Null))
+	}
+}

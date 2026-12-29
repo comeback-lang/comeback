@@ -1,0 +1,31 @@
+error[E1105]: `first` cannot be compared with what the header `app.h` declares as `app_first`
+  at fail/header_functions_that_nothing_asks_for/main.cb:9:13
+  |
+9 | //cb:symbol app_first
+  |             ^^^^^^^^^ the header has this name too
+  |
+note: in the header `app_first` is declared in a way in which clang gives out no address of it
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: give `first` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `first` by the other one
+
+error[E1105]: `second` cannot be compared with what the header `app.h` declares as `app_second`
+  at fail/header_functions_that_nothing_asks_for/main.cb:14:13
+   |
+14 | //cb:symbol app_second
+   |             ^^^^^^^^^^ the header has this name too
+   |
+note: in the header `app_second` is declared in a way in which clang gives out no address of it
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: give `second` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `second` by the other one
+
+error[E1105]: `work` cannot be compared with what the header `app.h` declares as `app_work`
+  at fail/header_functions_that_nothing_asks_for/main.cb:19:13
+   |
+19 | //cb:symbol app_work
+   |             ^^^^^^^^ the header has this name too
+   |
+note: in the header `app_work` is declared in the body of a function only, where nothing can ask for it
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: give `work` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `work` by the other one
+
+cb: found 3 errors; run `cb explain E1105` to read more about the first

@@ -72,8 +72,7 @@ type Package struct {
 	Header string
 	Of     header.Made
 	Uses   []Use
-	Given  []string // those of Uses that the program never takes from it, and gives functions of its own for C
-	Beside int      // 1 and the number of the package in whose folder the header lies, or 0
+	Beside int // 1 and the number of the package in whose folder the header lies, or 0
 	File   CFile
 }
 
@@ -1111,7 +1110,7 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, C: from.c, CLeft: from.cLeft, Held: p == l.runtime || l.isLibrary(p), Imports: []Import{}, Deps: []int{}}
 		if from.header > 0 {
 			h := l.headers[from.header-1]
-			out.Header, out.Uses, out.Given, out.Name = h.Written, h.Uses, h.Given, h.Name
+			out.Header, out.Uses, out.Name = h.Written, h.Uses, h.Name
 			out.File = CFile{Name: filepath.Base(h.File), Shown: h.Shown, Path: h.File}
 			if h.Own {
 				out.Beside = position[h.From] + 1

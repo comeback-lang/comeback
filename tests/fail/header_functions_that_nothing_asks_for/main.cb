@@ -1,0 +1,29 @@
+package main
+
+import (
+	"c"
+
+	h "app.h"
+)
+
+//cb:symbol app_first
+extern func first(n c.long) c.int {
+	return c.int(n)
+}
+
+//cb:symbol app_second
+extern func second(n c.long) c.int {
+	return c.int(n)
+}
+
+//cb:symbol app_work
+extern func work(p struct {
+	x c.int
+	y c.int
+}) c.int {
+	return p.x + p.y
+}
+
+func main() {
+	unsafe { println(h.app_run()) }
+}

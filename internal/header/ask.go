@@ -313,7 +313,7 @@ func (s Scan) WithChanges(text string) Scan {
 func NotAsked(names []Name, s Scan) map[int]bool {
 	lines := map[int]bool{}
 	for i, n := range names {
-		if _, is := s.changes[n.C]; is && !n.Tag {
+		if _, is := s.changes[n.C]; is && !n.Tag && !n.Given {
 			leaveOut(lines, i)
 		}
 	}
@@ -372,8 +372,9 @@ func Writable(name string) string {
 }
 
 // Named returns the names of C that a program means with the names that it writes behind the one of the
-// header, and those that it gives to functions of its own, which are written as C has them. The tags come last: a macro
-// with the name of one is taken away where it is asked for.
+// header, and those that it gives to functions of its own, which are written as C has them. Such a name is asked for in
+// a form of its own, also where the program takes something else with the same name. The tags and these come last: a
+// macro with the name of one is taken away where it is asked for.
 func Named(written []string, given []string, s Scan) []Name {
 	names := []Name{}
 	for _, w := range written {
@@ -404,9 +405,18 @@ func Named(written []string, given []string, s Scan) []Name {
 		names = append(names, n)
 	}
 	for _, name := range given {
-		if name != "_" && !asked[Writable(name)] {
-			names = append(names, Name{Written: Writable(name), C: name, Given: true})
+		if name == "_" {
+			continue
 		}
+		written := Writable(name)
+		if !isName(written) {
+			written = "given" // a name with a `$` in it
+		}
+		for asked[written] {
+			written += "_"
+		}
+		asked[written] = true
+		names = append(names, Name{Written: written, C: name, Given: true})
 	}
 	sorted := []Name{}
 	for _, last := range []bool{false, true} {

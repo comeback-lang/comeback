@@ -1,0 +1,12 @@
+package main
+
+import (
+	"c"
+
+	h "app.h"
+)
+
+func main() {
+	e := h.app_entry{more: 5}
+	unsafe { println(int(h.app_count()), len(e.name), int(e.more), int(h.app_kind(8)), int(h.app_kind(c.size_t(9)))) }
+}

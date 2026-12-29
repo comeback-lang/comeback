@@ -1,0 +1,82 @@
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:27:22
+   |
+27 |         use(unsafe.Pointer(&name[0]))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: nobody changes the bytes of a string, so none of them is lent; their address is asked for by name
+help: `unsafe.StringData(name)` is the address of the first byte
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:28:22
+   |
+28 |         use(unsafe.Pointer(&ages["ada"]))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: a map moves its entries when it grows, so an entry has no address that stays
+help: take the entry out into a variable, and give C the address of that: `v := ages["ada"] or { ... }`, then `unsafe.Addr(&v)`
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:29:22
+   |
+29 |         use(unsafe.Pointer(&most))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: `most` is no place in memory, so it has no address
+help: keep the value in a variable, and give C the address of that: `v := most`, then `unsafe.Addr(&v)`
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:30:22
+   |
+30 |         use(unsafe.Pointer(&twice))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: `twice` is a function, and no place in memory
+help: C is given a function by its name alone, and can call one that is declared with `extern func`
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:31:22
+   |
+31 |         use(unsafe.Pointer(&p.sum))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: `p.sum` is a function, and no place in memory
+help: C is given a function by its name alone, and can call one that is declared with `extern func`
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:32:22
+   |
+32 |         use(unsafe.Pointer(&point))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: `point` is a type, and only a value of it lies in memory
+help: make a value of it in a variable, and give C the address of that: `var v point`, then `unsafe.Addr(&v)`
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:33:22
+   |
+33 |         use(unsafe.Pointer(&word))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: `word` is no place in memory; its bytes lie somewhere, and their address is asked for by name
+help: `unsafe.StringData(word)` is the address of the first byte
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:34:22
+   |
+34 |         use(unsafe.Pointer(&println))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: `println` is a function, and no place in memory
+help: C is given a function by its name alone, and can call one that is declared with `extern func`
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_addresses_of_what_has_none.cb:35:22
+   |
+35 |         use(unsafe.Pointer(&unsafe.Null))
+   |                            ^ a borrow is no address that could be converted
+   |
+note: `unsafe.Null` is an address already
+help: `unsafe.Pointer(unsafe.Null)` is the null pointer of this type
+
+cb: found 9 errors; run `cb explain E0801` to read more about the first

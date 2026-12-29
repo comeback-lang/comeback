@@ -133,10 +133,14 @@ exec '`+found.Path+`' "$@"
 	step("another name", "main.cb", main, "Eqll", "")
 	step("a name that is not there", "main.cb", strings.Replace(main, "own.SIZE", "own.SIZES", 1), "Eqll", "the header `own.h` has no `SIZES`")
 	step("the same mistake", "", "", "E", "the header `own.h` has no `SIZES`")
-	// Such a header is read once more without the lines that ask for something.
-	step("a header that clang refuses", "own.h", own+"int broken(;\n", "Eqq", "error[E1122]: expected parameter declarator\n")
+	// Such a header is read once more without the lines that ask for something, and all of it again with the functions
+	// that clang knows by itself.
+	step("a header that clang refuses", "own.h", own+"int broken(;\n", "EqqEqq", "error[E1122]: expected parameter declarator\n")
 	// clang leaves some pragmas out of the text that it writes, and they change what the names mean.
-	step("a use of the constant alone", "main.cb", strings.Replace(strings.Replace(main, ", p.first", "", 1), "\tvar p own.struct_pair\n", "", 1), "Eqq", "error[E1122]: expected parameter declarator\n")
+	step("a use of the constant alone", "main.cb", strings.Replace(strings.Replace(main, ", p.first", "", 1), "\tvar p own.struct_pair\n", "", 1), "EqqEqq", "error[E1122]: expected parameter declarator\n")
+	const counted = own + "unsigned long strlen(const char *);\nenum { LENGTH = strlen(\"abc\") };\n"
+	step("a header that needs these functions", "own.h", counted, "EqqEql", "")
+	step("the same header once more", "", "", "EqqE", "")
 	const pragmas = own + "#pragma push_macro(\"SIZE\")\n#undef SIZE\n#define SIZE 5\n"
 	step("a pragma", "own.h", own+"#pragma pack()\n", "Eql", "")
 	step("a pragma that clang does not show", "own.h", own+"#pragma pack()\n#pragma GCC poison SIZE\n", "Eql", "`SIZE` is a macro that stands for no constant")

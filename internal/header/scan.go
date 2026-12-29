@@ -2,6 +2,7 @@ package header
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -18,8 +19,11 @@ type Scan struct {
 	others map[string]bool     // the functions, variables and types
 	bodies map[string]string   // the functions with a body that others may call: Inline or Whole
 	outer  map[string]bool     // every word of a declaration that stands in no brackets
-	labels map[string]string   // the functions and variables with another name for the linker, by that name
+	labels map[string][]string // the functions and variables with another name for the linker, by that name
 	static map[string]bool     // the functions and variables that each file has for itself
+	types  map[string]bool     // the names that `typedef` gives
+	inside map[string]bool     // the functions and variables that a function of the header declares in its body
+	odd    map[string]bool     // the functions that keep other registers than usual, behind the word for it: see keepsOther
 	// changes has the macros that are never asked for: such as stand for something else wherever or whenever they are
 	// read, by the place of the word in changing, and those with another reason (see WithExpanded).
 	changes map[string]int
@@ -45,7 +49,7 @@ type token struct {
 
 // ReadText reads what clang writes for a header with `-E -dD`.
 func ReadText(text string) Scan {
-	s := Scan{macros: map[string]macro{}, tags: map[string]bool{}, words: map[string]bool{}, enums: map[string]string{}, params: map[string][]string{}, others: map[string]bool{}, bodies: map[string]string{}, outer: map[string]bool{}, labels: map[string]string{}, static: map[string]bool{}, changes: map[string]int{}}
+	s := Scan{macros: map[string]macro{}, tags: map[string]bool{}, words: map[string]bool{}, enums: map[string]string{}, params: map[string][]string{}, others: map[string]bool{}, bodies: map[string]string{}, outer: map[string]bool{}, labels: map[string][]string{}, static: map[string]bool{}, types: map[string]bool{}, inside: map[string]bool{}, odd: map[string]bool{}, changes: map[string]int{}}
 	statement := []token{} // of the declaration that is read, without what stands in its braces
 	inside := []token{}    // what stands in the outermost braces
 	depth := 0
@@ -81,6 +85,7 @@ func ReadText(text string) Scan {
 					s.within(inside)
 				}
 				if ends {
+					s.inBody(inside)
 					s.declaration(statement)
 					statement = []token{}
 				}
@@ -214,6 +219,9 @@ func (s Scan) directive(line string) bool {
 		end++
 	}
 	name := rest[:end]
+	if parts := strings.Fields(rest); word == "pragma" && len(parts) == 3 && parts[0] == "redefine_extname" {
+		s.label(parts[2], parts[1])
+	}
 	if word != "define" && word != "undef" {
 		return false
 	}
@@ -541,13 +549,18 @@ func (s Scan) declaration(whole []token) {
 			}
 		}
 	}
+	for i, one := range s.declarators(whole) {
+		// Behind a comma there is a name of its own, with what the first word says of all of them.
+		own := name
+		if i > 0 {
+			own = declared(bare(one))
+		}
+		if own != "" {
+			s.declares(own, one, d, static)
+		}
+	}
 	if name == "" {
 		return
-	}
-	s.others[name] = true
-	s.static[name] = s.static[name] || static
-	if label := labelOf(whole); label != "" {
-		s.labels[label] = name
 	}
 	if d[len(d)-1].kind == '{' {
 		if inline && !extern && !static {
@@ -556,19 +569,208 @@ func (s Scan) declaration(whole []token) {
 			s.bodies[name] = Whole
 		}
 	}
+}
+
+// declares notes what a declaration says of one of the names that it declares. one has the tokens of this name, and all
+// those of the whole declaration without attributes.
+func (s Scan) declares(name string, one []token, all []token, static bool) {
+	s.others[name] = true
+	s.static[name] = s.static[name] || static
+	depth, isType := 0, false
+	for _, t := range all {
+		switch {
+		case t.kind == '(' || t.kind == '[':
+			depth++
+		case t.kind == ')' || t.kind == ']':
+			depth--
+		case t.text == "typedef" && depth == 0:
+			isType = true
+		}
+	}
+	s.types[name] = s.types[name] || isType
+	for _, t := range one {
+		if word := strings.Trim(t.text, "_"); word == callerSavesNone || word == calleeSavesNone {
+			s.odd[word+" "+name] = true
+		}
+	}
+	if label := labelOf(one); label != "" {
+		s.label(label, name)
+	}
+	d := bare(one)
 	for i, t := range d {
-		if t.kind == 'a' && t.text == name && i+1 < len(d) && d[i+1].kind == '(' && d[0].text != "typedef" {
+		if t.kind == 'a' && t.text == name && i+1 < len(d) && d[i+1].kind == '(' && !isType {
 			s.params[name] = parameters(fromTo(d, i+2, len(d)))
 			break
 		}
 	}
 }
 
-// labelOf returns the name for the linker that a declaration gives with `__asm__("name")`, which may stand in several
-// texts one after the other, and "" where it gives none.
+// label notes that something of the header has another name for the linker.
+func (s Scan) label(label string, name string) {
+	named := s.labels[label]
+	for _, known := range named {
+		if known == name {
+			return
+		}
+	}
+	named = append(named, name)
+	s.labels[label] = named
+}
+
+// otherOf returns what else of the header has a name for the linker than the function of that name, if anything has.
+func (s Scan) otherOf(label string, name string) string {
+	for _, other := range s.labels[label] {
+		if other != name {
+			return other
+		}
+	}
+	return ""
+}
+
+// The attributes of functions that keep other registers than usual. The IR says nothing of them where a function is
+// only declared.
+const (
+	callerSavesNone = "no_caller_saved_registers" // it keeps all of them, and who calls it counts on that
+	calleeSavesNone = "no_callee_saved_registers" // it keeps none of them, and who calls it has to know that
+)
+
+// keepsOther reports whether a function keeps other registers than whoever calls it takes for granted: C, where the
+// program has the function, and else the program.
+func (s Scan) keepsOther(name string, ofProgram bool) bool {
+	if ofProgram {
+		return s.odd[callerSavesNone+" "+name]
+	}
+	return s.odd[calleeSavesNone+" "+name]
+}
+
+// declarators returns the parts of a declaration between the commas that stand in no brackets: one for each name. What
+// stands behind the brackets of `int f(n, m) int n, m;` are the types of the parameters, and no names of the file.
+func (s Scan) declarators(whole []token) [][]token {
+	parts := [][]token{}
+	depth, from := 0, 0
+	d := bare(whole)
+	for i, t := range d {
+		switch {
+		case t.kind == '(' || t.kind == '[':
+			depth++
+		case t.kind == ')' || t.kind == ']':
+			depth--
+		case t.kind == 'a' && depth == 0 && i > 0 && d[i-1].kind == ')' && s.beginsType(t.text):
+			parts = append(parts, fromTo(whole, 0, len(whole)))
+			return parts
+		}
+	}
+	depth = 0
+	for i, t := range whole {
+		switch {
+		case t.kind == '(' || t.kind == '[':
+			depth++
+		case t.kind == ')' || t.kind == ']':
+			depth--
+		case t.kind == ',' && depth == 0:
+			parts = append(parts, fromTo(whole, from, i))
+			from = i + 1
+		}
+	}
+	parts = append(parts, fromTo(whole, from, len(whole)))
+	return parts
+}
+
+// inBody notes the functions and variables of other files that a function declares in its body. No line behind the
+// header can ask for one, and the linker knows it all the same.
+func (s Scan) inBody(body []token) {
+	own := map[string]bool{} // the types that the body names for itself
+	from := 0
+	for i, t := range body {
+		if t.kind != ';' && t.kind != '{' && t.kind != '}' {
+			continue
+		}
+		whole := behindLabels(fromTo(body, from, i))
+		from = i + 1
+		first := bare(whole)
+		if len(first) < 2 || !s.beginsType(first[0].text) && !own[first[0].text] || saysInFront(first, "static") {
+			continue // a statement, or what the function has for itself
+		}
+		names := saysInFront(first, "typedef")
+		for k, one := range s.declarators(whole) {
+			d := bare(one)
+			name := declared(d)
+			if names {
+				own[name] = true
+				continue
+			}
+			if name == "" || !saysInFront(first, "extern") && !declaresFunction(d, name, k == 0) {
+				continue
+			}
+			s.inside[name] = true
+			if label := labelOf(one); label != "" {
+				s.label(label, name)
+			}
+		}
+	}
+}
+
+// behindLabels returns a statement without the labels in front of it: `again:`, `case 1:` and `default:`.
+func behindLabels(whole []token) []token {
+	for len(whole) > 2 && whole[0].kind == 'a' {
+		end := 1
+		for whole[0].text == "case" && end < len(whole) && whole[end].kind != ':' {
+			end++
+		}
+		if end >= len(whole) || whole[end].kind != ':' {
+			break
+		}
+		whole = fromTo(whole, end+1, len(whole))
+	}
+	return whole
+}
+
+// saysInFront reports whether a word like `extern` stands in front of what a declaration declares: `const extern int n`.
+func saysInFront(d []token, word string) bool {
+	for _, t := range d {
+		if t.kind != 'a' || !isSpecifier(t.text) {
+			break
+		}
+		if t.text == word {
+			return true
+		}
+	}
+	return false
+}
+
+// declaresFunction reports whether a declaration in a body, without the word `extern`, is one of a function: `int
+// f(int)`, where `int x = f(1)` is one of a variable. first says that the type stands in front of the name.
+func declaresFunction(d []token, name string, first bool) bool {
+	k := 0
+	if first {
+		k = 1
+	}
+	for k < len(d) && d[k].text != name && (d[k].kind == 'a' || d[k].kind == '*') {
+		k++
+	}
+	return k+1 < len(d) && d[k].kind == 'a' && d[k].text == name && d[k+1].kind == '('
+}
+
+// beginsType reports whether a word begins a type, or a declaration in front of one.
+func (s Scan) beginsType(word string) bool {
+	switch word {
+	case "__int128", "__int128_t", "__uint128_t", "_BitInt", "_Float16", "_Float32", "_Float64", "_Float128", "_Float32x", "_Float64x",
+		"__float128", "__float80", "__fp16", "__bf16", "_Decimal32", "_Decimal64", "_Decimal128", "__builtin_va_list":
+		return true
+	}
+	return isSpecifier(word) || s.types[word]
+}
+
+// labelOf returns the name for the linker that a declaration gives with `__asm__("name")`, or the one that `weakref`
+// stands for, which may be written in several texts one after the other, and "" where there is none.
 func labelOf(whole []token) string {
 	for i, t := range whole {
-		if t.text != "__asm__" && t.text != "__asm" && t.text != "asm" || i+1 == len(whole) || whole[i+1].kind != '(' {
+		switch t.text {
+		case "__asm__", "__asm", "asm", "weakref", "__weakref__":
+		default:
+			continue
+		}
+		if i+1 == len(whole) || whole[i+1].kind != '(' {
 			continue
 		}
 		label := ""
@@ -576,7 +778,11 @@ func labelOf(whole []token) string {
 			if part.kind != '"' {
 				break
 			}
-			label += strings.Trim(part.text, "\"")
+			text := strings.Trim(part.text, "\"")
+			if read, err := strconv.Unquote(part.text); err == nil {
+				text = read // it may have `\x77` in it
+			}
+			label += text
 		}
 		return label
 	}
@@ -620,8 +826,8 @@ func declared(d []token) string {
 func isSpecifier(word string) bool {
 	switch word {
 	case "typedef", "extern", "static", "inline", "__inline", "__inline__", "_Noreturn", "_Thread_local", "__thread", "register", "auto",
-		"const", "__const", "volatile", "__volatile__", "restrict", "__restrict", "__restrict__", "signed", "__signed__", "unsigned", "void", "char", "short", "int", "long",
-		"float", "double", "_Bool", "_Complex", "struct", "union", "enum", "_Nonnull", "_Nullable", "_Null_unspecified", "__block", "__unused":
+		"const", "__const", "volatile", "__volatile", "__volatile__", "restrict", "__restrict", "__restrict__", "signed", "__signed", "__signed__", "unsigned", "void", "char", "short", "int", "long",
+		"float", "double", "_Bool", "_Complex", "__complex", "__complex__", "struct", "union", "enum", "_Nonnull", "_Nullable", "_Null_unspecified", "__block", "__unused":
 		return true
 	}
 	return false

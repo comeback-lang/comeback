@@ -671,7 +671,6 @@ func (c *checker) externSymbol(fi int32) {
 	if f.Support != "" || f.Called && f.Symbol == "" {
 		return // a routine of cb's own, of which the package `runtime` has one declaration, or one without a name in C
 	}
-	decl := c.tree.Node(f.Decl)
 	params, result := c.externValues(fi)
 	differs := func(otherParams []string, otherResult string) (string, bool) {
 		if len(otherParams) != len(params) {
@@ -720,46 +719,68 @@ func (c *checker) externSymbol(fi int32) {
 	if c.headerElsewhere(fi) || c.notCompared(fi) {
 		return
 	}
-	first, seen := c.externs[f.Symbol]
-	if !seen {
-		c.externs[f.Symbol] = fi
-		return
-	}
-	if first == fi || c.info.Funcs[first].Pkg == f.Pkg && c.info.Funcs[first].Name == f.Name {
-		// One name declared twice in a package is reported as that.
-		return
-	}
-	other := c.info.Funcs[first]
-	ofHeader := c.info.Packages[f.Pkg].Header != "" || c.info.Packages[other.Pkg].Header != ""
-	if (f.Called || other.Called) && !ofHeader {
-		c.definedHere(fi, first)
-		return
-	}
-	otherParams, otherResult := c.externValues(first)
-	what, differ := differs(otherParams, otherResult)
-	handed := false
-	if !differ {
-		if what, handed = c.handsOther(fi, first); !handed {
+	earlier := c.externs[f.Symbol]
+	for _, at := range earlier {
+		if at == fi || c.info.Funcs[at].Pkg == f.Pkg && c.info.Funcs[at].Name == f.Name {
+			// One name declared twice in a package is reported as that.
 			return
 		}
 	}
+	// Each of them counts: two that go together with a third, as a raw pointer does with everything, may differ.
+	for i, at := range earlier {
+		if c.twoWays(fi, at, i > 0) {
+			return
+		}
+	}
+	list := []int32{}
+	list = append(list, earlier...)
+	list = append(list, fi)
+	c.externs[f.Symbol] = list
+}
+
+// twoWays reports two declarations of one function of C that do not go together, and says whether it did. again says
+// that fi went together with another one.
+func (c *checker) twoWays(fi int32, first int32, again bool) bool {
+	f, other := c.info.Funcs[fi], c.info.Funcs[first]
+	ofHeader := c.info.Packages[f.Pkg].Header != "" || c.info.Packages[other.Pkg].Header != ""
+	if (f.Called || other.Called) && !ofHeader {
+		if again && f.Called != other.Called {
+			return false // a header has the function, and both go by that
+		}
+		c.definedHere(fi, first)
+		return true
+	}
+	d := c.compared(fi, first)
+	if d.what == "" {
+		return false
+	}
+	c.differsFrom(fi, first, d)
+	return true
+}
+
+// differsFrom reports two declarations of one function of C, of which d says what is different.
+func (c *checker) differsFrom(fi int32, first int32, differ difference) {
+	f, other := c.info.Funcs[fi], c.info.Funcs[first]
+	what := differ.what
 	if f.Called {
-		c.notOfHeader(fi, first, what, handed)
+		c.notOfHeader(fi, first, differ)
 		return
 	}
 	if other.Called {
-		c.notOfHeader(first, fi, what, handed)
+		c.notOfHeader(first, fi, differ)
 		return
 	}
 	if c.info.Packages[other.Pkg].Held {
-		c.differsFromRuntime(fi, otherParams, otherResult, what)
+		params, result := c.externValues(first)
+		c.differsFromRuntime(fi, params, result, what)
 		return
 	}
 	if c.info.Packages[f.Pkg].Held {
+		params, result := c.externValues(fi)
 		c.differsFromRuntime(first, params, result, what)
 		return
 	}
-	otherDecl := c.tree.Node(other.Decl)
+	decl, otherDecl := c.tree.Node(f.Decl), c.tree.Node(other.Decl)
 	there := "in package `" + c.info.Packages[other.Pkg].Name + "` it "
 	if other.Pkg == f.Pkg {
 		there = "as `" + other.Name + "` it "
@@ -767,8 +788,8 @@ func (c *checker) externSymbol(fi int32) {
 	d := diag.Diagnostic{
 		Code:    diag.ExternDiffers,
 		Message: "the C function `" + f.Symbol + "` is declared in two ways",
-		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "here it " + c.passes(fi, handed)},
-		Related: []diag.Label{{Span: source.Span{Start: c.span(otherDecl.A).Start, End: c.span(otherDecl.B).End}, Text: there + c.passes(first, handed)}},
+		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "here it " + c.passes(fi, differ.way)},
+		Related: []diag.Label{{Span: source.Span{Start: c.span(otherDecl.A).Start, End: c.span(otherDecl.B).End}, Text: there + c.passes(first, differ.way)}},
 		Notes: []string{
 			"a symbol is one function for the linker, wherever the program declares it: both declarations name the same function of C, so both pass the same values; " + what + " differs",
 			"two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types",
@@ -782,6 +803,9 @@ func (c *checker) externSymbol(fi int32) {
 			one, two = with.Path, by.Path
 		}
 		d.Notes = []string{"a symbol is one function for the linker: the headers `" + one + "` and `" + two + "` declare the same function of C, and " + what + " differs"}
+		if differ.match == types.OtherBool || differ.match == types.OtherNumber {
+			d.Notes = append(d.Notes, onlyTwoValues)
+		}
 		d.Help = []string{"a library has one of the two functions, and the other header belongs to another library, or to another version of this one: import only the header that belongs to the library that the program is linked with"}
 	case by.Header != "" || with.Header != "":
 		header, name := by, f.Name
@@ -789,6 +813,12 @@ func (c *checker) externSymbol(fi int32) {
 			header, name = with, other.Name
 		}
 		d.Notes = []string{"a symbol is one function for the linker, wherever the program declares it; " + what + " differs"}
+		switch differ.match {
+		case types.OtherBool:
+			d.Notes = append(d.Notes, onlyTwoValues)
+		case types.OtherNumber:
+			d.Notes = append(d.Notes, copiedAsItIs)
+		}
 		d.Help = []string{"clang read the header `" + header.Header + "`, so its declaration is the one to go by: call `" + header.Name + "." + name + "`, and take the other declaration out"}
 		if f.Blocking || other.Blocking {
 			// A header does not say that a function may wait, so the program needs its own declaration.
@@ -818,7 +848,7 @@ func (c *checker) headerElsewhere(fi int32) bool {
 			called, declared = at, fi
 		}
 		of, from := c.info.Funcs[called], c.info.Funcs[declared]
-		if !of.Called || from.Called || c.importsHeader(of.Pkg, from.Pkg) || c.onlyGiven(from.Pkg, f.Symbol) {
+		if !of.Called || from.Called || c.importsHeader(of.Pkg, from.Pkg) || c.onlyGiven(from.Pkg, from.Name) {
 			continue
 		}
 		_, name := c.symbolOf(of.Decl)
@@ -856,9 +886,9 @@ func (c *checker) headerFrom(pkg int32, header int32) string {
 	return h.Path[len(folder):]
 }
 
-// onlyGiven reports whether the program never takes a name from a header, and gives it a function of its own.
+// onlyGiven reports whether the program never takes a function from a header, and has one of its own for C in its place.
 func (c *checker) onlyGiven(header int32, name string) bool {
-	for _, given := range c.info.Packages[header].Given {
+	for _, given := range c.info.Packages[header].Of.Given {
 		if given == name {
 			return true
 		}
@@ -961,77 +991,212 @@ func (c *checker) notCompared(fi int32) bool {
 	return false
 }
 
-// handsOther returns what of two declarations of a function hands over the address of a function in both, which takes
-// or returns other values in one of them than in the other.
-func (c *checker) handsOther(one int32, two int32) (string, bool) {
-	T := &c.info.Types
-	f, other := c.info.Funcs[one], c.info.Funcs[two]
-	for i := 0; i < len(f.Params) && i < len(other.Params); i++ {
-		if !T.CallsAlike(c.info.Objects[f.Params[i]].Type, c.info.Objects[other.Params[i]].Type) {
-			return "what the function behind parameter " + strconv.Itoa(i+1) + " takes or returns", true
-		}
-	}
-	if len(f.Results) == 1 && len(other.Results) == 1 && !T.CallsAlike(c.info.Objects[f.Results[0]].Type, c.info.Objects[other.Results[0]].Type) {
-		return "what the function behind the result takes or returns", true
-	}
-	return "", false
+// difference is what two declarations of a function of C do not have alike, with an empty what where they go together.
+type difference struct {
+	what string // in words: "parameter 2"
+	// match says how the two lead elsewhere where they pass the same, and is types.Same where they do not.
+	match types.Match
+	// way leads to the first place that differs: a parameter or the result, and on from there as types.Table.Compare
+	// says it. It is empty where the number of the parameters is another.
+	way []int
 }
 
-// passes puts the values of a function of C into words, and with whole also those of each function whose address it
-// takes or returns.
-func (c *checker) passes(fi int32, whole bool) string {
-	params, result := c.externValues(fi)
-	if !whole {
-		return passed(params, result)
+// compared returns what two declarations of a function of C do not have alike.
+func (c *checker) compared(one int32, two int32) difference {
+	params, result := c.externValues(one)
+	others, otherResult := c.externValues(two)
+	if len(params) != len(others) {
+		return difference{what: "the number of parameters", way: []int{}}
 	}
+	f, other := c.info.Funcs[one], c.info.Funcs[two]
+	for i := range params {
+		if params[i] == others[i] {
+			continue
+		}
+		way := []int{i}
+		if i < len(f.Params) && i < len(other.Params) {
+			way = append(way, c.info.Types.Apart(c.info.Objects[f.Params[i]].Type, c.info.Objects[other.Params[i]].Type)...)
+		}
+		return difference{what: "parameter " + strconv.Itoa(i+1), way: way}
+	}
+	if result != otherResult {
+		way := []int{types.OfResult}
+		if len(f.Results) == 1 && len(other.Results) == 1 {
+			way = append(way, c.info.Types.Apart(c.info.Objects[f.Results[0]].Type, c.info.Objects[other.Results[0]].Type)...)
+		}
+		return difference{what: "the result", way: way}
+	}
+	return c.leadsElsewhere(one, two)
+}
+
+// leadsElsewhere returns what of two declarations of a function, which pass the same, is something else for C all the
+// same: see types.Match. A `bool` counts where one of the two is that of a header, which says what C reads. Without
+// one, either declaration may be right. Of two headers each says it.
+func (c *checker) leadsElsewhere(one int32, two int32) difference {
+	first, second := c.info.Packages[c.info.Funcs[one].Pkg].Header != "", c.info.Packages[c.info.Funcs[two].Pkg].Header != ""
+	if first {
+		if d := c.leadsTo(two, one, true); d.what != "" || !second {
+			return d
+		}
+	}
+	return c.leadsTo(one, two, second)
+}
+
+// leadsTo is leadsElsewhere for two declarations of which held says that the second one is that of a header.
+func (c *checker) leadsTo(one int32, two int32, held bool) difference {
 	T := &c.info.Types
+	f, other := c.info.Funcs[one], c.info.Funcs[two]
+	differ := func(x types.Type, y types.Type, toC bool, what string, at int) difference {
+		match, on := T.Compare(x, y, held, toC)
+		if match == types.Same {
+			return difference{way: []int{}}
+		}
+		if T.IsCFunc(x) {
+			what = "what the function behind " + what + " takes or returns"
+		}
+		way := []int{at}
+		way = append(way, on...)
+		return difference{what: what, match: match, way: way}
+	}
+	for i := 0; i < len(f.Params) && i < len(other.Params); i++ {
+		x, y := c.info.Objects[f.Params[i]].Type, c.info.Objects[other.Params[i]].Type
+		if d := differ(x, y, !f.Called, "parameter "+strconv.Itoa(i+1), i); d.what != "" {
+			return d
+		}
+	}
+	if len(f.Results) == 1 && len(other.Results) == 1 {
+		return differ(c.info.Objects[f.Results[0]].Type, c.info.Objects[other.Results[0]].Type, f.Called, "the result", types.OfResult)
+	}
+	return difference{way: []int{}}
+}
+
+// passes puts the values of a function of C into words. The one that way leads into is told down to the place where
+// way ends, and all others as briefly as may be.
+func (c *checker) passes(fi int32, way []int) string {
+	params, result := c.externValues(fi)
 	f := c.info.Funcs[fi]
 	words := []string{}
 	for i, value := range params {
 		text := inWords(value)
 		if i < len(f.Params) {
-			text = c.valueInWords(c.info.Objects[f.Params[i]].Type)
+			text = c.valueInWords(c.info.Objects[f.Params[i]].Type, way, i)
 		}
 		words = append(words, text)
 	}
 	gives := inWords(result)
-	if len(f.Results) == 1 && T.IsCFunc(c.info.Objects[f.Results[0]].Type) {
-		gives = c.valueInWords(c.info.Objects[f.Results[0]].Type)
+	if len(f.Results) == 1 {
+		gives = c.valueInWords(c.info.Objects[f.Results[0]].Type, way, types.OfResult)
 	}
 	return passedInWords(words, gives)
 }
 
-// valueInWords says what a value of C is, and of the address of a function also what that takes and returns.
-func (c *checker) valueInWords(x types.Type) string {
+// valueInWords says what a value of C is that stands at the place at: a field, a parameter, or the result of a function.
+// Where way begins with that place, it leads on into the value.
+func (c *checker) valueInWords(x types.Type, way []int, at int) string {
 	T := &c.info.Types
-	if !T.IsCFunc(x) {
+	if len(way) == 0 || way[0] != at {
+		switch {
+		case T.CStruct(x):
+			return "a struct"
+		case T.IsCFunc(x):
+			return "a function"
+		case T.Under(x) == types.KindArray:
+			return "an array"
+		case T.Under(x) == types.KindBool:
+			return "a `bool`"
+		}
 		return inWords(T.CText(x))
+	}
+	return c.ledInWords(x, way[1:])
+}
+
+// ledInWords says what a value of C is into which way leads.
+func (c *checker) ledInWords(x types.Type, way []int) string {
+	T := &c.info.Types
+	const most, near = 6, 4 // a longer way is told from near steps before its end
+	lead := ""
+	for T.Under(x) == types.KindArray {
+		lead += "an array of " + counted(int(T.Len(x)), "element") + ", each "
+		x = T.Elem(x)
+	}
+	if far := len(way) - near; len(way) > most && (T.CStruct(x) || T.IsCFunc(x)) {
+		of := "a function"
+		if T.CStruct(x) {
+			of = "a struct"
+		}
+		for _, at := range way[:far] {
+			x = c.innerOfC(x, at)
+		}
+		return lead + of + " that leads, " + strconv.Itoa(far) + " steps further in, to " + c.ledInWords(x, way[far:])
+	}
+	switch {
+	case T.CStruct(x) && len(way) == 0:
+		return lead + "a struct of " + counted(T.Count(T.Underlying(x)), "field")
+	case T.CStruct(x):
+		field := T.Field(T.Underlying(x), way[0])
+		name := "field " + strconv.Itoa(way[0]+1)
+		if field.Name != "" && field.Name != "_" {
+			name = "field `" + field.Name + "`"
+		}
+		return lead + "a struct whose " + name + " is " + c.valueInWords(field.Type, way, way[0])
+	case !T.IsCFunc(x):
+		return lead + c.valueInWords(x, []int{}, 0)
 	}
 	sig := T.CSignature(x)
 	words, gives := []string{}, "nothing"
 	for i := range T.Count(sig) {
-		words = append(words, c.valueInWords(T.At(sig, i)))
+		words = append(words, c.valueInWords(T.At(sig, i), way, i))
 	}
 	if results := T.Results(sig); T.Count(results) == 1 {
-		gives = c.valueInWords(T.At(results, 0))
+		gives = c.valueInWords(T.At(results, 0), way, types.OfResult)
 	}
-	return "a function that " + passedInWords(words, gives)
+	return lead + "a function that " + passedInWords(words, gives)
 }
 
+// innerOfC returns the value of C that stands at a place in a struct, or in the signature of a function.
+func (c *checker) innerOfC(x types.Type, at int) types.Type {
+	T := &c.info.Types
+	for T.Under(x) == types.KindArray {
+		x = T.Elem(x)
+	}
+	switch sig := T.CSignature(x); {
+	case T.CStruct(x):
+		return T.Field(T.Underlying(x), at).Type
+	case at == types.OfResult:
+		return T.At(T.Results(sig), 0)
+	default:
+		return T.At(sig, at)
+	}
+}
+
+// onlyTwoValues says why a number of 8 bits is no `bool`, though the two pass the same, and copiedAsItIs why the
+// program cannot read one as a `bool` within a struct or an array.
+const (
+	onlyTwoValues = "C takes for granted that a `bool` is 0 or 1, and may take any other number for true and for false at once"
+	copiedAsItIs  = "a struct and an array are copied as they are, and a `bool` that is neither 0 nor 1 would be true and false at once"
+)
+
 // notOfHeader reports a function that has the name for C of one that a header declares, and that takes or returns other
-// values. what says which, and handed whether they are those of a function whose address is handed over.
-func (c *checker) notOfHeader(fi int32, declared int32, what string, handed bool) {
+// values, of which differ says which.
+func (c *checker) notOfHeader(fi int32, declared int32, differ difference) {
 	f, header := c.info.Funcs[fi], c.info.Packages[c.info.Funcs[declared].Pkg].Header
 	decl := c.tree.Node(f.Decl)
 	_, at := c.symbolOf(f.Decl)
+	alike := "two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types"
+	switch differ.match {
+	case types.OtherBool:
+		alike = onlyTwoValues + ": declare a `bool` here as well"
+	case types.OtherNumber:
+		alike = copiedAsItIs + ": declare the number here as well"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.ExternDiffers,
 		Message: "`" + f.Name + "` is not what the header `" + header + "` declares as `" + f.Symbol + "`",
-		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "here it " + c.passes(fi, handed)},
-		Related: []diag.Label{{Span: at, Text: "in the header `" + f.Symbol + "` " + c.passes(declared, handed)}},
+		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "here it " + c.passes(fi, differ.way)},
+		Related: []diag.Label{{Span: at, Text: "in the header `" + f.Symbol + "` " + c.passes(declared, differ.way)}},
 		Notes: []string{
-			"a symbol is one function for the linker, and C calls this one as the header says: " + what + " differs",
-			"two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types",
+			"a symbol is one function for the linker, and C calls this one as the header says: " + differ.what + " differs",
+			alike,
 		},
 		Help: []string{"take and return what the header says, in the same order; where this is no function of that library, give it another name for C"},
 	})

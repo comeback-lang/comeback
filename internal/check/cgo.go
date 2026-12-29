@@ -39,17 +39,45 @@ func (c *checker) addressMeant(arg int32, target types.Type) bool {
 	default:
 		return false
 	}
-	if x := c.expr(at.A); x.mode == modeInvalid {
+	place := c.strip(at.A)
+	x := c.expr(at.A)
+	if x.mode == modeInvalid {
 		return true
 	}
 	written := c.typeName(target)
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.BorrowMisplaced,
 		Message: "`&` lends a place of comeback, and `" + written + "` is an address",
 		Primary: diag.Label{Span: source.Span{Start: at.Span.Start, End: at.Span.Start + 1}, Text: "a borrow is no address that could be converted"},
 		Notes:   []string{"a borrow is known to the compiler as long as it lasts; behind a raw pointer it knows nothing, so the address of a place is asked for by name"},
-		Fixes:   []diag.Fix{{Span: at.Span, Replacement: c.unsafeName() + ".Addr(" + c.tree.Text(c.strip(arg)) + ")", Text: "take the address of the place"}},
-	})
+	}
+	text := c.tree.Text(place)
+	switch n := c.tree.Node(place); {
+	case x.mode == modeVar:
+		d.Fixes = []diag.Fix{{Span: at.Span, Replacement: c.unsafeName() + ".Addr(" + c.tree.Text(c.strip(arg)) + ")", Text: "take the address of the place"}}
+	case n.Kind == syntax.NodeIndex && c.info.Types.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindString:
+		d.Notes = []string{"nobody changes the bytes of a string, so none of them is lent; their address is asked for by name"}
+		d.Help = []string{"`" + c.unsafeName() + ".StringData(" + c.tree.Text(n.A) + ")` is the address of the first byte"}
+	case x.mode == modeMapEntry:
+		d.Notes = []string{"a map moves its entries when it grows, so an entry has no address that stays"}
+		d.Help = []string{"take the entry out into a variable, and give C the address of that: `v := " + text + " or { ... }`, then `" + c.unsafeName() + ".Addr(&v)`"}
+	case x.mode == modeType:
+		d.Notes = []string{"`" + text + "` is a type, and only a value of it lies in memory"}
+		d.Help = []string{"make a value of it in a variable, and give C the address of that: `var v " + text + "`, then `" + c.unsafeName() + ".Addr(&v)`"}
+	case x.typ == types.UntypedNull:
+		d.Notes = []string{"`" + text + "` is an address already"}
+		d.Help = []string{"`" + written + "(" + text + ")` is the null pointer of this type"}
+	case x.mode != modeBuiltin && (x.typ == types.UntypedString || c.info.Types.Under(x.typ) == types.KindString):
+		d.Notes = []string{"`" + text + "` is no place in memory; its bytes lie somewhere, and their address is asked for by name"}
+		d.Help = []string{"`" + c.unsafeName() + ".StringData(" + text + ")` is the address of the first byte"}
+	case x.mode == modeFunc || x.mode == modeBuiltin || c.info.Types.Under(x.typ) == types.KindFunc:
+		d.Notes = []string{"`" + text + "` is a function, and no place in memory"}
+		d.Help = []string{"C is given a function by its name alone, and can call one that is declared with `extern func`"}
+	default:
+		d.Notes = []string{"`" + text + "` is no place in memory, so it has no address"}
+		d.Help = []string{"keep the value in a variable, and give C the address of that: `v := " + text + "`, then `" + c.unsafeName() + ".Addr(&v)`"}
+	}
+	c.report(d)
 	return true
 }
 

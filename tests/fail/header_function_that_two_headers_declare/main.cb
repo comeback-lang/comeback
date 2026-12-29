@@ -1,0 +1,104 @@
+package main
+
+import (
+	"c"
+
+	a "first.h"
+	b "second.h"
+)
+
+type state struct {
+	on [4]bool
+	n  c.int
+}
+
+// C gives a number for each `on`, and an array is copied as it is.
+extern func app_state(n c.int) state
+
+type first struct {
+	visit c.Func[func(c.int) c.int]
+}
+
+type second struct {
+	a [2]first
+	n c.int
+}
+
+type third struct {
+	n c.int
+	a second
+}
+
+type fourth struct {
+	a third
+}
+
+type wide struct {
+	a b.struct_first
+	b b.struct_second
+	c bool
+}
+
+type point struct {
+	x float32
+	y float32
+}
+
+type line struct {
+	n    c.int
+	from point
+}
+
+type spot struct {
+	x float64
+	y float64
+	z float64
+}
+
+//cb:symbol app_put
+extern func put(s state) c.int {
+	return s.n
+}
+
+// The first header has a number here, and C may go by the second one.
+//
+//cb:symbol app_on
+extern func on(n c.int) uint8 {
+	return uint8(n)
+}
+
+// So it is with an address of which the first header says nothing.
+//
+//cb:symbol app_each
+extern func each(visit c.Func[func(c.int) c.int]) c.int {
+	unsafe { return visit(a.FIRST) }
+}
+
+//cb:symbol app_deep
+extern func deep(f fourth) c.int {
+	unsafe { return f.a.a.a[0].visit(b.SECOND) }
+}
+
+//cb:symbol app_wide
+extern func widest(made c.Func[func(b.struct_fourth) wide]) c.int {
+	return 0
+}
+
+//cb:symbol app_line
+extern func drawn(l line) c.int {
+	return l.n
+}
+
+//cb:symbol app_point
+extern func shown(s spot) c.int {
+	return 1
+}
+
+func main() {
+	unsafe {
+		println(int(a.app_set(4)), int(b.app_set(true)))
+		println(app_state(1).on[0], b.app_state(1).on[0])
+		// What C gives alone is made a `bool` where it is read as one.
+		println(a.app_kind(1), b.app_kind(1))
+	}
+}

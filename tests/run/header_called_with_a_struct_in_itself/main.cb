@@ -1,0 +1,29 @@
+package main
+
+import (
+	"c"
+
+	h "app.h"
+)
+
+// The function in the struct is given the struct itself.
+//
+//cb:symbol app_each
+extern func each(v h.struct_visitor) c.int {
+	unsafe { return v.visit(v, 3) }
+}
+
+//cb:symbol app_pass
+extern func pass(f h.struct_first) c.int {
+	s := h.struct_second{number: f.number}
+	unsafe { return f.next(s) }
+}
+
+//cb:symbol app_even
+extern func even(n c.int) bool {
+	return n%2 == 0
+}
+
+func main() {
+	unsafe { println(int(h.app_run())) }
+}

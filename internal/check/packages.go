@@ -28,8 +28,7 @@ type Package struct {
 	// and else empty. Of says what else the header has.
 	Header string
 	Of     header.Made
-	Given  []string // the names in it that the program does not take from it, and gives functions of its own for C
-	Beside int32    // 1 and the number of the package in whose folder the header lies, or 0
+	Beside int32 // 1 and the number of the package in whose folder the header lies, or 0
 }
 
 // Import is one import of a file: At is the offset where its path is written, and

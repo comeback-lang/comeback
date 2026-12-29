@@ -1,0 +1,117 @@
+error[E1105]: the C function `app_state` is declared in two ways
+  at fail/header_function_that_two_headers_declare/main.cb:16:13
+   |
+16 | extern func app_state(n c.int) state
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns a struct whose field `on` is an array of 4 elements, each a `bool`
+  at cb:example.com/x/second.h:48:13
+   |
+48 | extern func app_state(n c.int) state
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~ in package `b` it takes (an integer of 32 bits) and returns a struct whose field `on` is an array of 4 elements, each an integer of 8 bits without a sign
+   |
+note: a symbol is one function for the linker, wherever the program declares it; the result differs
+note: a struct and an array are copied as they are, and a `bool` that is neither 0 nor 1 would be true and false at once
+help: clang read the header `second.h`, so its declaration is the one to go by: call `b.app_state`, and take the other declaration out
+
+error[E1105]: `put` is not what the header `second.h` declares as `app_put`
+  at fail/header_function_that_two_headers_declare/main.cb:59:13
+   |
+58 | //cb:symbol app_put
+   |             ~~~~~~~ in the header `app_put` takes (a struct whose field `on` is an array of 4 elements, each an integer of 8 bits without a sign) and returns an integer of 32 bits
+59 | extern func put(s state) c.int {
+   |             ^^^^^^^^^^^^^^^^^^ here it takes (a struct whose field `on` is an array of 4 elements, each a `bool`) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: a struct and an array are copied as they are, and a `bool` that is neither 0 nor 1 would be true and false at once: declare the number here as well
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `on` is not what the header `second.h` declares as `app_on`
+  at fail/header_function_that_two_headers_declare/main.cb:66:13
+   |
+65 | //cb:symbol app_on
+   |             ~~~~~~ in the header `app_on` takes (an integer of 32 bits) and returns a `bool`
+66 | extern func on(n c.int) uint8 {
+   |             ^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns an integer of 8 bits without a sign
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: the result differs
+note: C takes for granted that a `bool` is 0 or 1, and may take any other number for true and for false at once: declare a `bool` here as well
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `each` is not what the header `second.h` declares as `app_each`
+  at fail/header_function_that_two_headers_declare/main.cb:73:13
+   |
+72 | //cb:symbol app_each
+   |             ~~~~~~~~ in the header `app_each` takes (a function that takes (a floating point number of 64 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+73 | extern func each(visit c.Func[func(c.int) c.int]) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (a function that takes (an integer of 32 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: what the function behind parameter 1 takes or returns differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `deep` is not what the header `second.h` declares as `app_deep`
+  at fail/header_function_that_two_headers_declare/main.cb:78:13
+   |
+77 | //cb:symbol app_deep
+   |             ~~~~~~~~ in the header `app_deep` takes (a struct whose field `a` is a struct whose field `a` is a struct whose field `a` is an array of 2 elements, each a struct whose field `visit` is a function that takes (a floating point number of 64 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+78 | extern func deep(f fourth) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^^ here it takes (a struct whose field `a` is a struct whose field `a` is a struct whose field `a` is an array of 2 elements, each a struct whose field `visit` is a function that takes (an integer of 32 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `widest` is not what the header `second.h` declares as `app_wide`
+  at fail/header_function_that_two_headers_declare/main.cb:83:13
+   |
+82 | //cb:symbol app_wide
+   |             ~~~~~~~~ in the header `app_wide` takes (a function that takes (a struct) and returns a struct whose field `c` is an integer of 8 bits without a sign) and returns an integer of 32 bits
+83 | extern func widest(made c.Func[func(b.struct_fourth) wide]) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (a function that takes (a struct) and returns a struct whose field `c` is a `bool`) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: what the function behind parameter 1 takes or returns differs
+note: a struct and an array are copied as they are, and a `bool` that is neither 0 nor 1 would be true and false at once: declare the number here as well
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `drawn` is not what the header `second.h` declares as `app_line`
+  at fail/header_function_that_two_headers_declare/main.cb:88:13
+   |
+87 | //cb:symbol app_line
+   |             ~~~~~~~~ in the header `app_line` takes (a struct whose field `from` is a struct whose field `x` is a floating point number of 64 bits) and returns an integer of 32 bits
+88 | extern func drawn(l line) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^ here it takes (a struct whose field `from` is a struct whose field `x` is a floating point number of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `shown` is not what the header `second.h` declares as `app_point`
+  at fail/header_function_that_two_headers_declare/main.cb:93:13
+   |
+92 | //cb:symbol app_point
+   |             ~~~~~~~~~ in the header `app_point` takes (a struct of 2 fields) and returns an integer of 32 bits
+93 | extern func shown(s spot) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^ here it takes (a struct of 3 fields) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: the C function `app_set` is declared in two ways
+  at fail/header_function_that_two_headers_declare/main.cb:99:36
+   |
+99 |         println(int(a.app_set(4)), int(b.app_set(true)))
+   |                                          ^^^^^^^ this is taken from the header `second.h`
+  at cb:example.com/x/first.h:9:13
+   |
+ 9 | extern func app_set(on c.uchar) c.int
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~ in package `a` it takes (an integer of 8 bits without a sign) and returns an integer of 32 bits
+  at cb:example.com/x/second.h:46:13
+   |
+46 | extern func app_set(on bool) c.int
+   |             ~~~~~~~~~~~~~~~~~~~~~~ here it takes (a `bool`) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker: the headers `first.h` and `second.h` declare the same function of C, and parameter 1 differs
+note: C takes for granted that a `bool` is 0 or 1, and may take any other number for true and for false at once
+help: a library has one of the two functions, and the other header belongs to another library, or to another version of this one: import only the header that belongs to the library that the program is linked with
+
+cb: found 9 errors; run `cb explain E1105` to read more about the first

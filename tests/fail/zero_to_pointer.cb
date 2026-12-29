@@ -10,5 +10,6 @@ func main() {
 	p := unsafe.Pointer(0)
 	q := unsafe.Ptr[c.int](0)
 	r := unsafe.Ptr[c.int](uintptr(0))
-	println(p == unsafe.Null, q == r)
+	f := c.Func[func(c.int) c.int](0)
+	println(p == unsafe.Null, q == r, f == unsafe.Null)
 }

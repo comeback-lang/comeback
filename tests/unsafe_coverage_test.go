@@ -279,8 +279,8 @@ var unsafeRules = []rule{
 	{
 		section: cFunctions,
 		rule:    "Milestone 11: `//cb:symbol` gives a function that C calls a name for the C files of its package. One name belongs to one function, no name is one of the system, and what a header or a C file says of the function is held to what the program defines",
-		runs:    []use{{"header_declares_what_another_package_has", "app \"lib/app.h\""}, {"header_called_by_its_name", "//cb:symbol app_wants"}, {"header_with_names_that_are_taken", "//cb:symbol range"}, {"header_called_by_its_name", "extern func each(n c.int) c.int {"}, {"header_called_by_its_name", "println(int(count.Times(3, each)))"}, {"called_with_structs", "//cb:symbol scaled"}},
-		fails:   []string{"called_function_without_a_name_for_c", "header_differs_from_a_function_of_another_file", "header_differs_from_a_function_of_another_package", "header_names_function_of_the_package_above", "called_function_named_as_the_system", "called_function_name_given_twice", "called_function_declared_too", "called_function_defined_in_c_too", "called_function_of_other_package", "header_called_function_differs", "header_functions_not_to_be_compared", "header_only_function_not_to_be_compared", "called_function_differs_from_c_file"},
+		runs:    []use{{"header_declares_what_another_package_has", "app \"lib/app.h\""}, {"header_called_by_its_name", "//cb:symbol app_wants"}, {"header_with_names_that_are_taken", "//cb:symbol range"}, {"header_called_with_types_c_keeps", "extern func rest(flags unsafe.Pointer, events unsafe.Pointer) c.int {"}, {"header_called_with_a_struct_in_itself", "extern func each(v h.struct_visitor) c.int {"}, {"header_called_by_its_name", "extern func each(n c.int) c.int {"}, {"header_called_by_its_name", "println(int(count.Times(3, each)))"}, {"called_with_structs", "//cb:symbol scaled"}},
+		fails:   []string{"called_function_without_a_name_for_c", "header_differs_from_a_function_of_another_file", "header_differs_from_a_function_of_another_package", "header_names_function_of_the_package_above", "called_function_named_as_the_system", "called_function_name_given_twice", "called_function_declared_too", "called_function_defined_in_c_too", "called_function_of_other_package", "header_called_function_differs", "header_called_function_differs_unseen", "header_function_that_two_headers_declare", "header_functions_that_nothing_asks_for", "header_functions_not_to_be_compared", "header_only_function_not_to_be_compared", "called_function_differs_from_c_file"},
 	},
 	{
 		section:  cFunctions,
@@ -340,7 +340,7 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Milestone 11: `c.NewText(s)` copies a string for C, with a zero byte behind it, and returns an error for a string with one inside; the `c.Text` owns the copy, and `Ptr` gives its address. `c.String(p)` copies the text at a `char *`, needs a block, and is none for a null pointer. A message about a string and a raw pointer names them",
 		runs:    []use{{"c_text", "text := c.NewText(s) or return"}, {"c_text", "println(\"zero byte at\", err.At, \"of\", len(s))"}, {"c_text", "return c.String(found)"}, {"c_text", "c.String(nothing) == none"}, {"c_text", "kept := entries[1].name.Ptr()"}, {"c_text", "(c.NewText(\"a\") or { return }).Ptr()"}},
-		fails:   []string{"c_string_outside_block", "c_text_by_conversion", "c_text_for_its_address", "c_text_in_signature", "c_name_from_cgo", "c_habits_from_cgo", "import_of_cgo", "import_of_cgo_in_a_module", "variable_named_c_not_declared", "c_function_of_package_c", "extern_argument_string", "extern_result_string", "raw_pointer_to_string", "import_of_c_missing"},
+		fails:   []string{"c_string_outside_block", "c_text_by_conversion", "c_text_for_its_address", "c_text_in_signature", "c_name_from_cgo", "c_habits_from_cgo", "c_addresses_of_what_has_none", "import_of_cgo", "import_of_cgo_in_a_module", "variable_named_c_not_declared", "c_function_of_package_c", "extern_argument_string", "extern_result_string", "raw_pointer_to_string", "import_of_c_missing"},
 	},
 	{
 		section: cFunctions,
@@ -389,7 +389,7 @@ var unsafeRules = []rule{
 	{
 		section: cHeaders,
 		rule:    "Milestone 11, decision 3: a header is one of the system, or one below the folder of the package, written as a path from there; it reads the files of the program and the headers of the system, and clang has to understand it",
-		runs:    []use{{"header_of_a_package", "import visitor \"visitor.h\""}, {"header_c_library", "errno \"errno.h\""}},
+		runs:    []use{{"header_of_a_package", "import visitor \"visitor.h\""}, {"header_that_counts_a_text", "h \"app.h\""}, {"header_c_library", "errno \"errno.h\""}},
 		fails:   []string{"header_with_wrong_path", "header_not_found", "header_in_other_case", "header_that_clang_refuses", "header_left_open", "header_reads_elsewhere"},
 	},
 	{

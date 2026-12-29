@@ -22,6 +22,7 @@ type Made struct {
 	Include string     // the lines with which a C file takes the header in
 	Spelled []Spelled  // how C writes each struct and each union that the file declares with fields
 	Through []Spelled  // the functions that only C can call, by the name that the file gives the linker
+	Given   []string   // the functions among Rest that the program does not take: it has a function of its own for each
 	Scan    Scan       // what else is in the header
 	ofC     string     // the name of package `c` in the file, and that of `unsafe`
 	raw     string
@@ -103,8 +104,9 @@ type writer struct {
 	pointer int64         // the size of a pointer, in bits
 	ofC     string
 	raw     string
-	written map[int]string // see namesInC
-	looked  bool           // whether written was filled
+	written map[int]string    // see namesInC
+	looked  bool              // whether written was filled
+	taken   map[string]string // the functions that the file declares, by their names for the linker
 	made    Made
 }
 
@@ -117,8 +119,8 @@ func Write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 
 func write(names []Name, ir string, refused map[int]bool, s Scan, label string) writer {
 	w := writer{facts: readFacts(ir), scan: s, label: label, called: map[int]string{}, named: map[string]int{}, wanted: map[int]string{}, used: map[string]bool{}, asked: map[int]int64{}, whole: []int{},
-		aligned: map[string]int64{}, opaque: map[string]bool{}, partial: map[string]bool{}, own: map[int]int64{}, ofC: "c", raw: "unsafe"}
-	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Spelled: []Spelled{}, Through: []Spelled{}, Scan: s}
+		aligned: map[string]int64{}, opaque: map[string]bool{}, partial: map[string]bool{}, own: map[int]int64{}, taken: map[string]string{}, ofC: "c", raw: "unsafe"}
+	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Spelled: []Spelled{}, Through: []Spelled{}, Given: []string{}, Scan: s}
 	for _, n := range w.facts.nodes {
 		if n.fields["tag"] == "DW_TAG_pointer_type" {
 			w.pointer = max(w.pointer, n.bits("size"))
@@ -1363,7 +1365,6 @@ func (w *writer) value(n Name, at int, refused map[int]bool) {
 // or says why they cannot be. A type, a macro and a `static` function of the header are nothing that the linker knows
 // by this name.
 func (w *writer) given(n Name, at int, refused map[int]bool) {
-	from := len(w.made.Refused)
 	number := strconv.Itoa(at)
 	id, place := w.plain(w.typeBehind(ours+"a"+number), true), w.facts.globals[ours+"a"+number]
 	symbol, _ := nameAt(place.value)
@@ -1373,27 +1374,34 @@ func (w *writer) given(n Name, at int, refused map[int]bool) {
 		label = "_" + n.C // as the linker of macOS knows it, which a header writes out, and clang then marks
 	}
 	_, declared := w.scan.params[n.C]
-	other := w.scan.labels[label]
+	other := w.scan.otherOf(label, n.C)
 	switch {
-	case other != "" && other != n.C:
+	case w.taken[n.C] != "" && (other == "" || other == w.taken[n.C] && len(w.scan.labels[label]) == 1 && !w.scan.others[n.C]):
+		return // the program takes the function as well, so the file declares it, and nothing else has the name
+	case other != "":
 		w.refuse(Refusal{Message: "`" + other + "` has the name `" + n.C + "` for the linker"})
-	case w.scan.static[n.C] || w.facts.inner[symbol]:
+	case w.scan.static[n.C] || w.scan.types[n.C] || w.facts.inner[symbol]:
 		return
-	case refused[lineOf(at, asGiven)] && declared:
+	case refused[lineOf(at, asGiven)] && (declared || w.scan.others[n.C]):
 		w.refuse(Refusal{Message: "`" + n.C + "` is declared in a way in which clang gives out no address of it"})
+	case refused[lineOf(at, asGiven)] && w.scan.inside[n.C]:
+		w.refuse(Refusal{Message: "`" + n.C + "` is declared in the body of a function only, where nothing can ask for it"})
 	case refused[lineOf(at, asGiven)] || !strings.HasPrefix(place.value, "@") || !marked && name != n.C || marked && name != label:
 		return
 	case w.facts.at(id).kind == "DISubroutineType":
-		w.function(n, id, place.value)
+		if w.function(n, id, place.value) {
+			w.made.Given = append(w.made.Given, n.Written)
+			return
+		}
 	default:
 		w.refuse(Refusal{Message: "`" + n.C + "` is a variable"})
 	}
-	for i := from; i < len(w.made.Refused); i++ {
-		r := &w.made.Refused[i]
-		r.ForC, r.Help = n.C, []string{}
-		if w.signature(id, "").why == notSaid {
-			r.Help = []string{"where the header can be changed, write between the brackets what the function takes, or `void` for nothing"}
-		}
+	// It is the last one. Those before it are about the fields of a type that the function names, for instance, which
+	// it hands on all the same.
+	r := &w.made.Refused[len(w.made.Refused)-1]
+	r.ForC, r.Help = n.C, []string{}
+	if w.signature(id, "").why == notSaid {
+		r.Help = []string{"where the header can be changed, write between the brackets what the function takes, or `void` for nothing"}
 	}
 }
 
@@ -1460,10 +1468,13 @@ func standsFor(body string) string {
 	return "`" + body + "`"
 }
 
-// function declares a function. target is the name that the linker knows, as the IR has it.
-func (w *writer) function(n Name, id int, target string) {
+// function declares a function, and reports whether it did. target is the name that the linker knows, as the IR has it.
+func (w *writer) function(n Name, id int, target string) bool {
 	symbol, _ := nameAt(target)
 	sig := w.signature(id, "")
+	if w.scan.keepsOther(n.C, n.Given) && sig.why == "" {
+		sig.why = otherWay
+	}
 	if sig.why != "" {
 		r := Refusal{Name: n.Written, Label: "no call of it can be written"}
 		switch {
@@ -1485,7 +1496,7 @@ func (w *writer) function(n Name, id int, target string) {
 		}
 		r.Help = []string{"write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one"}
 		w.refuse(r)
-		return
+		return false
 	}
 	given, marked := strings.CutPrefix(symbol, "\x01")
 	switch inner := w.facts.inner[symbol] || marked && !strings.HasPrefix(given, "_"); {
@@ -1508,7 +1519,7 @@ func (w *writer) function(n Name, id int, target string) {
 			Notes:   []string{"the name is " + quoted(symbol) + ": a name of C has letters, digits, `_` and `$`"},
 			Help:    []string{"write a function of C around it, in a `.c` file of the package, and declare that one"},
 		})
-		return
+		return false
 	}
 	name := w.declare(n.Written)
 	names := w.parameters(n.C, len(sig.takes))
@@ -1527,6 +1538,8 @@ func (w *writer) function(n Name, id int, target string) {
 		text = "//cb:symbol " + symbol + "\n"
 	}
 	w.made.Rest = append(w.made.Rest, text+"extern func "+name+"("+strings.Join(params, ", ")+")"+sig.result()+"\n")
+	w.taken[symbol] = n.C
+	return true
 }
 
 // quoted writes a text of a header for a message, in one line that is not long.

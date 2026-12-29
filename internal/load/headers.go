@@ -27,7 +27,7 @@ type Header struct {
 	At      source.Span // where that file writes the path
 	From    int         // the package of that file, an index into Program.Packages once the program is made
 	Uses    []Use
-	Given   []string // see Package
+	ForC    []string // the names that functions of the program have for C, as C writes them
 }
 
 // Use is a name that the program takes from a header, and the place where it first writes it.
@@ -260,7 +260,7 @@ func (l *loader) readHeaders(target int, reader Reader) {
 	for p, known := range l.pkgs {
 		if known.header > 0 {
 			h := known.header - 1
-			l.headers[h].Uses, l.headers[h].Given = l.usesOf(p)
+			l.headers[h].Uses, l.headers[h].ForC = l.usesOf(p)
 		}
 	}
 	root := l.root
@@ -325,7 +325,9 @@ func namesForC(text string, toks []syntax.Token) []source.Span {
 		for next < len(toks) && toks[next].Span.Start < end {
 			next++
 		}
-		depth, inHead := 0, true
+		// The head ends where the body begins, or the line where there is none. A struct without a name has braces and
+		// ends of lines of its own.
+		depth, fields, inHead := 0, 0, true
 		for i := next; inHead && i < len(toks); i++ {
 			switch toks[i].Kind {
 			case syntax.LeftParen:
@@ -333,11 +335,19 @@ func namesForC(text string, toks []syntax.Token) []source.Span {
 			case syntax.RightParen:
 				depth--
 			case syntax.LeftBrace:
+				if fields > 0 || toks[i-1].Kind == syntax.Struct || toks[i-1].Kind == syntax.Interface {
+					fields++
+					continue
+				}
 				if depth == 0 && end > at {
 					names = append(names, source.Span{Start: at, End: end})
 				}
 				inHead = false
-			case syntax.Semicolon, syntax.EOF:
+			case syntax.RightBrace:
+				fields--
+			case syntax.Semicolon:
+				inHead = depth > 0 || fields > 0
+			case syntax.EOF:
 				inHead = false
 			}
 		}
@@ -347,11 +357,11 @@ func namesForC(text string, toks []syntax.Token) []source.Span {
 // usesOf returns the names that the program takes from a header, each once, in the order in which it writes
 // them. A variable may have the name of the import in a function: what is selected from that is looked for
 // in the header as well, which does no harm. And so is each name that a function of the program has for C, whichever
-// package imports the header: where the header declares it, the two have to say the same. given has those of them that
-// the program never takes from the header, as C writes them.
-func (l *loader) usesOf(p int) (uses []Use, given []string) {
-	uses, given = []Use{}, []string{}
-	seen := map[string]bool{}
+// package imports the header: where the header declares it, the two have to say the same. forC has all of these as C
+// writes them.
+func (l *loader) usesOf(p int) (uses []Use, forC []string) {
+	uses, forC = []Use{}, []string{}
+	seen, named := map[string]bool{}, map[string]bool{}
 	for _, from := range l.pkgs {
 		for _, imp := range from.imports {
 			if imp.Package != p {
@@ -380,12 +390,15 @@ func (l *loader) usesOf(p int) (uses []Use, given []string) {
 		toks, _ := syntax.Lex(src)
 		for _, at := range namesForC(f.text, toks) {
 			name := src.Slice(at)
+			if !named[name] {
+				named[name] = true
+				forC = append(forC, name)
+			}
 			if written := header.Writable(name); !seen[written] {
 				seen[written] = true
 				uses = append(uses, Use{Name: written, Span: source.Span{Start: at.Start + f.start, End: at.End + f.start}, ForC: true})
-				given = append(given, name)
 			}
 		}
 	}
-	return uses, given
+	return uses, forC
 }

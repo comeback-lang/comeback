@@ -1,0 +1,40 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+
+	h "app.h"
+)
+
+// C hands over the addresses of structs with a union, bit fields and an array without a length in them. comeback has no
+// name for these parts, which says nothing against the functions.
+//
+//cb:symbol app_visit
+extern func visit(e unsafe.Ptr[c.int]) c.int {
+	unsafe { return *e + *unsafe.Add(e, 1) }
+}
+
+//cb:symbol app_rest
+extern func rest(flags unsafe.Pointer, events unsafe.Pointer) c.int {
+	unsafe {
+		first := *unsafe.Ptr[unsafe.Ptr[c.int]](events)
+		return *unsafe.Add(unsafe.Ptr[c.int](flags), 1) + *first
+	}
+}
+
+//cb:symbol app_sum
+extern func sum(list unsafe.Pointer, with unsafe.Pointer) unsafe.Pointer {
+	unsafe {
+		if with != unsafe.Null {
+			return unsafe.Null
+		}
+		at := unsafe.Ptr[c.int](list)
+		*unsafe.Add(at, 1) += *unsafe.Add(at, 2)
+		return list
+	}
+}
+
+func main() {
+	unsafe { println(int(h.app_run())) }
+}

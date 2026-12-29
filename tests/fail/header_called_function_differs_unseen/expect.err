@@ -1,0 +1,95 @@
+error[E1105]: `page` is not what the header `app.h` declares as `struct_page`
+  at fail/header_called_function_differs_unseen/main.cb:28:13
+   |
+27 | //cb:symbol struct_page
+   |             ~~~~~~~~~~~ in the header `struct_page` takes (a floating point number of 64 bits) and returns an integer of 32 bits
+28 | extern func page(number c.int) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `level` is not what the header `app.h` declares as `app_level`
+  at fail/header_called_function_differs_unseen/main.cb:35:13
+   |
+34 | //cb:symbol app_level
+   |             ~~~~~~~~~ in the header `app_level` takes (a floating point number of 64 bits) and returns an integer of 32 bits
+35 | extern func level(n c.int) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `each` is not what the header `app.h` declares as `app_each`
+  at fail/header_called_function_differs_unseen/main.cb:40:13
+   |
+39 | //cb:symbol app_each
+   |             ~~~~~~~~ in the header `app_each` takes (a struct whose field `visit` is a function that takes (a floating point number of 64 bits, an integer of 32 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+40 | extern func each(v visits) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^^ here it takes (a struct whose field `visit` is a function that takes (an integer of 32 bits, an integer of 32 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `even` is not what the header `app.h` declares as `app_even`
+  at fail/header_called_function_differs_unseen/main.cb:45:13
+   |
+44 | //cb:symbol app_even
+   |             ~~~~~~~~ in the header `app_even` takes (an integer of 32 bits) and returns a `bool`
+45 | extern func even(n c.int) uint8 {
+   |             ^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns an integer of 8 bits without a sign
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: the result differs
+note: C takes for granted that a `bool` is 0 or 1, and may take any other number for true and for false at once: declare a `bool` here as well
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `walk` is not what the header `app.h` declares as `app_walk`
+  at fail/header_called_function_differs_unseen/main.cb:50:13
+   |
+49 | //cb:symbol app_walk
+   |             ~~~~~~~~ in the header `app_walk` takes (a struct whose field `first` is a function that takes (a floating point number of 64 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+50 | extern func walk(t tree) c.int {
+   |             ^^^^^^^^^^^^^^^^^^ here it takes (a struct whose field `first` is a function that takes (an integer of 32 bits) and returns an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `stateOf` is not what the header `app.h` declares as `app_state`
+  at fail/header_called_function_differs_unseen/main.cb:55:13
+   |
+54 | //cb:symbol app_state
+   |             ~~~~~~~~~ in the header `app_state` takes (an integer of 32 bits) and returns a struct whose field `on` is an array of 2 elements, each a `bool`
+55 | extern func stateOf(n c.int) state {
+   |             ^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns a struct whose field `on` is an array of 2 elements, each an integer of 8 bits without a sign
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: the result differs
+note: C takes for granted that a `bool` is 0 or 1, and may take any other number for true and for false at once: declare a `bool` here as well
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `test` is not what the header `app.h` declares as `app_test`
+  at fail/header_called_function_differs_unseen/main.cb:64:13
+   |
+63 | //cb:symbol app_test
+   |             ~~~~~~~~ in the header `app_test` takes (an integer of 32 bits) and returns a function that takes (an integer of 32 bits) and returns a `bool`
+64 | extern func test(n c.int) c.Func[func(c.int) uint8] {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns a function that takes (an integer of 32 bits) and returns an integer of 8 bits without a sign
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: what the function behind the result takes or returns differs
+note: C takes for granted that a `bool` is 0 or 1, and may take any other number for true and for false at once: declare a `bool` here as well
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `work` cannot be compared with what the header `app.h` declares as `app_work`
+  at fail/header_called_function_differs_unseen/main.cb:68:13
+   |
+68 | //cb:symbol app_work
+   |             ^^^^^^^^ the header has this name too
+   |
+note: in the header `app_work` is declared in the body of a function only, where nothing can ask for it
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: give `work` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `work` by the other one
+
+cb: found 8 errors; run `cb explain E1105` to read more about the first
