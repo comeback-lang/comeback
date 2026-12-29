@@ -178,7 +178,7 @@ func TestEveryCodeHasAFailCase(t *testing.T) {
 // TestExpectationsArePaired finds programs without an expectation and expectations
 // without a program, either of which would mean a case that silently tests nothing.
 func TestExpectationsArePaired(t *testing.T) {
-	for _, pair := range [][2]string{{"run", ".out"}, {"fail", ".err"}, {"mir", ".mir"}} {
+	for _, pair := range [][2]string{{"run", ".out"}, {"fail", ".err"}, {"mir", ".mir"}, {"warn", ".err"}} {
 		dir, ext := pair[0], pair[1]
 		programs, err := filepath.Glob(dir + "/*.cb")
 		if err != nil {

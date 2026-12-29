@@ -236,7 +236,8 @@ const (
 	OfOneGoroutine        = "E1606"
 
 	// What does not stop a build.
-	LinkerWarns = "W0301"
+	LinkerWarns  = "W0301"
+	StrayAddress = "W0302"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -9227,6 +9228,35 @@ they are, at the declaration. A program that needs the function all the same is 
 keep it.
 
 A warning of the linker that is about no function of the program is not shown.
+`},
+	{StrayAddress, "an address is kept longer than what it leads to", `
+This is a warning: the program was built, and it can be run.
+
+A value that no variable holds is gone when its statement ends. An address that was taken
+from it is good for a call in the same statement, and leads nowhere afterwards:
+
+    p := (c.NewText(name) or { return }).Ptr()
+    unsafe {
+        println(strlen(p))
+    }
+
+Here p leads to memory that was given back. The same address is right as an argument:
+
+    unsafe {
+        println(strlen((c.NewText(name) or { return }).Ptr()))
+    }
+
+Give the value a name, which holds it for as long as the address is used:
+
+    text := c.NewText(name) or { return }
+    p := text.Ptr()
+
+The warning is given where an address is stored in a variable, a field or an element, sent
+to a channel, returned, or given to a deferred call or a goroutine. The address is that of
+the value or of a part of it, or one that the value holds and its cleanup method sees to.
+
+It is no error, because a raw pointer is the business of the unsafe block that follows it.
+What a function of C returns is not looked at: cb cannot tell what it leads to.
 `},
 }
 

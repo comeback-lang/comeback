@@ -62,8 +62,31 @@ func byCalls() {
 	}).all()[1:])
 }
 
+type Sheet Page
+
+func (s inout Sheet) cleanup() { println(len(s.rows)) }
+
+func clear(s inout Sheet) { s.rows = []int{} }
+
+func clearMaybe(s inout Sheet?) { s = none }
+
+type Leaf Page
+
+func fillLeaf(p inout Leaf) { p.rows = []int{1} }
+
+// Under a conversion an `or` takes the value out as well.
+func converted() {
+	var c Page? = page()
+	fillLeaf(&Leaf(c or { page() }))
+	var a Page? = page()
+	clear(&Sheet(a or { return }))
+	var b Page?? = page()
+	clearMaybe(&Sheet?(b or { none }))
+}
+
 func main() {
 	ofResults()
 	withAnother()
 	byCalls()
+	converted()
 }

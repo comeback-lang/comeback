@@ -78,25 +78,31 @@ func MiddleFor(file source.File, on target.Target) (mir.Program, []diag.Diagnost
 func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.LoadWith(targets, target.Native, headerReader{opts: Options{Target: target.Native}})
 	lowered, _, diags := front(prog, found, target.Native, true, false, []string{})
+	if !diag.Failed(diags) {
+		diags = []diag.Diagnostic{} // the model has no word for a warning
+	}
 	return lowered, diags
 }
 
 // middle runs the passes on a program that the loader found, with what the loader
 // reported. It returns the MIR, and the file that the messages are shown against.
 // asProgram says that the package named must be a program, as it must be to build or
-// run it; cb check checks any package.
+// run it; cb check checks any package. A program without an error may have warnings.
 func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, turns bool) (mir.Program, source.File, []diag.Diagnostic) {
-	lowered, file, diags := front(prog, found, on, asProgram, turns, emit.Roots())
-	if len(diags) > 0 {
-		return mir.Program{}, file, diags
+	lowered, file, warnings := front(prog, found, on, asProgram, turns, emit.Roots())
+	if diag.Failed(warnings) {
+		return mir.Program{}, file, warnings
 	}
 	program, diags := checked(lowered)
+	if len(diags) == 0 {
+		diags = warnings
+	}
 	return program, prog.File, diags
 }
 
 // front runs the passes up to lowering, as middle does, and returns the MIR that
 // lowering made, or what an earlier pass found, with the file that the messages are
-// shown against. roots are the functions of the package `runtime` that the program keeps
+// shown against. What it returns with the MIR are warnings. roots are the functions of the package `runtime` that the program keeps
 // whether it names them or not: those that the emitter calls. turns is Options.Turns.
 func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, turns bool, roots []string) (mir.Program, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
@@ -204,7 +210,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// A library has no function main to start at: cb check checks it, and nothing
 	// builds it.
 	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"
-	return lowered, prog.File, []diag.Diagnostic{}
+	return lowered, prog.File, info.Warnings
 }
 
 // libraries returns the libraries of C that the packages of a program name, each once, in the order
@@ -449,15 +455,15 @@ func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Dia
 // main is checked as a library: it need not be a program.
 func Check(opts Options) (string, bool) {
 	_, file, diags := analyze(opts, false)
-	return Report(file, diags, opts), len(diags) == 0
+	return Report(file, diags, opts), !diag.Failed(diags)
 }
 
 // Build compiles a program. It returns the text for standard error and whether the
 // build succeeded.
 func Build(opts Options) (string, bool) {
-	program, file, diags := analyze(opts, true)
-	if len(diags) > 0 {
-		return Report(file, diags, opts), false
+	program, file, warnings := analyze(opts, true)
+	if diag.Failed(warnings) {
+		return Report(file, warnings, opts), false
 	}
 	if program.Library {
 		// Only cb check marks a library, and nothing builds one: it has no main.
@@ -505,18 +511,19 @@ func Build(opts Options) (string, bool) {
 		}}, opts), false
 	}
 	if opts.Manifest != "" {
-		diags = manifest(opts, ir, output, program.Libraries)
-		return Report(file, diags, opts), len(diags) == 0
+		warnings = append(warnings, manifest(opts, ir, output, program.Libraries)...)
+		return Report(file, warnings, opts), !diag.Failed(warnings)
 	}
 	dir, err := host.MakeTempDir("cb-build-")
 	if err != nil {
 		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
 	}
-	file, diags = link(opts, apart, file, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
-	if err := host.RemoveAll(dir); err != nil && !diag.Failed(diags) {
-		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
+	file, linked := link(opts, apart, file, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
+	if err := host.RemoveAll(dir); err != nil && !diag.Failed(linked) {
+		linked = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
-	return Report(file, diags, opts), !diag.Failed(diags)
+	warnings = append(warnings, linked...)
+	return Report(file, warnings, opts), !diag.Failed(warnings)
 }
 
 // traced reports whether a program for a target has debug line information. On WebAssembly

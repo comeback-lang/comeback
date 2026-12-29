@@ -118,3 +118,56 @@ func TestCheck(t *testing.T) {
 	}
 	fmt.Printf("check%s: %d cases, without clang but for headers\n", ofPart(shard), total)
 }
+
+// TestWarnings builds the cases of tests/warn: programs that are right, and of which cb says more than
+// nothing. cb check and cb build give the text of the file .err and end with status 0, and cb run gives it
+// ahead of what the program does, whose output is in .out. Use `just golden`.
+func TestWarnings(t *testing.T) {
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	run := runner(os.Getenv("CB_BIN"))
+	cases, err := golden.Discover("warn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range inPart(part(t), cases) {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			ran, err := run(append([]string{"run"}, c.Target()...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if *update {
+				for ext, text := range map[string]string{".err": ran.Stderr, ".out": ran.Stdout} {
+					if err := os.WriteFile(c.Expect(ext), []byte(text), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			said, err := os.ReadFile(c.Expect(".err"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			printed, err := os.ReadFile(c.Expect(".out"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ran.Exit != 0 || ran.Stderr != string(said) || ran.Stdout != string(printed) {
+				t.Errorf("cb run ends with status %d\n%s%s\nwant\n%s%s", ran.Exit, ran.Stderr, ran.Stdout, said, printed)
+			}
+			if strings.Count(string(said), "warning[") == 0 || strings.Contains(string(said), "error[") {
+				t.Errorf("the case has to hold warnings and no error:\n%s", said)
+			}
+			for _, args := range [][]string{{"check"}, {"build", "-o", filepath.Join(t.TempDir(), "out")}} {
+				res, err := run(append(args, c.Target()...))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.Exit != 0 || res.Stdout != "" || res.Stderr != string(said) {
+					t.Errorf("cb %s ends with status %d\n%s%s\nwant\n%s", args[0], res.Exit, res.Stdout, res.Stderr, said)
+				}
+			}
+		})
+	}
+}

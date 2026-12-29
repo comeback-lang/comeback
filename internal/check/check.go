@@ -673,6 +673,9 @@ type Info struct {
 	// node is the name with its brackets.
 	Inst []int32
 
+	// Warnings is what is said of a program that is right, in the order of the source.
+	Warnings []diag.Diagnostic
+
 	// Error and Any are the predeclared types `error` and `any`.
 	Error types.Type
 	Any   types.Type
@@ -1739,6 +1742,9 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.info.Types.SetPackages(c.shownAll)
 	c.info.Hides = c.hides()
 	diag.Sort(c.diags)
+	if len(c.diags) == 0 {
+		c.info.Warnings = c.stray()
+	}
 	return c.tree, c.info, c.diags
 }
 

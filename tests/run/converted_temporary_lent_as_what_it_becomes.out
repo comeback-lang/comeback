@@ -22,7 +22,6 @@ cleanup of 1
 cleanup of 2
 out of the type and into it again
 cleanup of 1
-cleanup of 2
 what an or gives
 cleanup of bytes of 2
 cleanup of bytes of 3
@@ -37,4 +36,5 @@ a method used as a value, lent
 cleanup of 6
 a method used as a value, read
 end
+cleanup of 2
 cleanup of 1

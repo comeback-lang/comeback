@@ -103,4 +103,34 @@ error[E0803]: `&(b or { ...` is lent for writing, but that value is gone when th
 note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `b`, and leaves nothing behind
 help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and lend `&v.all()[1:]`
 
-cb: found 10 errors; run `cb explain E0803` to read more about the first
+error[E0803]: `&Leaf(c or { page() })` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:80:11
+   |
+80 |     fillLeaf(&Leaf(c or { page() }))
+   |              ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |                    ~~~~~~~~~~~~~~~ this `or` takes the value out of `c`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &c or { ... }` with a block that leaves, and lend `&Leaf(v)`
+help: to use the changed value, give it a name first, `v := c or { page() }`, and lend `&Leaf(v)`
+
+error[E0803]: `&Sheet(a or { return })` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:82:8
+   |
+82 |     clear(&Sheet(a or { return }))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |                  ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+help: to use the changed value, give it a name first, `v := Sheet(a or { return })`, and lend `&v`
+
+error[E0803]: `&Sheet?(b or { none })` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:84:13
+   |
+84 |     clearMaybe(&Sheet?(b or { none }))
+   |                ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |                        ~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `b` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to use the changed value, give it a name first, `v := Sheet?(b or { none })`, and lend `&v`
+
+cb: found 13 errors; run `cb explain E0803` to read more about the first

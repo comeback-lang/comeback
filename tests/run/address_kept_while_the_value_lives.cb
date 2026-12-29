@@ -1,0 +1,134 @@
+// An address that is kept for as long as the value it was taken of, or for no longer than a call, and
+// others of which cb cannot know how long they are good: it says nothing of any of them.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Inner struct{ n int }
+
+type File struct {
+	handle unsafe.Pointer
+	parent unsafe.Pointer
+	name   string
+	rows   []int
+	kept   shared Inner
+}
+
+func (f inout File) cleanup() { f.close() }
+
+func (f inout File) close() { f.handle = unsafe.Null }
+
+func (f sink File) Release() unsafe.Pointer {
+	h := f.handle
+	f.handle = unsafe.Null
+	return h
+}
+
+func (f sink File) Rest() unsafe.Pointer { return f.handle }
+
+func (f File) Handle() unsafe.Pointer { return f.handle }
+
+func (f File) Parent() unsafe.Pointer { return f.parent }
+
+func (f File) Shared() unsafe.Ptr[int] { return unsafe.Addr(&f.kept.n) }
+
+func (f File) Null() unsafe.Pointer { return unsafe.Null }
+
+func (f File) Behind(p unsafe.Ptr[File]) unsafe.Ptr[int] {
+	unsafe { return unsafe.SliceData(&p.rows) }
+}
+
+type Plain struct {
+	at   unsafe.Pointer
+	rows []int
+}
+
+func (p Plain) At() unsafe.Pointer { return p.at }
+
+type Point struct{ x, y int }
+
+func (p Point) X() unsafe.Ptr[int] { return unsafe.Addr(&p.x) }
+
+type Two struct {
+	a File
+	b []int
+}
+
+func (t Two) First() File from t { return t.a }
+
+func open() File { return File{handle: unsafe.Null, parent: unsafe.Null, name: "a", rows: []int{1, 2}, kept: shared(Inner{})} }
+
+func plain() Plain { return Plain{at: unsafe.Null, rows: []int{1}} }
+
+func wrap(p unsafe.Pointer) unsafe.Pointer { return p }
+
+func size(p unsafe.Ptr[c.char]) int {
+	n := 0
+	unsafe {
+		for *unsafe.Add(p, n) != 0 {
+			n++
+		}
+	}
+	return n
+}
+
+func first(xs []File) File from xs { return xs[0] }
+
+func right(s string, more [](c.Text?), files []File, two Two) (unsafe.Pointer ! error) {
+	// In a call of the same statement.
+	n := size((c.NewText(s) or return).Ptr())
+	// A variable holds the value.
+	t := c.NewText(s) or return
+	p := t.Ptr()
+	f := open()
+	h := f.Handle()
+	h = f.handle
+	r := unsafe.SliceData(&f.rows)
+	// What is lent by another.
+	h = files[0].Handle()
+	h = first(files).Handle()
+	h = two.First().Handle()
+	h = two.a.handle
+	// Nothing is kept.
+	_ = open().Handle()
+	same := open().Handle() == h
+	// The method takes the value over, or gives an address that is not the value's own.
+	h = open().Release()
+	h = open().Rest()
+	h = open().Parent()
+	h = open().parent
+	h = open().Null()
+	q := open().Shared()
+	q = open().Behind(unsafe.Addr(&f))
+	// No cleanup method says whose the address is.
+	h = plain().At()
+	h = plain().at
+	// A function may give anything.
+	h = wrap(open().Handle())
+	// What a variable holds, found by an `or`.
+	var maybe File? = open()
+	h = (maybe or { return h }).Handle()
+	h = (maybe or { return h }).handle
+	// The bytes are copied in the same statement.
+	unsafe {
+		k := len(unsafe.Slice(open().Rows(), 1))
+		one := unsafe.Slice(open().Rows(), 1)[0]
+		xs := clone(unsafe.Slice(open().Rows(), 1))
+		println(k, one, len(xs))
+	}
+	println(n, p == unsafe.Null, r == q, same, len(more))
+	return h
+}
+
+func (f File) Rows() unsafe.Ptr[int] { return unsafe.SliceData(&f.rows) }
+
+func main() {
+	println((right("a", [](c.Text?){}, []File{open()}, Two{a: open(), b: []int{1}}) or { return }) == unsafe.Null)
+	defer func() {
+		h := open()
+		println(h.Handle() == unsafe.Null)
+	}()
+}

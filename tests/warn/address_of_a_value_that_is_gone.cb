@@ -1,0 +1,122 @@
+// An address that is taken of a value which no variable holds is of no use once the statement ends:
+// where it is stored, returned, sent or given to a call that runs later, cb warns. The program is right
+// all the same, since it never reads through one.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type File struct {
+	handle unsafe.Pointer
+	name   string
+	rows   []int
+}
+
+func (f inout File) cleanup() { f.handle = unsafe.Null }
+
+func (f File) Handle() unsafe.Pointer { return f.handle }
+
+func (f File) Rows() unsafe.Ptr[int] { return unsafe.Add(unsafe.SliceData(&f.rows), 1) }
+
+func (f File) Again(n int) unsafe.Ptr[int] {
+	if n > 0 {
+		return f.Again(n - 1)
+	}
+	return f.Rows()
+}
+
+type Table struct {
+	cells []int
+	text  c.Text
+}
+
+func (t inout Table) At(i int) unsafe.Ptr[int] { return unsafe.Addr(&t.cells[i]) }
+
+func (t Table) Name() unsafe.Pointer { return unsafe.Pointer(t.text.Ptr()) }
+
+func (t Table) Maybe() unsafe.Ptr[int]? {
+	if len(t.cells) == 0 {
+		return none
+	}
+	return unsafe.SliceData(&t.cells)
+}
+
+type Box[T any] struct{ items []T }
+
+func (b Box[T]) First() unsafe.Ptr[T] { return unsafe.SliceData(&b.items) }
+
+type Held[T any] struct {
+	at    unsafe.Pointer
+	items []T
+}
+
+func (h inout Held[T]) cleanup() { h.at = unsafe.Null }
+
+func (h Held[T]) At() unsafe.Pointer { return h.at }
+
+func held() Held[string] { return Held[string]{at: unsafe.Null, items: []string{"a"}} }
+
+type Entry struct {
+	name unsafe.Ptr[c.char]
+	size int
+}
+
+func open() File { return File{handle: unsafe.Null, name: "a", rows: []int{1, 2}} }
+
+func table() (Table ! error) { return Table{cells: []int{1, 2}, text: c.NewText("a") or return} }
+
+// Nothing reads through what it is given.
+func uses(all ...unsafe.Pointer) int { return len(all) }
+
+func stored(s string) {
+	p := (c.NewText(s) or { return }).Ptr()
+	var q unsafe.Ptr[c.char] = (c.NewText(s) or { return }).Ptr()
+	q = (c.NewText(s) or { return }).Ptr()
+	h := open().Handle()
+	h = open().handle
+	r := open().Rows()
+	r = open().Again(2)
+	a := (table() or { return }).At(1)
+	n := (table() or { return }).Name()
+	m := (table() or { return }).Maybe()
+	t := (table() or { return }).text.Ptr()
+	f := Box[int]{items: []int{1}}.First()
+	g := held().At()
+	g = held().at
+	e := Entry{name: (c.NewText(s) or { return }).Ptr(), size: 1}
+	es := []Entry{{name: (c.NewText(s) or { return }).Ptr(), size: 1}}
+	es = append(es, Entry{name: (c.NewText(s) or { return }).Ptr(), size: 2})
+	ps := []unsafe.Ptr[c.char]{}
+	ps = append(ps, (c.NewText(s) or { return }).Ptr(), p)
+	byKey := map[string]unsafe.Pointer{"a": open().Handle()}
+	byKey["b"] = open().Handle()
+	e.name = (c.NewText(s) or { return }).Ptr()
+	println(e.size)
+	x := m or { open().Rows() }
+	unsafe {
+		w := unsafe.Slice(open().Rows(), 1)
+		println(len(w))
+	}
+	println(uses(p, q, h, r, a, n, t, f, g, x), m != none, len(es), len(ps), len(byKey))
+}
+
+func returned(s string) (unsafe.Ptr[c.char] ! error) {
+	return (c.NewText(s) or return).Ptr()
+}
+
+func show(p unsafe.Ptr[c.char]) { println(p == unsafe.Null) }
+
+func later(s string) {
+	defer show((c.NewText(s) or { return }).Ptr())
+	go show((c.NewText(s) or { return }).Ptr())
+	ch := make(chan unsafe.Pointer, 1)
+	ch <- open().Handle()
+}
+
+func main() {
+	stored("a")
+	println((returned("b") or { return }) == unsafe.Null)
+	later("a")
+}

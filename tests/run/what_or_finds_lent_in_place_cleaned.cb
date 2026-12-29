@@ -1,6 +1,6 @@
 // What an `or` finds on the way to a place under `&` stays where it is: a value with a cleanup
 // method is cleaned up when its variable ends. An `or` that has no place to give takes the value
-// out, as it does without the `&`.
+// out, and a variable holds it from there on.
 package main
 
 type File struct {
@@ -55,14 +55,16 @@ func leaves(o inout File?) {
 
 func fallback() {
 	o := open("c")
-	add(&(o or { File{name: "d", sizes: []int{0}} }).sizes, 1)
-	println("c is closed")
+	f := o or { File{name: "d", sizes: []int{0}} }
+	add(&f.sizes, 1)
+	println("c is open")
 }
 
 func renamed() {
 	var o Plain? = Plain{name: "e", sizes: []int{3}}
-	see(&File(o or { return }))
-	println("e was closed as a File")
+	f := File(o or { return })
+	see(&f)
+	println("e is a File")
 }
 
 func failing(name string) File ! Bad {
@@ -75,10 +77,12 @@ func failing(name string) File ! Bad {
 func used() !Bad {
 	// The error is moved, and `or return` gives it to the caller: the result is used up.
 	r := failing("f")
-	add(&(r or return).sizes, 1)
-	println("f is closed")
+	f := r or return
+	add(&f.sizes, 1)
+	println("f is open")
 	s := failing("")
-	add(&(s or { return Bad{why: []string{err.why[0], "again"}} }).sizes, 1)
+	g := s or { return Bad{why: []string{err.why[0], "again"}} }
+	add(&g.sizes, 1)
 	println("not here")
 }
 

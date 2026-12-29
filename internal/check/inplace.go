@@ -371,7 +371,11 @@ func (c *checker) lostLent(whole int32, or int32) {
 	then := "lend that part of `" + v + "`"
 	text, taken := c.tree.Text(whole), "("+c.tree.Text(or)+")"
 	if at := strings.Index(text, taken); at >= 0 {
-		if part := text[:at] + v + text[at+len(taken):]; part == shortened(part) {
+		name := v
+		if at > 0 && !strings.Contains("&*( ", text[at-1:at]) {
+			name = "(" + v + ")" // the parentheses are those of a conversion, as in `&Sheet(o or { return })`
+		}
+		if part := text[:at] + name + text[at+len(taken):]; part == shortened(part) {
 			then = "lend `" + part + "`"
 		}
 	}
@@ -380,6 +384,31 @@ func (c *checker) lostLent(whole int32, or int32) {
 		Message: "`" + c.text(whole) + "` is lent for writing, but that value is gone when the statement ends",
 		Primary: diag.Label{Span: c.span(whole), Text: "no variable holds what the function may change here"},
 	})
+}
+
+// cleanedBy returns the conversion on the way from an argument to an `or` that gives the value a cleanup
+// method or takes it from it, or 0. No place is lent under such a conversion: it makes a value.
+func (c *checker) cleanedBy(whole int32, or int32) int32 {
+	T := &c.info.Types
+	for node := c.strip(whole); node != or; {
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeOr, syntax.NodeTypeAssert, syntax.NodeUnary:
+			node = c.strip(n.A)
+		case syntax.NodeCall:
+			if c.info.Calls[node].Kind != CallConversion {
+				return 0
+			}
+			arg := c.strip(c.tree.ListAt(n.B, 0))
+			if T.HoldsCleanup(c.info.TypeOf[arg]) != T.HoldsCleanup(c.info.TypeOf[node]) {
+				return node
+			}
+			node = arg
+		default:
+			return 0
+		}
+	}
+	return 0
 }
 
 // lostReport completes and reports what lostWritten and lostLent have to say. v is the variable that
@@ -394,6 +423,11 @@ func (c *checker) lostReport(node int32, or int32, v string, then string, d diag
 		if len(d.Notes) == 0 {
 			d.Notes = []string{"a method that changes its receiver is called on a value of its own there: the `or` takes it out of `" + from + "`, and leaves nothing behind"}
 		}
+	}
+	if made := c.cleanedBy(node, or); made != 0 {
+		d.Help = []string{"to use the changed value, give it a name first, `" + v + " := " + shortened(c.text(made)) + "`, and lend `&" + v + "`"}
+		c.report(d)
+		return
 	}
 	d.Help = []string{"to change the value where it is, borrow it first, `" + v + " := &" + c.text(n.A) + " or { ... }` with a block that leaves, and " + then}
 	if !c.leavesAhead(n.C) {
