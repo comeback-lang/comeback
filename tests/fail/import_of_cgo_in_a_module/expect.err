@@ -1,0 +1,12 @@
+error[E0903]: there is no package `C`: a program imports a header of C itself
+  at fail/import_of_cgo_in_a_module/main.cb:7:8
+  |
+7 | import "C"
+  |        ^^^ this is the way in which cgo comes to C
+  |
+note: a header is a package whose functions, types and constants have the names that they have in C; a comment above an import holds no code of C
+help: import each header by its path, under a name: with `import std "stdlib.h"` the function `abs` is `std.abs`
+help: the types of C, as `c.int`, and the helpers for its strings are in the package `c`: `import "c"`
+help: a function that is written in C goes into a `.c` file in the folder of the package
+
+cb: found 1 error; run `cb explain E0903` to read more about it

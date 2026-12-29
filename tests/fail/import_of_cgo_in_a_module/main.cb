@@ -1,0 +1,11 @@
+package main
+
+/*
+#include <stdlib.h>
+static int three(void) { return 3; }
+*/
+import "C"
+
+func main() {
+	println(int(C.three()))
+}

@@ -340,7 +340,7 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Milestone 11: `c.NewText(s)` copies a string for C, with a zero byte behind it, and returns an error for a string with one inside; the `c.Text` owns the copy, and `Ptr` gives its address. `c.String(p)` copies the text at a `char *`, needs a block, and is none for a null pointer. A message about a string and a raw pointer names them",
 		runs:    []use{{"c_text", "text := c.NewText(s) or return"}, {"c_text", "println(\"zero byte at\", err.At, \"of\", len(s))"}, {"c_text", "return c.String(found)"}, {"c_text", "c.String(nothing) == none"}, {"c_text", "kept := entries[1].name.Ptr()"}, {"c_text", "(c.NewText(\"a\") or { return }).Ptr()"}},
-		fails:   []string{"c_string_outside_block", "c_text_by_conversion", "c_text_for_its_address", "c_text_in_signature", "c_name_from_cgo", "variable_named_c_not_declared", "c_function_of_package_c", "extern_argument_string", "extern_result_string", "raw_pointer_to_string", "import_of_c_missing"},
+		fails:   []string{"c_string_outside_block", "c_text_by_conversion", "c_text_for_its_address", "c_text_in_signature", "c_name_from_cgo", "c_habits_from_cgo", "import_of_cgo", "import_of_cgo_in_a_module", "variable_named_c_not_declared", "c_function_of_package_c", "extern_argument_string", "extern_result_string", "raw_pointer_to_string", "import_of_c_missing"},
 	},
 	{
 		section: cFunctions,

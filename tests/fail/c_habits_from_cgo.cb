@@ -1,0 +1,41 @@
+package main
+
+import (
+	"c"
+	"runtime"
+	"unsafe"
+)
+
+type point struct {
+	x, y c.int
+}
+
+extern func close(file c.int) c.int
+extern func read(file c.int, to unsafe.Pointer, n c.size_t) c.ssize_t
+extern func time(at unsafe.Pointer) c.long
+
+func ends(file c.int) bool {
+	unsafe {
+		n, err := close(file)
+		return n == 0
+	}
+}
+
+func pinned() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	runtime.Gosched()
+}
+
+func main() {
+	bytes := []byte("some room")
+	p := point{x: 1, y: 2}
+	var now c.long
+	unsafe {
+		read(0, unsafe.Pointer(&bytes[0]), c.size_t(len(bytes)))
+		time(unsafe.Pointer(&now))
+		println(*unsafe.Ptr[c.int](&p.x))
+	}
+	pinned()
+	println(ends(-1))
+}

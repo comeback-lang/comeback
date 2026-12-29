@@ -1,0 +1,80 @@
+error[E0411]: 2 variables cannot take 1 value
+  at fail/c_habits_from_cgo.cb:19:13
+   |
+19 |         n, err := close(file)
+   |         ~~~~~~ 2 variables
+   |                   ^^^^^^^^^^^ 1 value
+   |
+note: a function of C returns one value, which often says that it failed, with -1 or a null pointer; the number of the error stands elsewhere
+help: take the value alone, and where it says so read the number with `c.Errno()`, right behind the call
+
+error[E0911]: package `runtime` has no `LockOSThread`
+  at fail/c_habits_from_cgo.cb:25:10
+   |
+25 |     runtime.LockOSThread()
+   |             ^^^^^^^^^^^^ `runtime` exports nothing with this name
+   |
+help: a goroutine keeps its thread from `Pin` on
+   |
+25 |     runtime.Pin()
+   |             ~~~
+
+error[E0911]: package `runtime` has no `UnlockOSThread`
+  at fail/c_habits_from_cgo.cb:26:16
+   |
+26 |     defer runtime.UnlockOSThread()
+   |                   ^^^^^^^^^^^^^^ `runtime` exports nothing with this name
+   |
+help: it lets go of the thread once `Unpin` was called as often as `Pin`
+   |
+26 |     defer runtime.Unpin()
+   |                     ~~~
+
+error[E0911]: package `runtime` has no `Gosched`
+  at fail/c_habits_from_cgo.cb:27:10
+   |
+27 |     runtime.Gosched()
+   |             ^^^^^^^ `runtime` exports nothing with this name
+   |
+help: a goroutine gives its turn to the others with `Yield`
+   |
+27 |     runtime.Yield()
+   |             ~~~~
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_habits_from_cgo.cb:35:26
+   |
+35 |         read(0, unsafe.Pointer(&bytes[0]), c.size_t(len(bytes)))
+   |                                ^ a borrow is no address that could be converted
+   |
+note: a borrow is known to the compiler as long as it lasts; behind a raw pointer it knows nothing, so the address of a place is asked for by name
+help: take the address of the place
+   |
+35 |         read(0, unsafe.Pointer(unsafe.Addr(&bytes[0])), c.size_t(len(bytes)))
+   |                                ++++++++++++         +
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Pointer` is an address
+  at fail/c_habits_from_cgo.cb:36:23
+   |
+36 |         time(unsafe.Pointer(&now))
+   |                             ^ a borrow is no address that could be converted
+   |
+note: a borrow is known to the compiler as long as it lasts; behind a raw pointer it knows nothing, so the address of a place is asked for by name
+help: take the address of the place
+   |
+36 |         time(unsafe.Pointer(unsafe.Addr(&now)))
+   |                             ++++++++++++    +
+
+error[E0801]: `&` lends a place of comeback, and `unsafe.Ptr[c.int]` is an address
+  at fail/c_habits_from_cgo.cb:37:30
+   |
+37 |         println(*unsafe.Ptr[c.int](&p.x))
+   |                                    ^ a borrow is no address that could be converted
+   |
+note: a borrow is known to the compiler as long as it lasts; behind a raw pointer it knows nothing, so the address of a place is asked for by name
+help: take the address of the place
+   |
+37 |         println(*unsafe.Ptr[c.int](unsafe.Addr(&p.x)))
+   |                                    ++++++++++++    +
+
+cb: found 7 errors; run `cb explain E0411` to read more about the first

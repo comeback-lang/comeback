@@ -643,6 +643,10 @@ func (c *checker) notInPackage(node int32, q int32) {
 		c.report(d)
 		return
 	}
+	if p.Held && p.Path == "runtime" && c.notInRuntime(&d, name, c.span(n.B)) {
+		c.report(d)
+		return
+	}
 	if p.Path == "c" && c.notInC(&d, name, c.span(n.B), c.span(node)) {
 		c.report(d)
 		return

@@ -1359,6 +1359,7 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 		Notes:   []string{"each name on the left takes one value from the right; only a call that returns several values can fill several names"},
 	}
 	c.stillToCome(&d, value, x.typ, func(types.Type) bool { return nl == 2 })
+	c.failsInC(&d, value)
 	c.report(d)
 	return false
 }

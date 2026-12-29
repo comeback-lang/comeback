@@ -1221,6 +1221,19 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 	replace := func(text string, path string) []diag.Fix {
 		return []diag.Fix{{Span: p.at.span, Replacement: strconv.Quote(path), Text: text}}
 	}
+	if p.path == "C" && (p.kind == noModule || p.kind == notInModule) {
+		return diag.Diagnostic{
+			Code:    diag.PackageNotFound,
+			Message: "there is no package `C`: a program imports a header of C itself",
+			Primary: diag.Label{Span: p.at.span, Text: "this is the way in which cgo comes to C"},
+			Notes:   []string{"a header is a package whose functions, types and constants have the names that they have in C; a comment above an import holds no code of C"},
+			Help: []string{
+				"import each header by its path, under a name: with `import std \"stdlib.h\"` the function `abs` is `std.abs`",
+				"the types of C, as `c.int`, and the helpers for its strings are in the package `c`: `import \"c\"`",
+				"a function that is written in C goes into a `.c` file in the folder of the package",
+			},
+		}, false
+	}
 	switch p.kind {
 	case badPath:
 		d := diag.Diagnostic{

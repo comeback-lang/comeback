@@ -3115,6 +3115,9 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		return invalid()
 	}
 	arg := c.tree.ListAt(n.B, 0)
+	if T.IsRaw(target) && c.addressMeant(arg, target) {
+		return invalid()
+	}
 	if T.Under(target) == types.KindString {
 		c.onlyLooks(arg) // a string has a copy of the bytes, and what holds them keeps them
 	}
