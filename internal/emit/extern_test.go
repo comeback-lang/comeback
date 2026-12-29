@@ -1,6 +1,7 @@
 package emit_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -58,6 +59,54 @@ func main() {
 		if got := refusal(program); !strings.Contains(got, tc.want) {
 			t.Errorf("%s: the emitter said %q, want a refusal with %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestCallsOfCHaveAGuard: in a program that starts goroutines, each call of a function of C of the program stands
+// between the question for a guard of the stack and what takes that away again, and a function that may
+// wait does so outside of what tells the scheduler. The package `runtime` asks for none, and a program
+// with one stack neither.
+func TestCallsOfCHaveAGuard(t *testing.T) {
+	const text = `package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+extern blocking func pause() c.int
+
+func calls(f c.Func[func(c.int) c.int]) c.int {
+	unsafe { return f(1) }
+}
+
+func main() {
+	unsafe { println(int(abs(-1)), int(calls(abs)), int(pause())) }
+	STARTS
+}
+`
+	asks, call, lets := "call i8 @cb.go.shuts()", regexp.MustCompile(`call i32 (?:@abs|@pause|%t[0-9]+)\(`), "call void @cb.go.opens(i8 "
+	ir := emitText(t, "p.cb", strings.Replace(text, "STARTS", "go println(1)", 1), emit.Options{})
+	for _, name := range []string{"main.abs", "main.pause"} {
+		body := bodyOf(t, ir, name)
+		at := call.FindStringIndex(body)
+		if at == nil || strings.Count(body, asks) != 1 || strings.Count(body, lets) != 1 || strings.Index(body, asks) > at[0] || strings.Index(body, lets) < at[1] {
+			t.Errorf("the call of C in %s has no guard:\n%s", name, body)
+		}
+	}
+	body := bodyOf(t, ir, "main.pause")
+	if tells, back := strings.Index(body, "@runtime.waitsInC()"), strings.Index(body, "@runtime.backFromC()"); tells < strings.Index(body, asks) || back > strings.Index(body, lets) {
+		t.Errorf("a function of C that may wait has its guard inside of what tells the scheduler:\n%s", body)
+	}
+	// One for each function of C that the program names, and one for the type of the value.
+	if n := strings.Count(own(ir), asks); n != 3 {
+		t.Errorf("%d calls of C ask for a guard, and the program has 3", n)
+	}
+	for _, name := range []string{"runtime.madvise", "runtime.usleep"} {
+		if body := bodyOf(t, ir, name); strings.Contains(body, asks) {
+			t.Errorf("%s asks for a guard:\n%s", name, body)
+		}
+	}
+	if alone := emitText(t, "p.cb", strings.Replace(text, "STARTS", "", 1), emit.Options{}); strings.Contains(alone, "cb.go.shuts") || strings.Contains(alone, "shutsGuard") {
+		t.Error("a program without goroutines asks for a guard, or has the function that makes one")
 	}
 }
 

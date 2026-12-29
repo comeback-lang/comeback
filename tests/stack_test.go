@@ -1065,20 +1065,25 @@ func main() {
 }
 `
 
-// belowAnother does the same on the stack of a goroutine that `main` has started.
+// belowAnother does the same on the stack of a goroutine that `main` has started. That one calls a function of C
+// first: where a guard is a mapping of its own, a stack has none before.
 const belowAnother = `package main
 
 import (
+	"c"
 	"runtime"
 	"unsafe"
 )
+
+extern func abs(n c.int) c.int
 
 func touch(at uintptr) int {
 	unsafe { return int(*unsafe.Ptr[int8](unsafe.Pointer(at))) }
 }
 
 func reach(place uintptr) {
-	x := 1
+	x := c.int(1)
+	unsafe { x = abs(x) }
 	at := uintptr(unsafe.Pointer(unsafe.Addr(&x)))
 	println(touch(at - at%(1<<20) + place))
 }
@@ -1101,7 +1106,7 @@ func TestFaultBelowTheStackIsReported(t *testing.T) {
 	run := runner(os.Getenv("CB_BIN"))
 	const first, last = "fatal error: stack overflow: a goroutine may use 1 MB of stack\n", "note: a function of C that is called here took more than was left; a program that needs more stack is built with `--stack-size=8MB`\n"
 	inMain := []string{"main.touch, which starts at below.cb:5:1", "main.main, which starts at below.cb:16:1"}
-	inAnother := []string{"main.touch, which starts at below.cb:8:1", "main.reach, which starts at below.cb:12:1"}
+	inAnother := []string{"main.touch, which starts at below.cb:11:1", "main.reach, which starts at below.cb:15:1"}
 	for _, test := range []struct {
 		name, text, place string
 		calls             []string // none where the fault is no overflow
@@ -1141,7 +1146,7 @@ func TestFaultBelowTheStackIsReported(t *testing.T) {
 			}
 			status, report = 2, first+"  inside "+strings.Join(calls, "\n  called from inside ")+"\n"
 			if test.text == belowAnother {
-				report += "  started at below.cb:20:2, in main.main\n"
+				report += "  started at below.cb:24:2, in main.main\n"
 			}
 			report += last
 		}

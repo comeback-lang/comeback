@@ -231,6 +231,7 @@ func TestRecordsOfGoroutines(t *testing.T) {
 			{"routine", "asksN", rtir.StackAsks + 8},
 			{"routine", "noted", rtir.StackNoted},
 			{"routine", "least", rtir.StackRecord - rtir.StackLeast},
+			{"routine", "walled", rtir.StackWalled},
 			{"waiter", "guard", 0},
 			{"waiter", "value", rtir.WaiterValue},
 			{"waiter", "sends", rtir.WaiterSends},

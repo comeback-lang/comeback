@@ -8,7 +8,8 @@ import "unsafe"
 //
 // Each has a stack of its own, all of the same size, at an address that is a multiple of the
 // size. Its record stands in the topmost bytes, so a function finds it from the stack pointer
-// alone. The lowest bytes are a guard, which no address in it can be read or written through.
+// alone. The lowest bytes are for a guard, which no address in it can be read or written through. A function
+// of comeback is stopped by a check of its own, so the guard is for those of C, see shutsGuard.
 // The stacks lie side by side in one stretch of addresses, which the program asks the system
 // for when it starts its first goroutine. Memory is taken as a stack is touched.
 //
@@ -96,7 +97,8 @@ type routine struct {
 	asksN   int64              // which the function that it stands in writes here
 	noted   unsafe.Ptr[record] // the `go` statement that it is at, or the call of `sync` that may wait, also written here
 	least   uintptr            // the limit, or 0 where whatever runs is let through
-	last    [3]uint64
+	walled  uint64             // 1 while its stack has a guard, see shutsGuard
+	last    [2]uint64
 }
 
 // The limit that a function of the program compares with holds this number where the goroutine is
@@ -220,7 +222,8 @@ type scheduler struct {
 	sure   int64          // how many of them goroutines can have at a time, whatever the workers keep
 	opened int64          // how many of them can be used, from the lowest on
 	used   int64          // how many were handed out
-	walls  int64          // how many have a guard that the system keeps as a mapping
+	walls  int64          // how many keep a guard that is a mapping of its own for the system
+	mostly int64          // and how many may, or 0 while nobody has asked
 	plain  uint32         // the system has no other way to make a guard
 	told   uint32         // a worker reports that every goroutine is asleep
 
@@ -232,7 +235,6 @@ type scheduler struct {
 const (
 	leastStacks = 16
 	atOnce      = 64    // how many stacks are opened at a time, at first
-	mostWalls   = 20000 // Linux allows a program about 65,000 mappings, and a guard makes two
 	mostWorkers = 1024
 	lastTurns   = 1000    // how often `main` steps back at its end for goroutines that panic
 	oneWorker   = 1 << 16 // in scheduler.both, where one that sleeps is 1
@@ -2388,15 +2390,25 @@ func furnish(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], what uint32) bool {
 }
 
 // stackFor returns the record of a stack for a worker, or null where there is none. One that a goroutine had
-// before is taken first: its memory is there.
+// before is taken first: its memory is there. The system may call functions of its own on it, so it has a
+// guard, wherever that can be had.
 //
 //cb:nopanic
 func stackFor(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routine] {
-	g := freeStack(s, w, true)
-	if g == unsafe.Null {
-		g = newStack(s)
+	unsafe {
+		g := freeStack(s, w, true)
+		if g == unsafe.Null {
+			g = newStack(s)
+		}
+		if g != unsafe.Null && g.walled == 0 && !lightGuard(s, g) && keepsWall(s) {
+			if mprotect(lowEnd(g), uint64(stackGuard()), 0) == 0 {
+				g.walled = 1
+			} else {
+				unsafe.AtomicAdd(unsafe.Addr(&s.walls), -1)
+			}
+		}
+		return g
 	}
-	return g
 }
 
 // moreFor returns how many workers there can be beside those that a program begins with, where it is to
@@ -2494,29 +2506,104 @@ func newStack(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
 		i := s.used
 		unsafe.AtomicStore(unsafe.Addr(&s.used), i+1)
 		unlock(unsafe.Addr(&s.making))
-		guard(s, unsafe.Add(s.region, int(i*size)))
-		return routineAt(s, i)
+		g := routineAt(s, i)
+		lightGuard(s, g)
+		return g
 	}
 }
 
-// guard closes the lowest bytes of a stack. It stays while one goroutine after the other uses
-// the stack. Where the system refuses, the stack has none: a function of comeback is stopped by
-// the check it makes, and never comes near.
+// lightGuard closes the lowest bytes of a stack where the system has a guard that is no mapping of its
+// own, and reports whether it did. Such a guard costs little, so each stack is given one when it is made,
+// and it stays while one goroutine after the other uses the stack.
 //
 //cb:nopanic
-func guard(s unsafe.Ptr[scheduler], low unsafe.Pointer) {
+func lightGuard(s unsafe.Ptr[scheduler], g unsafe.Ptr[routine]) bool {
 	unsafe {
-		n := uint64(stackGuard())
-		if installGuard >= 0 && unsafe.AtomicLoad(unsafe.Addr(&s.plain)) == 0 {
-			if madvise(low, n, installGuard) == 0 {
-				return
-			}
+		if installGuard < 0 || unsafe.AtomicLoad(unsafe.Addr(&s.plain)) != 0 {
+			return false
+		}
+		if madvise(lowEnd(g), uint64(stackGuard()), installGuard) != 0 {
 			unsafe.AtomicStore(unsafe.Addr(&s.plain), 1)
+			return false
 		}
-		if unsafe.AtomicAdd(unsafe.Addr(&s.walls), 1) <= mostWalls {
-			mprotect(low, n, 0)
-		}
+		g.walled = 1
+		return true
 	}
+}
+
+// shutsGuard gives the stack of the goroutine that runs a guard, right before it calls a function of C. That one
+// asks for no room, and one that needs more than is left would write into the stack below. The code of the
+// program calls this where the stack has none. It returns 1 where the guard is there for this one call,
+// and opensGuard takes it away behind it.
+//
+// Elsewhere than on a new Linux a guard is a mapping of its own, and the system allows only so many. So a stack gets
+// one before its first call of C, and keeps it while there are not too many of these. The others have one for the
+// length of a call: only the goroutines that are in C need one, and there are never more of these than threads.
+//
+//cb:nopanic
+func shutsGuard() uint8 {
+	unsafe {
+		s, g, number := goroutines(), self(), errorOfC()
+		stays := lightGuard(s, g)
+		if !stays {
+			stays = keepsWall(s)
+			if mprotect(lowEnd(g), uint64(stackGuard()), 0) != 0 {
+				noGuard()
+			}
+			g.walled = 1
+		}
+		failsAgain(number)
+		if stays {
+			return 0
+		}
+		return 1
+	}
+}
+
+// opensGuard takes the guard away that shutsGuard has made for one call.
+//
+//cb:nopanic
+func opensGuard() {
+	unsafe {
+		g, number := self(), errorOfC()
+		if mprotect(lowEnd(g), uint64(stackGuard()), 3) == 0 {
+			g.walled = 0
+		}
+		failsAgain(number)
+	}
+}
+
+// keepsWall reports whether one more stack may keep a guard that is a mapping of its own, and counts it. A guard
+// makes two mappings out of one. Where each thread that the program can have stands in C, on a stack with a guard for
+// that call alone, these take two mappings each, and the threads two more. What the system allows beyond that is for
+// the guards that stay and for the memory of the program, two parts and one, and half of all mappings are left to
+// others in any case.
+//
+//cb:nopanic
+func keepsWall(s unsafe.Ptr[scheduler]) bool {
+	unsafe {
+		most := unsafe.AtomicLoad(unsafe.Addr(&s.mostly))
+		if most == 0 {
+			all := mostMappings()
+			most = max(min(all/4, (all-4*s.room)/3), 1)
+			unsafe.AtomicStore(unsafe.Addr(&s.mostly), most)
+		}
+		if unsafe.AtomicLoad(unsafe.Addr(&s.walls)) >= most {
+			return false
+		}
+		if unsafe.AtomicAdd(unsafe.Addr(&s.walls), 1) <= most {
+			return true
+		}
+		unsafe.AtomicAdd(unsafe.Addr(&s.walls), -1)
+		return false
+	}
+}
+
+// lowEnd returns where a stack begins, with its guard.
+//
+//cb:nopanic
+func lowEnd(g unsafe.Ptr[routine]) unsafe.Pointer {
+	unsafe { return unsafe.Add(unsafe.Pointer(g), int(recordSize-stackSize())) }
 }
 
 // How many stacks a worker keeps for the next goroutines, and how many of these it gives to all
@@ -2535,8 +2622,12 @@ const (
 )
 
 // Where a stack without memory is, is written down as the number of the piece of 1 << smallPage bytes that
-// its record stands at the end of: 4 TB of stacks have 1 << 30 of these.
-const smallPage = 12
+// its record stands at the end of: 4 TB of stacks have 1 << 30 of these. The highest bit says that the stack
+// has a guard, since its record is given back too.
+const (
+	smallPage = 12
+	hasGuard  = 1 << 31
+)
 
 // keepStack keeps the stack of a goroutine that has ended for another one.
 //
@@ -2617,11 +2708,13 @@ func bareStack(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
 			return unsafe.Null
 		}
 		unsafe.AtomicStore(unsafe.Addr(&s.bares), s.bares-1)
-		g := unsafe.Ptr[routine](unsafe.Add(s.region, int(*unsafe.Add(s.bare, int(s.bares)))<<smallPage+1<<smallPage-recordSize))
+		kept := *unsafe.Add(s.bare, int(s.bares))
+		g := unsafe.Ptr[routine](unsafe.Add(s.region, int(kept&^hasGuard)<<smallPage+1<<smallPage-recordSize))
 		unlock(unsafe.Addr(&s.lock))
 		if usesMemory >= 0 {
 			madvise(lowestOf(g), uint64(stackSize()-stackGuard()), usesMemory)
 		}
+		g.walled = uint64(kept >> 31)
 		return g
 	}
 }
@@ -2630,7 +2723,7 @@ func bareStack(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
 //
 //cb:nopanic
 func lowestOf(g unsafe.Ptr[routine]) unsafe.Pointer {
-	unsafe { return unsafe.Add(unsafe.Pointer(g), int(recordSize-stackSize()+stackGuard())) }
+	unsafe { return unsafe.Add(lowEnd(g), int(stackGuard())) }
 }
 
 // unneeded returns how many free stacks are to be given back: half of those that nobody has needed for a
@@ -2674,9 +2767,10 @@ func giveBack(s unsafe.Ptr[scheduler], spare int64) int64 {
 			if g == unsafe.Null {
 				return 0
 			}
+			kept := uint32((uintptr(g)-uintptr(s.region))>>smallPage) | uint32(g.walled)<<31
 			madvise(lowestOf(g), uint64(stackSize()-stackGuard()), needsNoMemory)
 			lock(unsafe.Addr(&s.lock))
-			*unsafe.Add(s.bare, int(s.bares)) = uint32((uintptr(g) - uintptr(s.region)) >> smallPage)
+			*unsafe.Add(s.bare, int(s.bares)) = kept
 			unsafe.AtomicStore(unsafe.Addr(&s.bares), s.bares+1)
 			unlock(unsafe.Addr(&s.lock))
 			spare--
@@ -2764,6 +2858,25 @@ func noThread(s unsafe.Ptr[scheduler]) {
 		} else {
 			write("note: the system gave no more: `ulimit -u` limits what a user can have\n")
 		}
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// noGuard ends the program where a function of C is called and its stack cannot be closed at the end.
+//
+//cb:nopanic
+func noGuard() {
+	unsafe {
+		for !claims(self()) {
+			nap(1000000)
+		}
+		toErrorOutput()
+		write("fatal error: a function of C is called, and the system gives no guard for the stack it runs on\n")
+		write("note: ")
+		write(whyNoMapping)
+		write("\n")
 		writeEarlier()
 		flushOutput()
 		_exit(2)

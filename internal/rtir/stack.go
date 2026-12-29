@@ -20,6 +20,9 @@ import (
 // system then calls a function of the program, on a stack of its own, which reports that as
 // any other overflow. A fault at any other address ends the program as it would without this.
 //
+// In a program that starts goroutines the word at StackWalled says whether the stack has its guard. That of
+// `main` always has. The code around a call of C looks at it, see guardGroup.
+//
 // WebAssembly has one stack, which the link places and sizes.
 
 // StackRecord is the size in bytes of what the top of a stack holds: the record of the goroutine
@@ -35,6 +38,9 @@ const (
 	StackLimit  = 64
 	StackLeast  = 32
 )
+
+// StackWalled is where in the record it stands whether the stack has a guard.
+const StackWalled = StackRecord - StackLeast + 8
 
 // StackAsks is where in the record a program with several threads notes which statement asks for
 // memory: the address of the text of its position, and its length.
@@ -146,6 +152,7 @@ func stackGroup(on target.Target) Group {
 		g.Calls = append(g.Calls, "answer")
 		open = "  store atomic i64 0, ptr %kept monotonic, align 8\n  %leastat = getelementptr inbounds i8, ptr %kept, i64 $further\n  store i64 0, ptr %leastat\n"
 		shut += "  %leastat = getelementptr inbounds i8, ptr %cell, i64 $further\n  store i64 %limit, ptr %leastat\n"
+		shut += "  %walledat = getelementptr inbounds i8, ptr %top, i64 " + strconv.Itoa(StackWalled) + "\n  store i64 1, ptr %walledat\n"
 	}
 	text := strings.Replace(begin, "$known", known, 1) + stackEnter(on) + asks + strings.Replace(strings.Replace(strings.Replace(strings.Replace(stackText, "$advice", advice, 1), "$before", before, 1), "$after", after, 1), "$first", first, 1)
 	refused := "fatal error: the system has no room for the stack of the program, which was built with `--stack-size=" + target.ShowSize(on.ShownStack()) + "`\nnote: `ulimit -v` and `ulimit -d` limit what the system gives to a program"

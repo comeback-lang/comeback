@@ -79,6 +79,14 @@ func rouse(w unsafe.Ptr[worker], p unsafe.Ptr[uint32]) {
 // The time is how long it waits at most, and not until when.
 extern func pthread_cond_timedwait_relative_np(bell unsafe.Pointer, lock unsafe.Pointer, time unsafe.Pointer) int32
 
+// whyNoMapping says why the system refuses another piece of memory with rights of its own.
+const whyNoMapping = "the system has no memory left for its list of the pieces that the program has"
+
+// mostMappings returns how many mappings a program should have at most. The system names no limit.
+//
+//cb:nopanic
+func mostMappings() int64 { return 1 << 20 }
+
 extern func sysconf(name int32) int64
 
 // processors returns how many processors the program may use.

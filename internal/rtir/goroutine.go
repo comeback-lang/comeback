@@ -305,6 +305,51 @@ on:
 out:
 `
 
+// guardGroup has what stands around a call of a function of C in a program that starts goroutines: the stack
+// that it runs on has to have a guard. The answer of the first is handed to the second.
+func guardGroup(on target.Target) Group {
+	return Group{
+		Name:     "guard",
+		Routines: []string{"cb.go.shuts", "cb.go.opens"},
+		Calls:    []string{"shutsGuard", "opensGuard"},
+		Declares: []string{"ptr @llvm.frameaddress.p0(i32)"},
+
+		Unwatched: true,
+		Text: `; Gives the stack a guard where it has none, and returns 1 where that is there for this one call.
+define internal i8 @cb.go.shuts() alwaysinline {
+entry:
+  %stays = alloca i8
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %fp to i64
+  %last = or i64 %at, ` + strconv.FormatInt(on.Stack-1, 10) + `
+  %where = sub i64 %last, ` + strconv.FormatInt(StackRecord-StackWalled-1, 10) + `
+  %walledat = inttoptr i64 %where to ptr
+  %walled = load i64, ptr %walledat
+  %has = icmp ne i64 %walled, 0
+  br i1 %has, label %done, label %shut
+shut:
+  call void @runtime.shutsGuard(ptr %stays) cold noinline
+  %once = load i8, ptr %stays
+  br label %done
+done:
+  %answer = phi i8 [ 0, %entry ], [ %once, %shut ]
+  ret i8 %answer
+}
+
+define internal void @cb.go.opens(i8 %answer) alwaysinline {
+entry:
+  %stays = icmp eq i8 %answer, 0
+  br i1 %stays, label %done, label %open
+open:
+  call void @runtime.opensGuard() cold noinline
+  br label %done
+done:
+  ret void
+}
+`,
+	}
+}
+
 // goGroup starts goroutines, switches between them, and starts the threads that they run on.
 func goGroup(on target.Target) Group {
 	handle := "i64" // what C calls a pthread_t, as a program declares it that names these functions too

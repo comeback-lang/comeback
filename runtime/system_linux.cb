@@ -228,6 +228,28 @@ func written(path unsafe.Ptr[byte], at int, text string) int {
 	return at + len(text)
 }
 
+// whyNoMapping says why the system refuses another piece of memory with rights of its own.
+const whyNoMapping = "`sysctl vm.max_map_count` says how many pieces the memory of a program may have"
+
+// mostMappings returns how many mappings the system allows a program.
+//
+//cb:nopanic
+func mostMappings() int64 {
+	const usual = 65530
+	var text [32]byte
+	unsafe {
+		t := unsafe.Ptr[byte](unsafe.Addr(&text))
+		n, end := int64(0), contents(unsafe.StringData("/proc/sys/vm/max_map_count\x00"), t, 31)
+		for i := 0; i < end && *unsafe.Add(t, i) >= '0' && *unsafe.Add(t, i) <= '9' && n < 1<<40; i++ {
+			n = n*10 + int64(*unsafe.Add(t, i)-'0')
+		}
+		if n == 0 {
+			return usual
+		}
+		return n
+	}
+}
+
 // contents reads the first bytes of a file, and returns how many there are.
 //
 //cb:nopanic

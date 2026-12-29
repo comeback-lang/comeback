@@ -143,17 +143,26 @@ func promoted(c types.CValue) types.CValue {
 	return c
 }
 
-// extern emits the one statement of a function declared with `extern`. Around the call of a function
-// of C that may wait there, the scheduler is told of it, so that another thread runs the other
-// goroutines. A program that starts none has no scheduler.
+// extern emits the one statement of a function declared with `extern`. The function of C runs on the stack of
+// the goroutine, which is given a guard for it where it has none. Around the call of one that may wait
+// there, the scheduler is told of it, so that another thread runs the other goroutines. A program that
+// starts none has no scheduler, and its only stack has a guard. The package `runtime` calls functions
+// whose needs are known, and the room below the limit is enough for them.
 func (e *emitter) extern(s mir.Stmt) {
 	waits := e.f.Blocking && e.on.Threads
+	guards, once := e.on.Threads && e.f.Pkg != e.flight.held && !strings.Contains(e.f.Extern, "."), ""
+	if guards {
+		once = e.def("call i8 " + e.rt("cb.go.shuts") + "()")
+	}
 	if waits {
 		e.line("call void " + e.runtime("waitsInC") + "()")
 	}
 	e.callOfC(s)
 	if waits {
 		e.line("call void " + e.runtime("backFromC") + "()")
+	}
+	if guards {
+		e.line("call void " + e.rt("cb.go.opens") + "(i8 " + once + ")")
 	}
 }
 

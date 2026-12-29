@@ -195,6 +195,8 @@ var ofRuntime = map[string]string{
 	"alone":        "void @runtime.alone()",
 	"answer":       "void @runtime.answer(i64)",
 	"overflowed":   "void @runtime.overflowed(ptr, i64, i64, i64, i64, i64, i64, i64, ptr)",
+	"shutsGuard":   "void @runtime.shutsGuard(ptr)",
+	"opensGuard":   "void @runtime.opensGuard()",
 }
 
 // module returns the text of a module with some groups of the routines and nothing else.
