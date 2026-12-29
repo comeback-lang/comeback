@@ -5,7 +5,7 @@ error[E1104]: the `extern` function `parse` cannot fail with `!`
    |                                    ^^^^^^ a function of C returns one value, and no error beside it
    |
 note: C learns of a failure from the value that a function returns to it, and has nothing that would take an error
-help: return what the caller in C takes for a failure, often a number that is not 0, and leave the error where the program finds it once C returns: behind the pointer that C hands on, say
+help: return what the caller in C takes for a failure, often a number that is not 0, and leave the error where the program finds it once C returns: behind the pointer that C hands on, say; where C also looks for the number of the error, set it with `c.SetErrno(n)`
 
 error[E1104]: the `extern` function `split` returns 2 values
   at fail/called_function_results.cb:19:29

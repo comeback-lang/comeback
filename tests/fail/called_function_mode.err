@@ -17,6 +17,7 @@ error[E1103]: a parameter of `forget`, which C calls, cannot be `sink`
    |                      ^^^^^ C hands over a copy of every argument
    |
 note: a number or a pointer has nothing that ends with its owner, so the function has nothing to take over
+help: where C gives the pointer away for good, declare a type over `unsafe.Pointer` with a `cleanup` method that ends it, and take that one as `sink`: the function owns the value then
 help: remove `sink`
    |
 14 | extern func forget(p sink unsafe.Pointer, last sink c.int) {}
@@ -29,9 +30,39 @@ error[E1103]: a parameter of `forget`, which C calls, cannot be `sink`
    |                                                ^^^^^ C hands over a copy of every argument
    |
 note: a number or a pointer has nothing that ends with its owner, so the function has nothing to take over
+help: where C gives the number away for good, declare a type over `c.int` with a `cleanup` method that ends it, and take that one as `sink`: the function owns the value then
 help: remove `sink`
    |
 14 | extern func forget(p sink unsafe.Pointer, last sink c.int) {}
    |                                                ----
 
-cb: found 3 errors; run `cb explain E1103` to read more about the first
+error[E1102]: a parameter of the `extern` function `ends` cannot have the type `Handle`
+  at fail/called_function_mode.cb:21:20
+   |
+21 | extern func ends(h Handle) {}
+   |                    ^^^^^^ `Handle` has a cleanup method, and C passes a plain pointer
+   |
+note: a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the pointer under the type
+help: where C gives the pointer away for good, as to a function that frees it, write `sink Handle`: the function owns the value then, and the cleanup method runs where it dies
+help: where C goes on using it, declare the parameter as `unsafe.Pointer`
+
+error[E1102]: a parameter of the `extern` function `changes` cannot have the type `Handle`
+  at fail/called_function_mode.cb:23:29
+   |
+23 | extern func changes(h inout Handle) {}
+   |                             ^^^^^^ `Handle` has a cleanup method, and C passes a plain pointer
+   |
+note: a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the pointer under the type
+help: where C gives the pointer away for good, as to a function that frees it, write `sink Handle`: the function owns the value then, and the cleanup method runs where it dies
+help: where C goes on using it, declare the parameter as `unsafe.Pointer`
+
+error[E1102]: the result of the `extern` function `gives` cannot have the type `Handle`
+  at fail/called_function_mode.cb:26:21
+   |
+26 | extern func gives() Handle {
+   |                     ^^^^^^ `Handle` has a cleanup method, and C passes a plain pointer
+   |
+note: a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the pointer under the type
+help: declare the result as `unsafe.Pointer`, and return a pointer that no value of type `Handle` holds: the cleanup method of such a value runs as the function returns, before C has the pointer
+
+cb: found 6 errors; run `cb explain E1103` to read more about the first

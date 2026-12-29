@@ -1,0 +1,18 @@
+kept
+  out 3 odd 2
+  has 0
+  has 2
+  has 4
+  out 0
+stopped
+  page 0
+  stops
+  out 0
+a number
+  reads 40
+  reads 41
+  closed 41
+  reads 45
+  closed 45
+  reads 50
+  closed 50

@@ -13,6 +13,20 @@ extern func count(n inout c.int) {
 
 extern func forget(p sink unsafe.Pointer, last sink c.int) {}
 
+type Handle unsafe.Pointer
+
+func (h inout Handle) cleanup() {}
+
+// C gives the value away with the word, and without it the parameter is what lies under the type.
+extern func ends(h Handle) {}
+
+extern func changes(h inout Handle) {}
+
+// What C is given is held by no such value, whose cleanup method has run when C has the result.
+extern func gives() Handle {
+	unsafe { return Handle(unsafe.Null) }
+}
+
 func main() {
 	unsafe { each(forget) }
 }

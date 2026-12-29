@@ -113,7 +113,7 @@ var runtimeRules = []bodyRule{
 	},
 	{
 		section: goWhere, rule: "Goroutines run on as many threads as the program may use processors, and one may go on on another thread each time that it gave its turn away. What it owns stays its own, and a shared value is freed once, by whichever of its owners is the last",
-		accepts:     []use{{"go_on_many_threads", "go func(turns int) {"}, {"go_on_many_threads", "mine := table"}, {"go_reads_the_error_of_c", "if c.Errno() != 9 {"}},
+		accepts:     []use{{"go_on_many_threads", "go func(turns int) {"}, {"go_on_many_threads", "mine := table"}, {"go_reads_the_error_of_c", "if c.Errno() != 9 {"}, {"go_error_set_for_c", "wg.Go(func() { c.SetErrno(77) })"}},
 		onlyAccepts: "no program can tell on which thread it runs, and TestThreads runs each of these on several",
 	},
 	{

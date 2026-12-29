@@ -709,7 +709,8 @@ func (v *verifier) extern() {
 }
 
 // called holds a function that C calls to a signature that C has: every parameter and the one result
-// are values of C, each a copy that the function has for itself, and nothing else is handed to it.
+// are values of C, and nothing else is handed to it. The function has each for itself: a copy, or a value of a type with
+// a cleanup method that C gives away.
 func (v *verifier) called() {
 	if !v.f.Called {
 		if v.f.Symbol != "" {
@@ -726,7 +727,7 @@ func (v *verifier) called() {
 			continue
 		}
 		l := v.f.Locals[param]
-		if _, passes := T.CValueOf(l.Type); !passes && !T.CStruct(l.Type) || !T.IsCopy(l.Type) || l.Ref || l.Dependent {
+		if _, passes := T.CValueOf(l.Type); !passes && (!T.CStruct(l.Type) || !T.IsCopy(l.Type)) || l.Ref || l.Dependent {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of a function that C calls is no value that C has")
 		}
 	}
@@ -772,7 +773,8 @@ func (v *verifier) throughPointer() {
 }
 
 // code checks an RvCode: the function is one of C that has a name, or one that C calls, and the
-// destination a `c.Func` of the signature it is declared with, with nothing in it that the call takes over.
+// destination a `c.Func` of the signature it is declared with. A function of C has nothing in it that the call takes
+// over; one that C calls may.
 func (v *verifier) code(s Stmt, dest types.Type) {
 	T := v.p.Types
 	if int(s.Func) < 0 || int(s.Func) >= len(v.p.Funcs) {
@@ -791,7 +793,7 @@ func (v *verifier) code(s Stmt, dest types.Type) {
 		return
 	}
 	for i, param := range params {
-		if l := callee.Locals[param]; !v.same(l.Type, T.At(sig, i)) || !T.IsCopy(l.Type) {
+		if l := callee.Locals[param]; !v.same(l.Type, T.At(sig, i)) || !T.IsCopy(l.Type) && !callee.Called || !T.IsCopy(T.At(sig, i)) {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " as a " + v.name(dest))
 		}
 	}

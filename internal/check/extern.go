@@ -207,8 +207,8 @@ func (c *checker) externSignature(fi int32) {
 			refused = true
 		case t == types.Invalid:
 			refused = true
-		case !f.Called && takesOver(T, g, t) && c.enumInside(t, 0) == types.Invalid:
-			// The type has a cleanup method, and the call ends the value: C has it now.
+		case takesOver(T, g, t) && c.enumInside(t, 0) == types.Invalid:
+			// The type has a cleanup method, and the call ends the value: C has it now, or gives it away here.
 		case !c.externType(g.B, t, "the `extern` function `"+f.Name+"`", "a parameter"):
 			refused = true
 		case g.Flag&(syntax.FlagInout|syntax.FlagSink) != 0 && f.Called:
@@ -219,6 +219,9 @@ func (c *checker) externSignature(fi int32) {
 				Primary: diag.Label{Span: c.modeSpan(group), Text: "C hands over a copy of every argument"},
 				Notes:   []string{pick(word == "inout", "C has no argument that a function writes back: where it wants something changed, it hands over the address", "a number or a pointer has nothing that ends with its owner, so the function has nothing to take over")},
 				Fixes:   []diag.Fix{{Span: c.modeSpan(group), Replacement: "", Text: "remove `" + word + "`"}},
+			}
+			if word == "sink" && !T.CStruct(t) {
+				d.Help = []string{"where C gives the " + pick(T.IsRaw(t), "pointer", "number") + " away for good, declare a type over `" + c.typeName(t) + "` with a `cleanup` method that ends it, and take that one as `sink`: the function owns the value then"}
 			}
 			c.report(d)
 		case g.Flag&(syntax.FlagInout|syntax.FlagSink) != 0 && !T.IsRaw(t):
@@ -245,7 +248,7 @@ func (c *checker) externSignature(fi int32) {
 			o := c.info.Objects[f.Params[at]]
 			// The argument is the pointer or the number either way, written as it is.
 			o.Mode, o.Whole = types.ModeDefault, false
-			if !refused && !f.Called && takesOver(T, g, t) {
+			if !refused && takesOver(T, g, t) {
 				o.Mode = types.ModeSink
 			}
 			if refused {
@@ -334,7 +337,8 @@ func (c *checker) dotsToRead(f Func, at source.Span) {
 
 // takesOver reports whether a group of parameters is one that a function of C takes over, with
 // the cleanup method of its type: `fd sink Fd`, for a number or a raw pointer under the type.
-// The method does not run after such a call, since closing or freeing is what C does there.
+// The method does not run after such a call, since closing or freeing is what C does there. On a function
+// that C calls it says that C gives the value away: the function owns it, and the method runs where it dies.
 func takesOver(T *types.Table, group syntax.Node, t types.Type) bool {
 	_, passes := T.CValueOf(t)
 	return passes && !T.IsCopy(t) && group.Flag&syntax.FlagSink != 0
@@ -448,9 +452,12 @@ func (c *checker) externType(node int32, t types.Type, of string, what string) b
 		}
 		if c.calledByC {
 			d.Notes = []string{"a value of a type with a cleanup method has one owner and is never copied, and the method runs where that owner dies; C knows nothing of either, so what crosses is the " + pick(T.IsRaw(t), "pointer", "number") + " under the type"}
-			d.Help = []string{"declare the parameter as `" + under + "`; where C gives the " + pick(T.IsRaw(t), "pointer", "number") + " away for good, as to a function that frees it, make the " + written + " from it in the body, and the cleanup method runs when the function returns: `" + c.typeName(t) + "(" + pick(T.IsRaw(t), "p", "n") + ")`"}
+			d.Help = []string{
+				"where C gives the " + pick(T.IsRaw(t), "pointer", "number") + " away for good, as to a function that frees it, write `sink " + c.typeName(t) + "`: the function owns the value then, and the cleanup method runs where it dies",
+				"where C goes on using it, declare the parameter as `" + under + "`",
+			}
 			if what == "the result" {
-				d.Help = []string{"declare the result as `" + under + "`, and return the " + pick(T.IsRaw(t), "pointer", "number") + " under the value"}
+				d.Help = []string{"declare the result as `" + under + "`, and return a " + pick(T.IsRaw(t), "pointer", "number") + " that no value of type `" + c.typeName(t) + "` holds: the cleanup method of such a value runs as the function returns, before C has the " + pick(T.IsRaw(t), "pointer", "number")}
 			}
 		} else if what == "the result" {
 			d.Help = []string{"declare the result as `" + under + "`, and make the " + written + " from it in the function around the call, once the result is checked: `" + c.typeName(t) + "(" + pick(T.IsRaw(t), "p", "n") + ")`"}

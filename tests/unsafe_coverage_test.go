@@ -273,7 +273,7 @@ var unsafeRules = []rule{
 	{
 		section: cFunctions,
 		rule:    "Milestone 11: `extern func` with a body is a function that C calls. Its name is a value of a `c.Func`, and the program calls it as any other function, without a block. Its signature holds what a signature of C may name: no modes, no `...`, no `!` and one result or none",
-		runs:    []use{{"called_by_the_c_library", "sort(&xs, downwards)"}, {"called_by_the_c_library", "return upwards(b, a)"}, {"called_by_the_c_library", "qsort(unsafe.Addr(&x[0]), 3, 4, upwards)"}, {"called_with_structs", "extern func grown(b Big, s Small, by c.int) Big {"}, {"header_called_with_what_c_hands_on", "into := unsafe.Ptr[found](data)"}},
+		runs:    []use{{"called_by_the_c_library", "sort(&xs, downwards)"}, {"called_by_the_c_library", "return upwards(b, a)"}, {"called_by_the_c_library", "qsort(unsafe.Addr(&x[0]), 3, 4, upwards)"}, {"called_with_structs", "extern func grown(b Big, s Small, by c.int) Big {"}, {"header_called_with_what_c_hands_on", "into := unsafe.Ptr[found](data)"}, {"header_called_takes_over", "extern func keep(g sink Page, data unsafe.Pointer) c.int {"}, {"header_called_takes_over", "var f c.Func[func(c.int)] = reads"}},
 		fails:   []string{"called_function_mode", "called_function_takes_dots", "called_function_results", "called_function_types", "called_function_with_receiver", "called_function_of_literal"},
 	},
 	{
@@ -290,8 +290,8 @@ var unsafeRules = []rule{
 	},
 	{
 		section:  cFunctions,
-		rule:     "Milestone 11: no panic leaves a function that C calls: the function recovers it, or the program ends (R21). C finds its thread, what it keeps for the thread, and the number of its last error as they were, also where the function waited",
-		runs:     []use{{"called_function_ends_by_panic", "return xs[int(n)]"}, {"called_function_recovers", "r = -10"}, {"go_called_functions_wait_for_each_other", "p.to <- (<-p.from or { -1 }) + 1"}, {"go_called_function_and_its_pins", "runtime.Unpin()"}, {"header_called_with_what_c_hands_on", "_ = close(-1)"}},
+		rule:     "Milestone 11: no panic leaves a function that C calls: the function recovers it, or the program ends (R21). C finds its thread, what it keeps for the thread, and the number of its last error as they were, also where the function waited. A number that the function sets with `c.SetErrno` is what C finds",
+		runs:     []use{{"called_function_ends_by_panic", "return xs[int(n)]"}, {"called_function_recovers", "r = -10"}, {"go_called_functions_wait_for_each_other", "p.to <- (<-p.from or { -1 }) + 1"}, {"go_called_function_and_its_pins", "runtime.Unpin()"}, {"header_called_with_what_c_hands_on", "_ = close(-1)"}, {"header_error_set_for_c", "defer c.SetErrno(n + 1)"}, {"header_error_set_for_c", "unsafe { println(\"  inner\", a.asks(setsOne, n)) }"}},
 		onlyRuns: "a panic is met when the program runs",
 	},
 	{

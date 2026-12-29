@@ -6845,7 +6845,8 @@ Everything else is refused, each with what to write in its place.
     string or an int  C would find other fields than those that comeback has there
     *T                unsafe.Ptr[T]: C knows nothing of owning pointers
     a type with a     sink, where the function takes the value over, as close does: the
-    cleanup method    call ends the value, and the method does not run. Elsewhere the type
+    cleanup method    call ends the value, and the method does not run. The same word on a
+                      function that C calls has it own what C gives away. Elsewhere the type
                       under it, c.int for type Fd c.int, and the number of the value
     a closed enum     the integer type it is stored as, also behind a raw pointer and in
                       a struct: C can hand over any number, so the program converts where
@@ -6901,8 +6902,13 @@ Remove the mode:
     extern func abs(n c.int) c.int
 
 The signature of a c.Func, a pointer to a function of C, has no modes at all: two
-functions with the same parameters have one type. Neither has an extern func with a body,
-which C calls: it is given copies, and nothing that ends with them.
+functions with the same parameters have one type.
+
+An extern func with a body, which C calls, is given copies, so no mode stands on a number, a
+raw pointer or a struct there. A type with a cleanup method takes sink there too: C gives
+the value away, the function owns it, and the method runs where the value dies.
+
+    extern func forget(p sink Handle) {}
 
 Where a mode has its place:
 

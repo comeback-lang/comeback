@@ -1,0 +1,93 @@
+package main
+
+// C gives a function that it calls a value for good, which the function has to end. The parameter is of a type with a
+// cleanup method and says sink: the function owns the value, passes it on or keeps it, and the method runs where it dies.
+
+import (
+	"c"
+	"unsafe"
+
+	p "pool.h"
+)
+
+type Page unsafe.Ptr[p.struct_page]
+
+func (g inout Page) cleanup() {
+	unsafe { p.page_free(unsafe.Ptr[p.struct_page](g)) }
+}
+
+func (g Page) Number() int {
+	unsafe { return int(unsafe.Ptr[p.struct_page](g).number) }
+}
+
+type kept struct {
+	pages []Page
+	odd   int
+}
+
+// keep keeps the even pages, and lets the odd ones die.
+extern func keep(g sink Page, data unsafe.Pointer) c.int {
+	unsafe {
+		into := unsafe.Ptr[kept](data)
+		if g.Number()%2 == 1 {
+			into.odd++
+			return 0
+		}
+		into.pages = append(into.pages, g)
+	}
+	return 0
+}
+
+// stop gives its page to another function before it says that it wants no more.
+extern func stop(g sink Page, _ unsafe.Pointer) c.int {
+	defer println("  stops")
+	return show(g)
+}
+
+func show(g sink Page) c.int {
+	println("  page", g.Number())
+	return 1
+}
+
+type Line c.int
+
+func (l inout Line) cleanup() {
+	unsafe { p.shut(c.int(l)) }
+}
+
+extern func reads(l sink Line) {
+	println("  reads", int(l))
+}
+
+// A function that C calls is one of the program as well, and called like any other.
+func direct() {
+	reads(Line(50))
+	unsafe { println("  closed", int(p.closed_last())) }
+}
+
+func main() {
+	unsafe {
+		println("kept")
+		into := kept{}
+		p.pages(5, keep, unsafe.Addr(&into))
+		println("  out", int(p.pages_out()), "odd", into.odd)
+		for i := range into.pages {
+			println("  has", into.pages[i].Number())
+		}
+		into.pages = []Page{}
+		println("  out", int(p.pages_out()))
+
+		println("stopped")
+		p.pages(5, stop, unsafe.Null)
+		println("  out", int(p.pages_out()))
+
+		println("a number")
+		p.opened(reads)
+		println("  closed", int(p.closed_last()))
+		// The address is one of a function that takes what lies under the type.
+		var f c.Func[func(c.int)] = reads
+		f(45)
+		println("  closed", int(p.closed_last()))
+	}
+	direct()
+}

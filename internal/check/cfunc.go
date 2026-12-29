@@ -243,7 +243,8 @@ func (c *checker) callPointer(node int32, f operand) operand {
 
 // externValue turns an `extern` function that is named and not called into a value: the
 // address of the function of C, a `c.Func` of the signature that it is declared with. One that
-// takes a value over with its cleanup method is only called.
+// takes a value over with its cleanup method is only called. Where the function is one that C calls, the
+// signature says what C hands it for such a value: the number or the pointer under the type.
 func (c *checker) externValue(x *operand, fi int32) {
 	T := &c.info.Types
 	f := c.info.Funcs[fi]
@@ -252,12 +253,17 @@ func (c *checker) externValue(x *operand, fi int32) {
 	if f.Sig == types.Invalid || !c.sound(fi) {
 		return
 	}
+	sig, plain := f.Sig, true
 	for _, p := range f.Params {
 		o := c.info.Objects[p]
 		if o.Type == types.Invalid {
 			return
 		}
 		if o.Mode != types.ModeSink {
+			continue
+		}
+		if f.Called {
+			plain = false
 			continue
 		}
 		name := "`" + c.text(x.node) + "`"
@@ -276,8 +282,31 @@ func (c *checker) externValue(x *operand, fi int32) {
 			return
 		}
 	}
-	*x = operand{mode: modeValue, typ: T.CFunc(f.Sig), node: x.node}
+	if !plain {
+		params, modes, wholes := []types.Type{}, []types.Mode{}, []bool{}
+		for i := 0; i < T.Count(f.Sig); i++ {
+			params = append(params, c.givenByC(T.At(f.Sig, i)))
+			modes = append(modes, types.ModeDefault)
+			wholes = append(wholes, false)
+		}
+		sig = T.Func(params, modes, wholes, false, T.Results(f.Sig))
+	}
+	*x = operand{mode: modeValue, typ: T.CFunc(sig), node: x.node}
 	c.info.TypeOf[x.node] = x.typ
+}
+
+// givenByC returns the type that C knows a value by which it gives away: for one of a type with a cleanup method
+// that of the number or the pointer that the type is declared over, and the type itself for any other.
+func (c *checker) givenByC(t types.Type) types.Type {
+	T := &c.info.Types
+	for !T.IsCopy(t) {
+		over := c.overOnce(t)
+		if over == t {
+			return T.Underlying(t)
+		}
+		t = over
+	}
+	return t
 }
 
 // codeIn reports whether a type is a `c.Func`, or a type parameter that may stand for one.
