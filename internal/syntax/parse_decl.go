@@ -1892,22 +1892,31 @@ func (p *parser) mixedParameters(what string, bare int32, named int32) {
 	p.diags = append(p.diags, d)
 }
 
-// ExternDecl = "extern" "func" identifier Signature [ Block ] .
+// ExternDecl = "extern" [ "blocking" ] "func" identifier Signature [ Block ] .
 //
 // A function of C, whose name is its symbol, or with a body one that C calls. It has no
-// receiver. `extern blocking func`, which tells the scheduler that the call may block,
-// is read and reported as not supported yet.
+// receiver. `blocking` says that a call of the function of C may wait, so that another thread
+// runs what the program has to do meanwhile. It stands before no function that has a body.
 func (p *parser) externDecl() (int32, bool) {
 	word := p.tok()
 	start := word.Span.Start
 	p.mark(ClassContextual)
 	p.advance()
+	flags, waits := FlagExtern, source.Span{}
 	if p.isWord(p.tok(), "blocking") {
+		waits = p.tok().Span
+		flags |= FlagBlocking
 		p.mark(ClassContextual)
-		p.unsupportedWithHelp(source.Span{Start: start, End: p.tok().Span.End}, "`extern blocking` functions", []string{
-			"until goroutines arrive, declare the function with `extern func`: a call that blocks holds the one thread the program has either way",
-		})
-		return 0, false
+		p.advance()
+		if p.tok().Kind != Func {
+			d := p.expected("`func`", "`extern blocking` declares a function of C, as in `extern blocking func pause() c.int`")
+			if p.tok().Kind == Ident && p.peek().Kind == LeftParen {
+				at := p.tok().Span.Start
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "func ", Text: "write `func` in front of the name"}}
+			}
+			p.fail(d)
+			return 0, false
+		}
 	}
 	keyword := p.tok()
 	p.advance()
@@ -1943,7 +1952,8 @@ func (p *parser) externDecl() (int32, bool) {
 		if p.symbolAbove(start) {
 			d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: free, Text: "give the function a name that comeback can write"}}
 		} else {
-			d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: tok.Span.End}, Replacement: "//cb:symbol " + text + "\nextern func " + free, Text: "name the function of C in a directive, and give the function another name"}}
+			words := p.file.Slice(source.Span{Start: start, End: tok.Span.Start}) // `extern func ` or `extern blocking func `
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: tok.Span.End}, Replacement: "//cb:symbol " + text + "\n" + words + free, Text: "name the function of C in a directive, and give the function another name"}}
 		}
 		p.fail(d)
 		return 0, false
@@ -1971,7 +1981,12 @@ func (p *parser) externDecl() (int32, bool) {
 		return 0, false
 	}
 	if p.tok().Kind != LeftParen {
-		p.fail(p.expected("`(`", "a function name is followed by its parameter list"))
+		d := p.expected("`(`", "a function name is followed by its parameter list")
+		if text == "blocking" && p.tok().Kind == Ident && p.peek().Kind == LeftParen {
+			d = p.expected("`(`", "`blocking` stands before `func`")
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: keyword.Span.Start, End: p.tok().Span.Start}, Replacement: "blocking func ", Text: "write `blocking` between `extern` and `func`"}}
+		}
+		p.fail(d)
 		return 0, false
 	}
 	p.ofC = true
@@ -1981,9 +1996,20 @@ func (p *parser) externDecl() (int32, bool) {
 		return 0, false
 	}
 	if p.tok().Kind != LeftBrace && !(lineEnd(p.tok()) && p.peek().Kind == LeftBrace) {
-		return p.add(Node{Kind: NodeFuncDecl, Flag: FlagExtern, Span: p.span(start), A: name, B: signature}), true
+		return p.add(Node{Kind: NodeFuncDecl, Flag: flags, Span: p.span(start), A: name, B: signature}), true
 	}
 	// With a body it is a function of comeback, which C calls.
+	if flags&FlagBlocking != 0 {
+		p.diags = append(p.diags, diag.Diagnostic{
+			Code:    diag.BadExtern,
+			Message: "`" + text + "` has a body, and is declared `blocking`",
+			Primary: diag.Label{Span: waits, Text: "this says that a function of C may wait when the program calls it"},
+			Related: []diag.Label{{Span: p.tok().Span, Text: "with a body, `" + text + "` is a function of the program that C calls"}},
+			Notes:   []string{"a function that C calls may wait for a channel or a lock as it is: another thread runs the other goroutines meanwhile"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: waits.Start, End: keyword.Span.Start}, Replacement: "", Text: "leave `blocking` out"}},
+		})
+		flags = FlagExtern
+	}
 	if !p.openBrace(start, "a function body", "the signature", "declaration") {
 		return 0, false
 	}
@@ -1991,7 +2017,7 @@ func (p *parser) externDecl() (int32, bool) {
 	p.noResult = p.returnsNothing(signature)
 	body := p.block()
 	p.noResult = outer
-	return p.add(Node{Kind: NodeFuncDecl, Flag: FlagExtern, Span: p.span(start), A: name, B: signature, C: body}), true
+	return p.add(Node{Kind: NodeFuncDecl, Flag: flags, Span: p.span(start), A: name, B: signature, C: body}), true
 }
 
 // bodyAhead reports whether the line that is being read ends with the brace of a body, or with

@@ -44,10 +44,12 @@ var leaves = map[string]bool{"cell_and_room_converted_back": true, "room_calls_w
 // register, where one is often left over from a call that has ended. Whether it finds one
 // there differs from one machine and one version of clang to the next, so it is told to leave
 // both out. No function of the program runs any more when it looks: one thread runs all
-// goroutines here, and the runtime tells the checker what those hold that wait.
+// goroutines here, and the runtime tells the checker what those hold that wait. Where a function
+// of C may wait, other threads run them beside it, unless a seed decides their order.
 const (
 	noLeftovers = "LSAN_OPTIONS=use_stacks=0:use_registers=0"
 	noLeaks     = "LSAN_OPTIONS=detect_leaks=0"
+	inOrder     = "CB_SEED=1"
 )
 
 // TestPanicsInTurn runs the ways that a panic takes through every run case. Each case is
@@ -113,11 +115,17 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 		return 0
 	}
 	// Without a turn the program does what it always does.
-	leaks := noLeftovers
+	settings := []string{noLeftovers}
 	if leaves[c.Name] {
-		leaks = noLeaks
+		settings[0] = noLeaks
 	}
-	plain, err := atTurn(program, 0, leaks)
+	if waits, err := hasBlocking(c); err != nil {
+		t.Errorf("%v: %v", flags, err)
+		return 0
+	} else if waits {
+		settings = append(settings, inOrder)
+	}
+	plain, err := atTurn(program, 0, settings)
 	if err != nil {
 		t.Errorf("%v: %v", flags, err)
 		return 0
@@ -128,7 +136,7 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 		last = missedRecovered
 	}
 	for turn <= lastTurn && same < last {
-		res, err := atTurn(program, turn, leaks)
+		res, err := atTurn(program, turn, settings)
 		if err != nil {
 			t.Errorf("%v, turn %d: %v", flags, turn, err)
 			return panicked
@@ -152,13 +160,27 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 	return panicked
 }
 
+// hasBlocking reports whether a file of the case declares a function of C that may wait.
+func hasBlocking(c golden.Case) (bool, error) {
+	found := false
+	err := filepath.WalkDir(c.Source, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".cb" {
+			return err
+		}
+		text, err := os.ReadFile(path)
+		found = found || bytes.Contains(text, []byte("\nextern blocking func "))
+		return err
+	})
+	return found, err
+}
+
 // atTurn runs a program built with --panic-in-turn and has the check fail whose turn it
-// is, or none for 0. What the leak checker looks at is said by leaks.
-func atTurn(program string, turn int, leaks string) (golden.Result, error) {
+// is, or none for 0. What the leak checker looks at is said by the settings.
+func atTurn(program string, turn int, settings []string) (golden.Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program)
-	cmd.Env = append(os.Environ(), leaks)
+	cmd.Env = append(os.Environ(), settings...)
 	if turn > 0 {
 		cmd.Env = append(cmd.Env, "CB_PANIC_AT="+strconv.Itoa(turn))
 	}

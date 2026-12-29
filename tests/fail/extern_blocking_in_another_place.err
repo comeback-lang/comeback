@@ -1,0 +1,68 @@
+error[E0101]: expected a declaration, found identifier `blocking`
+  at fail/extern_blocking_in_another_place.cb:5:1
+  |
+5 | blocking extern func pause() c.int
+  | ^^^^^^^^ `blocking` stands between `extern` and `func`
+  |
+help: write it there
+  |
+5 | extern blocking func pause() c.int
+  | ~~~~~~~~~~~~~~~
+
+error[E0101]: expected a declaration, found identifier `blocking`
+  at fail/extern_blocking_in_another_place.cb:9:1
+  |
+9 | blocking func sleep(seconds c.uint) c.uint
+  | ^^^^^^^^ `blocking` stands between `extern` and `func`
+  |
+help: write it there
+  |
+9 | extern blocking func sleep(seconds c.uint) c.uint
+  | ++++++
+
+error[E0101]: expected `func` or `blocking`, found identifier `bloking`
+  at fail/extern_blocking_in_another_place.cb:13:8
+   |
+13 | extern bloking func getpid() c.int
+   |        ^^^^^^^ between `extern` and `func` stands `blocking`, or nothing
+   |
+help: write `blocking`
+   |
+13 | extern blocking func getpid() c.int
+   |           +
+
+error[E0101]: expected `func` or `blocking`, found identifier `static`
+  at fail/extern_blocking_in_another_place.cb:17:8
+   |
+17 | extern static func getuid() c.uint
+   |        ^^^^^^ between `extern` and `func` stands `blocking`, or nothing
+   |
+help: take `static` away: `extern func` declares a function of C, and `extern blocking func` one that may wait for long
+
+error[E0101]: expected `(`, found identifier `wait`
+  at fail/extern_blocking_in_another_place.cb:21:22
+   |
+21 | extern func blocking wait(status unsafe.Ptr[c.int]) c.int
+   |                      ^^^^ `blocking` stands before `func`
+   |
+help: write `blocking` between `extern` and `func`
+   |
+21 | extern blocking func wait(status unsafe.Ptr[c.int]) c.int
+   |        ~~~~~~~~~~~~~
+
+error[E0101]: a function of C named `select` needs another name in comeback
+  at fail/extern_blocking_in_another_place.cb:23:22
+   |
+23 | extern blocking func select(n c.int, ...) c.int
+   | ~~~~~~ `extern` declares a function under the name it has in C
+   |                      ^^^^^^ `select` is a keyword of comeback
+   |
+note: the directive `//cb:symbol select`, on the line above, says which function of C is meant; the name in the declaration is then free
+help: name the function of C in a directive, and give the function another name
+   |
+23 | //cb:symbol select
+   | ~~~~~~~~~~~~~~~~~~
+24 | extern blocking func cSelect(n c.int, ...) c.int
+   | ~~~~~~~~~~~~~~~~~~~~~~~
+
+cb: found 6 errors; run `cb explain E0101` to read more about the first

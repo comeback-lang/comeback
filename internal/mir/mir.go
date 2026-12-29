@@ -382,6 +382,9 @@ type Func struct {
 	// directive `//cb:support`. ThroughPointer is no symbol: such a function calls the
 	// function of C whose address is its first parameter, with the others.
 	Extern string
+	// Blocking is set, with Extern, for a function declared `extern blocking func`. While C has the call,
+	// another thread runs the other goroutines.
+	Blocking bool
 	// Called is set for a function declared `extern func` with a body, which C calls: its parameters and
 	// its result are values that C has. The program calls it like any other function, and an RvCode of it
 	// is the address that C calls it by. A panic never leaves it on the way to C, see Panics. Symbol is the

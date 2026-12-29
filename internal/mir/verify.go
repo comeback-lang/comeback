@@ -649,6 +649,9 @@ func (v *verifier) extern() {
 			}
 		}
 	}
+	if v.f.Blocking && (v.f.Extern == "" || v.f.Extern == ThroughPointer) {
+		v.fail("a function that waits in C and names none of its functions")
+	}
 	if v.f.Extern == "" {
 		if calls > 0 {
 			v.fail("a call of a function of C in a function that is not declared for one")

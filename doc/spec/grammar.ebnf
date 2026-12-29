@@ -198,12 +198,14 @@ ExpressionList = Expression { "," Expression } .
 
 //
 // A function or a method declared with "unsafe" may be called only inside an unsafe
-// block. An "extern" declaration names a function that is written in C: its name is the
-// symbol of that function, and it has no body.
+// block. An "extern" declaration without a body names a function that is written in C: its
+// name is the symbol of that function. "blocking" says that the function may wait for long;
+// it stands before no function with a body. One with a body is written in comeback, and is
+// called by C.
 
 FunctionDecl = [ "unsafe" ] "func" identifier [ TypeParameters ] Signature Block .
 MethodDecl   = [ "unsafe" ] "func" Receiver identifier [ TypeParameters ] Signature Block .
-ExternDecl   = "extern" "func" identifier Signature [ Block ] .
+ExternDecl   = "extern" [ "blocking" ] "func" identifier Signature [ Block ] .
 Receiver     = "(" [ identifier [ Mode ] ] Type ")" .
 Mode         = "inout" [ "var" ] | "sink" .
 

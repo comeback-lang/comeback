@@ -1,0 +1,9 @@
+package main
+
+import "c"
+
+extern blocking pause() c.int
+
+func main() {
+	unsafe { pause() }
+}

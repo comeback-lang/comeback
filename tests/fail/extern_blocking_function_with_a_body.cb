@@ -1,0 +1,17 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func qsort(base unsafe.Pointer, n c.size_t, size c.size_t, order c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int])
+
+extern blocking func smaller(a unsafe.Pointer, b unsafe.Pointer) c.int {
+	unsafe { return *unsafe.Ptr[c.int](a) - *unsafe.Ptr[c.int](b) }
+}
+
+func main() {
+	xs := []c.int{3, 1, 2}
+	unsafe { qsort(unsafe.SliceData(&xs), 3, 4, smaller) }
+}

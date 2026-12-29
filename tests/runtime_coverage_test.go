@@ -129,6 +129,13 @@ var runtimeRules = []bodyRule{
 		onlyAccepts: "no form of a program is refused for it; TestPinnedGoroutines holds programs to the number of threads that they may have",
 	},
 	{
+		section: goWhere, rule: "While a function of C runs that is declared `extern blocking func`, another thread takes the place of its own among those that run goroutines, at once where a goroutine waits. The number of the last error is that of the call, on whichever thread it was. With `CB_SEED` it is a call as any other",
+		accepts: []use{
+			{"go_blocking_functions", "extern blocking func waits(milliseconds c.int, fails c.int) c.int"}, {"go_blocking_functions", "if waits(1, c.int(i+1)) != -1 || int(c.Errno()) != i+1 {"}, {"go_blocking_functions", "questions <- int(n)"},
+		},
+		onlyAccepts: "no form of a program is refused for it; TestThreadsWithC has functions of C that wait for each other",
+	},
+	{
 		section: goWhere, rule: "A goroutine that runs a function which C has called stays on its thread until that has returned to C, also where it waits. What it pins and lets go of there counts for the program, and changes nothing about that",
 		accepts:     []use{{"go_called_functions_wait_for_each_other", "p.to <- (<-p.from or { -1 }) + 1"}, {"go_called_function_and_its_pins", "if n == 3 {"}},
 		onlyAccepts: "no form of a program is refused for it",

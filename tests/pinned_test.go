@@ -315,6 +315,197 @@ int heldBack(void) {
 	return sigismember(&set, SIGUSR1);
 }
 `, [][]string{{}, {"-O"}, {"-O", "--sanitize=runtime"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=4"}, {"CB_PROCS=2", "CB_SLICE=1000000"}}, 0, "0 200\n", ``},
+	// A handler holds its signal back until it ends, and the function that waits goes on only then. A thread that is
+	// made meanwhile does not begin as the one in the handler is.
+	{"a handler in a function that may wait", `package main
+
+import (
+	"c"
+	"runtime"
+	"sync"
+	"sync/atomic"
+)
+
+extern func arm(f c.Func[func()])
+extern blocking func fire()
+extern func heldBack() c.int
+
+var hits, threads, changed atomic.Int64
+
+extern func hit() { hits.Add(1) }
+
+// ends has a thread of its own, which ends with it. So others are made all the time.
+func ends() {
+	runtime.Pin()
+	threads.Add(1)
+	unsafe {
+		if heldBack() != 0 {
+			changed.Add(1)
+		}
+	}
+}
+
+func main() {
+	unsafe { arm(hit) }
+	wg := shared(sync.WaitGroup{})
+	for range 8 {
+		wg.Go(func() {
+			for range 100 {
+				inner := shared(sync.WaitGroup{})
+				for range 2 {
+					inner.Go(func() { ends() })
+				}
+				unsafe { fire() }
+				inner.Wait()
+			}
+		})
+	}
+	wg.Wait()
+	println(hits.Load(), threads.Load(), changed.Load())
+}
+`, `#include <pthread.h>
+#include <signal.h>
+#include <string.h>
+
+static void (*given)(void);
+
+static void ran(int number) { given(); }
+
+void arm(void (*f)(void)) {
+	struct sigaction a;
+	memset(&a, 0, sizeof a);
+	given = f;
+	a.sa_handler = ran;
+	sigaction(SIGUSR1, &a, 0);
+}
+
+void fire(void) { raise(SIGUSR1); }
+
+int heldBack(void) {
+	sigset_t set;
+	pthread_sigmask(SIG_BLOCK, 0, &set);
+	return sigismember(&set, SIGUSR1);
+}
+`, [][]string{{}, {"-O"}, {"-O", "--sanitize=runtime"}, {"-O", "--sanitize=thread"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4"}}, 0, "800 1600 0\n", ``},
+	// Most of these signals come while the runtime is on its way into C or back from there. Each worker is counted
+	// once all the same, and none is left out while a handler gives the turn away. The thread sanitizer is not for
+	// this one: it hands signals on later, where the thread may already wait for work.
+	{"signals on the way into a function that may wait", `package main
+
+import (
+	"c"
+	"runtime"
+	"sync"
+	"sync/atomic"
+)
+
+extern func arm(f c.Func[func()])
+extern func disarm()
+extern blocking func nothing()
+extern func works(microseconds c.int)
+extern func most() c.int
+
+var hits atomic.Int64
+var over atomic.Bool
+
+extern func hit() {
+	if hits.Add(1)%16 == 0 {
+		runtime.Yield()
+	}
+}
+
+// atATime returns how many goroutines have computed at a time.
+func atATime() c.int {
+	wg := shared(sync.WaitGroup{})
+	for range 20 {
+		wg.Go(func() {
+			for range 20 {
+				unsafe { works(50) }
+				runtime.Yield()
+			}
+		})
+	}
+	wg.Wait()
+	unsafe { return most() }
+}
+
+func main() {
+	runtime.Pin() // the signals are for this thread
+	wg := shared(sync.WaitGroup{})
+	for range 4 {
+		wg.Go(func() {
+			for !over.Load() {
+				unsafe { works(5) }
+				runtime.Yield()
+			}
+		})
+	}
+	unsafe { arm(hit) }
+	for hits.Load() < 3000 {
+		unsafe { nothing() }
+	}
+	unsafe { disarm() }
+	over.Store(true)
+	wg.Wait()
+	unsafe { _ = most() }
+	println(atATime(), "at a time")
+}
+`, `#include <pthread.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <string.h>
+#include <time.h>
+
+static void (*given)(void);
+static pthread_t main_thread, sender;
+static atomic_int over, now, seen;
+
+static void spins(int microseconds) {
+	struct timespec a, b;
+	clock_gettime(CLOCK_MONOTONIC, &a);
+	do clock_gettime(CLOCK_MONOTONIC, &b);
+	while ((b.tv_sec - a.tv_sec) * 1000000 + (b.tv_nsec - a.tv_nsec) / 1000 < microseconds);
+}
+
+static void ran(int number) { given(); }
+
+static void *sends(void *none) {
+	while (!atomic_load(&over)) {
+		pthread_kill(main_thread, SIGUSR1);
+		spins(5);
+	}
+	return none;
+}
+
+void arm(void (*f)(void)) {
+	struct sigaction a;
+	memset(&a, 0, sizeof a);
+	given = f;
+	a.sa_handler = ran;
+	a.sa_flags = SA_RESTART;
+	sigaction(SIGUSR1, &a, 0);
+	main_thread = pthread_self();
+	pthread_create(&sender, 0, sends, 0);
+}
+
+// disarm lets the last signal come before it returns: it is not to meet a thread that waits for work.
+void disarm(void) {
+	atomic_store(&over, 1);
+	pthread_join(sender, 0);
+	signal(SIGUSR1, SIG_IGN);
+}
+
+void nothing(void) {}
+
+void works(int microseconds) {
+	int n = atomic_fetch_add(&now, 1) + 1, m = atomic_load(&seen);
+	while (n > m && !atomic_compare_exchange_weak(&seen, &m, n)) {}
+	spins(microseconds);
+	atomic_fetch_sub(&now, 1);
+}
+
+int most(void) { return atomic_exchange(&seen, 0); }
+`, [][]string{{}, {"-O"}, {"-O", "--sanitize=address"}}, []threading{{"CB_PROCS=1", "CB_SLICE=1000000"}}, 0, "1 at a time\n", ``},
 	// The stack on which a thread hears of a fault was that of a goroutine before.
 	{"an overflow on a thread that came later", `package main
 
@@ -360,6 +551,226 @@ func main() {
 	return deep(n + 1) + room[(n * 7) % 2000];
 }
 `, [][]string{{}, {"-O"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4"}}, 2, "", `fatal error: stack overflow: a goroutine may use 1 MB of stack\n(?:.*\n)*`},
+	// No place is there for all, so each has to leave its own to another one, and no monitor helps.
+	{"functions that wait for each other", `package main
+
+import (
+	"c"
+	"sync"
+)
+
+extern blocking func meet(n c.int) c.int
+
+func main() {
+	wg := shared(sync.WaitGroup{})
+	for range 20 {
+		wg.Go(func() {
+			for range 50 {
+				unsafe { meet(20) }
+			}
+		})
+	}
+	wg.Wait()
+	println("all have met")
+}
+`, `#include <pthread.h>
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t all = PTHREAD_COND_INITIALIZER;
+static int here, rounds;
+
+int meet(int n) {
+	pthread_mutex_lock(&lock);
+	int round = rounds;
+	if (++here == n) {
+		here = 0;
+		rounds++;
+		pthread_cond_broadcast(&all);
+	}
+	while (round == rounds) pthread_cond_wait(&all, &lock);
+	pthread_mutex_unlock(&lock);
+	return round;
+}
+`, [][]string{{}, {"-O"}, {"-O", "--sanitize=thread"}, {"--sanitize=address"}}, []threading{{"CB_PROCS=1", "CB_SLICE=0"}, {"CB_PROCS=2", "CB_SLICE=0"}, {"CB_PROCS=8", "CB_SLICE=0"}, {"CB_PROCS=3", "CB_SLICE=40"}}, 0, "all have met\n", ``},
+	// Who is made ready after the function began to wait finds that place too. main waits in C, for what the
+	// goroutine does that it has woken before, and which waits for one more.
+	// The first goroutine has no worker until it starts another one, and does so out of the function that waits.
+	{"the first one is started out of a function that waits", `package main
+
+import "c"
+
+extern blocking func loops(round c.Func[func(c.int) c.int], rounds c.int) c.int
+extern func rings()
+
+var asked = make(chan int, 100)
+
+extern func round(n c.int) c.int {
+	if n == 0 {
+		go func() {
+			for range asked {
+				unsafe { rings() }
+			}
+		}()
+	}
+	asked <- 1
+	return 1
+}
+
+func main() {
+	unsafe { println(loops(round, 50)) }
+}
+`, `#include <pthread.h>
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t rung = PTHREAD_COND_INITIALIZER;
+static int count;
+
+void rings(void) {
+	pthread_mutex_lock(&lock);
+	count++;
+	pthread_cond_signal(&rung);
+	pthread_mutex_unlock(&lock);
+}
+
+// Calls the program, and waits until a goroutine has rung as often.
+int loops(int (*round)(int), int rounds) {
+	int sum = 0;
+	for (int i = 0; i < rounds; i++) {
+		sum += round(i);
+		pthread_mutex_lock(&lock);
+		while (count <= i) pthread_cond_wait(&rung, &lock);
+		pthread_mutex_unlock(&lock);
+	}
+	return sum;
+}
+`, [][]string{{}, {"-O"}, {"-O", "--sanitize=thread"}}, []threading{{"CB_PROCS=1", "CB_SLICE=0"}, {"CB_PROCS=2", "CB_SLICE=0"}, {"CB_PROCS=1"}}, 0, "50\n", ``},
+	// Each has waited in C, and then computes for long: no more of them do so at a time than there are places, once
+	// the monitor has asked for their turns.
+	{"no more compute at a time than there are places", `package main
+
+import (
+	"c"
+	"sync"
+)
+
+extern blocking func usleep(microseconds c.uint) c.int
+
+//cb:symbol usleep
+extern func holds(microseconds c.uint) c.int
+
+extern func works(late c.int)
+extern func most() c.int
+extern func held() c.int
+
+func step(late c.int) {
+	unsafe { works(late) }
+}
+
+// run returns how many computed at a time, and how many of them the system held up for almost a turn, on a machine
+// that has much else to do: another one runs in the place of such a one with good reason.
+func run(blocks bool) (int, int) {
+	wg := shared(sync.WaitGroup{})
+	for range 12 {
+		wg.Go(func() {
+			unsafe {
+				if blocks {
+					usleep(50000)
+				} else {
+					holds(50000)
+				}
+			}
+			for i := range 200 {
+				step(c.int(i / 150))
+			}
+		})
+	}
+	wg.Wait()
+	unsafe { return int(most()), int(held()) }
+}
+
+func main() {
+	for _, blocks := range []bool{true, false} {
+		n, late := run(blocks)
+		for range 2 {
+			if n <= 3 || late == 0 {
+				break
+			}
+			n, late = run(blocks)
+		}
+		if n > 3 && late == 0 {
+			println(n, "at a time")
+		}
+	}
+	println("done")
+}
+`, `#include <stdatomic.h>
+#include <time.h>
+
+static atomic_int now, seen, waited;
+
+static long timeOf(clockid_t clock) {
+	struct timespec t;
+	clock_gettime(clock, &t);
+	return t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+
+// Computes for a millisecond, and counts how many do so at a time.
+void works(int late) {
+	int n = atomic_fetch_add(&now, 1) + 1, m = atomic_load(&seen);
+	while (late && n > m && !atomic_compare_exchange_weak(&seen, &m, n)) {}
+	long began = timeOf(CLOCK_MONOTONIC);
+	for (long from = timeOf(CLOCK_THREAD_CPUTIME_ID); timeOf(CLOCK_THREAD_CPUTIME_ID) - from < 1000;) {}
+	if (timeOf(CLOCK_MONOTONIC) - began > 9000) atomic_fetch_add(&waited, 1);
+	atomic_fetch_sub(&now, 1);
+}
+
+int most(void) { return atomic_exchange(&seen, 0); }
+int held(void) { return atomic_exchange(&waited, 0); }
+`, [][]string{{"-O"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}}, 0, "done\n", ``},
+	{"one is made ready while another one waits in C", `package main
+
+extern func let()
+extern blocking func until(n int32)
+
+func main() {
+	a, b := make(chan int), make(chan int)
+	go func() {
+		for v := range a {
+			b <- v
+		}
+		close(b)
+	}()
+	go func() {
+		for range b {
+			unsafe { let() }
+		}
+	}()
+	for i := range 200 {
+		a <- i
+		unsafe { until(int32(i + 1)) }
+	}
+	close(a)
+	println("done")
+}
+`, `#include <pthread.h>
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t more = PTHREAD_COND_INITIALIZER;
+static int now;
+
+void let(void) {
+	pthread_mutex_lock(&lock);
+	now++;
+	pthread_cond_signal(&more);
+	pthread_mutex_unlock(&lock);
+}
+
+void until(int n) {
+	pthread_mutex_lock(&lock);
+	while (now < n) pthread_cond_wait(&more, &lock);
+	pthread_mutex_unlock(&lock);
+}
+`, [][]string{{}, {"-O"}, {"-O", "--sanitize=thread"}, {"--sanitize=address"}}, []threading{{"CB_PROCS=1", "CB_SLICE=0"}, {"CB_PROCS=2", "CB_SLICE=0"}, {"CB_PROCS=4", "CB_SLICE=0"}, {"CB_PROCS=2", "CB_SLICE=40"}}, 0, "done\n", ``},
 	// The thread of the goroutine has nothing to do, so no other one is needed for it.
 	// The number of the last error belongs to the thread, and a goroutine that calls such a function through its
 	// address may be on another one each time.
@@ -625,7 +1036,7 @@ func TestThreadsWithC(t *testing.T) {
 }
 
 // crowded has goroutines that compute, each in calls that take far less than a turn, beside others that need a thread of
-// their own again and again. It prints how many compute at a time.
+// their own again and again. It prints how many compute at a time, and for how many calls the system held one up.
 const crowded = `package main
 
 import (
@@ -636,25 +1047,26 @@ import (
 
 extern func works(microseconds c.int)
 extern func most() c.int
+extern func late() c.int
 
 // Each call of a function of comeback is a place where a goroutine may be asked for its turn.
-func works300() {
-	unsafe { works(300) }
+func step() {
+	unsafe { works(700) }
 }
 
 func main() {
 	wg := shared(sync.WaitGroup{})
-	for range 12 {
+	for range 4 {
 		wg.Go(func() {
-			for range 150 {
-				works300()
+			for range 200 {
+				step()
 			}
 		})
 	}
 	wg.Go(func() {
-		for range 60 {
+		for range 200 {
 			inner := shared(sync.WaitGroup{})
-			for range 6 {
+			for range 12 {
 				inner.Go(func() {
 					runtime.Pin()
 					ch := make(chan int)
@@ -667,7 +1079,7 @@ func main() {
 		}
 	})
 	wg.Wait()
-	unsafe { println(most()) }
+	unsafe { println(most(), late()) }
 }
 `
 
@@ -683,11 +1095,11 @@ func TestThreadsAskedForMakeNoTurnShorter(t *testing.T) {
 	for name, text := range map[string]string{"cb.mod": "module example.com/app\ncb 0.1\n", "main.cb": crowded, "app.c": `#include <stdatomic.h>
 #include <time.h>
 
-static atomic_int now, seen;
+static atomic_int now, seen, held;
 
-static long used(void) {
+static long timeOf(clockid_t clock) {
 	struct timespec t;
-	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+	clock_gettime(clock, &t);
 	return t.tv_sec * 1000000 + t.tv_nsec / 1000;
 }
 
@@ -695,11 +1107,14 @@ static long used(void) {
 void works(int microseconds) {
 	int n = atomic_fetch_add(&now, 1) + 1, m = atomic_load(&seen);
 	while (n > m && !atomic_compare_exchange_weak(&seen, &m, n)) {}
-	for (long from = used(); used() - from < microseconds;) {}
+	long began = timeOf(CLOCK_MONOTONIC);
+	for (long from = timeOf(CLOCK_THREAD_CPUTIME_ID); timeOf(CLOCK_THREAD_CPUTIME_ID) - from < microseconds;) {}
+	if (timeOf(CLOCK_MONOTONIC) - began > microseconds + 3000) atomic_fetch_add(&held, 1);
 	atomic_fetch_sub(&now, 1);
 }
 
 int most(void) { return atomic_load(&seen); }
+int late(void) { return atomic_load(&held); }
 `} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
@@ -709,19 +1124,29 @@ int most(void) { return atomic_load(&seen); }
 	if program == "" {
 		return
 	}
-	// On a machine with much else to do a goroutine is held up in truth now and then, but hardly each time.
-	counts := []string{}
-	for range 6 {
+	// Where the machine has much else to do, the system holds a thread up now and then, and another one runs in its
+	// place with good reason. Such a run says nothing. One mistake in the measure shows in every second run.
+	runs, more := 0, []string{}
+	for tries := 0; tries < 60 && runs < 12 && (runs < 6 || len(more) > 0); tries++ {
 		res, err := inThreads(program, threading{"CB_PROCS=1"})
 		if err != nil || res.Exit != 0 {
 			t.Fatalf("%v: status %d, and the output is\n%s%s", err, res.Exit, res.Stdout, res.Stderr)
 		}
-		if res.Stdout == "1\n" {
-			return
+		most, late, _ := strings.Cut(strings.TrimSpace(res.Stdout), " ")
+		if late != "0" {
+			continue
 		}
-		counts = append(counts, strings.TrimSpace(res.Stdout))
+		runs++
+		if most != "1" {
+			more = append(more, most)
+		}
 	}
-	t.Errorf("with one place, so many goroutines computed at a time, run after run: %s", strings.Join(counts, " "))
+	if len(more) > 2 {
+		t.Errorf("with one place, so many goroutines computed at a time in %d of %d runs: %s", len(more), runs, strings.Join(more, " "))
+	}
+	if runs < 6 {
+		t.Logf("the machine has too much else to do: only %d runs in which it held no thread up", runs)
+	}
 }
 
 // burst has many goroutines pinned at a time, and then none for as long as main takes.

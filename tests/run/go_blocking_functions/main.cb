@@ -1,0 +1,86 @@
+package main
+
+// A function of C that may wait for long is declared `extern blocking func`. Its thread is C's until it
+// returns, and the other goroutines run on another one. The number of the last error is that of this
+// very call, and C may call the program out of such a function: that one may wait for a goroutine too.
+
+import (
+	"c"
+	"sync"
+)
+
+extern blocking func waits(milliseconds c.int, fails c.int) c.int
+extern blocking func asks(answer c.Func[func(c.int) c.int], n c.int) c.int
+
+var questions = make(chan int)
+var answers = make(chan int, 8)
+
+// answer is called by C while the program waits in asks.
+extern func answer(n c.int) c.int {
+	questions <- int(n)
+	return c.int(<-answers or { -1 })
+}
+
+type Device struct{ id int }
+
+type Fault struct{ number int }
+
+// read is a method around such a function, which is what a program shows of it.
+func (d Device) read() int ! Fault {
+	unsafe {
+		if waits(1, c.int(d.id)) < 0 {
+			return Fault{int(c.Errno())}
+		}
+	}
+	return d.id
+}
+
+func closes(done chan int) {
+	unsafe { defer waits(1, 0) }
+	done <- 1
+}
+
+func main() {
+	wg := shared(sync.WaitGroup{})
+	wg.Go(func() {
+		for n := range questions {
+			answers <- 2 * n
+		}
+	})
+
+	// Each fails with a number of its own, on whichever thread it was.
+	wrong := make(chan int, 30)
+	for i := range 30 {
+		go func() {
+			bad := 0
+			for range 5 {
+				unsafe {
+					if waits(1, c.int(i+1)) != -1 || int(c.Errno()) != i+1 {
+						bad++
+					}
+				}
+			}
+			wrong <- bad
+		}()
+	}
+	sum := 0
+	for range 30 {
+		sum += <-wrong or { 1000 }
+	}
+	println("wrong", sum)
+
+	unsafe { println("asked", asks(answer, 100), c.Errno()) }
+
+	println("device", Device{0}.read() or { -1 })
+	n := Device{5}.read() or err {
+		println("fails with", err.number)
+		-1
+	}
+	println("device", n)
+
+	done := make(chan int, 1)
+	closes(done)
+	println("closed", <-done or { 0 })
+	close(questions)
+	wg.Wait()
+}

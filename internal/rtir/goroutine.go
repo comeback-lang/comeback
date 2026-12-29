@@ -42,7 +42,7 @@ entry:
 func routineGroup(on target.Target) Group {
 	g := Group{
 		Name:     "routine",
-		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after", "cb.go.ready"},
+		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.inorder", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after", "cb.go.ready"},
 		Declares: []string{"ptr @llvm.frameaddress.p0(i32)", ErrnoFunction(on)},
 
 		Unwatched: true,
@@ -236,6 +236,12 @@ entry:
 define internal void @cb.go.pause() alwaysinline {
 entry:
   call void asm sideeffect "` + switchingOn(on).pause + `", ""()
+  ret void
+}
+
+define internal void @cb.go.inorder() alwaysinline {
+entry:
+  call void asm sideeffect "", "~{memory}"()
   ret void
 }
 ` + futex

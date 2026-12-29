@@ -1,0 +1,22 @@
+package main
+
+// A header does not say which functions may wait. A program that knows it of one declares it once more, and is
+// held to what the header says of it.
+
+import (
+	"c"
+	"unsafe"
+
+	line "line.h"
+)
+
+extern blocking func line_wait(l unsafe.Ptr[line.struct_line], most c.int) c.int
+
+func main() {
+	l := line.struct_line{}
+	unsafe {
+		println(line_wait(unsafe.Addr(&l), 3))
+		println(line.line_wait(unsafe.Addr(&l), 4))
+	}
+	println(l.number, l.sum)
+}

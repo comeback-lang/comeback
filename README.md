@@ -163,9 +163,8 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 Not there yet: a standard library, of which only the packages `iter`, `arena`, `sync` and
 `sync/atomic` are here, the packages of other modules, timers and the network. Smaller limits
 of this version: a `clear`, `delete`, `copy`, `pop` or `swap` that is deferred, or started
-with `go`, has to be wrapped in a function literal, and a function of C is not declared
-`extern blocking` yet. `print` and `println` write no member of a closed enum, whose name
-`fmt` will write: `println(int(s))` writes its number.
+with `go`, has to be wrapped in a function literal. `print` and `println` write no member of
+a closed enum, whose name `fmt` will write: `println(int(s))` writes its number.
 
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken
@@ -214,8 +213,9 @@ A program with goroutines runs them on as many threads as it may use processors.
 environment variable `CB_PROCS` to run it on another number of threads. With `CB_SEED=n`, one
 thread runs them in an order that the number `n` decides, the same in every run, so a mistake that
 shows only in some orders can be looked for and repeated. A goroutine that is pinned to its thread
-with `runtime.Pin`, or that keeps one for long, has another thread take its place for the rest:
-`CB_THREADS` sets how many more there may be so, up to 10,000.
+with `runtime.Pin`, or that is in a function of C for long, has another thread take its place for the rest:
+`CB_THREADS` sets how many more there may be so, up to 10,000. Where all of them wait in C, the other
+goroutines wait too until one comes back.
 
 ## Building
 

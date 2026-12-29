@@ -1,0 +1,26 @@
+package main
+
+import "c"
+
+blocking extern func pause() c.int
+
+const one = 1
+
+blocking func sleep(seconds c.uint) c.uint
+
+const two = 2
+
+extern bloking func getpid() c.int
+
+const three = 3
+
+extern static func getuid() c.uint
+
+const four = 4
+
+extern func blocking wait(status unsafe.Ptr[c.int]) c.int
+
+extern blocking func select(n c.int, ...) c.int
+
+func main() {
+}

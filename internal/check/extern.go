@@ -790,6 +790,10 @@ func (c *checker) externSymbol(fi int32) {
 		}
 		d.Notes = []string{"a symbol is one function for the linker, wherever the program declares it; " + what + " differs"}
 		d.Help = []string{"clang read the header `" + header.Header + "`, so its declaration is the one to go by: call `" + header.Name + "." + name + "`, and take the other declaration out"}
+		if f.Blocking || other.Blocking {
+			// A header does not say that a function may wait, so the program needs its own declaration.
+			d.Help = []string{"clang read the header `" + header.Header + "`, so its declaration is the one to go by: give the one with `blocking` the same types"}
+		}
 	}
 	c.report(d)
 }

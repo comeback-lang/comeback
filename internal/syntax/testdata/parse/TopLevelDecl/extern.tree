@@ -9,16 +9,34 @@ File package=main
           type: Selector
             operand: Ident unsafe
             name: Ident Pointer
+  FuncDecl extern blocking
+    name: Ident read
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident fd
+          type: Selector
+            operand: Ident c
+            name: Ident int
+        Param
+          names:
+            Ident buf
+          type: Selector
+            operand: Ident unsafe
+            name: Ident Pointer
+        Param
+          names:
+            Ident n
+          type: Selector
+            operand: Ident c
+            name: Ident size_t
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident ssize_t
   FuncDecl
     name: Ident main
     signature: Signature
     body: Block
-
-error[E0199]: `extern blocking` functions are not supported yet
-  at TopLevelDecl/extern.cb:5:1
-  |
-5 | extern blocking func read(fd c.int, buf unsafe.Pointer, n c.size_t) c.ssize_t
-  | ^^^^^^^^^^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: until goroutines arrive, declare the function with `extern func`: a call that blocks holds the one thread the program has either way

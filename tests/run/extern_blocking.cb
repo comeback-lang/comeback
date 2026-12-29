@@ -1,0 +1,30 @@
+// A function of C that may wait is declared `extern blocking func`, and is called as every other one. In a
+// program that starts no goroutine there is nobody to go on meanwhile, and the call costs nothing more.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern blocking func usleep(microseconds uint32) c.int
+extern blocking func write(fd c.int, p unsafe.Ptr[byte], n c.size_t) c.ssize_t
+
+//cb:symbol strlen
+extern blocking func lengthOf(s unsafe.Ptr[c.char]) c.size_t
+
+func main() {
+	text := []byte("written by C\n")
+	unsafe {
+		defer usleep(10)
+		println("waited", usleep(100))
+		n := write(1, unsafe.SliceData(&text), c.size_t(len(text)))
+		println(n)
+		s := c.NewText("four") or { return }
+		println(lengthOf(s.Ptr()))
+
+		// Its address is one as that of any function of C. Who calls through it waits as in any other.
+		f := usleep
+		println("through its address", f(100))
+	}
+}

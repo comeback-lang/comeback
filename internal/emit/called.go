@@ -98,8 +98,9 @@ func (e *emitter) border(at int32, awaits int32) string {
 	e.m.Declare(function)
 	where := e.def("call " + function + " nounwind willreturn memory(none)")
 	number := e.def("load i32, ptr " + where + ", !nosanitize !{}")
+	stays := ""
 	if e.on.Threads {
-		stays := e.slot("i8")
+		stays = e.slot("i8")
 		e.line("call void " + e.runtime("comesFromC") + "(ptr " + stays + ")")
 		astray, on := e.label("astray"), e.label("on")
 		e.line("br i1 " + e.def("icmp eq i8 "+e.def("load i8, ptr "+stays)+", 0") + ", label %" + astray + ", label %" + on)
@@ -176,7 +177,7 @@ func (e *emitter) border(at int32, awaits int32) string {
 		})
 	}
 	if e.on.Threads {
-		e.line("call void " + e.runtime("goesToC") + "()")
+		e.line("call void " + e.runtime("goesToC") + "(i8 " + e.def("load i8, ptr "+stays) + ")")
 	}
 	e.line("store i32 " + number + ", ptr " + where + ", !nosanitize !{}")
 	if slot == "" {

@@ -143,14 +143,27 @@ func promoted(c types.CValue) types.CValue {
 	return c
 }
 
-// extern emits the one statement of a function declared with `extern`: the call of the
-// function of C it names. The parameters of the function are the arguments, each as C
+// extern emits the one statement of a function declared with `extern`. Around the call of a function
+// of C that may wait there, the scheduler is told of it, so that another thread runs the other
+// goroutines. A program that starts none has no scheduler.
+func (e *emitter) extern(s mir.Stmt) {
+	waits := e.f.Blocking && e.on.Threads
+	if waits {
+		e.line("call void " + e.runtime("waitsInC") + "()")
+	}
+	e.callOfC(s)
+	if waits {
+		e.line("call void " + e.runtime("backFromC") + "()")
+	}
+}
+
+// callOfC emits the call of the function of C that the function being emitted names. The parameters of the function are the arguments, each as C
 // takes it, and what C returns is stored in the destination.
 //
 // The call is a plain call of C: nothing of comeback's own way to call is in it. A function
 // that calls through a pointer has the address of the function of C in its first parameter,
 // and the call itself says that nothing unwinds out of it.
-func (e *emitter) extern(s mir.Stmt) {
+func (e *emitter) callOfC(s mir.Stmt) {
 	if number, is := e.onlyInC[e.index]; is {
 		e.throughC(s, number)
 		return

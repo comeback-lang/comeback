@@ -138,6 +138,30 @@ func TestClassifyEnum(t *testing.T) {
 	}
 }
 
+// `extern` and `blocking` are keywords in front of a declaration of a function of C, and names everywhere else.
+func TestClassifyWordsOfExtern(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"package c\n\nextern func f()\n", "extern keyword.contextual"},
+		{"package c\n\nextern blocking func f()\n", "extern keyword.contextual, blocking keyword.contextual"},
+		{"package c\n\ntype extern int\n\nfunc blocking(x extern) {}\n", "extern name, blocking name, extern name"},
+	} {
+		file := source.New("c.cb", c.text)
+		toks, diags := Classify(file)
+		if len(diags) != 0 {
+			t.Errorf("%q was not accepted: %s", c.text, diags[0].Message)
+		}
+		got := []string{}
+		for _, tok := range toks[2:] {
+			if word := file.Slice(tok.Span); word == "extern" || word == "blocking" {
+				got = append(got, word+" "+tok.Class.String())
+			}
+		}
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%q: got %v, want %s", c.text, got, c.want)
+		}
+	}
+}
+
 // `mutating` and `once` are keywords in front of `func` in a type, where they are the
 // mark of the type, and names everywhere else.
 func TestClassifyWordsBeforeFunc(t *testing.T) {
@@ -175,7 +199,6 @@ func TestClassifyWordsBeforeFunc(t *testing.T) {
 // supported yet still get their class, beside the message.
 func TestClassifyUnsupported(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
-		{"package c\n\nextern blocking func f()\n", "extern keyword.contextual, blocking keyword.contextual"},
 		{"package c\n\nvar z = 2i\n", "2i number.imaginary"},
 	} {
 		file := source.New("c.cb", c.text)

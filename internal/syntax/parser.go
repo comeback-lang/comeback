@@ -816,6 +816,26 @@ func (p *parser) parseFile() FileRoot {
 				d.Primary.Span = p.peek().Span
 				d.Message = "expected `func` after `" + word + "`, found " + p.describe(p.peek())
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: p.peek().Span.Start, End: p.peek().Span.Start}, Replacement: "func ", Text: "write `func` before the name"}}
+			case p.isWord(tok, "blocking") && (p.isWord(p.peek(), "extern") || p.peek().Kind == Func):
+				// The word before the `extern` that it stands behind, or without it.
+				d.Primary.Text = "`blocking` stands between `extern` and `func`"
+				end := tok.Span.End
+				if p.peek().Kind != Func {
+					p.advance()
+					end = p.tok().Span.End
+				}
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: tok.Span.Start, End: end}, Replacement: "extern blocking", Text: "write it there"}}
+				p.advance() // the declaration is told of once
+			case p.isWord(tok, "extern") && p.peek().Kind == Ident && p.peekAt(2).Kind == Func:
+				p.advance()
+				word := p.file.Slice(p.tok().Span)
+				d = p.expected("`func` or `blocking`", "between `extern` and `func` stands `blocking`, or nothing")
+				if len(word) > 3 && word[:3] == "blo" {
+					d.Fixes = []diag.Fix{{Span: p.tok().Span, Replacement: "blocking", Text: "write `blocking`"}}
+				} else {
+					d.Help = []string{"take `" + word + "` away: `extern func` declares a function of C, and `extern blocking func` one that may wait for long"}
+				}
+				p.advance()
 			case tok.Kind == Ident && p.peek().Kind == Define:
 				name := p.file.Slice(tok.Span)
 				d.Help = []string{"`:=` declares a variable inside a function; at the top level write `var " + name + " = ...`"}

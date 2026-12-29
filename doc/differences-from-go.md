@@ -108,6 +108,12 @@ The features themselves are described, with programs, in the pages of the
 * A goroutine stays on its thread between `runtime.Pin()` and `runtime.Unpin()`, where Go has
   `LockOSThread` and `UnlockOSThread`. An `Unpin` that no `Pin` came before is a panic, so a mistake in
   one function does not undo what another one asked for.
+* A call of a function of C costs what it costs in C, and the scheduler does not hear of it. One that
+  may wait for long is declared `extern blocking func`: another thread runs the other goroutines from the
+  start then, and not only once the monitor finds that this one holds a thread up. That holds where the
+  function is called by its name. A value `f := read` does not know the word, and a call of `f` is as one of
+  a function that is declared without it. When the function returns, its goroutine goes on at once, so for a few
+  milliseconds more threads may compute than `CB_PROCS` says.
 * A goroutine that is started in an `init` function runs once `main` has started, so that it
   never sees a package variable that is still being set.
 * What the C library has gathered for standard output, from `printf` say, is written when the

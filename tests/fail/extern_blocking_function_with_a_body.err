@@ -1,0 +1,14 @@
+error[E1101]: `smaller` has a body, and is declared `blocking`
+  at fail/extern_blocking_function_with_a_body.cb:10:8
+   |
+10 | extern blocking func smaller(a unsafe.Pointer, b unsafe.Pointer) c.int {
+   |        ^^^^^^^^ this says that a function of C may wait when the program calls it
+   |                                                                        ~ with a body, `smaller` is a function of the program that C calls
+   |
+note: a function that C calls may wait for a channel or a lock as it is: another thread runs the other goroutines meanwhile
+help: leave `blocking` out
+   |
+10 | extern blocking func smaller(a unsafe.Pointer, b unsafe.Pointer) c.int {
+   |        --------
+
+cb: found 1 error; run `cb explain E1101` to read more about it

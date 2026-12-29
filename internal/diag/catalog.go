@@ -6706,7 +6706,7 @@ string or a slice with a lock, or keep it behind a raw pointer and exchange the 
 An integer type with a cleanup method is a move type, which an atomic operation would
 copy: keep the number in storage of its underlying type.
 `},
-	{BadExtern, "an extern function with a receiver, type parameters or arguments that say too much", `
+	{BadExtern, "an extern function with a receiver, type parameters or words that C has no use for", `
 extern func without a body declares a function that is written in C, so that comeback code
 can call it. The declaration gives the name the function has in C and the types it takes
 and returns there, and nothing else: a C function is no method, and it takes no type
@@ -6741,6 +6741,18 @@ It is no method and takes no type parameters either, since C knows of neither, a
 ..., because nothing would say what C passes there. What it needs beside its arguments
 comes to it as C has it: most functions of C that take the address of a function take an
 unsafe.Pointer with it, and pass that on.
+
+extern blocking func declares a function of C that may wait for long, for a file, another
+program or a lock of C. While it waits, another thread runs the other goroutines:
+
+    extern blocking func read(fd c.int, to unsafe.Pointer, n c.size_t) c.ssize_t
+
+That holds for a call by this name. A call through a value, as f(0, p, 8) after f := read,
+is one of a function without the word, and so is every call in a program that runs with
+CB_SEED: one thread runs all its goroutines, in an order that the seed decides.
+
+It is not written before a function with a body. One that C calls may wait for a channel or
+a lock as it is, and the other goroutines run meanwhile.
 `},
 	{ExternType, "a type that an extern signature cannot name", `
 An extern declaration says what a function of C takes and returns, and the compiler

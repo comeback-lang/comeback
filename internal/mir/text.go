@@ -132,6 +132,9 @@ func FuncText(p Program, f Func) string {
 	if f.Extern != "" {
 		b.WriteString("extern ")
 	}
+	if f.Blocking {
+		b.WriteString("blocking ")
+	}
 	if f.Called {
 		b.WriteString("called ")
 	}

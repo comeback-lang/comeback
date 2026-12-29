@@ -84,6 +84,8 @@ extern func sized(n c.int) c.int {
 	return c.int(sizes[int(n)])
 }
 
+extern blocking func pause() c.int
+
 type State enum {
 	Idle
 	Busy
@@ -108,6 +110,7 @@ func main() {
 	s := Idle
 	unsafe { *unsafe.Ptr[int](unsafe.Addr(&s)) = 7 }
 	println(name(s))
+	unsafe { pause() }
 	go println(name(s))
 	ch := make(chan []int, 2)
 	ch <- []int{len(ch), cap(ch)}

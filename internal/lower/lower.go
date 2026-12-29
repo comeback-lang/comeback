@@ -699,7 +699,7 @@ func (l *lowerer) extern(fi int32) {
 	if cf.Support != "" {
 		f.Extern = cf.Support
 	}
-	f.Unwinds, f.Dots = cf.Unwinds, cf.Dots
+	f.Unwinds, f.Dots, f.Blocking = cf.Unwinds, cf.Dots, cf.Blocking
 	// The blocks of the file say where its calls may stand, not what it holds.
 	f.UnsafeBlocks = []source.Span{}
 	dest := int32(len(f.Locals))

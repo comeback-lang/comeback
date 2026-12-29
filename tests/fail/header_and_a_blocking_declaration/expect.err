@@ -1,0 +1,14 @@
+error[E1105]: the C function `waits_for` is declared in two ways
+  at fail/header_and_a_blocking_declaration/main.cb:9:22
+  |
+9 | extern blocking func waits_for(n c.int, most c.int) c.int
+  |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits, an integer of 32 bits) and returns an integer of 32 bits
+  at cb:example.com/app/wait.h:5:13
+  |
+5 | extern func waits_for(n c.int, most c.short) c.int
+  |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ in package `wait` it takes (an integer of 32 bits, an integer of 16 bits with a sign) and returns an integer of 32 bits
+  |
+note: a symbol is one function for the linker, wherever the program declares it; parameter 2 differs
+help: clang read the header `wait.h`, so its declaration is the one to go by: give the one with `blocking` the same types
+
+cb: found 1 error; run `cb explain E1105` to read more about it

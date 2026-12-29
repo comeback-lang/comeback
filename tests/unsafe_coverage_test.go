@@ -224,9 +224,15 @@ var unsafeRules = []rule{
 	},
 	{
 		section: cFunctions,
-		rule:    "Decision 16: `extern func` declares a C function at package level, without a receiver and type parameters; `extern blocking func` waits for a later step of milestone 11",
+		rule:    "Decision 16: `extern func` declares a C function at package level, without a receiver and type parameters",
 		runs:    []use{{"extern_calls", "extern func abs(n c.int) c.int"}, {"extern_calls", "extern func free(p sink unsafe.Pointer)"}},
-		fails:   []string{"extern_function_with_receiver", "extern_blocking_function", "extern_named_as_keyword", "extern_parameter_named_twice"},
+		fails:   []string{"extern_function_with_receiver", "extern_named_as_keyword", "extern_parameter_named_twice"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Milestone 11: `extern blocking func` declares one that may wait. Its goroutine keeps the thread, and another one takes its place among those that run; a header does not say it, so the program declares such a function once more. One with a body is not declared so",
+		runs:    []use{{"extern_blocking", "extern blocking func usleep(microseconds uint32) c.int"}, {"extern_blocking", "defer usleep(10)"}, {"extern_blocking", "f := usleep"}, {"go_blocking_functions", "waits(1, c.int(i+1)) != -1 || int(c.Errno()) != i+1"}, {"go_blocking_functions", "asks(answer, 100)"}, {"header_function_that_may_wait", "extern blocking func line_wait(l unsafe.Ptr[line.struct_line], most c.int) c.int"}},
+		fails:   []string{"extern_blocking_without_func", "extern_blocking_function_with_a_body", "extern_blocking_in_another_place", "header_and_a_blocking_declaration"},
 	},
 	{
 		section: cFunctions,

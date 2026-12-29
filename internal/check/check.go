@@ -318,6 +318,8 @@ type Func struct {
 	// Name is its symbol there. It has a signature and no body, only an `unsafe`
 	// block may call it. As a value it is a `c.Func`.
 	Extern bool
+	// Blocking is set, with Extern, for one declared `extern blocking func`: a call of it may wait in C.
+	Blocking bool
 	// Called is set for a function declared `extern func` with a body: C calls it. For the program it is a
 	// function like any other, whose signature names types of C alone. As a value it is a `c.Func`.
 	Called bool

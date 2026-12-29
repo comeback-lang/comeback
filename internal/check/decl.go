@@ -70,7 +70,7 @@ func (c *checker) collect() []int32 {
 				name := c.tree.Name(decl.A)
 				fi := int32(len(c.info.Funcs))
 				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
-				f := Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern, Called: called}
+				f := Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern, Blocking: decl.Flag&syntax.FlagBlocking != 0, Called: called}
 				c.directed(&f, index)
 				c.info.Funcs = append(c.info.Funcs, f)
 				c.info.Ref[decl.A] = obj

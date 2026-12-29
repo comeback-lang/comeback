@@ -28,9 +28,8 @@
 // Forms the compiler does not compile yet. grammar.ebnf lists only what this version of
 // the compiler reads; it reports the other forms of the language as valid comeback that
 // it does not compile yet (E0199). They are read here too, so that a file that holds
-// one is colored as the language has it. Some are Go's, which the specification keeps
-// unchanged: goto and struct tags. One is comeback's own: extern blocking declarations. The comment above each such rule
-// says which.
+// one is colored as the language has it: goto and struct tags, which the specification
+// keeps as Go has them. The comment above each such rule says which.
 
 /* eslint-disable arrow-parens, camelcase, max-len */
 
@@ -290,9 +289,9 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // ExternDecl = "extern" "func" identifier Signature [ Block ] .
-    // A function of C, or with a body one that C calls: it has no receiver. comeback's extern
-    // blocking, which tells the scheduler that the call may block, is read too.
+    // ExternDecl = "extern" [ "blocking" ] "func" identifier Signature [ Block ] .
+    // A function of C, or with a body one that C calls: it has no receiver. One of C that is
+    // declared blocking may wait, and another thread runs the other goroutines meanwhile.
     extern_declaration: $ => seq(
       'extern',
       optional('blocking'),

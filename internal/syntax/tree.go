@@ -19,7 +19,8 @@ const (
 	// Declarations.
 	// A function or, with a receiver, a method. Flag: FlagUnsafe for `unsafe func`, which
 	// only an `unsafe` block may call; FlagExtern for `extern func`, a function of C,
-	// which has no body and no receiver.
+	// or with a body one that C calls, which has no receiver; FlagBlocking with it for
+	// `extern blocking func`.
 	NodeFuncDecl
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeSignature // Flag: FlagVariadic for one of C that ends in `...` alone; parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them; the `from` clause, when there is one
@@ -154,6 +155,7 @@ const (
 	FlagOnce     // a function type written `once func`
 	FlagSends    // a channel type written `chan<- T`
 	FlagReceives // a channel type written `<-chan T`
+	FlagBlocking // with FlagExtern: `extern blocking func`, a function of C that may wait
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
@@ -473,6 +475,7 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
 		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"}, {FlagMutating, "mutating"}, {FlagLoop, "loop"},
 		{FlagView, "view"}, {FlagOnce, "once"}, {FlagSends, "sends"}, {FlagReceives, "receives"},
+		{FlagBlocking, "blocking"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

@@ -1,0 +1,13 @@
+package main
+
+import (
+	"c"
+
+	wait "wait.h"
+)
+
+extern blocking func waits_for(n c.int, most c.int) c.int
+
+func main() {
+	unsafe { println(waits_for(1, 2), wait.waits_for(1, 2)) }
+}

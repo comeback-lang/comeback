@@ -34,6 +34,11 @@ const (
 	ready3                 // ready: takesPlace changes s.both, where it is still what was read
 	ready4                 // ready: resumes
 	lining                 // ready: putAll, for one that is pinned and finds no place
+	marking                // waitsInC: s.marks = 1
+	marked                 // waitsInC: w.inC = mayWait
+	inside                 // the function of C runs, or waits
+	back1                  // backFromC: w.inC = 0
+	back2                  // backFromC: s.holds - 1
 	ownQueue               // take
 	shared                 // takeShared
 	sharing                // takeShared: what came with the first is put into the own queue
@@ -59,6 +64,10 @@ const (
 	wake7                  // resumes: wake
 	wake8                  // resumes, without a thread: w.away = gone
 	wake9                  // sought: s.both - oneWorker
+	count1                 // countsOne: w.inC of one worker after the other
+	count2                 // countsOne: s.holds + 1
+	count3                 // countsOne: w.inC from mayWait to counted
+	count4                 // countsOne: s.holds - 1
 	fill1                  // takesPlace: s.both is read
 	fill2                  // takesPlace: s.holds is read
 	fill3                  // takesPlace: s.both + oneWorker, where it is still what was read
@@ -118,6 +127,12 @@ const (
 	isGoing
 )
 
+// What w.inC says, where it is not 0.
+const (
+	mayWait uint8 = 1 + iota
+	isCounted
+)
+
 const (
 	modelSlots      = 8 // workers that there can be, and the monitor behind them
 	modelGoroutines = 5
@@ -162,6 +177,7 @@ type modelWorker struct {
 	thread   bool // it has a thread
 	woken    bool
 	held     bool  // the monitor counts it as one that is held up
+	inC      uint8 // whether its goroutine is in a function of C that may wait
 	mine     uint8 // the goroutine that is pinned to it
 	ends     bool  // the pinned one has ended, and the thread ends with it
 	given    uint8 // the one that is on its way to a queue, or to its own worker
@@ -189,6 +205,7 @@ type modelState struct {
 	asleep    int8
 	searching int8
 	holds     int8
+	marks     bool // a goroutine was in a function of C that may wait
 	trying    bool
 	refuses   bool
 	threads   int8                   // how many there are
@@ -212,7 +229,9 @@ type sleepModel struct {
 	helps  bool // and it has just found the first one held up, which it is no more
 	// What each goroutine does: a number starts that goroutine, y gives the turn away, f computes
 	// for ever, h for a while, p waits until it is signalled, A signals goroutine 0, B goroutine 1 and so on, P
-	// pins it to its thread and U undoes that, and at the end of the text it ends.
+	// pins it to its thread and U undoes that, c calls a function of C that waits until the goroutine is
+	// signalled, x one that returns after a while, both declared as such that may wait. At the end of the
+	// text it ends.
 	program []string
 	mistake string
 }
@@ -363,6 +382,8 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 		}
 		switch op {
 		case 'h':
+		case 'c', 'x':
+			w.at = marking
 		case 'P':
 			s.pin[g], w.mine = uint8(k+1), w.runs
 		case 'U':
@@ -382,7 +403,8 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 			for i := range int(s.slots) {
 				waits += s.queue[i].size()
 			}
-			if waits > 0 {
+			// One that is asked since more run than are to leaves also where nobody waits.
+			if waits > 0 || m.tooMany(&s) {
 				w.before, w.runs, w.leaves, w.at = w.runs, 0, true, ownQueue
 				if w.mine != 0 {
 					w.at = settling
@@ -428,6 +450,34 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 		s.all.push(w.next)
 		w.next = 0
 		engage(running, false)
+
+	// A function of C that may wait keeps the worker, and another one takes its place.
+	case marking:
+		s.marks, w.at = true, marked
+	case marked:
+		if w.inC = mayWait; m.mistake == "the mark comes after the look" {
+			w.inC = 0
+		}
+		look(marked)
+		if m.mistake == "who waits in C does not look at the queues" {
+			w.from, w.at = 0, inside
+		}
+	case inside:
+		if g := w.runs - 1; m.program[g][s.step[g]-1] == 'c' {
+			if s.signals[g] == 0 {
+				return nil
+			}
+			s.signals[g]--
+		}
+		w.at = back1
+	case back1:
+		if w.at = running; w.inC == isCounted {
+			w.at = back2
+		}
+		w.inC = 0
+	case back2:
+		s.holds--
+		w.at = running
 
 	case ownQueue:
 		if !w.leaves && m.tooMany(&s) {
@@ -654,8 +704,13 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 		}
 	case wake3:
 		w.at = wake4
-		if w.count >= m.wanted(&s) || m.mistake == "a free place is filled by nobody" {
+		if m.mistake == "a free place is filled by nobody" {
 			engaged()
+		} else if w.count >= m.wanted(&s) {
+			if w.from, w.at = wake3, count1; !s.marks || m.mistake == "who finds no place does not look for one that waits in C" {
+				w.from = 0
+				engaged()
+			}
 		} else if !w.must && s.refuses {
 			w.from, w.at = wake3, bound
 		}
@@ -700,6 +755,30 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 		s.count--
 		w.i++
 		w.at = wake5
+
+	case count1:
+		switch {
+		case int8(w.i) >= s.slots:
+			m.counts(&s, w, false)
+		case s.workers[w.i].inC == mayWait:
+			w.at = count2
+		default:
+			w.i++
+		}
+	case count2:
+		s.holds++
+		w.at = count3
+	case count3:
+		if s.workers[w.i].inC != mayWait {
+			w.at = count4
+			break
+		}
+		s.workers[w.i].inC = isCounted
+		m.counts(&s, w, true)
+	case count4:
+		s.holds--
+		w.i++
+		w.at = count1
 
 	case fill1:
 		w.count, w.asleep, w.at = s.count, s.asleep, fill2
@@ -805,8 +884,13 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 		}
 		look(none4)
 	case none5:
-		if w.from, w.at = none5, bound; w.count >= m.wanted(&s) || m.mistake == "who finds no thread does not look for one that rests" {
+		w.from, w.at = none5, bound
+		if m.mistake == "who finds no thread does not look for one that rests" {
 			w.i, w.at = uint8(s.slots), rests
+		} else if w.count >= m.wanted(&s) {
+			if w.at = count1; !s.marks || m.mistake == "who finds no thread does not look for one that waits in C" {
+				w.i, w.at = uint8(s.slots), rests
+			}
 		}
 	case bound:
 		w.threads, w.most, w.at = 0, m.room(), rests
@@ -966,6 +1050,11 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 			other.workers[k].at, other.workers[k].from = look1, mind1
 			others = append(others, other)
 		}
+		if s.count >= m.wanted(&s) && s.asleep == 0 && waits > 0 && m.uncounted(&s) > 0 {
+			other := s
+			other.workers[k].at, other.workers[k].from = count1, mind1
+			others = append(others, other)
+		}
 		return others
 	case dismiss1:
 		s.workers[w.i].away, w.at = isGoing, dismiss2
@@ -995,6 +1084,45 @@ func (m *sleepModel) after(s modelState, k int) []modelState {
 		}
 	}
 	return append(others, s)
+}
+
+// counts goes on where countsOne was called.
+func (m *sleepModel) counts(s *modelState, w *modelWorker, found bool) {
+	from := w.from
+	w.i, w.from = 0, 0
+	switch from {
+	case wake3: // sought
+		switch {
+		case !found:
+			if w.at = w.back; w.tries {
+				w.at = trying3
+			}
+		case !w.must && s.refuses:
+			w.from, w.at = wake3, bound
+		default:
+			w.at = wake4
+		}
+	case none5: // sought
+		if w.from, w.at = none5, bound; !found {
+			w.i, w.at = uint8(s.slots), rests
+		}
+	case mind1: // watch
+		if w.at = minding; found {
+			w.last, w.stale = false, false
+			w.at, w.back, w.must, w.tries = wake1, minding, true, false
+		}
+	}
+}
+
+// uncounted returns how many workers have a goroutine in C that nobody has counted yet.
+func (m *sleepModel) uncounted(s *modelState) int8 {
+	n := int8(0)
+	for i := range int(s.slots) {
+		if s.workers[i].inC == mayWait {
+			n++
+		}
+	}
+	return n
 }
 
 // handOver has the worker go on that a goroutine is pinned to, which has a place from here on.
@@ -1030,6 +1158,13 @@ func (m *sleepModel) looked(w *modelWorker, k int, waits bool) {
 		w.at, w.back, w.must, w.tries = wake1, back, must, false
 	}
 	switch from {
+	case marked: // waitsInC
+		if w.at = inside; m.mistake == "the mark comes after the look" {
+			w.inC = mayWait
+		}
+		if waits {
+			engage(inside, false)
+		}
 	case slept3: // find
 		w.at, w.back = verify, sleeping
 		if waits && m.mistake != "a worker sleeps without a second look" {
@@ -1159,7 +1294,7 @@ func (m *sleepModel) wrong(s modelState) string {
 		return "every goroutine waits, and nobody says so"
 	case waits > 0 && asleep > 0:
 		return "a goroutine waits in a queue while a worker sleeps"
-	case waits > 0 && s.count < m.wanted(&s) && (rests || m.hope(&s) && (m.minds || !s.refuses)):
+	case waits > 0 && s.count < m.wanted(&s)+m.uncounted(&s) && (rests || m.hope(&s) && (m.minds || !s.refuses)):
 		return "a goroutine waits in a queue, and a place is free"
 	case asleep != int(s.asleep):
 		return "the number of the workers that sleep is wrong"
@@ -1195,7 +1330,7 @@ func (m *sleepModel) atAll(s *modelState) string {
 		return "a goroutine can run, and the program ends since all wait"
 	case s.twice:
 		return "two workers report at once that every goroutine waits"
-	case !m.minds && n > m.places:
+	case !m.minds && !s.marks && n > m.places:
 		return "more goroutines run than are to"
 	case threads > m.room():
 		return "there are more threads than there may be"
@@ -1393,6 +1528,22 @@ var pinnedPrograms = []string{
 	"12Bf|Pp|f",
 }
 
+// blockingPrograms are those that call functions of C which may wait.
+var blockingPrograms = []string{
+	"1c|A",
+	"1xf|f",
+	"1cc|AyA",
+	"12c|cA|B",
+	"12cf|A|f",
+	"12xp|cA|B",
+	"1cpB|xAAp",
+	"1Pc|PyA",
+	"1xPxy|yxf",
+	"12Pcp|PA|xA",
+	"12x|x|x",
+	"12yc|yA|yf",
+}
+
 // walkedAtMost returns how many states are looked at in one walk. The longer ones have millions, and are walked
 // further where the tests are run for longer, as in `just stress`.
 func walkedAtMost() int {
@@ -1488,6 +1639,20 @@ func TestAPinnedGoroutineHasItsThread(t *testing.T) {
 	}, 95)
 }
 
+// TestAnotherOneGoesOnWhileCWaits walks the model with goroutines in functions of C that may wait. There is a monitor in
+// some of the walks only: the place is found without it.
+func TestAnotherOneGoesOnWhileCWaits(t *testing.T) {
+	walkEach(t, blockingPrograms, []sleepModel{
+		{places: 1, more: 1},
+		{places: 1, more: 2, awake: true},
+		{places: 1, more: 2, limit: 2},
+		{places: 1, more: 1, minds: true},
+		{places: 2, awake: true},
+		{places: 2, more: 1},
+		{places: 2, more: 1, limit: 2, awake: true},
+	}, 48)
+}
+
 // TestTheModelWithDrawnPrograms walks programs that nobody thought of.
 func TestTheModelWithDrawnPrograms(t *testing.T) {
 	t.Parallel()
@@ -1516,7 +1681,7 @@ func drawnModel(r *rand.Rand) sleepModel {
 		}
 		pinned := false
 		for range 1 + r.Intn(4) {
-			switch r.Intn(9) {
+			switch r.Intn(11) {
 			case 0, 1:
 				text += "p"
 			case 2, 3:
@@ -1530,6 +1695,10 @@ func drawnModel(r *rand.Rand) sleepModel {
 				text += "h"
 			case 8:
 				text += "f"
+			case 9:
+				text += "c"
+			case 10:
+				text += "x"
 			}
 		}
 		program = append(program, text)
@@ -1578,9 +1747,12 @@ func TestTheModelFindsMistakes(t *testing.T) {
 		{"a worker that retires gives its goroutines away once it is gone", "1h|P", sleepModel{places: 1, more: 1, minds: true, awake: true}, early},
 		{"one more stands in only when a worker is found held up", "12f|yp|P", sleepModel{places: 1, more: 1, limit: 2, minds: true}, freed},
 		{"the count is not read again before the report", "1yBy|Pp", sleepModel{places: 1, more: 2, awake: true}, early},
+		{"the mark comes after the look", "12x|c|", sleepModel{places: 1, more: 1, limit: 3}, freed},
 		{"what comes with another from the queue of all wakes nobody", "12y|Ay|yf", sleepModel{places: 2, more: 1}, left},
 		{"who ends a thread does not look again", "12h|p|hB", sleepModel{places: 1, more: 1, minds: true, awake: true}, silent},
+		{"who finds no place does not look for one that waits in C", "1c|", sleepModel{places: 1, more: 1}, freed},
 		{"who finds no thread does not look for a pinned one", "1pBf|PAp", sleepModel{places: 2, awake: true}, freed},
+		{"who finds no thread does not look for one that waits in C", "12xx|xc|", sleepModel{places: 1, more: 1, limit: 2}, freed},
 		{"who finds no thread does not look for one that rests", "12f|Pyf|f", sleepModel{places: 3, awake: true}, freed},
 		{"who finds no thread does not see that one ends", "12P|pfp|Pyf", sleepModel{places: 2}, freed},
 		{"who finds no thread leaves what waits to those who are awake", "12yf|y|f", sleepModel{places: 3, limit: 3, minds: true, awake: true}, left},
@@ -1589,6 +1761,7 @@ func TestTheModelFindsMistakes(t *testing.T) {
 		{"who gives a place to a pinned one does not look again", "12yf|Pyf|f", sleepModel{places: 3, awake: true}, left},
 		{"who hands on its place leaves its thread idle", "12f|Pyf|f", sleepModel{places: 3, awake: true}, freed},
 		{"who has tried for all does not look again", "1Ppp|AB", sleepModel{places: 1, minds: true, helps: true}, silent},
+		{"who waits in C does not look at the queues", "1c|", sleepModel{places: 1, more: 1}, freed},
 		{"who woke nobody does not look again", "1Py|f", sleepModel{places: 2, more: 2, limit: 1, minds: true}, silent},
 	} {
 		tried[c.mistake] = true

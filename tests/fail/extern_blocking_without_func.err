@@ -1,0 +1,12 @@
+error[E0101]: expected `func`, found identifier `pause`
+  at fail/extern_blocking_without_func.cb:5:17
+  |
+5 | extern blocking pause() c.int
+  |                 ^^^^^ `extern blocking` declares a function of C, as in `extern blocking func pause() c.int`
+  |
+help: write `func` in front of the name
+  |
+5 | extern blocking func pause() c.int
+  |                 ++++
+
+cb: found 1 error; run `cb explain E0101` to read more about it
