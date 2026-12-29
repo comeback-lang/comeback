@@ -361,6 +361,11 @@ extern func pins() uint8
 //cb:support cb.go.waitslong
 extern func waitsLong() uint8
 
+// hasC is 0 in a program without code of C, but for what the runtime itself calls: see newStack.
+//
+//cb:support cb.go.hasc
+extern func hasC() uint8
+
 // holdsStorage and lookForLeaks are for the address sanitizer, and do nothing without it. fake is
 // what it keeps for the stack that the bytes are a part of.
 //
@@ -2542,6 +2547,10 @@ func addresses(n int64, size int64) unsafe.Pointer {
 
 // newStack returns the record at the top of a stack that no goroutine had, or null where all had one.
 //
+// Where a guard costs little, the stack has one from here on in a program with code of C: a handler of a signal
+// that a library has installed may run on it, whether the goroutine calls C or not. The functions of
+// comeback look at the limit, and a program that has only them does without.
+//
 //cb:nopanic
 func newStack(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
 	unsafe {
@@ -2564,14 +2573,15 @@ func newStack(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
 		unsafe.AtomicStore(unsafe.Addr(&s.used), i+1)
 		unlock(unsafe.Addr(&s.making))
 		g := routineAt(s, i)
-		lightGuard(s, g)
+		if hasC() != 0 {
+			lightGuard(s, g)
+		}
 		return g
 	}
 }
 
 // lightGuard closes the lowest bytes of a stack where the system has a guard that is no mapping of its
-// own, and reports whether it did. Such a guard costs little, so each stack is given one when it is made,
-// and it stays while one goroutine after the other uses the stack.
+// own, and reports whether it did. The guard stays while one goroutine after the other uses the stack.
 //
 //cb:nopanic
 func lightGuard(s unsafe.Ptr[scheduler], g unsafe.Ptr[routine]) bool {

@@ -208,6 +208,19 @@ func waitsInC(p mir.Program) bool {
 	return false
 }
 
+// hasC reports whether the program has code of C beside what the runtime calls: it declares a function of C,
+// names a library or has a C file. Such code runs on the stacks of the program without asking for room. It does so
+// also where no goroutine calls it: a library may install a handler of a signal before `main`.
+func hasC(p mir.Program) bool {
+	for _, f := range p.Funcs {
+		own := p.Packages[f.Pkg].Held && p.Packages[f.Pkg].Prefix == "runtime"
+		if f.Extern != "" && !strings.Contains(f.Extern, ".") && !own {
+			return true
+		}
+	}
+	return len(p.CFiles) > 0 || len(p.Libraries) > 0
+}
+
 // ownsNothing holds a function that a panic passes unseen to own nothing where one
 // leaves it: nothing would free it. What it holds of a copy type are strings, and those are
 // the texts of the program and of the package, which no one counts or frees; a function of the

@@ -40,6 +40,9 @@ type Target struct {
 	// Pins is set for a program in which a goroutine may be kept on its thread, and WaitsLong for one
 	// with functions of C that may wait. The scheduler has code for them only there.
 	Pins, WaitsLong bool
+	// HasC is set for a program with code of C beside that of the system which the runtime calls. Its stacks
+	// have a guard.
+	HasC bool
 }
 
 // Races says what of a program the thread sanitizer watches. It reports two threads, or two

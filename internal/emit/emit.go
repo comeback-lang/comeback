@@ -181,7 +181,7 @@ func Emit(p mir.Program, opts Options) string {
 		e.on = e.on.Watch(opts.Races)
 	}
 	e.on.Threads = StartsGoroutines(p)
-	e.on.Pins, e.on.WaitsLong = keepsToThreads(p), waitsInC(p)
+	e.on.Pins, e.on.WaitsLong, e.on.HasC = keepsToThreads(p), waitsInC(p), hasC(p)
 	e.setsErrno = setsErrno(p)
 	e.described, e.describedList = map[description]int{}, []description{}
 	e.layout = e.on.Layout

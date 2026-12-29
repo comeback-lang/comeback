@@ -14,7 +14,8 @@ import (
 
 // older stands before the C library of Linux and makes the system one of before 6.13, which has no guard
 // that is no mapping of its own. OLD_MAPS names a file that is read for how many mappings a
-// program may have, and OLD_GUARDS says after how many guards the system refuses. At its end the
+// program may have, and OLD_GUARDS says after how many guards the system refuses. With OLD_COUNTS the system
+// seems to be a new one, whose guards are counted and not made. At its end the
 // program tells how many guards were made, and how many of them were taken away.
 const older = `#define _GNU_SOURCE
 #include <errno.h>
@@ -31,6 +32,10 @@ static long made, gone;
 
 int madvise(void *p, size_t n, int advice) {
 	if (advice == 102) {
+		if (getenv("OLD_COUNTS")) {
+			__atomic_add_fetch(&made, 1, __ATOMIC_RELAXED);
+			return 0;
+		}
 		errno = EINVAL;
 		return -1;
 	}
@@ -211,6 +216,85 @@ func main() {
 `, 0, 1},
 }
 
+// told is what older says of the guards of a program.
+var told = regexp.MustCompile(`(?m)^guards: (\d+), (\d+)\n`)
+
+// anOlder compiles older, and returns where the library is.
+func anOlder(t *testing.T) string {
+	clang, diags := toolchain.FindClang()
+	if len(diags) != 0 {
+		t.Fatalf("the golden suite needs clang: %s", diags[0].Message)
+	}
+	folder := t.TempDir()
+	library, source := filepath.Join(folder, "older.so"), filepath.Join(folder, "older.c")
+	if err := os.WriteFile(source, []byte(older), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(clang.Path, "-shared", "-fPIC", "-o", library, source).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return library
+}
+
+// TestGuardsWhereThereIsC: where the system has guards that cost little, every stack of a program with code of C has
+// one from the start, since a handler of a signal may run on it. A program without such code has them only
+// where a thread looks for work.
+func TestGuardsWhereThereIsC(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux has such guards")
+	}
+	const text = `package main
+
+import "sync"
+
+func main() {
+	wg := shared(sync.WaitGroup{})
+	stop := make(chan int)
+	for range 400 {
+		wg.Go(func() {
+			for range stop {
+			}
+		})
+	}
+	close(stop)
+	wg.Wait()
+}
+`
+	build, way := runner(os.Getenv("CB_BIN")), threading{"CB_PROCS=4", "LD_PRELOAD=" + anOlder(t), "OLD_COUNTS=1"}
+	for name, files := range map[string]map[string]string{
+		"without C":     {},
+		"with a C file": {"app.c": "int app(void) { return 1; }\n", "app.cb": "package main\n\nimport \"c\"\n\nextern func app() c.int\n"},
+	} {
+		dir := t.TempDir()
+		files["cb.mod"], files["main.cb"] = "module example.com/app\ncb 0.1\n", text
+		for name, text := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		program := builtFor(t, build, nil, []string{dir})
+		if program == "" {
+			continue
+		}
+		res, err := inThreads(program, way)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := told.FindStringSubmatch(res.Stderr)
+		if m == nil || res.Exit != 0 {
+			t.Errorf("%s: status %d, and the output is\n%s%s", name, res.Exit, res.Stdout, res.Stderr)
+			continue
+		}
+		if made, _ := strconv.Atoi(m[1]); (len(files) == 2) != (made < 100) || len(files) > 2 && made < 400 {
+			t.Errorf("%s: %d guards were made for 400 goroutines", name, made)
+		}
+	}
+}
+
 // TestGuardsOfC: a function of C that needs more stack than is left meets a guard, on every stack, whether
 // the system has guards that cost nothing, allows many mappings or few. A stack keeps its guard where there may be
 // so many, and else has one for the length of the call.
@@ -220,25 +304,14 @@ func TestGuardsOfC(t *testing.T) {
 		t.Skip("golden suite is off; run `just golden`")
 	}
 	build := runner(os.Getenv("CB_BIN"))
-	folder := t.TempDir()
-	library, maps := filepath.Join(folder, "older.so"), filepath.Join(folder, "maps")
 	ways := []threading{{"CB_PROCS=4"}}
 	if runtime.GOOS == "linux" {
-		clang, diags := toolchain.FindClang()
-		if len(diags) != 0 {
-			t.Fatalf("the golden suite needs clang: %s", diags[0].Message)
-		}
-		for name, text := range map[string]string{"older.c": older, "maps": "4\n"} {
-			if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if out, err := exec.Command(clang.Path, "-shared", "-fPIC", "-o", library, filepath.Join(folder, "older.c")).CombinedOutput(); err != nil {
-			t.Fatalf("%v\n%s", err, out)
+		library, maps := anOlder(t), filepath.Join(t.TempDir(), "maps")
+		if err := os.WriteFile(maps, []byte("4\n"), 0o644); err != nil {
+			t.Fatal(err)
 		}
 		ways = append(ways, threading{"CB_PROCS=4", "LD_PRELOAD=" + library}, threading{"CB_PROCS=4", "LD_PRELOAD=" + library, "OLD_MAPS=" + maps})
 	}
-	told := regexp.MustCompile(`(?m)^guards: (\d+), (\d+)\n`)
 	for _, p := range ofGuards {
 		for _, flags := range [][]string{{}, {"-O"}} {
 			t.Run(p.name+" "+threading(flags).String(), func(t *testing.T) {
