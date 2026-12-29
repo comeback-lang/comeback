@@ -631,7 +631,15 @@ func ready(x unsafe.Ptr[waiter]) {
 			putAll(s, g, g, 1)
 			return
 		}
-		put(s, self().w, g)
+		switch {
+		case g.pinned == unsafe.Null:
+			put(s, self().w, g)
+		case takesPlace(s):
+			resumes(s, g.pinned) // which sleeps, or is about to, see apart
+			return
+		default:
+			putAll(s, g, g, 1) // where any worker finds it that has a place for it
+		}
 		wakeOne(s)
 	}
 }

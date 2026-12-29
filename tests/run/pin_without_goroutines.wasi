@@ -1,0 +1,2 @@
+panic: runtime error: Unpin was called for a goroutine that is not pinned by Pin
+  at cb:runtime/stop.cb:98:4, in runtime.Unpin

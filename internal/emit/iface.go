@@ -643,12 +643,14 @@ func (e *emitter) entryPoint() string {
 
 // goroutineEntry returns the function that every goroutine but the first begins with, on a
 // stack of its own. The package `runtime` runs there what the goroutine is for, and a panic
-// that comes out of it ends the program. It never comes back.
+// that comes out of it ends the program. It comes back on the home of a worker alone, whose thread
+// ends then.
 func (e *emitter) goroutineEntry() string {
 	e.fromNothing()
 	e.line("call void " + e.rt("cb.go.land") + "()")
 	e.reported("void "+e.runtime("enter")+"()", func() {})
-	e.line("unreachable")
+	e.line("call void " + e.rt("cb.go.lift") + "()")
+	e.line("ret void")
 	e.close()
 	lines := []string{"define internal void @cb.go.enter()" + e.attributes() + e.announced() + e.personality() + " {", "entry:"}
 	lines = append(lines, e.head...)

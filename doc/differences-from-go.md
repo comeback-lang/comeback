@@ -105,6 +105,9 @@ The features themselves are described, with programs, in the pages of the
   at a time.
 * The number of threads that run goroutines is set with `CB_PROCS` in the environment, where Go has
   `GOMAXPROCS`. In a container that is given less processor time, it is less by itself.
+* A goroutine stays on its thread between `runtime.Pin()` and `runtime.Unpin()`, where Go has
+  `LockOSThread` and `UnlockOSThread`. An `Unpin` that no `Pin` came before is a panic, so a mistake in
+  one function does not undo what another one asked for.
 * A goroutine that is started in an `init` function runs once `main` has started, so that it
   never sees a package variable that is still being set.
 * What the C library has gathered for standard output, from `printf` say, is written when the

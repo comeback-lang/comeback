@@ -1,0 +1,32 @@
+package main
+
+// Each call of `runtime.Unpin` undoes one of `runtime.Pin`, of the same goroutine. One too many is a
+// mistake of the program, which is told where it is made.
+
+import "runtime"
+
+func undo() (what string) {
+	defer func() {
+		if r := recover() {
+			what = (r.(runtime.Error) or return).Error()
+		}
+	}()
+	runtime.Unpin()
+	return "undone"
+}
+
+func main() {
+	println(undo())
+	runtime.Pin()
+	runtime.Pin()
+	println(undo())
+	done := make(chan bool)
+	go func() {
+		// What `main` has asked for is not undone here.
+		println(undo())
+		done <- true
+	}()
+	_ = <-done
+	println(undo())
+	runtime.Unpin()
+}

@@ -155,6 +155,9 @@ func TestWhatCbHoldsIsTheSameInEveryProgram(t *testing.T) {
 			if imports && n%5 != 0 || !imports && n%32 != 0 || turns && n%4 != 0 {
 				continue
 			}
+			if strings.Contains(string(text), `.h"`) {
+				continue // clang reads the header of C that it imports, and this test does not ask it
+			}
 			prog, found := load.Load([]string{path}, target.Native)
 			program, file, diags := front(prog, found, target.Native, true, turns, emit.Roots())
 			if len(diags) > 0 {

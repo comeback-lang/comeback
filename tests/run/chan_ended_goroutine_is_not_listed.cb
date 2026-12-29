@@ -1,0 +1,24 @@
+package main
+
+import "runtime"
+
+// A hundred goroutines end before one is pinned and waits. Another worker then takes its place, on a stack that one of
+// the hundred had. The report names those that wait, and none that has ended.
+func main() {
+	done, never := make(chan int), make(chan int)
+	for i := range 100 {
+		go func() { done <- i }()
+	}
+	for range 100 {
+		_ = <-done
+	}
+	go func() {
+		runtime.Pin()
+		done <- 1
+		_ = <-never
+	}()
+	_ = <-done
+	runtime.Yield()
+	println("all wait")
+	_ = <-never
+}

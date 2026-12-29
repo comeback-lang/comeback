@@ -1,0 +1,18 @@
+package main
+
+// The program ends where every goroutine waits, also where each of them keeps a thread.
+
+import "runtime"
+
+func main() {
+	runtime.Pin()
+	never, ready := make(chan int), make(chan bool)
+	go func() {
+		runtime.Pin()
+		ready <- true
+		println(<-never or { 0 })
+	}()
+	_ = <-ready
+	never2 := make(chan int)
+	println(<-never2 or { 0 })
+}

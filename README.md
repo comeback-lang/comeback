@@ -213,7 +213,9 @@ which nobody else can write, and `CB_CACHE=off` keeps none.
 A program with goroutines runs them on as many threads as it may use processors. Set the
 environment variable `CB_PROCS` to run it on another number of threads. With `CB_SEED=n`, one
 thread runs them in an order that the number `n` decides, the same in every run, so a mistake that
-shows only in some orders can be looked for and repeated.
+shows only in some orders can be looked for and repeated. A goroutine that is pinned to its thread
+with `runtime.Pin`, or that keeps one for long, has another thread take its place for the rest:
+`CB_THREADS` sets how many more there may be so, up to 10,000.
 
 ## Building
 

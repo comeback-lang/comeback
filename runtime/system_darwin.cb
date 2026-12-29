@@ -44,6 +44,41 @@ func unlock(p unsafe.Ptr[uint32]) {
 	unsafe { unsafe.AtomicStore(p, 0) }
 }
 
+// dozes has the monitor sleep for some time, in microseconds, or less where a word is not 0 any more: see
+// rouse.
+//
+//cb:nopanic
+func dozes(w unsafe.Ptr[worker], p unsafe.Ptr[uint32], n uint32) {
+	unsafe {
+		time := [2]int64{int64(n / 1000000), int64(n%1000000) * 1000} // seconds and nanoseconds
+		hush(1)
+		pthread_mutex_lock(unsafe.Addr(&w.lock))
+		if unsafe.AtomicLoad(p) == 0 {
+			pthread_cond_timedwait_relative_np(unsafe.Addr(&w.bell), unsafe.Addr(&w.lock), unsafe.Addr(&time))
+		}
+		pthread_mutex_unlock(unsafe.Addr(&w.lock))
+		hush(0)
+	}
+}
+
+// rouse wakes the monitor where it dozes at a word, once that is not 0.
+//
+//cb:nopanic
+func rouse(w unsafe.Ptr[worker], p unsafe.Ptr[uint32]) {
+	unsafe {
+		hush(1)
+		pthread_mutex_lock(unsafe.Addr(&w.lock))
+		if unsafe.AtomicLoad(p) != 0 {
+			pthread_cond_signal(unsafe.Addr(&w.bell))
+		}
+		pthread_mutex_unlock(unsafe.Addr(&w.lock))
+		hush(0)
+	}
+}
+
+// The time is how long it waits at most, and not until when.
+extern func pthread_cond_timedwait_relative_np(bell unsafe.Pointer, lock unsafe.Pointer, time unsafe.Pointer) int32
+
 extern func sysconf(name int32) int64
 
 // processors returns how many processors the program may use.

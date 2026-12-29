@@ -129,6 +129,26 @@ func passOn(p unsafe.Ptr[uint32]) {
 	}
 }
 
+// dozes has the monitor sleep for some time, in microseconds, or less where a word is not 0 any more: see
+// rouse.
+//
+//cb:nopanic
+func dozes(_ unsafe.Ptr[worker], p unsafe.Ptr[uint32], n uint32) {
+	unsafe {
+		until := [2]int64{int64(n / 1000000), int64(n%1000000) * 1000} // seconds and nanoseconds
+		if unsafe.AtomicLoad(p) == 0 {
+			futex(p, whileEqual, 0, unsafe.Addr(&until))
+		}
+	}
+}
+
+// rouse wakes the monitor where it dozes at a word, once that is not 0.
+//
+//cb:nopanic
+func rouse(_ unsafe.Ptr[worker], p unsafe.Ptr[uint32]) {
+	unsafe { futex(p, wakeSome, 1, unsafe.Null) }
+}
+
 extern func sched_getaffinity(process int32, n uint64, mask unsafe.Pointer) int32
 
 extern func open(path unsafe.Pointer, flags int32, ...) int32

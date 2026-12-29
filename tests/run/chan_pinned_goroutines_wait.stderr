@@ -1,0 +1,5 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits to receive, at chan_pinned_goroutines_wait.cb:17:10, in main.main
+goroutine 2 waits to receive, at chan_pinned_goroutines_wait.cb:13:11, in main.main.func1
+  started at chan_pinned_goroutines_wait.cb:10:2, in main.main

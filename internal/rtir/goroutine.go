@@ -15,6 +15,29 @@ import (
 // `runtime`. A test holds the two to each other.
 const ScheduleStorage = 512
 
+// WorkerAway is where in the struct `worker` of the package `runtime` a thread that ends says so, and
+// workerGone is what it writes there, which is `gone` in the package.
+const (
+	WorkerAway = 104
+	workerGone = 4
+)
+
+// aloneGroup has what a program knows of its one goroutine on a target that has no others.
+func aloneGroup() Group {
+	return Group{
+		Name:     "alone",
+		Routines: []string{"cb.go.pins"},
+		Text: `@cb.go.pinned = internal global i64 0
+
+; Where it stands how often the goroutine was pinned to its thread, and not yet let go.
+define internal ptr @cb.go.pins() {
+entry:
+  ret ptr @cb.go.pinned
+}
+`,
+	}
+}
+
 // routineGroup has what every program asks of its goroutines, also one that has only the first.
 func routineGroup(on target.Target) Group {
 	g := Group{
@@ -278,15 +301,19 @@ out:
 
 // goGroup starts goroutines, switches between them, and starts the threads that they run on.
 func goGroup(on target.Target) Group {
+	handle := "i64" // what C calls a pthread_t, as a program declares it that names these functions too
+	if on.System == "darwin" {
+		handle = "ptr"
+	}
 	g := Group{
 		Name:     "go",
-		Routines: []string{"cb.go.first", "cb.go.switch", "cb.go.land", "cb.go.thread", "cb.go.over"},
+		Routines: []string{"cb.go.first", "cb.go.switch", "cb.go.land", "cb.go.lift", "cb.go.thread", "cb.go.over"},
 		Needs:    []string{"routine", "stack"},
-		Declares: []string{"i32 @pthread_create(ptr, ptr, ptr, ptr)"},
+		Declares: []string{"i32 @pthread_create(ptr, ptr, ptr, ptr)", handle + " @pthread_self()", "i32 @pthread_detach(" + handle + ")"},
 
 		Unwatched: true,
 	}
-	before, after, clean, land, over := "", "", "", "", ""
+	before, after, clean, land, lift, over := "", "", "", "", "", ""
 	// A fault on the thread is reported on a stack of its own (see stackListen).
 	aside := `  %faultsat = getelementptr inbounds i8, ptr %places, i64 8
   %faults = load ptr, ptr %faultsat
@@ -294,6 +321,7 @@ func goGroup(on target.Target) Group {
   %least = add i64 %top, ` + strconv.FormatInt(StackRecord-on.Stack+on.Guard(), 10) + `
   call void @cb.stack.aside(i64 %least, i64 ` + strconv.FormatInt(on.Stack-on.Guard()-StackRecord, 10) + `)
 `
+	back := "  call void @cb.stack.aside(i64 0, i64 0)\n"
 	if on.Addresses() {
 		aside = `  %fake = alloca ptr
   %at = ptrtoint ptr %home to i64
@@ -313,7 +341,22 @@ func goGroup(on target.Target) Group {
 		after = `  %fake = load ptr, ptr %kept
   call void @__sanitizer_finish_switch_fiber(ptr %fake, ptr null, ptr null)
 `
-		land = "  call void @__sanitizer_finish_switch_fiber(ptr null, ptr null, ptr null)\n"
+		// Where the stack before was that of the system, a thread may go back to it at its end.
+		land = `  %record = call ptr @cb.go.self()
+  %low = getelementptr inbounds i8, ptr %record, i64 $system
+  %length = getelementptr inbounds i8, ptr %low, i64 8
+  call void @__sanitizer_finish_switch_fiber(ptr null, ptr %low, ptr %length)
+`
+		lift = `  %record = call ptr @cb.go.self()
+  %lowat = getelementptr inbounds i8, ptr %record, i64 $system
+  %low = load ptr, ptr %lowat
+  %lengthat = getelementptr inbounds i8, ptr %lowat, i64 8
+  %length = load i64, ptr %lengthat
+  call void @__sanitizer_start_switch_fiber(ptr null, ptr %low, i64 %length)
+`
+		back = `  %left = load ptr, ptr %fake
+  call void @__sanitizer_finish_switch_fiber(ptr %left, ptr null, ptr null)
+`
 		// The last frames of the goroutine that had the stack before were never left.
 		clean = `  %kept = getelementptr inbounds i8, ptr %record, i64 8
   store ptr null, ptr %kept
@@ -349,18 +392,21 @@ turn:
 		land = `  %record = call ptr @cb.go.self()
   call void @__tsan_acquire(ptr %record)
 `
-		aside = `  %kept = getelementptr inbounds i8, ptr %home, i64 8
+		aside = `  %own = call ptr @__tsan_get_current_fiber()
+  %kept = getelementptr inbounds i8, ptr %home, i64 8
   %fiber = load ptr, ptr %kept
   call void @__tsan_switch_to_fiber(ptr %fiber, i32 ` + how + `)
 `
+		// Another thread may have the stack of the home later, for the same worker.
+		back = "  call void @__tsan_release(ptr %home)\n  call void @__tsan_switch_to_fiber(ptr %own, i32 " + how + ")\n  call void @__tsan_acquire(ptr %home)\n"
 		over = `  %kept = getelementptr inbounds i8, ptr %record, i64 8
   %fiber = load ptr, ptr %kept
   call void @__tsan_destroy_fiber(ptr %fiber)
 `
 	}
 	p := switchingOn(on)
-	text := strings.NewReplacer("$before", before, "$after", after, "$clean", clean, "$land", land, "$aside", aside, "$over", over).Replace(goText)
-	text = strings.NewReplacer("$size", strconv.FormatInt(on.Stack, 10), "$frame", strconv.Itoa(p.frame), "$back", strconv.Itoa(p.back), "$call", strconv.Itoa(p.call),
+	text := strings.NewReplacer("$before", before, "$after", after, "$clean", clean, "$land", land, "$lift", lift, "$aside", aside, "$inside", back, "$over", over).Replace(goText)
+	text = strings.NewReplacer("$handle", handle, "$system", strconv.Itoa(StackSystem), "$away", strconv.Itoa(WorkerAway), "$gone", strconv.Itoa(workerGone), "$size", strconv.FormatInt(on.Stack, 10), "$frame", strconv.Itoa(p.frame), "$back", strconv.Itoa(p.back), "$call", strconv.Itoa(p.call),
 		"$change", strings.Join(p.change, "\\0A"), "$begin", strings.Join(p.begin, "\\0A")).Replace(text)
 	g.Text = text
 	return g
@@ -445,6 +491,13 @@ entry:
 $land  ret void
 }
 
+; What a thread does last on the stack of its home where it ends, for the address sanitizer: it goes
+; back to the stack that the system gave it.
+define internal void @cb.go.lift() {
+entry:
+$lift  ret void
+}
+
 ; What is done for a sanitizer once a goroutine that has ended has left its stack, given its record.
 define internal void @cb.go.over(ptr %record) {
 entry:
@@ -452,8 +505,8 @@ $over  ret void
 }
 
 ; Starts a thread, given the addresses of two records: that of the stack where it looks for work,
-; and that of the stack on which a fault is reported. It returns 0, or what is wrong. The thread
-; ends with the program, and nobody waits for it.
+; and that of the stack on which a fault is reported. It returns 0, or what is wrong. Nobody waits
+; for the end of the thread.
 define internal i32 @cb.go.thread(ptr %places) {
 entry:
   %thread = alloca ptr
@@ -461,12 +514,17 @@ entry:
   ret i32 %failed
 }
 
-; What a thread runs. It leaves the stack that the system gave it, and never comes back.
+; What a thread runs. It leaves the stack that the system gave it, and comes back where it ends with a
+; goroutine that was pinned to it. From its last word on another thread may have both stacks.
 define internal ptr @cb.stack.thread(ptr %places) {
 entry:
   %home = load ptr, ptr %places
-$aside  %never = call i32 @cb.stack.enter(ptr %home, ptr @cb.go.enter)
-  unreachable
+$aside  %status = call i32 @cb.stack.enter(ptr %home, ptr @cb.go.enter)
+$inside  %self = call $handle @pthread_self()
+  %refused = call i32 @pthread_detach($handle %self)
+  %away = getelementptr inbounds i8, ptr %places, i64 $away
+  store atomic i32 $gone, ptr %away seq_cst, align 4
+  ret ptr null
 }
 
 define internal void @cb.go.change(ptr %save, ptr %sp) naked noinline optnone uwtable {

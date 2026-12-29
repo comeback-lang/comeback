@@ -121,6 +121,19 @@ var runtimeRules = []bodyRule{
 		onlyAccepts: "no program can tell when it is asked; TestTurnsOfThreads holds those to it that never call `runtime.Yield`, and TestThreads asks at nearly every call",
 	},
 	{
+		section: goWhere, rule: "A goroutine that calls `runtime.Pin` goes on on its thread, which runs no other one, until `runtime.Unpin` was called as often. `main` has the first thread of the program where an `init` pins it, and a thread ends with the goroutine that ends pinned to it",
+		accepts: []use{
+			{"go_pinned_keeps_its_thread", "// What `init` asks for holds in `main`"}, {"go_pinned_keeps_its_thread", "// To pin it once more and to undo that changes nothing."}, {"go_pinned_keeps_its_thread", "// leaves ends without Unpin"},
+			{"go_pinned_wait_for_each_other", "go pass(last, next, *tally)"}, {"go_pinned_wait_for_each_other", "case v := <-left:"},
+		},
+		onlyAccepts: "no form of a program is refused for it; TestPinnedGoroutines holds programs to the number of threads that they may have",
+	},
+	{
+		section: goWhere, rule: "`runtime.Unpin` panics in a goroutine that did not call `runtime.Pin` more often",
+		accepts:     []use{{"go_unpin_too_often", "println(undo())"}},
+		onlyAccepts: "whether a call is one too many is known when the program runs",
+	},
+	{
 		section: goRuns, rule: "A goroutine that is started while the program is initialized runs once `main` does",
 		accepts:     []use{{"go_in_init_waits_for_main", "runtime.Yield() // does nothing yet"}},
 		onlyAccepts: "no program can ask for another time",
@@ -146,8 +159,8 @@ var runtimeRules = []bodyRule{
 		onlyAccepts: "no form of a program is refused for it",
 	},
 	{
-		section: goRuns, rule: "A module of WebAssembly has one stack: `go` is refused there, and `runtime.Yield` does nothing",
-		accepts: []use{{"go_yield_with_nobody_there", "runtime.Yield()"}},
+		section: goRuns, rule: "A module of WebAssembly has one stack and one thread: `go` is refused there, `runtime.Yield` does nothing, and `runtime.Pin` and `runtime.Unpin` only count",
+		accepts: []use{{"go_yield_with_nobody_there", "runtime.Yield()"}, {"pin_without_goroutines", "defer runtime.Unpin()"}},
 		fails:   []string{"go_on_wasi"},
 	},
 }

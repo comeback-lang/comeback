@@ -90,12 +90,12 @@ panics shard="": build
 # plainly, with AddressSanitizer, and with ThreadSanitizer, which watches the program in one
 # build and its runtime as well in another. Needs both sanitizer runtimes of clang.
 race shard="": build
-    CB_SHARD="{{shard}}" CB_THREADS=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestTurnsOfThreads|TestWritersGetTheirTurn|TestSeedsDecide|TestGoneFramesAreFound|TestWhoAnswersIsNotReplaced|TestUnusedStacks|TestRacesAreFound|TestNumberOfThreads)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_RACE=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestTurnsOfThreads|TestWritersGetTheirTurn|TestSeedsDecide|TestGoneFramesAreFound|TestWhoAnswersIsNotReplaced|TestUnusedStacks|TestRacesAreFound|TestNumberOfThreads|TestPinnedGoroutines|TestThreadsOfPinnedGoroutines|TestThreadsWithC|TestThreadsAskedForMakeNoTurnShorter|TestThreadsThatRestEnd)$' -count=1 -timeout 30m -v
 
 # The same programs without the sanitizers, again and again for a number of seconds, on 1 to 16
 # threads and with a new seed each time; then the whole walk of the model in which goroutines wait.
 stress seconds="60": build
-    CB_THREADS=1 CB_STRESS="{{seconds}}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestTheProgramEndsWhereAllWait|TestOneMoreStandsInWhereOneIsHeldUp)$' -count=1 -timeout 60m -v
+    CB_RACE=1 CB_STRESS="{{seconds}}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestTheProgramEndsWhereAllWait|TestOneMoreStandsInWhereOneIsHeldUp|TestAPinnedGoroutineHasItsThread|TestTheModelWithDrawnPrograms)$' -count=1 -timeout 60m -v
 
 # Every run case built for wasm32-wasip1 and run under Node's WASI, without and with -O,
 # against the expected files of the native run; then the limits of the target and the

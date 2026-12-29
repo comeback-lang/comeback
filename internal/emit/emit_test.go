@@ -250,7 +250,7 @@ func racesAreWatchedInTheProgram(t *testing.T, p made) int {
 	const watched, not = " sanitize_thread ", " disable_sanitizer_instrumentation "
 	for _, races := range []target.Races{target.ProgramRaces, target.AllRaces} {
 		for _, line := range strings.Split(emit.Emit(p.mir, emit.Options{Races: races}), "\n") {
-			if !strings.HasPrefix(line, "define ") || bare(line) || strings.HasPrefix(line, "define ptr @__tsan_default_options(") {
+			if !strings.HasPrefix(line, "define ") || bare(line) || strings.HasPrefix(line, "define ptr @__tsan_default_options(") || strings.Contains(line, "@_ZN6__tsan8OnReport") {
 				continue
 			}
 			want, other := watched, not

@@ -1,0 +1,22 @@
+package main
+
+// A program without goroutines has one thread, and to be pinned to it changes nothing.
+
+import "runtime"
+
+func work(n int) int {
+	runtime.Pin()
+	defer runtime.Unpin()
+	if n == 0 {
+		return 0
+	}
+	return n + work(n-1)
+}
+
+func main() {
+	runtime.Pin()
+	println(work(10))
+	runtime.Unpin()
+	println("undone")
+	runtime.Unpin()
+}

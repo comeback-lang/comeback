@@ -190,6 +190,8 @@ Flags:
 A program with goroutines runs them on as many threads as it may use processors. The
 environment variable CB_PROCS sets another number of threads. With CB_SEED=n one thread
 runs them, in an order that the number n decides and that is the same in every run.
+CB_THREADS sets how many more threads there may be, for goroutines that are pinned to
+one with runtime.Pin or that keep one for long.
 `
 
 const checkUsage = `usage: cb check [flags] [package]

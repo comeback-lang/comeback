@@ -225,6 +225,8 @@ func TestRecordsOfGoroutines(t *testing.T) {
 			{"channel", "lock", 0},
 			{"worker", "home", 0},
 			{"worker", "faults", 8},
+			{"worker", "away", rtir.WorkerAway},
+			{"routine", "system", rtir.StackSystem},
 		} {
 			form, at := T.Underlying(structs[field.record]), int64(-1)
 			for i := 0; i < T.NumFields(form); i++ {

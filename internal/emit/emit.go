@@ -318,9 +318,92 @@ func Emit(p mir.Program, opts Options) string {
 	if e.on.Races != target.NoRaces {
 		// The sanitizer asks for this before the program starts. A program ends at the first report,
 		// as it does with the address sanitizer.
-		e.m.Variable("@cb.races.how = private unnamed_addr constant [16 x i8] c\"halt_on_error=1\\00\"\n\ndefine ptr @__tsan_default_options() {\nentry:\n  ret ptr @cb.races.how\n}\n")
+		e.m.Variable(racesText(e.on))
 	}
 	return e.locate(e.m.Text())
+}
+
+// racesText returns what the thread sanitizer asks a program: how it is to run, and whether a report is one.
+//
+// A race on a variable that C has for each thread (`_Thread_local`) is none where the thread that finds it is the one
+// that the variable belongs to. The goroutines that come to it are on that thread, one after another, and the sanitizer
+// knows them as threads of their own that nothing orders. It asks this function of its own, which is C++ and weak,
+// before it writes a report; the place of such a variable is of the kind `tls`, and the threads of the report have the
+// numbers of the system. Where another thread has the address of the variable, the race is one.
+func racesText(on target.Target) string {
+	// The number that the system has for the thread that calls it.
+	thread := `  %here = call i64 asm sideeffect "syscall", "={rax},{rax},~{rcx},~{r11},~{memory},~{dirflag},~{fpsr},~{flags}"(i64 186)
+`
+	declares := ""
+	switch {
+	case on.System == "darwin":
+		thread = `  call i32 @pthread_threadid_np(ptr null, ptr %other)
+  %here = load i64, ptr %other
+`
+		declares = "declare i32 @pthread_threadid_np(ptr, ptr)\n"
+	case on.Processor == "arm64":
+		thread = `  %here = call i64 asm sideeffect "svc #0", "={x0},{x8},~{memory},~{cc}"(i64 178)
+`
+	}
+	return `@cb.races.how = private unnamed_addr constant [16 x i8] c"halt_on_error=1\00"
+
+define ptr @__tsan_default_options() {
+entry:
+  ret ptr @cb.races.how
+}
+
+declare i32 @__tsan_get_report_data(ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, i64)
+declare i32 @__tsan_get_report_loc(ptr, i64, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, i64)
+declare i32 @__tsan_get_report_thread(ptr, i64, ptr, ptr, ptr, ptr, ptr, ptr, i64)
+` + declares + `
+define zeroext i1 @_ZN6__tsan8OnReportEPKNS_10ReportDescEb(ptr %report, i32 %known) {
+entry:
+  %kind = alloca ptr
+  %places = alloca i32
+  %threads = alloca i32
+  %owner = alloca i32
+  %one = alloca i32
+  %number = alloca i64
+  %other = alloca i64
+  %mark = trunc i32 %known to i1
+  call i32 @__tsan_get_report_data(ptr %report, ptr %kind, ptr %other, ptr %other, ptr %other, ptr %places, ptr %other, ptr %threads, ptr %other, ptr %other, i64 0)
+  %n = load i32, ptr %places
+  %any = icmp sgt i32 %n, 0
+  br i1 %any, label %look, label %as
+look:
+  call i32 @__tsan_get_report_loc(ptr %report, i64 0, ptr %kind, ptr %other, ptr %other, ptr %other, ptr %owner, ptr %other, ptr %other, ptr %other, i64 0)
+  %text = load ptr, ptr %kind
+  %first = load i8, ptr %text
+  %thread = icmp eq i8 %first, 116 ; 't', and no other kind begins with it
+  br i1 %thread, label %whose, label %as
+whose:
+` + thread + `  %of = load i32, ptr %owner
+  %all = load i32, ptr %threads
+  br label %each
+each:
+  %i = phi i32 [ 0, %whose ], [ %next, %step ]
+  %more = icmp slt i32 %i, %all
+  br i1 %more, label %ask, label %as
+ask:
+  %at = sext i32 %i to i64
+  store i64 0, ptr %number ; the system may have a number of 32 bits
+  call i32 @__tsan_get_report_thread(ptr %report, i64 %at, ptr %one, ptr %number, ptr %other, ptr %kind, ptr %other, ptr %other, i64 0)
+  %this = load i32, ptr %one
+  %next = add i32 %i, 1
+  %found = icmp eq i32 %this, %of
+  br i1 %found, label %own, label %step
+step:
+  br label %each
+own:
+  %has = load i64, ptr %number
+  %mine = icmp eq i64 %has, %here
+  br i1 %mine, label %none, label %as
+none:
+  ret i1 1
+as:
+  ret i1 %mark
+}
+`
 }
 
 // probed makes a function touch every page of its frame on the way down, so that a

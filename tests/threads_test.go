@@ -61,7 +61,7 @@ func (w threading) environment() []string {
 // one build and the runtime as well in another.
 //
 // Use `just race`. `just stress 60` runs the same programs again and again for so many seconds,
-// without the sanitizers, which are slow. Without CB_THREADS the test is skipped.
+// without the sanitizers, which are slow. Without CB_RACE the test is skipped.
 func TestThreads(t *testing.T) {
 	names := map[string]bool{}
 	cases, err := golden.Discover("run")
@@ -77,7 +77,7 @@ func TestThreads(t *testing.T) {
 			t.Errorf("there is no case %s that starts goroutines", name)
 		}
 	}
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	cases = slices.DeleteFunc(cases, func(c golden.Case) bool { return onOneThread[c.Name] != "" })
@@ -667,7 +667,7 @@ func textOf(body string) string {
 // goes on. No line of the output is mixed with another one.
 func TestEndsOfThreads(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	build := runner(os.Getenv("CB_BIN"))
@@ -723,7 +723,7 @@ func TestEndsOfThreads(t *testing.T) {
 // other threads keep some for later, or where the last new one has just been handed out.
 func TestStacksOfThreads(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	build := runner(os.Getenv("CB_BIN"))
@@ -1104,7 +1104,7 @@ func main() {
 // another thread stands in.
 func TestTurnsOfThreads(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	build := runner(os.Getenv("CB_BIN"))
@@ -1181,7 +1181,7 @@ func main() {
 // one of the two is given the lock, and those that read run before it does, the program needs minutes.
 func TestWritersGetTheirTurn(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	path := filepath.Join(t.TempDir(), "writers.cb")
@@ -1241,7 +1241,7 @@ func main() {
 // however long a run takes, and in another order with another seed.
 func TestSeedsDecide(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	path := filepath.Join(t.TempDir(), "taken.cb")
@@ -1311,7 +1311,7 @@ func main() {
 // the frame of a function that has returned, as in one without them.
 func TestGoneFramesAreFound(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	path := filepath.Join(t.TempDir(), "gone.cb")
@@ -1432,7 +1432,7 @@ func main() {
 // system, and a goroutine that is given such a stack finds it as good as new.
 func TestUnusedStacks(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	build := runner(os.Getenv("CB_BIN"))
@@ -1491,7 +1491,7 @@ var races = []struct{ name, body string }{
 // TestRacesAreFound: the thread sanitizer reports a race of the program.
 func TestRacesAreFound(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	build := runner(os.Getenv("CB_BIN"))
@@ -1600,7 +1600,7 @@ func main() {
 // turn away when it is asked.
 func TestWhoAnswersIsNotReplaced(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	if runtime.GOOS != "linux" {
@@ -1649,7 +1649,7 @@ func TestWhoAnswersIsNotReplaced(t *testing.T) {
 // there is work, and runs with those that the system gives it.
 func TestNumberOfThreads(t *testing.T) {
 	whole(t)
-	if os.Getenv("CB_THREADS") == "" {
+	if os.Getenv("CB_RACE") == "" {
 		t.Skip("the suite of threads is off; run `just race`")
 	}
 	path := filepath.Join(t.TempDir(), "counts.cb")

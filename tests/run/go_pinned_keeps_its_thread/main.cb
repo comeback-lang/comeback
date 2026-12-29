@@ -1,0 +1,108 @@
+package main
+
+// A goroutine that calls `runtime.Pin` goes on on the thread that it runs on, whatever it waits for,
+// and nobody else runs there. So it finds again what C keeps for a thread.
+
+import (
+	"c"
+	"runtime"
+)
+
+extern func keep(n c.int)
+extern func held() c.int
+
+const (
+	ofMain   = 1
+	ofOthers = 2
+	ofEnded  = 3
+	first    = 100 // what the pinned ones keep, one number each
+)
+
+func init() {
+	// What `init` asks for holds in `main`, which has the first thread of the program.
+	runtime.Pin()
+	unsafe { keep(ofMain) }
+}
+
+// serve answers on one thread until there is nothing left to answer.
+func serve(mine int, in <-chan int, out chan<- int) {
+	runtime.Pin()
+	unsafe { keep(c.int(mine)) }
+	wrong := 0
+	for n := range in {
+		runtime.Yield()
+		// To pin it once more and to undo that changes nothing.
+		runtime.Pin()
+		out <- n
+		runtime.Unpin()
+		runtime.Yield()
+		unsafe {
+			if held() != c.int(mine) {
+				wrong++
+			}
+		}
+	}
+	unsafe { keep(ofOthers) }
+	runtime.Unpin()
+	out <- -wrong
+}
+
+// wander is pinned to nothing, and writes on each thread that it comes to.
+func wander(turns int, wrong chan<- int) {
+	seen := 0
+	for range turns {
+		unsafe {
+			if held() == ofMain || held() >= first || held() == ofEnded {
+				seen++
+			}
+			keep(ofOthers)
+		}
+		runtime.Yield()
+	}
+	wrong <- seen
+}
+
+// leaves ends without Unpin, and its thread ends with it: nobody comes to it again.
+func leaves(done chan<- int) {
+	runtime.Pin()
+	unsafe { keep(ofEnded) }
+	runtime.Yield()
+	done <- 1
+}
+
+func main() {
+	const servers, wanderers, jobs = 6, 5, 300
+	in, out := make(chan int, 2), make(chan int)
+	seen, gone := make(chan int), make(chan int)
+	for i := range servers {
+		go serve(first+i, in, out)
+	}
+	for range wanderers {
+		go wander(200, seen)
+	}
+	for range servers {
+		go leaves(gone)
+	}
+	go func() {
+		for n := range jobs {
+			in <- n + 1
+		}
+		close(in)
+	}()
+	sum := 0
+	for range jobs + servers {
+		sum += <-out or { 0 }
+	}
+	println("answered", sum)
+	strange := 0
+	for range wanderers {
+		strange += <-seen or { 0 }
+	}
+	println("came to a thread of another", strange)
+	ended := 0
+	for range servers {
+		ended += <-gone or { 0 }
+	}
+	println("ended", ended)
+	unsafe { println("main has its own", held() == ofMain) }
+}

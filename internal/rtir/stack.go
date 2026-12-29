@@ -44,6 +44,10 @@ const StackAsks = 200
 // of the record of the statement.
 const StackNoted = StackAsks + 16
 
+// StackSystem is where in the record the address sanitizer keeps the low end and the size of the stack
+// that the thread was on before this one.
+const StackSystem = 128
+
 // What the emitter knows of the record of a goroutine that waits at a channel, a `waiter` of the
 // package `runtime`: how many words it takes, and where these are, behind the address of the
 // channel. It writes one for each case of a `select`.
@@ -74,15 +78,16 @@ type mapping struct {
 	// that stack are, and where the address of a fault is.
 	action, flagsAt, says int
 	sizeAt, stateAt       int
+	without               int // the flag of that stack that says that there is none
 	addressAt             int
 	bus                   int // the signal for a fault that is no SIGSEGV
 }
 
 func mappingOf(on target.Target) mapping {
 	if on.System == "darwin" {
-		return mapping{flags: 0x1002, advise: -1, action: 16, flagsAt: 12, says: 0x41, sizeAt: 8, stateAt: 16, addressAt: 24, bus: 10}
+		return mapping{flags: 0x1002, advise: -1, action: 16, flagsAt: 12, says: 0x41, sizeAt: 8, stateAt: 16, without: 4, addressAt: 24, bus: 10}
 	}
-	return mapping{flags: 0x4022, advise: 15, action: 152, flagsAt: 136, says: 0x08000004, sizeAt: 16, stateAt: 8, addressAt: 16, bus: 7}
+	return mapping{flags: 0x4022, advise: 15, action: 152, flagsAt: 136, says: 0x08000004, sizeAt: 16, stateAt: 8, without: 2, addressAt: 16, bus: 7}
 }
 
 // stackGroup has the stack of the program: what makes it and starts the program there, what
@@ -156,6 +161,7 @@ func stackGroup(on target.Target) Group {
 		{"$says", int64(m.says)},
 		{"$sizeat", int64(m.sizeAt)},
 		{"$stateat", int64(m.stateAt)},
+		{"$without", int64(m.without)},
 		{"$addressat", int64(m.addressAt)},
 		{"$bus", int64(m.bus)},
 		{"$flags", int64(m.flags)},
@@ -167,6 +173,7 @@ func stackGroup(on target.Target) Group {
 		{"$signals", target.SmallestStack - on.Guard()},
 		{"$ones", on.Stack - 1},
 		{"$back", StackLimit - 1},
+		{"$leastcell", on.Stack - StackLeast},
 		{"$cell", on.Stack - StackLimit},
 		{"$further", StackLimit - StackLeast},
 		{"$top", on.Stack - StackRecord},
@@ -299,13 +306,16 @@ entry:
 }
 
 ; Has the system call the program at a fault of this thread on the stack whose usable bytes start at
-; an address.
+; an address, or on none any more where the size is 0.
 define internal void @cb.stack.aside(i64 %first, i64 %size) {
 entry:
   %where = alloca [24 x i8], align 8
   store i64 %first, ptr %where
+  %none = icmp eq i64 %size, 0
+  %how = select i1 %none, i32 $without, i32 0
   %state = getelementptr inbounds i8, ptr %where, i64 $stateat
   store i64 0, ptr %state
+  store i32 %how, ptr %state
   %sizeat = getelementptr inbounds i8, ptr %where, i64 $sizeat
   store i64 %size, ptr %sizeat
   %set = call i32 @sigaltstack(ptr %where, ptr null)
@@ -402,8 +412,9 @@ const knownStack = `  %known = icmp eq i64 %base, %ours
 `
 
 // knownStacks asks the same in a program with several threads. The stacks of the others are among
-// those of the goroutines. Their limit is 0, and that of a goroutine never is but while it reports
-// an overflow.
+// those of the goroutines. The word at StackLeast is 0 there, and never is on that of a goroutine but
+// while it reports an overflow. The other word may say what the monitor has asked the goroutine for that
+// had the stack before.
 const knownStacks = `  %main = icmp eq i64 %base, %ours
   %region = load atomic i64, ptr @cb.stack.region.low monotonic, align 8
   %extent = load atomic i64, ptr @cb.stack.region.size monotonic, align 8
@@ -411,7 +422,7 @@ const knownStacks = `  %main = icmp eq i64 %base, %ours
   %in = icmp ult i64 %off, %extent
   br i1 %in, label %ask, label %asked
 ask:
-  %limitat = add i64 %base, $cell
+  %limitat = add i64 %base, $leastcell
   %limitp = inttoptr i64 %limitat to ptr
   %limit = load i64, ptr %limitp
   %free = icmp eq i64 %limit, 0

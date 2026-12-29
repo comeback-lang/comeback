@@ -184,6 +184,17 @@ func (e tallyError) Error() string {
 // RuntimeError makes a tallyError an Error.
 func (e tallyError) RuntimeError() {}
 
+// A pinError is a call of Unpin that no call of Pin came before.
+type pinError struct{}
+
+// Error says so.
+func (e pinError) Error() string {
+	return leadingText + "Unpin was called for a goroutine that is not pinned by Pin"
+}
+
+// RuntimeError makes a pinError an Error.
+func (e pinError) RuntimeError() {}
+
 // A compareError is a value of a type that cannot be compared, met in an interface value
 // where two values are compared or where one is the key of a map.
 type compareError struct {

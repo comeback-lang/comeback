@@ -24,6 +24,17 @@ import "unsafe"
 // runs the others meanwhile. Once the goroutine leaves its worker there is one too many, and any worker
 // that notices retires.
 //
+// So there are places, as many as the program may use processors and one more for each goroutine that is
+// held up, and a worker that runs goroutines has one. Whoever finds that something waits and that a place
+// is free has one more worker take it (engage, fill).
+//
+// A goroutine may be pinned to its worker, see Pin. That worker runs no other one then. Each time that the
+// goroutine leaves, its worker gives the place away and sleeps (apart). Whoever has the goroutine go on takes
+// a free place for it (ready). Where there is none the goroutine waits in the queue of all, never in that of a
+// worker, which may be held up. A place that is free goes to the worker of the goroutine once this one is the
+// next in that queue, or where there is no other thread (sought). A worker that draws it from there gives its
+// own place to that worker (hands).
+//
 // These rules hold it together, and are named where they are used:
 //
 //	S1  The queue of a worker has one owner, always. Others take from it only by stealing.
@@ -71,7 +82,10 @@ type routine struct {
 	taken   uint32             // one of those that it waits for in a `select` has it
 	woke    unsafe.Ptr[waiter] // which one that is
 	crew    unsafe.Ptr[crew]   // whose panics are not its own, see joins
-	rest    [10]uint64
+	pinned  unsafe.Ptr[worker] // the only worker that may run it, or null
+	pins    int64              // how often Pin was called for it, and not undone
+	system  [2]uint64          // for the address sanitizer: the stack that a thread was on before, see cb.go.land
+	rest    [6]uint64
 	limit   uintptr
 	asks    unsafe.Pointer     // where in the program the statement is that asked for memory last,
 	asksN   int64              // which the function that it stands in writes here
@@ -98,9 +112,14 @@ type worker struct {
 	home   unsafe.Ptr[routine] // the stack on which it looks for work
 	faults unsafe.Ptr[routine] // the stack on which the system reports a fault of the thread
 	thread bool                // it has a thread
+	made   bool                // it has its lock and its bell, which stay where its stacks are given back
 	seed   uint64              // draws whose queue it looks at first
 	turns  uint32              // how often it looked for the next goroutine
 	idle   uint32              // how often in a row Yield found nobody who waits
+
+	mine  unsafe.Ptr[routine] // the goroutine that is pinned to it, and the only one that it runs then
+	drawn unsafe.Ptr[routine] // one that another worker has to run, which has just been drawn from a queue
+	last  bool                // the pinned one has ended, and the thread ends with it
 
 	before  unsafe.Ptr[routine] // the goroutine that has just left its stack
 	then    uint32              // and what becomes of it
@@ -108,7 +127,7 @@ type worker struct {
 	free    unsafe.Ptr[routine] // goroutines that have ended, whose stacks are used again
 	frees   int                 // how many these are
 
-	away  uint32 // whether somebody has to wake it, see below
+	away  uint32 // whether somebody has to wake it, see below. A thread that ends writes it last
 	woken bool   // it was woken, which the lock guards
 	stops uint32 // it stands still, since the program ends
 	lock  [8]uint64
@@ -118,7 +137,8 @@ type worker struct {
 	saw   uint32              // the rest belongs to the monitor: the turn at which it looked last,
 	since uint32              // how often it has seen this turn,
 	tries uint32              // how often it has asked for it,
-	held  bool                // and whether another worker stands in for this one
+	held  bool                // whether another worker stands in for this one,
+	rests uint32              // and in how many looks in a row it had a thread and no place
 	more  bool                // it is none of those that the program began with
 	apart [16]uint64          // what follows has bytes of its own, since others look at it
 
@@ -130,7 +150,10 @@ type worker struct {
 const (
 	awake   uint32 = iota
 	sleeps         // it found nothing, and any goroutine that comes may wake it
-	retired        // it is one too many, and is woken to stand in for another one only
+	retired        // it has no place, and its thread is woken to take one that is free
+	kept           // it has none either, and is woken where the goroutine goes on that is pinned to it
+	gone           // it has no thread: see also cb.stack.thread, which writes this number
+	goes           // its thread ends, or stands still for good, and another one takes its place first
 )
 
 // A scheduler is what the program knows of its goroutines. All of it is zero until the first
@@ -147,12 +170,13 @@ type scheduler struct {
 	first unsafe.Ptr[routine] // the queue
 	last  unsafe.Ptr[routine]
 	waits int64               // how many are in it
+	bound int64               // and how many of these are pinned, each to a thread that has nothing to do
 	free  unsafe.Ptr[routine] // goroutines that have ended, whose stacks any worker may take
 	frees int64               // how many these are
 	least int64               // and how few they were, since the monitor looked last
 	bare  unsafe.Ptr[uint32]  // where the stacks are whose memory was given back, see giveBack
 	bares int64               // how many these are
-	gap   [11]uint64
+	gap   [10]uint64
 
 	workers unsafe.Ptr[worker]
 	n       int64               // how many are to run goroutines at a time, or 0 before the first `go`
@@ -164,6 +188,7 @@ type scheduler struct {
 	main    unsafe.Ptr[routine] // the one that runs `main`, once there are others
 	open    uint32              // `main` runs: until then no goroutine that an `init` has started does
 	refuses uint32              // the system gives no more threads
+	trying  uint32              // a worker tries again and again to have a thread, see engage
 	seeded  bool                // one thread runs them all, in an order that dice decide
 	dice    uint64
 
@@ -183,6 +208,10 @@ type scheduler struct {
 	walls  int64          // how many have a guard that the system keeps as a mapping
 	plain  uint32         // the system has no other way to make a guard
 	told   uint32         // a worker reports that every goroutine is asleep
+
+	wants  uint32             // a thread that the monitor is to make, see threadFor
+	failed int32              // and what was wrong
+	whose  unsafe.Ptr[worker] // for this one
 }
 
 const (
@@ -193,7 +222,10 @@ const (
 	lastTurns   = 1000    // how often `main` steps back at its end for goroutines that panic
 	oneWorker   = 1 << 16 // in scheduler.both, where one that sleeps is 1
 	oneWake     = 1 << 32 // and here one that is woken, which is one less that sleeps
-	mostMore    = 64      // how many workers can stand in for others
+	mostMore    = 10000   // how many workers there can be beside those that the program begins with
+	leastMore   = 64      // and how many of them there can be in any program with room for its goroutines
+	atEnd       = 2       // how many there is room for besides, in the place of threads that end, see spare
+	mostTries   = 100     // how often a thread is asked for where nobody is left to run a goroutine, a second in all
 	turnTime    = 10000   // after how many microseconds a goroutine is asked for its turn, where others wait
 	looks       = 2       // how often the monitor looks in that time
 )
@@ -399,6 +431,7 @@ func newRoutine(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routin
 		}
 		g.onWay = unsafe.Null
 		g.crew = unsafe.Null
+		g.pinned, g.pins = unsafe.Null, 0
 		g.number = unsafe.AtomicAdd(unsafe.Addr(&s.made), 1)
 		readied(g, fresh)
 		return g
@@ -425,13 +458,14 @@ func limitOf(g unsafe.Ptr[routine]) uintptr {
 }
 
 // enter is the first function of the package on every stack but that of `main`. The compiler calls
-// it where a panic that comes out of it is reported.
+// it where a panic that comes out of it is reported. It returns where the thread that calls it ends.
 func enter() {
 	unsafe {
 		g := self()
 		switch unsafe.AtomicLoad(unsafe.Addr(&g.state)) {
 		case loops:
 			loop(goroutines(), g.w)
+			return
 		case watches:
 			watch(goroutines())
 		}
@@ -633,6 +667,63 @@ func halts(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
 	}
 }
 
+// ---- Goroutines that keep their thread
+
+// Pin has the goroutine that calls it run on the thread that it runs on now, and on no other. The
+// thread runs no other goroutine from then on, also not while this one waits. Unpin undoes it, once
+// it was called as often as Pin.
+//
+// A library of C may keep something in the thread that calls it, such as the last errors of OpenSSL,
+// and a goroutine that did not pin itself may go on on another thread after each call of comeback
+// that can wait. A window system may want the first thread of the program: the goroutine that runs
+// `main` has it for certain where an `init` calls Pin.
+//
+// A goroutine that ends while it is pinned ends its thread, since nobody knows what a library has
+// left there.
+//
+// # Concurrency
+//
+// It may be called by any goroutine, and is about that one alone. A thread that is kept so is one more
+// for the system: other goroutines run on others meanwhile, as many at a time as before.
+//
+//cb:nopanic
+func Pin() {
+	unsafe {
+		g := self()
+		g.pins++
+		if g.w != unsafe.Null {
+			if g.pins == 1 {
+				// What one did here that was pinned before is over: the thread is lent as by a lock.
+				comesAfter(unsafe.Addr(&g.w.mine))
+			}
+			g.pinned, g.w.mine = g.w, g
+		}
+	}
+}
+
+// Unpin undoes one call of Pin. Once each is undone, the goroutine may go on on any thread again.
+//
+// # Panics
+//
+// It panics where the goroutine has not called Pin more often than Unpin.
+//
+// # Concurrency
+//
+// It may be called by any goroutine, and is about that one alone.
+func Unpin() {
+	unsafe {
+		g := self()
+		if g.pins == 0 {
+			panic(pinError{})
+		}
+		g.pins--
+		if g.pins == 0 && g.w != unsafe.Null {
+			comesBefore(unsafe.Addr(&g.w.mine))
+			g.pinned, g.w.mine = unsafe.Null, unsafe.Null
+		}
+	}
+}
+
 // ---- Taking turns
 
 // Yield lets goroutines run first that wait for a thread. The one that calls it waits for its next
@@ -724,13 +815,22 @@ func leave(then uint32) {
 		over := int64(0)
 		if then == ended {
 			over = 1
+			if g.pinned != unsafe.Null {
+				comesBefore(unsafe.Addr(&w.mine)) // C may free what it has kept in the thread, which ends now
+			}
 		}
 		next := unsafe.Ptr[routine](unsafe.Null)
-		if w.turns%61 != 3 || !tooMany(s) { // else it retires, on the stack of its home
+		// One that is too many retires, and the worker of a pinned one goes to sleep: both on the stack
+		// of the home.
+		if w.mine == unsafe.Null && (w.turns%61 != 3 || !tooMany(s)) {
 			next = nextOf(s, w)
 			if next == unsafe.Null && then == waiting {
 				// Else this one would be the next, since it is in the queue of all as soon as it has left.
 				next = fromOthers(s, w, 1, false)
+			}
+			if next != unsafe.Null && next.pinned != unsafe.Null {
+				w.drawn = next // which is given to its worker there as well, once this one has left
+				next = unsafe.Null
 			}
 		}
 		if next == unsafe.Null {
@@ -746,7 +846,7 @@ func leave(then uint32) {
 }
 
 // loop is what a worker does on the stack of its home: it looks for a goroutine, runs it, and
-// comes back when that one left and no other was at hand.
+// comes back when that one left and no other was at hand. It returns where the thread ends.
 //
 //cb:nopanic
 func loop(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
@@ -754,13 +854,94 @@ func loop(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
 		settle(s, w)
 		// Whoever starts a thread counts it among those that search.
 		searches := w != s.workers
-		for {
-			g := find(s, w, searches)
-			searches = false
+		for unsafe.AtomicLoad(unsafe.Addr(&w.away)) != goes { // see dismisses
+			g := w.mine
+			if g != unsafe.Null || w.last {
+				if !apart(s, w) {
+					break
+				}
+			} else {
+				g = w.drawn
+				w.drawn = unsafe.Null
+				if g == unsafe.Null {
+					g = find(s, w, searches)
+				}
+				if g == unsafe.Null {
+					break
+				}
+				searches = false
+				if g.pinned != unsafe.Null {
+					hands(s, w, g)
+					searches = true
+					continue
+				}
+			}
 			starts(w, g)
 			change(w.home, g, 0)
 			settle(s, w)
 		}
+		w.last = false
+		comesAfter(unsafe.Addr(&w.mine))
+		for w == s.workers {
+			nap(1000000) // the first thread of a program does not end before the program does
+		}
+	}
+}
+
+// apart is what a worker does whose goroutine is pinned and has left its stack. It gives away what waits
+// in its queue, and its place, and sleeps until somebody has the goroutine go on, and has a place for it.
+// It returns false where the goroutine has ended, and does not sleep then.
+//
+//cb:nopanic
+func apart(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) bool {
+	unsafe {
+		emptied(s, w)
+		if w.last {
+			unsafe.AtomicStore(unsafe.Addr(&w.away), goes)
+		} else {
+			unsafe.AtomicStore(unsafe.Addr(&w.away), kept)
+		}
+		both := unsafe.AtomicAdd(unsafe.Addr(&s.both), -oneWorker)
+		if anyWaits(s) {
+			engage(s, true)
+		} else {
+			lastAwake(s, both)
+		}
+		if w.last {
+			return false
+		}
+		sleep(w)
+		unsafe.AtomicStore(unsafe.Addr(&w.away), awake)
+		unsafe.AtomicStore(unsafe.Addr(&w.turns), w.turns+1) // for the monitor it is another turn
+		halts(s, w)
+		return true
+	}
+}
+
+// hands gives the place of a worker to that of a goroutine, which was drawn from a queue and is pinned
+// there. This one has none then, and sleeps until somebody has it take one.
+//
+//cb:nopanic
+func hands(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], g unsafe.Ptr[routine]) {
+	unsafe {
+		emptied(s, w)
+		unsafe.AtomicStore(unsafe.Addr(&w.away), retired)
+		resumes(s, g.pinned)
+		// The thread of this one has nothing to do from here on. There may be a place for which there was none.
+		if anyWaits(s) {
+			wakeOne(s)
+		}
+		sleep(w)
+	}
+}
+
+// emptied gives what waits in the queue of a worker to that of all, while the worker still counts as
+// awake (S5).
+//
+//cb:nopanic
+func emptied(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
+	for g := take(w, true); g != unsafe.Null; g = take(w, true) {
+		putAll(s, g, g, 1)
 	}
 }
 
@@ -804,6 +985,9 @@ func settle(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
 		case waits:
 			unlockAll(w.unlocks)
 		case ended:
+			if w.mine == g {
+				w.mine, w.last = unsafe.Null, true
+			}
 			over(g)
 			keepStack(s, w, g)
 		}
@@ -912,7 +1096,7 @@ func take(w unsafe.Ptr[worker], fair bool) unsafe.Ptr[routine] {
 	}
 }
 
-// putAll puts a list of n goroutines at the end of the queue of all.
+// putAll puts a list of n goroutines at the end of the queue of all. One that is pinned comes alone.
 //
 //cb:nopanic
 func putAll(s unsafe.Ptr[scheduler], first unsafe.Ptr[routine], last unsafe.Ptr[routine], n int64) {
@@ -925,13 +1109,16 @@ func putAll(s unsafe.Ptr[scheduler], first unsafe.Ptr[routine], last unsafe.Ptr[
 			s.last.next = first
 		}
 		s.last = last
+		if first.pinned != unsafe.Null {
+			unsafe.AtomicStore(unsafe.Addr(&s.bound), s.bound+1)
+		}
 		unsafe.AtomicStore(unsafe.Addr(&s.waits), s.waits+n)
 		unlock(unsafe.Addr(&s.lock))
 	}
 }
 
 // takeShared takes a goroutine from the queue of all, and with it the share of w, but at most `most`
-// of them. The others go to the queue of w.
+// of them, and none behind the first that is pinned. The others go to the queue of w.
 //
 //cb:nopanic
 func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], most int64) unsafe.Ptr[routine] {
@@ -948,7 +1135,14 @@ func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], most int64) unsaf
 		n := min(s.waits>>s.shares+1, s.waits, most)
 		last := g
 		for i := int64(1); i < n; i++ {
+			if s.bound != 0 && last.next.pinned != unsafe.Null {
+				n = i // that one stays where whoever has a place for it looks
+				break
+			}
 			last = last.next
+		}
+		if g.pinned != unsafe.Null {
+			unsafe.AtomicStore(unsafe.Addr(&s.bound), s.bound-1)
 		}
 		more := g.next
 		s.first = last.next
@@ -965,6 +1159,40 @@ func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], most int64) unsaf
 			}
 			wakeOne(s) // they were in no queue for a moment, where a worker that looked saw nothing (S3)
 		}
+		return g
+	}
+}
+
+// takePinned takes the first goroutine out of the queue of all that is pinned, or none where none is. With
+// next it takes the first of all, and only where that one is pinned.
+//
+//cb:nopanic
+func takePinned(s unsafe.Ptr[scheduler], next bool) unsafe.Ptr[routine] {
+	unsafe {
+		if unsafe.AtomicLoad(unsafe.Addr(&s.bound)) == 0 {
+			return unsafe.Null
+		}
+		lock(unsafe.Addr(&s.lock))
+		before, g := unsafe.Ptr[routine](unsafe.Null), s.first
+		for g != unsafe.Null && g.pinned == unsafe.Null {
+			before, g = g, g.next
+			if next {
+				g = unsafe.Null
+			}
+		}
+		if g != unsafe.Null {
+			if before == unsafe.Null {
+				s.first = g.next
+			} else {
+				before.next = g.next
+			}
+			if g.next == unsafe.Null {
+				s.last = before
+			}
+			unsafe.AtomicStore(unsafe.Addr(&s.bound), s.bound-1)
+			unsafe.AtomicStore(unsafe.Addr(&s.waits), s.waits-1)
+		}
+		unlock(unsafe.Addr(&s.lock))
 		return g
 	}
 }
@@ -991,7 +1219,11 @@ func drawn(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
 		if g.next == unsafe.Null {
 			s.last = before
 		}
-		s.waits--
+		// Whoever has handed on its place may still look at the numbers, see hands.
+		if g.pinned != unsafe.Null {
+			unsafe.AtomicStore(unsafe.Addr(&s.bound), s.bound-1)
+		}
+		unsafe.AtomicStore(unsafe.Addr(&s.waits), s.waits-1)
 		return g
 	}
 }
@@ -1117,35 +1349,302 @@ func anyWaits(s unsafe.Ptr[scheduler]) bool {
 	}
 }
 
-// wakeOne wakes a worker that sleeps, unless one searches already, which will find what there is.
+// anyRests reports whether there is a thread for a place that is free: that of a worker without one, that of a
+// goroutine that is pinned to it and waits in the queue of all, or a new one (see spare). There may be room for a
+// new one since another began to end after the caller looked for one.
 //
 //cb:nopanic
-func wakeOne(s unsafe.Ptr[scheduler]) {
+func anyRests(s unsafe.Ptr[scheduler]) bool {
 	unsafe {
-		for {
-			if _, asleep := workersOf(s); asleep == 0 || unsafe.AtomicLoad(unsafe.Addr(&s.searching)) != 0 {
+		if unsafe.AtomicLoad(unsafe.Addr(&s.bound)) != 0 {
+			return true
+		}
+		threads, most := int64(0), s.room
+		for i := int64(0); i < unsafe.AtomicLoad(unsafe.Addr(&s.slots)); i++ {
+			switch unsafe.AtomicLoad(unsafe.Addr(&unsafe.Add(s.workers, int(i)).away)) {
+			case retired:
+				return true
+			case gone:
+				continue
+			case goes:
+				most = min(most+1, s.room+atEnd)
+			}
+			threads++
+		}
+		return threads < most && unsafe.AtomicLoad(unsafe.Addr(&s.refuses)) == 0
+	}
+}
+
+// wakeOne has one more worker look for a goroutine, unless one searches already, which will find what
+// there is.
+//
+//cb:nopanic
+func wakeOne(s unsafe.Ptr[scheduler]) { engage(s, false) }
+
+// engage has one more worker look for a goroutine (see sought). Where nobody is awake and there is no thread
+// for another one, it tries again for a second: another program may give one back, or a thread of this one
+// ends. One worker does that for all, so that one whose thread ends does not wait for another such one.
+//
+//cb:nopanic
+func engage(s unsafe.Ptr[scheduler], must bool) {
+	unsafe {
+		if sought(s, must) {
+			return
+		}
+		for unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.trying), 0, 1) {
+			for tries := 0; !sought(s, true); tries++ {
+				if tries == mostTries {
+					noThread(s)
+				}
+				nap(10000)
+			}
+			unsafe.AtomicStore(unsafe.Addr(&s.trying), 0)
+			// Whoever came here meanwhile has left it to this one.
+			if all, asleep := workersOf(s); all != asleep || !anyWaits(s) {
 				return
 			}
+		}
+	}
+}
+
+// sought wakes a worker that sleeps, or, where none does, has another one take a place that is free. Where
+// the system has refused a thread before, only the monitor tries that again, and a worker that has just
+// given its place away: must says that it is one of these. It returns false where a goroutine waits, nobody
+// is awake that comes to it, and there is no thread for another worker.
+//
+//cb:nopanic
+func sought(s unsafe.Ptr[scheduler], must bool) bool {
+	unsafe {
+		for unsafe.AtomicLoad(unsafe.Addr(&s.searching)) == 0 {
+			if all, asleep := workersOf(s); asleep == 0 {
+				if all >= places(s) || !must && unsafe.AtomicLoad(unsafe.Addr(&s.refuses)) != 0 && !anyRests(s) {
+					return true
+				}
+				must = true // as far as this one knows, there is a thread
+			}
 			if !unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.searching), 0, 1) {
-				return
+				return true
 			}
 			for i := int64(0); i < unsafe.AtomicLoad(unsafe.Addr(&s.slots)); i++ {
 				w := unsafe.Add(s.workers, int(i))
 				if unsafe.AtomicLoad(unsafe.Addr(&w.away)) == sleeps && unsafe.AtomicCompareAndSwap(unsafe.Addr(&w.away), sleeps, awake) {
 					unsafe.AtomicAdd(unsafe.Addr(&s.both), oneWake-1)
-					if wake(s, w) {
-						return // it counts as one that searches from here on
+					if resumes(s, w) {
+						return true // it counts as one that searches from here on
 					}
-					// The system gives no thread. The others go on without this worker.
-					unsafe.AtomicAdd(unsafe.Addr(&s.both), -oneWorker)
-					unsafe.AtomicStore(unsafe.Addr(&w.stops), 1)
+					unsafe.AtomicAdd(unsafe.Addr(&s.both), -oneWorker) // the others go on without it
 				}
+			}
+			if (must || unsafe.AtomicLoad(unsafe.Addr(&s.refuses)) == 0) && takesPlace(s) {
+				g := takePinned(s, true) // which needs no other worker to draw it
+				if g == unsafe.Null {
+					if fill(s) {
+						return true
+					}
+					g = takePinned(s, false)
+				}
+				if g != unsafe.Null {
+					unsafe.AtomicAdd(unsafe.Addr(&s.searching), -1)
+					resumes(s, g.pinned) // which has a thread
+				} else {
+					unsafe.AtomicAdd(unsafe.Addr(&s.both), -oneWorker)
+					unsafe.AtomicAdd(unsafe.Addr(&s.searching), -1)
+				}
+				// S3. The others may have gone to sleep while the place counted as taken, and who has brought
+				// something since then has left it to this one, which was searching.
+				both := unsafe.AtomicLoad(unsafe.Addr(&s.both))
+				all, asleep := countsOf(both)
+				if !anyWaits(s) {
+					lastAwake(s, both)
+					return true
+				}
+				if asleep == 0 && (all >= places(s) || !anyRests(s)) {
+					return all != 0 // who is awake comes to what waits
+				}
+				must = true
+				continue
 			}
 			unsafe.AtomicAdd(unsafe.Addr(&s.searching), -1)
 			if !anyWaits(s) {
-				return // S3
+				return true // S3
 			}
 		}
+		return true
+	}
+}
+
+// places returns how many workers are to run goroutines now.
+//
+//cb:nopanic
+func places(s unsafe.Ptr[scheduler]) int64 {
+	unsafe { return s.n + unsafe.AtomicLoad(unsafe.Addr(&s.holds)) }
+}
+
+// takesPlace counts one more worker among those that run goroutines, and reports whether a place was
+// free for it.
+//
+//cb:nopanic
+func takesPlace(s unsafe.Ptr[scheduler]) bool {
+	unsafe {
+		for {
+			both := unsafe.AtomicLoad(unsafe.Addr(&s.both))
+			if all, _ := countsOf(both); all >= places(s) {
+				return false
+			}
+			if unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.both), both, both+oneWorker+oneWake) {
+				return true
+			}
+		}
+	}
+}
+
+// fill has a worker go on that has no place, for one that takesPlace has counted, and reports whether
+// there is any. The caller counts as one that searches, so nobody else does this meanwhile. The worker
+// counts as such a one from here on.
+//
+//cb:nopanic
+func fill(s unsafe.Ptr[scheduler]) bool {
+	w := spare(s)
+	return w != unsafe.Null && resumes(s, w)
+}
+
+// spare returns a worker that has no place, a new one where all have one, or null where there can be no
+// more. One whose thread ends does not count: it may be the caller, for which nothing is free before it is
+// gone. That of the first thread never is, and of the others one is enough, since its own is free then.
+// One without a thread gets another one only where all that have one are awake, and as long as there are not
+// too many.
+//
+//cb:nopanic
+func spare(s unsafe.Ptr[scheduler]) unsafe.Ptr[worker] {
+	unsafe {
+		n, threads, most := unsafe.AtomicLoad(unsafe.Addr(&s.slots)), int64(0), s.room
+		at := n // the first that has no thread
+		for i := int64(0); i < n; i++ {
+			other := unsafe.Add(s.workers, int(i))
+			away := unsafe.AtomicLoad(unsafe.Addr(&other.away))
+			if away == gone {
+				at = min(at, i)
+				continue
+			}
+			if away == retired {
+				return other
+			}
+			if away == goes {
+				most = min(most+1, s.room+atEnd)
+			}
+			threads++
+		}
+		if threads >= most {
+			return unsafe.Null
+		}
+		w := unsafe.Add(s.workers, int(at))
+		if w.home == unsafe.Null {
+			w.more = true
+			if !furnish(s, w, loops) {
+				unsafe.AtomicStore(unsafe.Addr(&s.refuses), 1) // no room for its stacks comes to the same
+				return unsafe.Null
+			}
+			unsafe.AtomicStore(unsafe.Addr(&w.away), gone)
+		} else if w.thread { // it has the one that is gone
+			w.thread = false
+			over(w.home)
+			readied(w.home, loops)
+		}
+		if at == n {
+			unsafe.AtomicStore(unsafe.Addr(&s.slots), n+1)
+		}
+		return w
+	}
+}
+
+// dismisses has the threads end that have had nothing to do for a second: a program may have had thousands of
+// workers for a moment, each held up or with a goroutine that was pinned to it. One of them stays for the next
+// need, and all do where the system has refused a thread before. The monitor calls it. Who gives a worker a
+// place counts as one that searches (see fill), and so does this.
+//
+//cb:nopanic
+func dismisses(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		if unsafe.AtomicLoad(unsafe.Addr(&s.refuses)) != 0 || !unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.searching), 0, 1) {
+			return
+		}
+		kept, left := false, atALook
+		for i := int64(0); i < unsafe.AtomicLoad(unsafe.Addr(&s.slots)) && left > 0; i++ {
+			w := unsafe.Add(s.workers, int(i))
+			if w.rests < idle || unsafe.AtomicLoad(unsafe.Addr(&w.away)) != retired {
+				continue
+			}
+			if !kept || !w.more {
+				kept = true
+				continue
+			}
+			w.rests = 0
+			unsafe.AtomicStore(unsafe.Addr(&w.away), goes)
+			wake(s, w)
+			left--
+		}
+		unsafe.AtomicAdd(unsafe.Addr(&s.searching), -1)
+		if anyWaits(s) {
+			engage(s, true) // S3, and as one that has given its place away: such a one has left it to this
+		}
+	}
+}
+
+// shortens takes the workers off the end of the row whose threads have ended, so that nobody looks at them any
+// more, and that goroutines have their stacks. The monitor calls it. It counts as one that searches, as in
+// dismisses. Where the system has refused a thread, one is asked for again and again, for a worker that would be
+// gone and come back each time.
+//
+//cb:nopanic
+func shortens(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		if unsafe.AtomicLoad(unsafe.Addr(&s.refuses)) != 0 || !leftOver(s, unsafe.AtomicLoad(unsafe.Addr(&s.slots))) || !unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.searching), 0, 1) {
+			return
+		}
+		n := unsafe.AtomicLoad(unsafe.Addr(&s.slots))
+		for leftOver(s, n) {
+			n--
+			w := unsafe.Add(s.workers, int(n))
+			w.thread = false
+			over(w.home)
+			unsafe.AtomicStore(unsafe.Addr(&w.home.state), ended)
+			keepStack(s, w, w.home)
+			unsafe.AtomicStore(unsafe.Addr(&w.faults.state), ended)
+			keepStack(s, w, w.faults)
+			w.home, w.faults = unsafe.Null, unsafe.Null
+		}
+		unsafe.AtomicStore(unsafe.Addr(&s.slots), n)
+		unsafe.AtomicAdd(unsafe.Addr(&s.searching), -1)
+		if anyWaits(s) {
+			engage(s, true) // S3, and as one that has given its place away: such a one has left it to this
+		}
+	}
+}
+
+// leftOver reports whether the last of n workers has no thread, and is none of those that the program began
+// with.
+//
+//cb:nopanic
+func leftOver(s unsafe.Ptr[scheduler], n int64) bool {
+	unsafe {
+		w := unsafe.Add(s.workers, int(n-1))
+		return w.more && !w.held && unsafe.AtomicLoad(unsafe.Addr(&w.away)) == gone
+	}
+}
+
+// resumes has a worker go on that has a place from here on, and reports whether it does. Where the system
+// gives no thread for it, it has none again.
+//
+//cb:nopanic
+func resumes(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) bool {
+	unsafe {
+		unsafe.AtomicStore(unsafe.Addr(&w.away), awake)
+		if wake(s, w) {
+			return true
+		}
+		w.thread = false
+		unsafe.AtomicStore(unsafe.Addr(&w.away), gone)
+		return false
 	}
 }
 
@@ -1159,7 +1658,7 @@ func wake(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) bool {
 			// Noted first: the thread may be asleep again before newThread returns, and be woken by
 			// another one.
 			w.thread = true
-			for tries := uint32(1); newThread(w) != 0; tries++ {
+			for tries := uint32(1); threadFor(s, w) != 0; tries++ {
 				// Another program may have the last thread that the system gives, and give it back soon.
 				// Where it is still so after 55 ms, it is taken for a limit, and none is waited for again.
 				if tries > 10 || unsafe.AtomicLoad(unsafe.Addr(&s.refuses)) != 0 {
@@ -1178,6 +1677,95 @@ func wake(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) bool {
 		hush(0)
 		return true
 	}
+}
+
+// What scheduler.wants says, where it is not 0.
+const (
+	prepares uint32 = iota + 1
+	asksFor
+	makes
+	answers
+)
+
+// threadFor starts a thread for a worker, and returns 0 or what is wrong. A thread begins as the one is that
+// makes it: it holds the same signals back, may use the same processors and has the same rank. On a thread that
+// a goroutine is or was pinned to a library of C may have changed that, and a handler of a signal may have called
+// the function that runs there. So the monitor makes the thread then, which runs nothing of the program. Without
+// a monitor, and where that one does not come to it soon, it is made here.
+//
+// The new thread may ask for another one before the one that asked for it has heard the answer.
+//
+//cb:nopanic
+func threadFor(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) int32 {
+	unsafe {
+		me, monitor := self().w, monitorOf(s)
+		if me == unsafe.Null || me == monitor || me.mine == unsafe.Null && !me.last || !monitor.thread || w == monitor {
+			return newThread(w)
+		}
+		asked := false
+		for i := 0; true; i++ {
+			at := unsafe.AtomicLoad(unsafe.Addr(&s.wants))
+			switch {
+			case asked && at == answers:
+				failed := s.failed
+				unsafe.AtomicStore(unsafe.Addr(&s.wants), 0)
+				return failed
+			case asked:
+				if at == asksFor && i > 1000 && unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.wants), at, 0) {
+					return newThread(w)
+				}
+			case i > 1000 || unsafe.AtomicLoad(unsafe.Addr(&s.ending)) != 0:
+				return newThread(w)
+			case at == 0 && unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.wants), 0, prepares):
+				s.whose, asked = w, true
+				unsafe.AtomicStore(unsafe.Addr(&s.wants), asksFor)
+				rouse(monitor, unsafe.Addr(&s.wants))
+			}
+			nap(20)
+		}
+		return 0
+	}
+}
+
+// makesThread makes the thread that threadFor asks the monitor for, if it does.
+//
+//cb:nopanic
+func makesThread(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		if unsafe.AtomicLoad(unsafe.Addr(&s.wants)) == asksFor && unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.wants), asksFor, makes) {
+			s.failed = newThread(s.whose)
+			unsafe.AtomicStore(unsafe.Addr(&s.wants), answers)
+		}
+	}
+}
+
+// untilNextLook has the monitor wait until a slice of time is over, and make the threads that it is asked for meanwhile. What
+// wakes it for one makes no slice shorter: watch counts them, for how long a goroutine has run and for what nobody
+// has used for a while.
+//
+//cb:nopanic
+func untilNextLook(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		for until := steadyTime() + s.slice*1000; true; {
+			left := until - steadyTime()
+			if left <= 0 {
+				return
+			}
+			if unsafe.AtomicLoad(unsafe.Addr(&s.wants)) == 0 {
+				dozes(monitorOf(s), unsafe.Addr(&s.wants), uint32(left/1000+1))
+			} else {
+				nap(20) // the one that asked has not read the answer yet, or another is about to ask
+			}
+			makesThread(s)
+		}
+	}
+}
+
+// monitorOf returns the monitor, which stands behind the other workers.
+//
+//cb:nopanic
+func monitorOf(s unsafe.Ptr[scheduler]) unsafe.Ptr[worker] {
+	unsafe { return unsafe.Add(s.workers, int(s.room+atEnd)) }
 }
 
 // sleep waits until somebody wakes the worker.
@@ -1208,7 +1796,8 @@ func calm(s unsafe.Ptr[scheduler]) {
 	}
 }
 
-// find returns the next goroutine for a worker that has none, and sleeps while there is none.
+// find returns the next goroutine for a worker that has none, and sleeps while there is none. It returns null
+// where the thread is to end.
 //
 //cb:nopanic
 func find(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], searches bool) unsafe.Ptr[routine] {
@@ -1216,6 +1805,9 @@ func find(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], searches bool) unsafe.P
 		for {
 			halts(s, w)
 			if tooMany(s) && retires(s, w, searches) {
+				if unsafe.AtomicLoad(unsafe.Addr(&w.away)) == goes {
+					return unsafe.Null
+				}
 				searches = true
 				continue
 			}
@@ -1368,7 +1960,7 @@ func watch(s unsafe.Ptr[scheduler]) {
 	unsafe {
 		spare := int64(0)
 		for look := 1; true; look++ {
-			nap(uint32(s.slice))
+			untilNextLook(s)
 			for unsafe.AtomicLoad(unsafe.Addr(&s.ending)) != 0 {
 				nap(1000000)
 			}
@@ -1379,11 +1971,19 @@ func watch(s unsafe.Ptr[scheduler]) {
 			// Before `main` runs nobody is given a turn: a goroutine that an `init` has started would
 			// see package variables that are still written.
 			waits := unsafe.AtomicLoad(unsafe.Addr(&s.open)) != 0 && anyWaits(s)
-			refused := false
-			for i := int64(0); i < s.slots; i++ {
+			rest := 0
+			for i := int64(0); i < unsafe.AtomicLoad(unsafe.Addr(&s.slots)); i++ {
 				w := unsafe.Add(s.workers, int(i))
 				turn, g := unsafe.AtomicLoad(unsafe.Addr(&w.turns)), unsafe.AtomicLoad(unsafe.Addr(&w.now))
 				if turn != w.saw || g == unsafe.Null {
+					if turn == w.saw && unsafe.AtomicLoad(unsafe.Addr(&w.away)) == retired {
+						w.rests = min(w.rests+1, idle)
+						if w.rests == idle {
+							rest++
+						}
+					} else {
+						w.rests = 0
+					}
 					w.saw, w.since, w.tries = turn, 0, 0
 					if w.held {
 						w.held = false
@@ -1399,63 +1999,23 @@ func watch(s unsafe.Ptr[scheduler]) {
 				unsafe.AtomicStore(unsafe.Addr(&g.limit), asked)
 				w.tries = min(w.tries+1, looks+1)
 				if w.tries > looks {
-					if all, asleep := workersOf(s); asleep == 0 {
-						if !w.held {
-							w.held = true
-							unsafe.AtomicAdd(unsafe.Addr(&s.holds), 1)
-						}
-						// This is asked in each look, and not only when a worker is found held up. There
-						// may have been no thread for the one that was to stand in, or one more may have
-						// retired just then (see retires).
-						if !refused && all < s.n+unsafe.AtomicLoad(unsafe.Addr(&s.holds)) {
-							refused = !standIn(s)
-						}
+					if _, asleep := workersOf(s); asleep == 0 && !w.held {
+						w.held = true
+						unsafe.AtomicAdd(unsafe.Addr(&s.holds), 1)
 					}
 				}
 			}
-		}
-	}
-}
-
-// standIn has one more worker run goroutines, in the place of one that is held up. The monitor alone
-// calls it. Where no thread or no stack is left for it, the others go on without, and it returns
-// false.
-//
-//cb:nopanic
-func standIn(s unsafe.Ptr[scheduler]) bool {
-	unsafe {
-		w := unsafe.Ptr[worker](unsafe.Null)
-		for i := int64(0); i < s.slots; i++ {
-			each := unsafe.Add(s.workers, int(i))
-			if unsafe.AtomicLoad(unsafe.Addr(&each.away)) == retired {
-				w = each
-				break
+			if rest > 1 {
+				dismisses(s)
+			}
+			shortens(s)
+			// This is asked in each look, and not only when a worker is found held up. There may have been
+			// no thread for the one that was to take a place, or one more may have retired just then (see
+			// retires).
+			if all, asleep := workersOf(s); waits && asleep == 0 && all < places(s) {
+				engage(s, true)
 			}
 		}
-		if w == unsafe.Null {
-			if s.slots == s.room {
-				return false
-			}
-			w = unsafe.Add(s.workers, int(s.slots))
-			if !furnish(s, w, loops) {
-				return false
-			}
-			w.more = true
-			unsafe.AtomicStore(unsafe.Addr(&s.slots), s.slots+1)
-		}
-		// It counts as one that searches from here on.
-		unsafe.AtomicAdd(unsafe.Addr(&s.searching), 1)
-		unsafe.AtomicAdd(unsafe.Addr(&s.both), oneWorker+oneWake)
-		unsafe.AtomicStore(unsafe.Addr(&w.away), awake)
-		if !wake(s, w) {
-			w.thread = false
-			unsafe.AtomicStore(unsafe.Addr(&w.away), retired)
-			both := unsafe.AtomicAdd(unsafe.Addr(&s.both), -oneWorker)
-			calm(s)
-			lastAwake(s, both) // the others may have gone to sleep while it counted as awake
-			return false
-		}
-		return true
 	}
 }
 
@@ -1464,14 +2024,12 @@ func standIn(s unsafe.Ptr[scheduler]) bool {
 //
 //cb:nopanic
 func tooMany(s unsafe.Ptr[scheduler]) bool {
-	unsafe {
-		all, _ := workersOf(s)
-		return all > s.n+unsafe.AtomicLoad(unsafe.Addr(&s.holds))
-	}
+	all, _ := workersOf(s)
+	return all > places(s)
 }
 
 // retires has a worker sleep that is one too many, and reports whether it was: it comes back when it
-// is to stand in for another one. searches says whether it counts among those that search. What waits
+// is to take a place that is free. searches says whether it counts among those that search. What waits
 // in its queue goes to the queue of all.
 //
 // Between the look at how many are to run and the step that takes this one out, the monitor may have
@@ -1481,12 +2039,10 @@ func tooMany(s unsafe.Ptr[scheduler]) bool {
 //cb:nopanic
 func retires(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], searches bool) bool {
 	unsafe {
-		for g := take(w, true); g != unsafe.Null; g = take(w, true) {
-			putAll(s, g, g, 1) // while the worker counts as awake (S5)
-		}
+		emptied(s, w)
 		both := unsafe.AtomicLoad(unsafe.Addr(&s.both))
 		for {
-			if all, _ := countsOf(both); all <= s.n+unsafe.AtomicLoad(unsafe.Addr(&s.holds)) {
+			if all, _ := countsOf(both); all <= places(s) {
 				return false
 			}
 			if unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.both), both, both-oneWorker) {
@@ -1571,8 +2127,8 @@ func reserve(s unsafe.Ptr[scheduler]) {
 		}
 		threads := workersFor(n, wanted)
 		s.keeps = keepsSome(n, threads)
-		s.slots, s.room = threads, threads+moreFor(n)
-		s.workers = unsafe.Ptr[worker](newStorage((s.room + 1) * int64(unsafe.Sizeof(*s.workers))))
+		s.slots, s.room = threads, threads+min(moreFor(n), setting("CB_THREADS\x00", mostMore))
+		s.workers = unsafe.Ptr[worker](newStorage((s.room + atEnd + 1) * int64(unsafe.Sizeof(*s.workers))))
 		for i := int64(0); i < threads; i++ {
 			w := unsafe.Add(s.workers, int(i))
 			if !furnish(s, w, loops) {
@@ -1584,6 +2140,9 @@ func reserve(s unsafe.Ptr[scheduler]) {
 		first.away, first.thread, first.now = awake, true, g
 		s.both = threads*oneWorker + threads - 1
 		g.number, g.state, g.w = 1, runs, first
+		if g.pins != 0 {
+			g.pinned, first.mine = first, g
+		}
 		if s.seeded {
 			unsafe.AtomicStore(unsafe.Addr(&g.limit), asked)
 		}
@@ -1591,11 +2150,14 @@ func reserve(s unsafe.Ptr[scheduler]) {
 		for int64(1)<<s.shares < threads {
 			s.shares++
 		}
-		s.slice = setting("CB_SLICE\x00", turnTime) / looks
+		s.slice = setting("CB_SLICE\x00", turnTime)
+		if s.slice != 0 {
+			s.slice = max(s.slice/looks, 1)
+		}
 		if s.slice != 0 && !s.seeded {
 			// Where there is no stack or no thread for it, goroutines give their turn away on their own
 			// only, until the program ends: it is not tried again.
-			if monitor := unsafe.Add(s.workers, int(s.room)); furnish(s, monitor, watches) {
+			if monitor := monitorOf(s); furnish(s, monitor, watches) {
 				monitor.thread = wake(s, monitor)
 			}
 		}
@@ -1608,14 +2170,23 @@ func reserve(s unsafe.Ptr[scheduler]) {
 //cb:nopanic
 func furnish(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], what uint32) bool {
 	unsafe {
-		home, faults := newStack(s), newStack(s)
-		if home == unsafe.Null || faults == unsafe.Null {
+		home, faults := stackFor(s, w), stackFor(s, w)
+		if faults == unsafe.Null {
+			if home != unsafe.Null {
+				keepStack(s, w, home)
+			}
 			return false
 		}
+		home.number, faults.number = 0, 0                      // a goroutine may have had the stack, and has ended
 		unsafe.AtomicStore(unsafe.Addr(&faults.state), loops) // allAsleep may be reading it
+		faults.least = 0                                       // by which cb.stack.fault knows it
 		home.w = w
 		readied(home, what)
 		w.home, w.faults = home, faults
+		if w.made {
+			return true // another worker may still be giving its lock back, or looking at its queue
+		}
+		w.made = true
 		w.seed = mixed(int64(uintptr(w))) // the address is another one in each run
 		pthread_mutex_init(unsafe.Addr(&w.lock), unsafe.Null)
 		pthread_cond_init(unsafe.Addr(&w.bell), unsafe.Null)
@@ -1624,11 +2195,23 @@ func furnish(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], what uint32) bool {
 	}
 }
 
-// moreFor returns how many workers can stand in for others in a program that is to have n goroutines
-// at a time.
+// stackFor returns the record of a stack for a worker, or null where there is none. One that a goroutine had
+// before is taken first: its memory is there.
 //
 //cb:nopanic
-func moreFor(n int64) int64 { return min(mostMore, n/8) }
+func stackFor(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routine] {
+	g := freeStack(s, w, true)
+	if g == unsafe.Null {
+		g = newStack(s)
+	}
+	return g
+}
+
+// moreFor returns how many workers there can be beside those that a program begins with, where it is to
+// have n goroutines at a time.
+//
+//cb:nopanic
+func moreFor(n int64) int64 { return min(mostMore, max(n/64, min(leastMore, n/8))) }
 
 // workersFor returns how many workers a program has that is to have n goroutines at a time, where
 // it wants a number of them.
@@ -1654,7 +2237,7 @@ func withWorkers(n int64, wanted int64) int64 {
 	if keepsSome(n, threads) {
 		each += mostKept
 	}
-	return n + each*threads + 3*moreFor(n) + 2
+	return n + each*threads + 3*(moreFor(n)+atEnd) + 2
 }
 
 // mixed makes a number that shuffled can start from out of any other.
@@ -1665,14 +2248,14 @@ func mixed(n int64) uint64 {
 }
 
 // setting reads a number from the environment of the program, which is another one where that has none
-// of this name.
+// of this name, or something else than a number.
 //
 //cb:nopanic
 func setting(name string, otherwise int64) int64 {
 	unsafe {
 		text := unsafe.Ptr[byte](getenv(unsafe.StringData(name)))
 		n := int64(0)
-		if text == unsafe.Null {
+		if text == unsafe.Null || *text < '0' || *text > '9' {
 			return otherwise
 		}
 		for ; *text >= '0' && *text <= '9' && n < 1<<40; text = unsafe.Add(text, 1) {
@@ -1936,6 +2519,58 @@ func noStack(s unsafe.Ptr[scheduler]) {
 				write(" with stacks of this size, and for more with a smaller `--stack-size`")
 			}
 			write("\n")
+		}
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// noThread ends the program where a goroutine can run, and no thread is left for it: the others belong to
+// goroutines that wait, and are pinned to them.
+//
+//cb:nopanic
+func noThread(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		for !claims(self()) {
+			nap(1000000)
+		}
+		toErrorOutput()
+		write("fatal error: there is no thread left to run goroutines on: ")
+		n := int64(0)
+		for i := int64(-1); i < unsafe.AtomicLoad(unsafe.Addr(&s.used)); i++ {
+			g := s.main
+			if i >= 0 {
+				g = routineAt(s, i)
+			}
+			if unsafe.AtomicLoad(unsafe.Addr(&g.state)) == waits && g.pinned != unsafe.Null {
+				n++
+			}
+		}
+		switch n {
+		case 0:
+			write("the last one ended with a goroutine that was pinned to it\n")
+		case 1:
+			write("one is kept by a goroutine that waits, and is pinned to it\n")
+		default:
+			writeSigned(n)
+			write(" are kept by goroutines that wait, and are pinned to them\n")
+		}
+		if unsafe.AtomicLoad(unsafe.Addr(&s.slots)) >= s.room {
+			write("note: this program may have ")
+			writeSigned(s.room)
+			if s.room == 1 {
+				write(" thread")
+			} else {
+				write(" threads")
+			}
+			write(" for goroutines")
+			if setting("CB_THREADS\x00", mostMore) < moreFor(s.sure) {
+				write(": `CB_PROCS` says how many run at a time, and `CB_THREADS` how many more there may be")
+			}
+			write("\n")
+		} else {
+			write("note: the system gave no more: `ulimit -u` limits what a user can have\n")
 		}
 		writeEarlier()
 		flushOutput()

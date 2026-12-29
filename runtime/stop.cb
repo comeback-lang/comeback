@@ -73,6 +73,34 @@ func recovered(from unsafe.Pointer) any? { return none }
 //cb:nopanic
 func Yield() {}
 
+// pins returns where it stands how often Pin was called and not undone. There is one goroutine and one
+// thread, so to count is all that Pin and Unpin have to do.
+//
+//cb:support cb.go.pins
+extern func pins() unsafe.Ptr[int]
+
+// Pin has the goroutine that calls it run on the thread that it runs on now, and on no other. Here there
+// is one of each, and nothing changes.
+//
+//cb:nopanic
+func Pin() {
+	unsafe { *pins()++ }
+}
+
+// Unpin undoes one call of Pin.
+//
+// # Panics
+//
+// It panics where Pin was not called more often than Unpin.
+func Unpin() {
+	unsafe {
+		if *pins() == 0 {
+			panic(pinError{})
+		}
+		*pins()--
+	}
+}
+
 // heed does nothing here either: there is nobody to give the turn to.
 //
 //cb:nopanic

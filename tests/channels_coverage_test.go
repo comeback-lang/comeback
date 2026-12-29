@@ -59,7 +59,7 @@ var channelRules = []bodyRule{
 	},
 	{
 		section: chanMeet, rule: "Where every goroutine waits for another one the program ends with a report on them. Before `main` runs that is so as soon as the program itself waits",
-		accepts:     []use{{"chan_everybody_waits", "h.in <- 3"}, {"chan_nobody_else_is_there", "ch <- 2"}, {"chan_waits_before_main", "println(<-ch or { 0 })"}, {"chan_many_wait", "go func() { <-gate }()"}},
+		accepts:     []use{{"chan_everybody_waits", "h.in <- 3"}, {"chan_pinned_goroutines_wait", "println(<-never2 or { 0 })"}, {"chan_ended_goroutine_is_not_listed", "_ = <-never"}, {"chan_nobody_else_is_there", "ch <- 2"}, {"chan_waits_before_main", "println(<-ch or { 0 })"}, {"chan_many_wait", "go func() { <-gate }()"}},
 		onlyAccepts: "it is found while the program runs",
 	},
 	{

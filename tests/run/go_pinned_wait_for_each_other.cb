@@ -1,0 +1,76 @@
+package main
+
+// Goroutines that are pinned wait for each other in a ring, for a lock and in a `select`: each has a
+// thread of its own, and gives it no work while it waits.
+
+import (
+	"runtime"
+	"sync"
+)
+
+func pass(in <-chan int, out chan<- int, tally sync.Mutex[int]) {
+	runtime.Pin()
+	for n := range in {
+		tally.Lock(func(t inout int) { t++ })
+		out <- n + 1
+	}
+	close(out)
+}
+
+func either(a <-chan int, b <-chan int, out chan<- int) {
+	runtime.Pin()
+	sum, open := 0, 2
+	var left, right = a, b
+	for open > 0 {
+		select {
+		case v := <-left:
+			sum += v or {
+				left = make(chan int)
+				open--
+				continue
+			}
+		case v := <-right:
+			sum += v or {
+				right = make(chan int)
+				open--
+				continue
+			}
+		}
+	}
+	out <- sum
+}
+
+func send(n int, out chan<- int) {
+	runtime.Pin()
+	for i := range n {
+		out <- i
+	}
+	close(out)
+}
+
+func main() {
+	runtime.Pin()
+	tally := shared(sync.NewMutex(0))
+	first := make(chan int)
+	var last = first
+	for range 8 {
+		next := make(chan int)
+		go pass(last, next, *tally)
+		last = next
+	}
+	sum := 0
+	for i := range 50 {
+		first <- i
+		sum += <-last or { 0 }
+	}
+	close(first)
+	println(sum, <-last == none)
+	tally.Lock(func(t inout int) { println("passed on", t) })
+
+	a, b, all := make(chan int), make(chan int, 3), make(chan int)
+	go either(a, b, all)
+	go send(100, a)
+	go send(50, b)
+	println(<-all or { 0 })
+	runtime.Unpin()
+}
