@@ -1,0 +1,21 @@
+package main
+
+type Failed struct{ code int }
+
+func (f Failed) Error() string { return "failed" }
+
+func tried(n int) int ! error {
+	if n < 0 {
+		return Failed{code: n}
+	}
+	if n < 2 {
+		return n
+	}
+	x := tried(n-1) or return
+	y := tried(n-2) or return
+	return x + y
+}
+
+func main() {
+	println(tried(40) or { -1 })
+}

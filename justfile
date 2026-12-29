@@ -34,6 +34,19 @@ default:
 build:
     go build -ldflags "{{ldflags}}" -o {{bin}} ./cmd/cb
 
+# Measure the programs in bench/ and compare them with the numbers that are kept there: what they need in
+# instructions, memory and size. It fails where one got worse, and takes about a minute.
+bench *programs: build
+    go run ./tools/bench {{programs}}
+
+# Measure them and write the numbers of this system and architecture to bench/numbers.json.
+bench-update *programs: build
+    go run ./tools/bench -update {{programs}}
+
+# Measure them beside the same programs in Go.
+bench-go *programs: build
+    go run ./tools/bench -go {{programs}}
+
 # Rewrite the tables of Unicode normalization (internal/nfc/tables.go) from a copy of the
 # Unicode Character Database, by default the one of Arch's unicode-character-database.
 ucd dir="/usr/share/unicode":

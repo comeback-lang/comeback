@@ -1,0 +1,17 @@
+package main
+
+func maybe(n int) int? {
+	if n < 0 {
+		return none
+	}
+	if n < 2 {
+		return n
+	}
+	x := maybe(n-1) or { return none }
+	y := maybe(n-2) or { return none }
+	return x + y
+}
+
+func main() {
+	println(maybe(40) or { -1 })
+}

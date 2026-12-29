@@ -1,0 +1,29 @@
+package main
+
+type Failed struct{ code int }
+
+func (f Failed) Error() string { return "failed" }
+
+func half(n int) int ! error {
+	if n < 0 { return Failed{code: n} }
+	return n / 2
+}
+
+func double(n int) int ! error {
+	if n < 0 { return Failed{code: n} }
+	return n * 2
+}
+
+// each calls a function that it is lent, which it does not know.
+func each(times int, f func(n int) int ! error) int {
+	sum := 0
+	for i := range times { sum += f(i&1023) or { 0 } }
+	return sum
+}
+
+func main() {
+	fs := []func(n int) int ! error{half, double}
+	sum := 0
+	for i := range 10 { sum += each(20000000, fs[i&1]) }
+	println(sum)
+}

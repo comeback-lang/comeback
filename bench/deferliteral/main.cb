@@ -1,0 +1,24 @@
+package main
+
+type File struct {
+	id  int
+	sum *int
+}
+
+func (f sink File) Close() { println(f.id, *f.sum) }
+
+type Buffer struct { bytes []int }
+
+func (b sink Buffer) End(total inout int) { total += len(b.bytes) }
+
+// work gives its buffer away in a deferred literal, which takes it over when the function returns.
+func work(b sink Buffer, total inout int) {
+	defer func() { b.End(&total) }()
+	total += b.bytes[0]
+}
+
+func main() {
+	total := 0
+	for i := range 20000000 { work(Buffer{bytes: []int{i&7, 1}}, &total) }
+	File{id: 1, sum: new(total)}.Close()
+}

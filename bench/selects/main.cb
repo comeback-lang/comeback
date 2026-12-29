@@ -1,0 +1,28 @@
+package main
+
+func produce(n int, out chan int) {
+	for i := range n {
+		out <- i
+	}
+	close(out)
+}
+
+func main() {
+	x, y, quit := make(chan int, 16), make(chan int, 16), make(chan int)
+	go produce(3000000, x)
+	go produce(3000000, y)
+	var a chan int? = x
+	var b chan int? = y
+	sum := 0
+	for a != none || b != none {
+		select {
+		case v := <-a or { a = none; continue }:
+			sum += v
+		case v := <-b or { b = none; continue }:
+			sum += v
+		case <-quit:
+			println("quit")
+		}
+	}
+	println(sum)
+}

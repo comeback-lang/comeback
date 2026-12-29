@@ -63,6 +63,7 @@ comeback is built with `just`. Please do not add a Makefile.
 | `doc/spec/grammar.ebnf` | the grammar; the tests keep it in step with the lexer and the parser |
 | `doc/milestones/`, `doc/*.md` | the documentation: what each milestone brought, the differences from Go, the editors and WebAssembly; the tests run every program it shows |
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
+| `tools/bench`, `bench/` | small programs and what they need in instructions, memory and size: `just bench` |
 | `tools/cbtokens` | what the compiler reads each token as, for the tests of the grammars |
 | `editors/` | the TextMate and tree-sitter grammars and the VS Code extension |
 | `proof/` | the model of the ownership rules in Lean 4, the proof that its checker is sound, and `cbmodel`, which CI runs beside `cb` |

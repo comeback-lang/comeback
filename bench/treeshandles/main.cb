@@ -1,0 +1,57 @@
+package main
+
+import "arena"
+
+// The trees of binarytrees in one Arena: a node is a value in the Arena, a link is a Handle, and
+// the nodes of a tree are taken out one by one, so that their room is used for the next tree.
+
+type Handle = arena.Handle[Node]
+
+type Node struct {
+	left  Handle?
+	right Handle?
+}
+
+func create(t inout arena.Arena[Node], d int) Handle {
+	if d == 0 {
+		return t.Insert(Node{left: none, right: none})
+	}
+	l := create(&t, d-1)
+	r := create(&t, d-1)
+	return t.Insert(Node{left: l, right: r})
+}
+
+func check(t arena.Arena[Node], at Handle) int {
+	n := t.Get(at) or { return 0 }
+	l := n.left or { return 1 }
+	r := n.right or { return 1 }
+	return 1 + check(t, l) + check(t, r)
+}
+
+func remove(t inout arena.Arena[Node], at Handle) {
+	n := t.Remove(at) or { return }
+	l := n.left or { return }
+	r := n.right or { return }
+	remove(&t, l)
+	remove(&t, r)
+}
+
+func main() {
+	maxDepth := 18
+	var nodes arena.Arena[Node]
+	stretch := create(&nodes, maxDepth+1)
+	println("stretch", check(nodes, stretch))
+	remove(&nodes, stretch)
+	long := create(&nodes, maxDepth)
+	for d := 4; d <= maxDepth; d += 2 {
+		iters := 1 << (maxDepth - d + 4)
+		sum := 0
+		for i := 0; i < iters; i++ {
+			t := create(&nodes, d)
+			sum += check(nodes, t)
+			remove(&nodes, t)
+		}
+		println(iters, d, sum)
+	}
+	println("long", check(nodes, long))
+}

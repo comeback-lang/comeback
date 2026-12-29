@@ -1,0 +1,36 @@
+package main
+
+type Node struct {
+	left  *Node?
+	right *Node?
+}
+
+func create(d int) *Node {
+	if d == 0 {
+		return new(Node{left: none, right: none})
+	}
+	return new(Node{left: create(d - 1), right: create(d - 1)})
+}
+
+func (n Node) check() int {
+	l := &n.left or { return 1 }
+	r := &n.right or { return 1 }
+	return 1 + l.check() + r.check()
+}
+
+func main() {
+	maxDepth := 18
+	stretch := create(maxDepth + 1)
+	println("stretch", stretch.check())
+	long := create(maxDepth)
+	for d := 4; d <= maxDepth; d += 2 {
+		iters := 1 << (maxDepth - d + 4)
+		sum := 0
+		for i := 0; i < iters; i++ {
+			t := create(d)
+			sum += t.check()
+		}
+		println(iters, d, sum)
+	}
+	println("long", long.check())
+}
