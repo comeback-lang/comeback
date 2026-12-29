@@ -1,0 +1,37 @@
+error[E0408]: `0`, which is of type `int`, cannot be converted to `unsafe.Pointer`
+  at fail/zero_to_pointer.cb:10:7
+   |
+10 |     p := unsafe.Pointer(0)
+   |          ^^^^^^^^^^^^^^^^^ no conversion from `int` to `unsafe.Pointer`
+   |
+note: a raw pointer is no number: the null pointer is written `unsafe.Null`
+help: write the null pointer
+   |
+10 |     p := unsafe.Pointer(unsafe.Null)
+   |                         ~~~~~~~~~~~
+
+error[E0408]: `0`, which is of type `int`, cannot be converted to `unsafe.Ptr[c.int]`
+  at fail/zero_to_pointer.cb:11:7
+   |
+11 |     q := unsafe.Ptr[c.int](0)
+   |          ^^^^^^^^^^^^^^^^^^^^ no conversion from `int` to `unsafe.Ptr[c.int]`
+   |
+note: a raw pointer is no number: the null pointer is written `unsafe.Null`
+help: write the null pointer
+   |
+11 |     q := unsafe.Ptr[c.int](unsafe.Null)
+   |                            ~~~~~~~~~~~
+
+error[E0408]: `uintptr(0)`, which is of type `uintptr`, cannot be converted to `unsafe.Ptr[c.int]`
+  at fail/zero_to_pointer.cb:12:7
+   |
+12 |     r := unsafe.Ptr[c.int](uintptr(0))
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `uintptr` to `unsafe.Ptr[c.int]`
+   |
+note: a raw pointer is no number: the null pointer is written `unsafe.Null`
+help: write the null pointer
+   |
+12 |     r := unsafe.Ptr[c.int](unsafe.Null)
+   |                             ~~~~~~~~~~
+
+cb: found 3 errors; run `cb explain E0408` to read more about the first

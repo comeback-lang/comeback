@@ -72,7 +72,9 @@ func readHeader(opts Options, t tools, root string, h load.Header, file source.F
 	// A header may hold assembly in a function that the program does not take. A file that is compiled for
 	// the program with the header in it is asked about that (see forbidden).
 	opts.Assembly = true
-	flags := joined(t.both, cFlags(opts, t.musl, root))
+	// clang has declarations of its own for the functions of C that it knows, such as malloc and strlen, and
+	// puts their types in place of those that the header writes: `unsigned long` where it says `size_t`.
+	flags := joined(t.both, cFlags(opts, t.musl, root), []string{"-fno-builtin"})
 	program := mir.Program{Root: root}
 	base := filepath.Join(dir, "h"+strconv.Itoa(number+1))
 	files := pages{file: file, asking: base + ".c", named: h.Written}
@@ -129,7 +131,7 @@ func readHeader(opts Options, t tools, root string, h load.Header, file source.F
 	if identity, known := t.clang.Identity(joined(flags, []string{"-c"}), "cpp-output"); known && kept.dir != "" && before.digest != "" {
 		// The place of the asking file is another in every build. The text alone does not tell two headers apart:
 		// clang leaves out of it some of the pragmas that change what the later runs find, such as `GCC poison`.
-		key = sha256.Sum(objectText("header 9 ", identity, flags, header.Ask(include, names, []string{}, map[int]bool{})+before.digest+strings.ReplaceAll(strings.ReplaceAll(text+final, base, "cb:h"), inMarkers(base), "cb:h")))
+		key = sha256.Sum(objectText("header 10 ", identity, flags, header.Ask(include, names, []string{}, map[int]bool{})+before.digest+strings.ReplaceAll(strings.ReplaceAll(text+final, base, "cb:h"), inMarkers(base), "cb:h")))
 	} else {
 		kept = objects{}
 	}

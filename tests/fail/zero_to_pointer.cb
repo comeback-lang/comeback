@@ -1,0 +1,14 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// The null pointer is no number, whatever type the pointer has and the 0.
+func main() {
+	p := unsafe.Pointer(0)
+	q := unsafe.Ptr[c.int](0)
+	r := unsafe.Ptr[c.int](uintptr(0))
+	println(p == unsafe.Null, q == r)
+}

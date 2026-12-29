@@ -136,7 +136,7 @@ var unsafeRules = []rule{
 		section: rawPointers,
 		rule:    "Decision 8: an `unsafe.Ptr[T]` is assignable to `unsafe.Pointer`; every other conversion is written, and a number converts only as a `uintptr`, to `unsafe.Pointer`",
 		runs:    []use{{"raw_pointers", "var q unsafe.Pointer = p"}, {"raw_pointers", "unsafe.Pointer(uintptr(u)) == u"}, {"raw_pointers", "unsafe.Ptr[Node](h)"}, {"raw_pointers", "u == d, d == u"}},
-		fails:   []string{"untyped_pointer_to_typed_without_conversion", "typed_pointer_to_other_typed", "uintptr_to_typed_pointer", "int_to_pointer", "raw_pointer_converted_to_int", "raw_pointer_to_uintptr_without_conversion", "raw_pointer_lent_as_untyped", "owning_pointer_to_raw", "owning_pointer_converted_to_raw", "raw_pointer_named_by_import"},
+		fails:   []string{"untyped_pointer_to_typed_without_conversion", "typed_pointer_to_other_typed", "uintptr_to_typed_pointer", "int_to_pointer", "zero_to_pointer", "raw_pointer_converted_to_int", "raw_pointer_to_uintptr_without_conversion", "raw_pointer_lent_as_untyped", "owning_pointer_to_raw", "owning_pointer_converted_to_raw", "raw_pointer_named_by_import"},
 	},
 	{
 		section: rawPointers,

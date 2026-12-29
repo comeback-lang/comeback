@@ -17,11 +17,13 @@ import (
 // The headers of the C library, with functions, a struct, and constants of every kind that they have.
 func main() {
 	unsafe {
-		p := stdlib.malloc(16)
-		str.memset(p, 65, 15)
+		size := c.size_t(16) // the word of the header, also for functions that clang knows by itself
+		p := stdlib.malloc(size)
+		str.memset(p, 65, size-1)
 		text := unsafe.Ptr[c.char](p)
 		*unsafe.Add(text, 15) = 0
-		println(int(str.strlen(text)), c.String(text) or { "" })
+		size = str.strlen(text)
+		println(int(size), c.String(text) or { "" })
 		stdlib.free(p)
 		println(float64(math.sqrt(2.25)), int(stdlib.abs(-4)))
 		number := c.NewText("0x2a") or { panic("a zero byte") }

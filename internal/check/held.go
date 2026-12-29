@@ -663,7 +663,7 @@ func (c *checker) rawWanted(d *diag.Diagnostic, node int32, found types.Type, ta
 		return true
 	case T.IsRaw(target) && found == types.UntypedInt:
 		d.Notes = []string{"a raw pointer is no number, and comeback has no `nil`: the null pointer is written `" + u + ".Null`"}
-		if v := c.info.ValueOf[c.strip(node)]; v.Kind == constant.Integer && v.I.IsZero() {
+		if c.writesZero(node) {
 			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: u + ".Null", Text: "write the null pointer"}}
 		}
 		return true
@@ -686,6 +686,12 @@ func (c *checker) rawWanted(d *diag.Diagnostic, node int32, found types.Type, ta
 	return false
 }
 
+// writesZero reports whether an expression is a constant that is the number 0.
+func (c *checker) writesZero(node int32) bool {
+	v := c.info.ValueOf[c.strip(node)]
+	return v.Kind == constant.Integer && v.I.IsZero()
+}
+
 // rawConversion adds, to the report of a conversion that does not exist, the steps
 // that lead from a number to a raw pointer and back.
 func (c *checker) rawConversion(d *diag.Diagnostic, arg int32, from types.Type, target types.Type) {
@@ -696,6 +702,9 @@ func (c *checker) rawConversion(d *diag.Diagnostic, arg int32, from types.Type, 
 	case from == types.UntypedNull:
 		d.Notes = []string{"`" + u + ".Null` is the null pointer of the raw pointer types, and of no other type"}
 	case c.codeApart(d, arg, from, target):
+	case T.IsRaw(target) && T.IsInteger(from) && c.writesZero(arg):
+		d.Notes = []string{"a raw pointer is no number: the null pointer is written `" + u + ".Null`"}
+		d.Fixes = []diag.Fix{{Span: c.span(arg), Replacement: u + ".Null", Text: "write the null pointer"}}
 	case T.IsRawTyped(target) && T.Under(from) == types.KindUintptr:
 		d.Notes = []string{"a number becomes " + article(u+".Pointer") + ", which claims nothing of what lies at the address; saying what lies there is a second step"}
 		d.Help = []string{"write both steps: `" + c.typeName(target) + "(" + u + ".Pointer(" + text + "))`"}
