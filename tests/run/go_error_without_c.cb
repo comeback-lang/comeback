@@ -1,0 +1,44 @@
+package main
+
+// A program that has no function of C may set the number of the last error and read it, and it belongs to the goroutine
+// there as well.
+
+import (
+	"c"
+	"runtime"
+	"sync"
+	"sync/atomic"
+)
+
+var lost atomic.Int64
+
+func main() {
+	c.SetErrno(12)
+	go func() { c.SetErrno(1) }()
+	println(int(c.Errno()))
+
+	wg := shared(sync.WaitGroup{})
+	numbers := make(chan int)
+	for k := range 8 {
+		wg.Go(func() {
+			for i := range 50 {
+				want := c.int(1000 + k*100 + i)
+				c.SetErrno(want)
+				runtime.Yield()
+				if c.Errno() != want {
+					lost.Add(1)
+				}
+				if k%2 == 0 {
+					numbers <- i
+				} else {
+					_ = <-numbers
+				}
+				if c.Errno() != want {
+					lost.Add(1)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	println("lost", lost.Load())
+}

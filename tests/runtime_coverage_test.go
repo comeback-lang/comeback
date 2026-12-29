@@ -122,6 +122,11 @@ var runtimeRules = []bodyRule{
 		onlyAccepts: "no program can tell when it is asked; TestTurnsOfThreads holds those to it that never call `runtime.Yield`, and TestThreads asks at nearly every call",
 	},
 	{
+		section: goWhere, rule: "The number of the last error of C belongs to the goroutine: it is there however that one waited meanwhile, and behind a `go` statement",
+		accepts:     []use{{"go_error_of_c_stays", "holds(want, \"a channel\")"}, {"go_error_of_c_stays", "holds(want, \"a lock\")"}, {"go_error_of_c_stays", "holds(12, \"the first go\")"}, {"go_error_without_c", "if c.Errno() != want {"}},
+		onlyAccepts: "it is what the runtime does by itself",
+	},
+	{
 		section: goWhere, rule: "A goroutine that calls `runtime.Pin` goes on on its thread, which runs no other one, until `runtime.Unpin` was called as often. `main` has the first thread of the program where an `init` pins it, and a thread ends with the goroutine that ends pinned to it",
 		accepts: []use{
 			{"go_pinned_keeps_its_thread", "// What `init` asks for holds in `main`"}, {"go_pinned_keeps_its_thread", "// To pin it once more and to undo that changes nothing."}, {"go_pinned_keeps_its_thread", "// leaves ends without Unpin"},

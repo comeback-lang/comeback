@@ -41,8 +41,9 @@ type Target struct {
 	// with functions of C that may wait. The scheduler has code for them only there.
 	Pins, WaitsLong bool
 	// HasC is set for a program with code of C beside that of the system which the runtime calls. Its stacks
-	// have a guard.
-	HasC bool
+	// have a guard. UsesErrno is set for one of these, and for one that asks for the number of the last error of C
+	// or sets it, which then belongs to each goroutine.
+	HasC, UsesErrno bool
 }
 
 // Races says what of a program the thread sanitizer watches. It reports two threads, or two

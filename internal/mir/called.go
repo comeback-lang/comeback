@@ -40,6 +40,37 @@ func (f Func) TakenByC() []int32 {
 	return list
 }
 
+// MayCome says of each function of the program that C may call whether it may come to one that is declared for the routine
+// named, itself or through what it calls. It says so of every one that calls a function value, which may be any.
+func MayCome(p Program, routine string) []bool {
+	may, to := make([]bool, len(p.Funcs)), -1
+	for i, f := range p.Funcs {
+		if f.Extern == routine {
+			to = i
+		}
+	}
+	if to < 0 {
+		return may
+	}
+	runs := p.whatRuns()
+	for _, at := range CalledByC(p) {
+		for i, is := range runs.from([]int32{at}, true) {
+			may[at] = may[at] || is && (i == to || p.Funcs[i].callsValue())
+		}
+	}
+	return may
+}
+
+// callsValue reports whether a function calls what a variable holds.
+func (f Func) callsValue() bool {
+	for _, b := range f.Blocks {
+		if b.Term.Kind == TermCallValue {
+			return true
+		}
+	}
+	return false
+}
+
 // A Stage is a place that the program comes to while it begins: a statement that has given a package
 // variable its value, or, with a Block below 0, the end of a function of Start.
 type Stage struct {

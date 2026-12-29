@@ -379,6 +379,12 @@ extern func waitsLong() uint8
 //cb:support cb.go.hasc
 extern func hasC() uint8
 
+// usesErrno is 0 in a program where nobody reads the number of the last error of C: it has no such code, and does not
+// ask for the number or set it itself.
+//
+//cb:support cb.go.useserrno
+extern func usesErrno() uint8
+
 // holdsStorage and lookForLeaks are for the address sanitizer, and do nothing without it. fake is
 // what it keeps for the stack that the bytes are a part of.
 //
@@ -429,7 +435,32 @@ extern func pthread_sigmask(how int32, signals unsafe.Pointer, before unsafe.Poi
 // so f waits in the record of the goroutine that starts the other one.
 func start(f sink once func()) {
 	keep(f)
+	number := errorKept()
 	launch()
+	errorBack(number)
+}
+
+// errorKept returns the number of the last error of C, which belongs to the goroutine: the runtime calls the system, and
+// another goroutine may run on the thread meanwhile. errorBack puts it there again, on whatever thread that is by
+// then. Both do nothing in a program where nobody reads it.
+//
+//cb:nopanic
+func errorKept() int32 {
+	unsafe {
+		if usesErrno() == 0 {
+			return 0
+		}
+		return errorOfC()
+	}
+}
+
+//cb:nopanic
+func errorBack(number int32) {
+	unsafe {
+		if usesErrno() != 0 {
+			failsAgain(number)
+		}
+	}
 }
 
 // keep puts what another goroutine is to run into the record of this one. It is a function of
@@ -1079,6 +1110,7 @@ func heed() {
 //cb:nopanic
 func leave(then uint32) {
 	unsafe {
+		number := errorKept()
 		s, g := goroutines(), self()
 		w := g.w
 		if then != waits {
@@ -1117,6 +1149,7 @@ func leave(then uint32) {
 		change(g, next, over)
 		settle(s, g.w)
 		halts(s, g.w)
+		errorBack(number)
 	}
 }
 
@@ -1928,6 +1961,14 @@ func resumes(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) bool {
 //
 //cb:nopanic
 func wake(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) bool {
+	number := errorKept()
+	woken := rung(s, w)
+	errorBack(number)
+	return woken
+}
+
+//cb:nopanic
+func rung(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) bool {
 	unsafe {
 		if !w.thread {
 			// Noted first: the thread may be asleep again before newThread returns, and be woken by

@@ -188,16 +188,6 @@ func keepsToThreads(p mir.Program) bool {
 	return len(mir.CalledByC(p)) > 0
 }
 
-// setsErrno reports whether the program calls `c.SetErrno`.
-func setsErrno(p mir.Program) bool {
-	for _, f := range p.Funcs {
-		if f.Extern == "cb.errno.set" {
-			return true
-		}
-	}
-	return false
-}
-
 // waitsInC reports whether the program declares a function of C that may wait for long.
 func waitsInC(p mir.Program) bool {
 	for _, f := range p.Funcs {
@@ -219,6 +209,23 @@ func hasC(p mir.Program) bool {
 		}
 	}
 	return len(p.CFiles) > 0 || len(p.Libraries) > 0
+}
+
+// usesErrno reports whether the program asks for the number of the last error of C, or sets it.
+func usesErrno(p mir.Program) bool {
+	for _, f := range p.Funcs {
+		if f.Extern == "cb.errno.set" {
+			return true
+		}
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind == mir.StmtAssign && s.Rv == mir.RvErrno {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // ownsNothing holds a function that a panic passes unseen to own nothing where one

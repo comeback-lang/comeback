@@ -1,0 +1,69 @@
+package main
+
+// The number of the last error of C belongs to the goroutine that made the call: it is there however the goroutine
+// waited meanwhile, and whatever the runtime asked the system for.
+
+import (
+	"c"
+	"runtime"
+	"sync"
+	"sync/atomic"
+)
+
+extern func labs(n c.long) c.long
+
+var asked, lost atomic.Int64
+
+func holds(want c.int, after string) {
+	unsafe { _ = labs(1) }
+	asked.Add(1)
+	if found := c.Errno(); found != want {
+		if lost.Add(1) < 5 {
+			println("lost after", after, int(want), int(found))
+		}
+	}
+}
+
+func deep(n int) int {
+	if n == 0 {
+		return 1
+	}
+	return deep(n-1) + n&1
+}
+
+func main() {
+	c.SetErrno(12)
+	go func() { c.SetErrno(1) }()
+	holds(12, "the first go")
+
+	wg := shared(sync.WaitGroup{})
+	numbers := make(chan int)
+	lock := shared(sync.NewMutex(0))
+	for k := range 16 {
+		wg.Go(func() {
+			for i := range 50 {
+				want := c.int(1000 + k*100 + i)
+				c.SetErrno(want)
+				_ = deep(30)
+				holds(want, "a call")
+				runtime.Yield()
+				holds(want, "Yield")
+				if k%2 == 0 {
+					numbers <- i
+				} else {
+					_ = <-numbers
+				}
+				holds(want, "a channel")
+				lock.Lock(func(v inout int) {
+					v += deep(10)
+					runtime.Yield()
+				})
+				holds(want, "a lock")
+				go func() { c.SetErrno(1) }()
+				holds(want, "go")
+			}
+		})
+	}
+	wg.Wait()
+	println("asked", asked.Load(), "lost", lost.Load())
+}

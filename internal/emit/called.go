@@ -165,7 +165,7 @@ func (e *emitter) border(at int32, awaits int32) string {
 		dests = append(dests, slot)
 	}
 	kept, before := "", ""
-	if e.setsErrno {
+	if e.setsErrno[at] {
 		kept = e.slot("i32")
 		e.line("store i32 " + number + ", ptr " + kept + ", !nosanitize !{}")
 		before = e.def("call ptr " + e.rt("cb.errno.keep") + "(ptr " + kept + ")")
@@ -187,7 +187,7 @@ func (e *emitter) border(at int32, awaits int32) string {
 	if e.on.Threads {
 		e.line("call void " + e.runtime("goesToC") + "(i8 " + e.def("load i8, ptr "+stays) + ")")
 	}
-	if e.setsErrno {
+	if e.setsErrno[at] {
 		e.def("call ptr " + e.rt("cb.errno.keep") + "(ptr " + before + ")")
 		number = e.def("load i32, ptr " + kept + ", !nosanitize !{}")
 	}
