@@ -1,5 +1,8 @@
 # comeback
 
+- [Website](https://cblang.dev) (Learn, Spec, Progress, ...)
+- [Playground](https://cblang.run) (WASM compilers to run comeback scripts in your browser)
+
 comeback is a programming language with Go's syntax and concurrency model, memory safety
 checked at compile time, and no garbage collector. Its command is `cb` and its source files
 end in `.cb`.
