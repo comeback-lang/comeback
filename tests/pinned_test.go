@@ -245,6 +245,99 @@ func TestThreadsOfPinnedGoroutines(t *testing.T) {
 	}
 }
 
+// beginnings starts goroutines that are pinned at once, each to a thread that no other had, and asks how these began.
+const beginnings = `package main
+
+import (
+	"c"
+	"runtime"
+	"sync/atomic"
+)
+
+extern func fire(f c.Func[func()])
+extern func changes()
+extern func changed() c.int
+
+var other, seen atomic.Int64
+
+extern func hit() { starts() }
+
+extern func quiet() {}
+
+func starts() {
+	for range 100 {
+		go ends()
+	}
+}
+
+func ends() {
+	runtime.Pin()
+	unsafe { other.Add(int64(changed())) }
+	seen.Add(1)
+}
+
+func main() {
+	STARTS
+	for seen.Load() < 100 {
+		runtime.Yield()
+	}
+	println("changed:", other.Load(), "seen:", seen.Load())
+}
+`
+
+const inBeginnings = `#define _GNU_SOURCE
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
+#include <string.h>
+
+static void (*given)(void);
+static int several;
+
+static void ran(int number) { given(); }
+
+void fire(void (*f)(void)) {
+	struct sigaction a;
+	memset(&a, 0, sizeof a);
+	given = f;
+	a.sa_handler = ran;
+	sigaction(SIGUSR1, &a, 0);
+	raise(SIGUSR1);
+}
+
+void changes(void) {
+	sigset_t set;
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR1);
+	pthread_sigmask(SIG_BLOCK, &set, 0);
+#ifdef __linux__
+	cpu_set_t all, one;
+	sched_getaffinity(0, sizeof all, &all);
+	several = CPU_COUNT(&all) > 1;
+	CPU_ZERO(&one);
+	for (int i = 0; i < CPU_SETSIZE; i++) {
+		if (CPU_ISSET(i, &all)) {
+			CPU_SET(i, &one);
+			break;
+		}
+	}
+	sched_setaffinity(0, sizeof one, &one);
+#endif
+}
+
+int changed(void) {
+	sigset_t set;
+	pthread_sigmask(SIG_BLOCK, 0, &set);
+	int held = sigismember(&set, SIGUSR1);
+#ifdef __linux__
+	cpu_set_t now;
+	sched_getaffinity(0, sizeof now, &now);
+	if (several && held != (CPU_COUNT(&now) == 1)) return 1000;
+#endif
+	return held;
+}
+`
+
 // withThreadsOfC are programs whose C files keep something for each thread, or hold one up.
 var withThreadsOfC = []struct {
 	name, body, c string
@@ -315,6 +408,26 @@ int heldBack(void) {
 	return sigismember(&set, SIGUSR1);
 }
 `, [][]string{{}, {"-O"}, {"-O", "--sanitize=runtime"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=4"}, {"CB_PROCS=2", "CB_SLICE=1000000"}}, 0, "0 200\n", ``},
+	// The same where the threads are made by the first `go` of the program, on a thread that C has changed: in a handler
+	// that holds its signal back, or after a goroutine was pinned there. The thread sanitizer refuses memory that is
+	// asked for in a handler, also in one of a signal that comes when it is called for.
+	{"the first goroutine is started in a handler", strings.Replace(beginnings, "STARTS", `unsafe { fire(hit) }`, 1), inBeginnings,
+		[][]string{{}, {"-O"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=4"}, {"CB_PROCS=4", "CB_SLICE=0"}, {"CB_SEED=1"}}, 0, "changed: 0 seen: 100\n", ``},
+	{"the first goroutine is started on a thread that was lent", strings.Replace(beginnings, "STARTS", `runtime.Pin()
+	unsafe { changes() }
+	runtime.Unpin()
+	starts()
+	runtime.Pin() // no other goroutine is to have this thread, and nobody asks for a turn in between`, 1), inBeginnings,
+		[][]string{{}, {"-O"}, {"-O", "--sanitize=runtime"}}, []threading{{"CB_PROCS=1", "CB_SLICE=100000000"}, {"CB_PROCS=4", "CB_SLICE=100000000"}, {"CB_PROCS=4", "CB_SLICE=0"}}, 0, "changed: 0 seen: 100\n", ``},
+	// Who does not pin the goroutine says that the thread is as good as any other, and all are as it is then.
+	{"main changes its thread without keeping it", strings.Replace(beginnings, "STARTS", `unsafe { changes() }
+	starts()`, 1), inBeginnings,
+		[][]string{{}, {"-O"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=4"}, {"CB_PROCS=4", "CB_SLICE=0"}, {"CB_SEED=1"}}, 0, "changed: 100 seen: 100\n", ``},
+	// A function that C has called and that has returned holds the goroutine nowhere, so this is as without it.
+	{"main changes its thread after C has called a function", strings.Replace(beginnings, "STARTS", `unsafe { fire(quiet) }
+	unsafe { changes() }
+	starts()`, 1), inBeginnings,
+		[][]string{{}, {"-O"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=4"}, {"CB_PROCS=4", "CB_SLICE=0"}, {"CB_SEED=1"}}, 0, "changed: 100 seen: 100\n", ``},
 	// A handler holds its signal back until it ends, and the function that waits goes on only then. A thread that is
 	// made meanwhile does not begin as the one in the handler is.
 	{"a handler in a function that may wait", `package main

@@ -13,6 +13,7 @@ const (
 	usesMemory    int32 = 8 // it is the program's again
 
 	steadyClock int32 = 6
+	setsSignals int32 = 3 // of pthread_sigmask: these are held back from now on, and no others
 )
 
 // lock takes a lock. A thread that waits looks after some pauses, and lets another one run where that takes
@@ -86,6 +87,14 @@ const whyNoMapping = "the system has no memory left for its list of the pieces t
 //
 //cb:nopanic
 func mostMappings() int64 { return 1 << 20 }
+
+// usesProcessors and keepsToProcessors have nothing to do: no thread is kept to some of the processors.
+//
+//cb:nopanic
+func usesProcessors(_ unsafe.Pointer) bool { return false }
+
+//cb:nopanic
+func keepsToProcessors(_ unsafe.Pointer) {}
 
 extern func sysconf(name int32) int64
 

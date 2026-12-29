@@ -536,7 +536,8 @@ const roomsHere = "  ; the rooms"
 // calls, every one of the calls has a pad: none then is a call without a record.
 //
 // In a program with a `go` statement the package `runtime` is told when main begins, from
-// where on goroutines run, and when it has returned, which ends the program for all of them.
+// where on goroutines run, and when it has returned, which ends the program for all of them. Where one may be kept
+// on its thread, it notes first how the program begins.
 func (e *emitter) entryPoint() string {
 	T := e.p.Types
 	p := e.p
@@ -556,6 +557,9 @@ func (e *emitter) entryPoint() string {
 		e.lands(c)
 	}
 	nothing := func() {}
+	if starts && e.on.Pins {
+		e.line("call void " + e.runtime("begun") + "()")
+	}
 	for _, f := range p.Start {
 		run(e.alone(f, []string{}), nothing)
 		e.comesTo(mir.Stage{Func: f, Block: -1})

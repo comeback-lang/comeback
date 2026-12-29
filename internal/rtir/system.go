@@ -127,8 +127,8 @@ func onType(name string) (string, string) {
 var unasked = []string{"memcpy", "memmove", "memset", "memcmp", "bcmp", "bzero", "strlen", "fmod", "fmodf", "pow", "powf", "sqrt", "sqrtf", "floor", "ceil", "trunc", "round", "exp", "log", "sin", "cos", "abort", "memset_pattern16"}
 
 // scheduled has what the scheduler of goroutines uses, on the systems where there are threads.
-var scheduled = []string{"usleep", "sched_yield", "sched_getaffinity", "sysconf", "clock_gettime", "open", "read", "close", "munmap",
-	"madvise", "pthread_mutex_init", "pthread_cond_init", "pthread_cond_wait", "pthread_cond_signal",
+var scheduled = []string{"usleep", "sched_yield", "sched_getaffinity", "sched_setaffinity", "sysconf", "clock_gettime", "open", "read", "close", "munmap",
+	"madvise", "pthread_mutex_init", "pthread_cond_init", "pthread_cond_wait", "pthread_cond_signal", "pthread_sigmask",
 	"pthread_cond_timedwait_relative_np", "stdout", "__stdoutp"}
 
 // InAnyProgram returns the names of the C library that some program uses without a word of it in its

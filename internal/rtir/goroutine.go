@@ -13,7 +13,7 @@ import (
 
 // ScheduleStorage is the size in bytes of the storage for the struct `scheduler` of the package
 // `runtime`. A test holds the two to each other.
-const ScheduleStorage = 512
+const ScheduleStorage = 2048
 
 // WorkerAway is where in the struct `worker` of the package `runtime` a thread that ends says so, and
 // workerGone is what it writes there, which is `gone` in the package.

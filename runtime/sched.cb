@@ -91,6 +91,7 @@ type routine struct {
 	calls   int64              // how many functions run on it that C has called, see comesFromC
 	inC     bool               // it is in a function of C that may wait, see waitsInC
 	amid    bool               // it is on its way there and wakes a worker, so it keeps its turn, see waitsInC
+	lent    bool               // Pin was called for the goroutine of `main` while there was no worker, see reserve
 	errno   unsafe.Ptr[int32]  // where the number of the last error is kept for C, see cb.errno.keep
 	rest    [3]uint64
 	limit   uintptr
@@ -129,6 +130,7 @@ type worker struct {
 	drawn unsafe.Ptr[routine] // one that another worker has to run, which has just been drawn from a queue
 	last  bool                // the pinned one has ended, and the thread ends with it
 	lent  bool                // one is or was pinned to it, or C has called a function on it, see threadFor
+	anew  bool                // its thread takes back what it has of a thread that is lent, see beginsAnew
 
 	before  unsafe.Ptr[routine] // the goroutine that has just left its stack
 	then    uint32              // and what becomes of it
@@ -231,7 +233,18 @@ type scheduler struct {
 	wants  uint32             // a thread that the monitor is to make, see threadFor
 	failed int32              // and what was wrong
 	whose  unsafe.Ptr[worker] // for this one
+
+	began beginning // of the program, in one that keeps goroutines on their threads
 }
+
+// A beginning is what a new thread has of the one that made it, as far as a thread can change it back.
+type beginning struct {
+	signals    [16]uint64        // those that are held back, in the way of the C library, some of which need less room
+	processors [maskWords]uint64 // those that it may use, a bit for each
+	limited    bool              // the system has told these
+}
+
+const maskWords = 128
 
 const (
 	leastStacks = 16
@@ -407,6 +420,8 @@ extern func pthread_cond_wait(bell unsafe.Pointer, lock unsafe.Pointer) int32
 
 extern func pthread_cond_signal(bell unsafe.Pointer) int32
 
+extern func pthread_sigmask(how int32, signals unsafe.Pointer, before unsafe.Pointer) int32
+
 // ---- Starting and ending
 
 // start starts a goroutine that runs f. The compiler calls it for a `go` statement. Where there
@@ -504,9 +519,11 @@ func enter() {
 		g := self()
 		switch unsafe.AtomicLoad(unsafe.Addr(&g.state)) {
 		case loops:
+			beginsAnew(goroutines(), g.w)
 			loop(goroutines(), g.w)
 			return
 		case watches:
+			beginsAnew(goroutines(), g.w)
 			watch(goroutines())
 		}
 		settle(goroutines(), g.w)
@@ -718,6 +735,9 @@ func halts(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
 // that can wait. A window system may want the first thread of the program: the goroutine that runs
 // `main` has it for certain where an `init` calls Pin.
 //
+// What a function of C changes in the thread of a pinned goroutine, such as the signals that it holds back, stays
+// there: no other thread of the program begins with it.
+//
 // A goroutine that ends while it is pinned ends its thread, since nobody knows what a library has
 // left there.
 //
@@ -738,6 +758,8 @@ func Pin() {
 				comesAfter(unsafe.Addr(&g.w.mine))
 			}
 			g.pinned, g.w.mine, g.w.lent = g.w, g, true
+		} else {
+			g.lent = true
 		}
 	}
 }
@@ -1940,12 +1962,53 @@ const (
 	answers
 )
 
+// begun notes how the program begins. The compiler has it called before anything else where a goroutine may be
+// kept on its thread.
+//
+//cb:nopanic
+func begun() {
+	unsafe {
+		b := unsafe.Addr(&goroutines().began)
+		pthread_sigmask(setsSignals, unsafe.Null, unsafe.Addr(&b.signals))
+		b.limited = usesProcessors(unsafe.Addr(&b.processors))
+	}
+}
+
+// beginsAnew is what a thread does first. One that was made on a thread that is lent goes back to how the program
+// began: which signals it holds back, and which processors it may use. The rank of a thread stays, since the
+// system lets few programs raise one.
+//
+//cb:nopanic
+func beginsAnew(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
+	unsafe {
+		if pins() == 0 || !w.anew {
+			return
+		}
+		if s.began.limited {
+			keepsToProcessors(unsafe.Addr(&s.began.processors))
+		}
+		pthread_sigmask(setsSignals, unsafe.Addr(&s.began.signals), unsafe.Null)
+	}
+}
+
+// threadOf makes the thread of a worker right here, and returns 0 or what is wrong.
+//
+//cb:nopanic
+func threadOf(w unsafe.Ptr[worker]) int32 {
+	unsafe {
+		me := self().w
+		w.anew = me != unsafe.Null && me.lent
+		return newThread(w)
+	}
+}
+
 // threadFor starts a thread for a worker, and returns 0 or what is wrong. A thread begins as the one is that
 // makes it: it holds the same signals back, may use the same processors and has the same rank. On a thread that
 // a goroutine is or was pinned to a library of C may have changed that, and a handler of a signal may have called
-// the function that runs there. So the monitor makes the thread then, which runs nothing of the program. Without
-// a monitor, and where that one does not come to it soon, it is made here. The monitor itself begins as the
-// thread is on which the first `go` of the program runs.
+// the function that runs there. (Before the first `go` of a program there is one thread alone, which is as `main` and
+// what that calls want it: see reserve.) So the monitor makes the thread then, which runs nothing of the program. Without
+// a monitor, and where that one does not come to it soon, it is made here. Then, and where the monitor itself is
+// made on such a thread by the first `go` of the program, the new thread begins anew.
 //
 // The new thread may ask for another one before the one that asked for it has heard the answer.
 //
@@ -1954,7 +2017,7 @@ func threadFor(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) int32 {
 	unsafe {
 		me, monitor := self().w, monitorOf(s)
 		if pins() == 0 || me == unsafe.Null || me == monitor || !me.lent || !monitor.thread || w == monitor {
-			return newThread(w)
+			return threadOf(w)
 		}
 		asked := false
 		for i := 0; true; i++ {
@@ -1966,10 +2029,10 @@ func threadFor(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) int32 {
 				return failed
 			case asked:
 				if at == asksFor && i > 1000 && unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.wants), at, 0) {
-					return newThread(w)
+					return threadOf(w)
 				}
 			case i > 1000 || unsafe.AtomicLoad(unsafe.Addr(&s.ending)) != 0:
-				return newThread(w)
+				return threadOf(w)
 			case at == 0 && unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.wants), 0, prepares):
 				s.whose, asked = w, true
 				unsafe.AtomicStore(unsafe.Addr(&s.wants), asksFor)
@@ -1987,7 +2050,7 @@ func threadFor(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) int32 {
 func makesThread(s unsafe.Ptr[scheduler]) {
 	unsafe {
 		if unsafe.AtomicLoad(unsafe.Addr(&s.wants)) == asksFor && unsafe.AtomicCompareAndSwap(unsafe.Addr(&s.wants), asksFor, makes) {
-			s.failed = newThread(s.whose)
+			s.failed = threadOf(s.whose)
 			unsafe.AtomicStore(unsafe.Addr(&s.wants), answers)
 		}
 	}
@@ -2398,6 +2461,18 @@ func reserve(s unsafe.Ptr[scheduler]) {
 		g.number, g.state, g.w = 1, runs, first
 		if g.pins != 0 || g.calls != 0 {
 			g.pinned, first.mine, first.lent = first, g, true
+		}
+		if g.lent {
+			first.lent = true // a handler that comes in between may have said so already
+		}
+		if pins() != 0 && !first.lent {
+			// The thread is no library's own, so what was changed there is meant for all. A function that C has called
+			// and that has returned changes nothing about that.
+			was := unsafe.Read(unsafe.Addr(&s.began))
+			begun()
+			if first.lent {
+				s.began = was // a handler has pinned `main` meanwhile, and what C changes from there on is meant for it alone
+			}
 		}
 		if s.seeded {
 			unsafe.AtomicStore(unsafe.Addr(&g.limit), asked)

@@ -12,6 +12,7 @@ const (
 	usesMemory    int32 = -1
 
 	steadyClock int32 = 1
+	setsSignals int32 = 2 // of pthread_sigmask: these are held back from now on, and no others
 
 	whileEqual int64 = 128 // of futex: sleep as long as the word is what it was, among the threads of the program
 	wakeSome   int64 = 129
@@ -151,6 +152,22 @@ func rouse(_ unsafe.Ptr[worker], p unsafe.Ptr[uint32]) {
 
 extern func sched_getaffinity(process int32, n uint64, mask unsafe.Pointer) int32
 
+extern func sched_setaffinity(process int32, n uint64, mask unsafe.Pointer) int32
+
+// usesProcessors writes a bit for each processor that this thread may use, and reports whether the system has told it.
+//
+//cb:nopanic
+func usesProcessors(to unsafe.Pointer) bool {
+	unsafe { return sched_getaffinity(0, maskWords*8, to) == 0 }
+}
+
+// keepsToProcessors has this thread use those that usesProcessors has written, and no others.
+//
+//cb:nopanic
+func keepsToProcessors(these unsafe.Pointer) {
+	unsafe { sched_setaffinity(0, maskWords*8, these) }
+}
+
 extern func open(path unsafe.Pointer, flags int32, ...) int32
 
 extern func read(file int32, to unsafe.Pointer, n uint64) int64
@@ -162,13 +179,12 @@ extern func close(file int32) int32
 //
 //cb:nopanic
 func processors() int64 {
-	const words = 128
-	var mask [words]uint64
+	var mask [maskWords]uint64
 	n := int64(0)
 	unsafe {
 		at := unsafe.Ptr[uint64](unsafe.Addr(&mask))
-		if sched_getaffinity(0, words*8, at) == 0 {
-			for i := 0; i < words; i++ {
+		if usesProcessors(at) {
+			for i := 0; i < maskWords; i++ {
 				for left := *unsafe.Add(at, i); left != 0; left &= left - 1 {
 					n++
 				}
