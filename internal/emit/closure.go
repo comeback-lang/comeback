@@ -75,7 +75,7 @@ func (e *emitter) entry(index int32, owning bool) string {
 	e.entries[key] = name
 	state := e.aside()
 	params := []string{"ptr %env"}
-	args, dests := []string{}, []string{}
+	args := []string{}
 	env, sig := e.envType(f), e.signature(f)
 	for k, local := range f.Params {
 		l := f.Locals[local]
@@ -100,19 +100,16 @@ func (e *emitter) entry(index int32, owning bool) string {
 		params = append(params, p)
 		args = append(args, p)
 	}
-	for k := range f.Results {
-		p := "%r" + strconv.Itoa(k)
-		params = append(params, "ptr "+p)
-		dests = append(dests, p)
-	}
+	places, dests := sig.resultsAt()
+	params = append(params, places...)
 	// The entry owns nothing: a panic passes it.
-	c := sig.calls(e.symbol(index), args, dests)
+	c := e.calls(sig, e.symbol(index), args, dests)
 	e.line(c.into + "call " + c.text)
-	e.line("ret void")
+	e.handsOn(c)
 	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
-	e.made = append(e.made, e.define(definition{comment: "; calls " + f.Name + " through a function value", name: name, params: params, lines: lines, needs: needs(f.Name), span: f.Span, says: e.announced()}))
+	e.made = append(e.made, e.define(definition{comment: "; calls " + f.Name + " through a function value", name: name, params: params, back: sig.back, lines: lines, needs: needs(f.Name), span: f.Span, says: e.announced()}))
 	e.back(state)
 	return name
 }
@@ -206,8 +203,9 @@ func (e *emitter) callValue(t mir.Term) {
 	args := []string{"ptr " + e.part(funcType, v, 1)}
 	args = append(args, e.arguments(t, 0, sig)...)
 	dests := e.destinations(t)
-	c := sig.calls(e.part(funcType, v, 0), args, dests)
+	c := e.calls(sig, e.part(funcType, v, 0), args, dests)
 	e.leaving(true, c.into, c.text, t.Span, t.Unwind)
+	e.lands(c)
 }
 
 // ---- Deferred calls
@@ -358,7 +356,7 @@ func (e *emitter) deferCall(s mir.Stmt) {
 		if f.Recovers {
 			args = append(args, "ptr %from")
 		}
-		call := sig.calls(e.symbol(s.Func), args, []string{}).text // a deferred call has no use for a result
+		call := e.calls(sig, e.symbol(s.Func), args, []string{}).text // what cb writes for a deferred call returns nothing
 		if s.Flag {
 			e.m.Declare("void @free(ptr)")
 			if e.flight.unwinds && e.flight.panics.Leaves[s.Func] {

@@ -37,7 +37,7 @@ func main() {
 		t.Fatal(diags[0].Message)
 	}
 	right := emit.Emit(program, emit.Options{Lines: true})
-	call := regexp.MustCompile(`((?:call|invoke) void @main\.work\(.*), !dbg ![0-9]+`)
+	call := regexp.MustCompile(`((?:call|invoke) i64 @main\.work\(.*), !dbg ![0-9]+`)
 	cases := []struct {
 		name string
 		ir   string

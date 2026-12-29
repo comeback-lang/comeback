@@ -518,6 +518,7 @@ type definition struct {
 	comment string // the lines before it, if any
 	name    string
 	params  []string
+	back    string      // the type of what it returns, or nothing
 	lines   []string    // everything between `entry:` and the closing brace
 	needs   string      // who needs the room of its frame, as a message starts: "`main.big` needs"
 	span    source.Span // where the program has it, if it does
@@ -538,7 +539,10 @@ func (e *emitter) define(d definition) string {
 	if d.comment != "" {
 		out = append(out, d.comment)
 	}
-	list := strings.Join(d.params, ", ")
+	list, back := strings.Join(d.params, ", "), "void"
+	if d.back != "" {
+		back = d.back
+	}
 	if made := e.opts.Frames[strings.Trim(name[1:], "\"")]; made > e.frame {
 		e.frame = made
 	}
@@ -574,7 +578,7 @@ func (e *emitter) define(d definition) string {
 		} else if e.f.Small {
 			inline = " inlinehint"
 		}
-		out = append(out, "define internal void "+name+"("+list+")"+inline+e.mayBeAsked()+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
+		out = append(out, "define internal "+back+" "+name+"("+list+")"+inline+e.mayBeAsked()+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
 		out = append(out, d.lines...)
 		out = append(out, "}")
 		return strings.Join(out, "\n")
@@ -585,14 +589,18 @@ func (e *emitter) define(d definition) string {
 	// report would not show the function. The first asks for the room of both, and for nothing
 	// more. It owns nothing, so a panic passes it by: it names no personality, which would look
 	// for what to do at its call.
-	out = append(out, "define internal void "+name+"("+list+") noinline"+passing+e.attributes()+d.says+" {", "entry:")
+	out = append(out, "define internal "+back+" "+name+"("+list+") noinline"+passing+e.attributes()+d.says+" {", "entry:")
 	if e.frame >= e.neverEntered() {
 		out = append(out, "  call void "+e.askRoom(d), "  unreachable", "}")
 		return strings.Join(out, "\n")
 	}
 	out = append(out, "  call void "+e.askRoom(d))
-	out = append(out, "  call void "+inner+"("+list+")", "  ret void", "}")
-	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.mayBeAsked()+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
+	if d.back == "" {
+		out = append(out, "  call void "+inner+"("+list+")", "  ret void", "}")
+	} else {
+		out = append(out, "  %v = call "+back+" "+inner+"("+list+")", "  ret "+back+" %v", "}")
+	}
+	out = append(out, "define internal "+back+" "+inner+"("+list+") noinline"+e.mayBeAsked()+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
 	out = append(out, d.lines...)
 	out = append(out, "}")
 	return strings.Join(out, "\n")
@@ -859,9 +867,12 @@ func (e *emitter) function(at int32) string {
 			e.head = append(e.head, "  store "+e.ty(l.Type)+" "+name+", ptr "+e.addr[local])
 		}
 	}
-	for k, local := range f.Results {
-		e.addr[local] = "%r" + strconv.Itoa(k)
-		params = append(params, "ptr "+e.addr[local])
+	if sig.back == "" {
+		places, dests := sig.resultsAt()
+		params = append(params, places...)
+		for k, local := range f.Results {
+			e.addr[local] = dests[k]
+		}
 	}
 	for i, l := range f.Locals {
 		if e.addr[i] != "" || e.direct[i] != "" {
@@ -912,7 +923,7 @@ func (e *emitter) function(at int32) string {
 	lines = append(lines, e.head...)
 	lines = append(lines, "  br label %b0")
 	lines = append(lines, e.body...)
-	return e.define(definition{name: global(f.Name), params: params, lines: lines, needs: needs(written(f)), span: f.Span, says: e.announced()})
+	return e.define(definition{name: global(f.Name), params: params, back: sig.back, lines: lines, needs: needs(written(f)), span: f.Span, says: e.announced()})
 }
 
 // written returns the name of a function, and for a part of one, which the compiler made a

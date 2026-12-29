@@ -1,6 +1,7 @@
 package build
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -137,12 +138,16 @@ func main() {
 		}
 		program, held := withRuntime(t, text, on)
 		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots())), emit.Options{Target: on})
+		defined := map[string]bool{}
+		for _, m := range regexp.MustCompile(`(?m)^define internal [^@\n]*@([\w.]+)\(`).FindAllStringSubmatch(ir, -1) {
+			defined[m[1]] = true
+		}
 		for _, root := range emit.Roots() {
 			there := false
 			for _, f := range program.Funcs {
 				there = there || f.Name == root
 			}
-			if there != strings.Contains(ir, "define internal void @"+root+"(") {
+			if there != defined[root] {
 				t.Errorf("%s/%s: `%s` is in the package: %v, and not so in the module", on.System, on.Processor, root, there)
 			}
 		}

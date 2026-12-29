@@ -337,7 +337,6 @@ func guardGroup(on target.Target) Group {
 		Text: `; Gives the stack a guard where it has none, and returns 1 where that is there for this one call.
 define internal i8 @cb.go.shuts() alwaysinline {
 entry:
-  %stays = alloca i8
   %fp = call ptr @llvm.frameaddress.p0(i32 0)
   %at = ptrtoint ptr %fp to i64
   %last = or i64 %at, ` + strconv.FormatInt(on.Stack-1, 10) + `
@@ -347,8 +346,7 @@ entry:
   %has = icmp ne i64 %walled, 0
   br i1 %has, label %done, label %shut
 shut:
-  call void @runtime.shutsGuard(ptr %stays) cold noinline
-  %once = load i8, ptr %stays
+  %once = call i8 @runtime.shutsGuard() cold noinline
   br label %done
 done:
   %answer = phi i8 [ 0, %entry ], [ %once, %shut ]

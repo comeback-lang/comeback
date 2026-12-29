@@ -211,7 +211,7 @@ func (e *emitter) assign(s mir.Stmt) {
 		switch e.kind(s.A.Type) {
 		case types.KindChan:
 			at, _ := e.address(s.Dest)
-			e.line("call void " + e.runtime("waitIn") + "(ptr " + e.value(s.A) + ", ptr " + at + ")")
+			e.supports("waitIn", []string{"ptr " + e.value(s.A)}, at)
 		case types.KindMap:
 			m := e.def("call ptr " + e.rt("cb.map.view") + "(ptr " + e.value(s.A) + ")")
 			live := e.def("getelementptr inbounds " + mapType + ", ptr " + m + ", i32 0, i32 3")
@@ -222,7 +222,7 @@ func (e *emitter) assign(s mir.Stmt) {
 	case mir.RvCap:
 		if e.kind(s.A.Type) == types.KindChan {
 			at, _ := e.address(s.Dest)
-			e.line("call void " + e.runtime("roomOf") + "(ptr " + e.value(s.A) + ", ptr " + at + ")")
+			e.supports("roomOf", []string{"ptr " + e.value(s.A)}, at)
 			return
 		}
 		set(e.part(sliceType, e.value(s.A), 2))
@@ -959,7 +959,7 @@ func (e *emitter) term(t mir.Term) {
 		if e.opts.Sanitize {
 			e.unmark()
 		}
-		e.line("ret void")
+		e.returns()
 	case mir.TermUnreachable:
 		e.line("unreachable")
 	case mir.TermResume:
@@ -990,8 +990,9 @@ func (e *emitter) term(t mir.Term) {
 		e.apartly = e.p.Funcs[t.Func].Part != ""
 		name, sig := e.symbol(t.Func), e.signature(e.p.Funcs[t.Func])
 		args := e.arguments(t, 0, sig)
-		c := sig.calls(name, args, e.destinations(t))
+		c := e.calls(sig, name, args, e.destinations(t))
 		e.leaving(e.flight.panics.Crosses[t.Func], c.into, c.text, t.Span, t.Unwind)
+		e.lands(c)
 		e.apartly = false
 		e.given(t)
 		e.line("br " + block(t.Then))
@@ -1008,7 +1009,7 @@ func (e *emitter) term(t mir.Term) {
 		sig := e.signatureOf(e.p.Types.IMethod(e.p.Types.Underlying(t.Args[0].Value.Type), int(t.Slot)).Sig)
 		args := []string{"ptr " + self}
 		args = append(args, e.arguments(t, 1, sig)...)
-		c := sig.calls(function, args, e.destinations(t))
+		c := e.calls(sig, function, args, e.destinations(t))
 		if t.Args[0].Pass == mir.PassMove {
 			// The entry of a method that the interface lists as `sink` consumes what
 			// the value held, also where it panics. The box that kept it is all that is
@@ -1027,6 +1028,7 @@ func (e *emitter) term(t mir.Term) {
 		} else {
 			e.leaving(true, c.into, c.text, t.Span, t.Unwind)
 		}
+		e.lands(c)
 		e.given(t)
 		e.line("br " + block(t.Then))
 	case mir.TermIs:

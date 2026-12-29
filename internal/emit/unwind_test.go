@@ -91,10 +91,10 @@ func TestCallsThatPanicHavePads(t *testing.T) {
 				t.Errorf("%s: the calls of `%s` share pads, or have none", on, name)
 			}
 		}
-		if body := all["main.fails"]; !strings.Contains(body, "  call void @main.calm(") {
+		if body := all["main.fails"]; !strings.Contains(body, " = call i64 @main.calm(") {
 			t.Errorf("%s: the call of a function that cannot panic is no plain call:\n%s", on, body)
 		}
-		if body := all["main.main.func1"]; !strings.Contains(body, "  invoke void @main.fails(") || strings.Contains(body, " call void @main.fails(") {
+		if body := all["main.main.func1"]; !strings.Contains(body, " = invoke i64 @main.fails(") || strings.Contains(body, " call i64 @main.fails(") {
 			t.Errorf("%s: the call of a function that can panic has no pad:\n%s", on, body)
 		}
 		for _, pad := range regexp.MustCompile(`landingpad [^\n]*`).FindAllString(ir, -1) {
@@ -416,7 +416,7 @@ func TestRecoveryIsHandedOn(t *testing.T) {
 		}
 	}
 	for name, body := range all {
-		for _, call := range regexp.MustCompile(`(call|invoke) void @main\.catch\([^\n]*`).FindAllString(body, -1) {
+		for _, call := range regexp.MustCompile(`(call|invoke) [^@\n]*@main\.catch\([^\n]*`).FindAllString(body, -1) {
 			none := strings.Contains(call, "ptr null)")
 			if hands := strings.HasPrefix(name, "main.stops"); none == hands {
 				t.Errorf("`%s` calls `main.catch` by: %s", name, call)

@@ -46,7 +46,7 @@ func reportOf(sizes map[string]string) string {
 
 // partOf returns the name of the function that holds the variables of a large one.
 func partOf(text string) string {
-	_, name, _ := strings.Cut(text, "call void @cb.frame.")
+	_, name, _ := strings.Cut(text, " @cb.frame.")
 	name, _, _ = strings.Cut(name, "(")
 	return "cb.frame." + name
 }

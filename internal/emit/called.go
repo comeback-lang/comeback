@@ -101,7 +101,7 @@ func (e *emitter) border(at int32, awaits int32) string {
 	stays := ""
 	if e.on.Threads {
 		stays = e.slot("i8")
-		e.line("call void " + e.runtime("comesFromC") + "(ptr " + stays + ")")
+		e.supports("comesFromC", []string{}, stays)
 		astray, on := e.label("astray"), e.label("on")
 		e.line("br i1 " + e.def("icmp eq i8 "+e.def("load i8, ptr "+stays)+", 0") + ", label %" + astray + ", label %" + on)
 		e.behind(func() {
@@ -163,19 +163,20 @@ func (e *emitter) border(at int32, awaits int32) string {
 		slot = e.slot(e.ty(t))
 		dests = append(dests, slot)
 	}
-	call := e.signature(f).calls(e.symbol(at), args, dests).text
+	c := e.calls(e.signature(f), e.symbol(at), args, dests)
 	if e.opts.Frames[e.borderName(at)] > 0 {
 		// Some frame turned out too large. This one is to stay small, since it asks for nothing.
-		call += " noinline"
+		c.text += " noinline"
 	}
 	if !e.flight.unwinds {
-		e.line("call " + call)
+		e.line(c.into + "call " + c.text)
 	} else {
 		// Also where no panic comes out of it: the trace of a stack overflow says that C was in between.
-		e.invoke("", call, e.record(e.shown(f), "", 0, 0, markCalled|markHidden), func(string) {
+		e.invoke(c.into, c.text, e.record(e.shown(f), "", 0, 0, markCalled|markHidden), func(string) {
 			e.mistaken("a panic came out of a function that C calls")
 		})
 	}
+	e.lands(c)
 	if e.on.Threads {
 		e.line("call void " + e.runtime("goesToC") + "(i8 " + e.def("load i8, ptr "+stays) + ")")
 	}

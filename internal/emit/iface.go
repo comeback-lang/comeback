@@ -283,21 +283,17 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	if callee.Recovers {
 		args = append(args, "ptr null")
 	}
-	dests := []string{}
-	for i := range listed.results {
-		at := "%r" + strconv.Itoa(i)
-		params = append(params, "ptr "+at)
-		dests = append(dests, at)
-	}
-	call := e.signature(callee).calls(e.symbol(sel.Method.Func), args, dests).text
+	places, dests := listed.resultsAt()
+	params = append(params, places...)
+	made := e.calls(e.signature(callee), e.symbol(sel.Method.Func), args, dests)
 	if consumes && !taken && T.NeedsDrop(c) && e.flight.unwinds && e.flight.panics.Crosses[sel.Method.Func] {
 		// The value is used up where the method panics too.
-		e.invoke("", call, e.site(callee.Span, 0), func(panicked string) {
+		e.invoke(made.into, made.text, e.site(callee.Span, 0), func(panicked string) {
 			e.dropAt("%self", c)
 			e.resume(panicked)
 		})
 	} else {
-		e.line("call " + call)
+		e.line(made.into + "call " + made.text)
 	}
 	note := "; " + T.String(c) + "." + method + ", for a call through an interface value"
 	if consumes {
@@ -308,12 +304,12 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 			e.dropAt("%self", c)
 		}
 	}
-	e.line("ret void")
+	e.handsOn(made)
 	e.close()
 	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
-	text := e.define(definition{comment: note, name: name, params: params, lines: lines, needs: "a call of `" + callee.Name + "` through an interface needs", span: callee.Span, says: e.announced()})
+	text := e.define(definition{comment: note, name: name, params: params, back: listed.back, lines: lines, needs: "a call of `" + callee.Name + "` through an interface needs", span: callee.Span, says: e.announced()})
 	e.back(state)
 	e.made = append(e.made, text)
 	return name
@@ -551,15 +547,17 @@ func (e *emitter) entryPoint() string {
 	for _, f := range p.Start {
 		may = may || e.flight.panics.Crosses[f]
 	}
-	run := func(call string) {
+	run := func(c calling, held func()) {
 		if !may || !e.flight.unwinds {
-			e.line("call " + call)
-			return
+			e.line(c.into + "call " + c.text)
+		} else {
+			e.reported(c, held)
 		}
-		e.reported(call, func() {})
+		e.lands(c)
 	}
+	nothing := func() {}
 	for _, f := range p.Start {
-		run(e.alone(f, []string{}))
+		run(e.alone(f, []string{}), nothing)
 		e.comesTo(mir.Stage{Func: f, Block: -1})
 	}
 	if starts {
@@ -571,7 +569,7 @@ func (e *emitter) entryPoint() string {
 		}
 	}
 	if len(main.Results) == 0 {
-		run(e.alone(p.Main, []string{}))
+		run(e.alone(p.Main, []string{}), nothing)
 		returned()
 	} else {
 		rt := main.Locals[main.Results[0]].Type
@@ -593,7 +591,7 @@ func (e *emitter) entryPoint() string {
 				e.mistaken("a panic came out of the code that frees a value")
 			})
 		}
-		run(e.alone(p.Main, []string{result}))
+		run(e.alone(p.Main, []string{result}), nothing)
 		returned()
 		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result, rt)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
 		e.mark("failed")
@@ -603,11 +601,7 @@ func (e *emitter) entryPoint() string {
 		if starts {
 			e.line("call void " + e.runtime("asks") + "(i64 " + strconv.Itoa(forError) + ")")
 		}
-		if may && e.flight.unwinds {
-			e.reported("void "+function+"(ptr "+self+", ptr "+text+")", frees)
-		} else {
-			e.line("call void " + function + "(ptr " + self + ", ptr " + text + ")")
-		}
+		run(e.calls(e.signatureOf(T.IMethod(e.under(T.Err(rt)), slot).Sig), function, []string{"ptr " + self}, []string{text}), frees)
 		if starts {
 			e.line("call void " + e.runtime("answered") + "()")
 		}
@@ -654,7 +648,7 @@ func (e *emitter) entryPoint() string {
 func (e *emitter) goroutineEntry() string {
 	e.fromNothing()
 	e.line("call void " + e.rt("cb.go.land") + "()")
-	e.reported("void "+e.runtime("enter")+"()", func() {})
+	e.reported(calling{text: "void " + e.runtime("enter") + "()"}, func() {})
 	e.line("call void " + e.rt("cb.go.lift") + "()")
 	e.line("ret void")
 	e.close()
@@ -676,9 +670,9 @@ func (e *emitter) fromNothing() {
 // reported emits a call at the start of a stack, which stops every panic that comes out of it.
 // What ran on the stack has been unwound by then, and the package `runtime` reports the panic
 // and ends the program. held frees what the start of the stack itself holds during the call.
-func (e *emitter) reported(call string, held func()) {
+func (e *emitter) reported(c calling, held func()) {
 	entry := e.record("", "", 0, 0, markEntry|markHidden)
-	e.invoke("", call, entry, func(panicked string) {
+	e.invoke(c.into, c.text, entry, func(panicked string) {
 		held()
 		// What the panic held dies there, and a cleanup method can meet a fatal
 		// error, whose trace ends at this call as any other does.

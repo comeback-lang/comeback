@@ -195,7 +195,7 @@ var ofRuntime = map[string]string{
 	"alone":        "void @runtime.alone()",
 	"answer":       "void @runtime.answer(i64)",
 	"overflowed":   "void @runtime.overflowed(ptr, i64, i64, i64, i64, i64, i64, i64, ptr)",
-	"shutsGuard":   "void @runtime.shutsGuard(ptr)",
+	"shutsGuard":   "i8 @runtime.shutsGuard()",
 	"opensGuard":   "void @runtime.opensGuard()",
 }
 

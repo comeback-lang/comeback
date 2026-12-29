@@ -619,16 +619,13 @@ func (e *emitter) raises() bool {
 func (e *emitter) shim() string {
 	return "; what the unwinder of the system asks about every frame\n" +
 		"define internal i32 @cb.personality(i32 %version, i32 %actions, i64 %class, ptr %panicked, ptr %context)" + e.attributes() + " {\nentry:\n" +
-		"  %r = alloca i32\n" +
 		"  %own = icmp eq i64 %class, " + strconv.Itoa(panicClass) + "\n" +
 		"  br i1 %own, label %ours, label %other\n" +
 		"ours:\n" +
-		"  call void " + e.runtime("personality") + "(i32 %actions, ptr %panicked, ptr %context, ptr %r)\n" +
-		"  %reason = load i32, ptr %r\n" +
+		"  %reason = call i32 " + e.runtime("personality") + "(i32 %actions, ptr %panicked, ptr %context)\n" +
 		"  ret i32 %reason\n" +
 		"other:\n" +
-		"  call void " + e.runtime("foreign") + "(i32 %actions, ptr %context, ptr %r)\n" +
-		"  %others = load i32, ptr %r\n" +
+		"  %others = call i32 " + e.runtime("foreign") + "(i32 %actions, ptr %context)\n" +
 		"  ret i32 %others\n}"
 }
 
@@ -846,12 +843,13 @@ func (e *emitter) show() string {
 		text := e.slot(stringType)
 		// What the method itself writes goes where the output of the program goes.
 		e.line("call void " + e.rt("cb.out.normal") + "()")
-		call := "void " + e.thunk(t, "Error", -1, false) + "(ptr " + value + ", ptr " + text + ")"
+		thunk := e.thunk(t, "Error", -1, false)
+		call := e.calls(e.signature(e.p.Funcs[method]), thunk, []string{"ptr " + value}, []string{text})
 		if e.flight.unwinds {
 			e.line("call void " + e.runtime("asks") + "(i64 " + strconv.Itoa(forPanic) + ")")
 		}
 		if e.flight.unwinds && e.flight.panics.Crosses[method] {
-			e.invoke("", call, e.record(e.p.Funcs[method].Name, T.String(t), 0, 0, markReport|markHidden), func(string) {
+			e.invoke(call.into, call.text, e.record(e.p.Funcs[method].Name, T.String(t), 0, 0, markReport|markHidden), func(string) {
 				e.mistaken("a panic came out of the method `Error` of a value that a panic holds")
 			})
 		} else {
@@ -859,8 +857,9 @@ func (e *emitter) show() string {
 				name := e.p.Funcs[method].Name
 				e.line("call void " + e.rt("cb.panic.asks") + "(ptr " + e.m.Constant(name) + ", i64 " + strconv.Itoa(len(name)) + ")")
 			}
-			e.line("call " + call)
+			e.line(call.into + "call " + call.text)
 		}
+		e.lands(call)
 		if e.flight.unwinds {
 			e.line("call void " + e.runtime("answered") + "()")
 		}

@@ -347,7 +347,7 @@ func TestBuildFlags(t *testing.T) {
 		after = "{"
 	}
 	ir, err := os.ReadFile(out + ".ll")
-	if err != nil || !strings.Contains(string(ir), "define internal void @main.double(i64 %p0, ptr %r0) inlinehint \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_address "+after) {
+	if err != nil || !strings.Contains(string(ir), "define internal i64 @main.double(i64 %p0) inlinehint \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_address "+after) {
 		t.Errorf("the LLVM IR is not marked for the sanitizer: %v\n%s", err, ir)
 	}
 	middle, err := os.ReadFile(out + ".mir")
@@ -365,7 +365,7 @@ func TestBuildFlags(t *testing.T) {
 		t.Errorf("manifest holds %q, want %q", command, want)
 	}
 	ir, _ = os.ReadFile(out + ".ll")
-	if text := string(ir); !strings.Contains(text, "define internal void @main.double(i64 %p0, ptr %r0) inlinehint \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_thread ") || strings.Contains(text, "sanitize_address") {
+	if text := string(ir); !strings.Contains(text, "define internal i64 @main.double(i64 %p0) inlinehint \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_thread ") || strings.Contains(text, "sanitize_address") {
 		t.Errorf("the LLVM IR is not marked for the thread sanitizer:\n%s", ir)
 	}
 

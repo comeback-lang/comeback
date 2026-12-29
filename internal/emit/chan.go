@@ -23,9 +23,9 @@ func (e *emitter) channel(s mir.Stmt) {
 	switch s.Rv {
 	case mir.RvMakeChan:
 		e.requests(s.Span)
-		e.line("call void " + e.runtime("newChannel") + "(i64 " + e.size(T.Elem(e.under(dt))) + ", i64 " + e.value(s.A) + ", ptr " + at + ")")
+		e.supports("newChannel", []string{"i64 " + e.size(T.Elem(e.under(dt))), "i64 " + e.value(s.A)}, at)
 	case mir.RvClose:
-		e.line("call void " + e.runtime("shut") + "(ptr " + e.value(s.A) + ", ptr " + at + ")")
+		e.supports("shut", []string{"ptr " + e.value(s.A)}, at)
 	case mir.RvSend:
 		// The value goes to the room of the optional first, and leaves it with the bytes.
 		ch := e.value(s.A)
@@ -150,7 +150,7 @@ func (e *emitter) choose(s mir.Stmt, dest string) {
 	if s.Flag {
 		waits = "0"
 	}
-	e.line("call void " + e.runtime("choose") + "(ptr " + first + ", i64 " + strconv.Itoa(len(ways)) + ", i8 " + waits + ", ptr " + e.site(s.Span, 0) + ", ptr " + dest + ")")
+	e.supports("choose", []string{"ptr " + first, "i64 " + strconv.Itoa(len(ways)), "i8 " + waits, "ptr " + e.site(s.Span, 0)}, dest)
 }
 
 // passes calls a function of the package `runtime` that gives a value to a channel or takes one out
@@ -161,7 +161,7 @@ func (e *emitter) passes(s mir.Stmt, name string, ch string, room string) string
 		at = e.site(s.Span, 0)
 	}
 	e.takes(1)
-	e.line("call void " + e.runtime(name) + "(ptr " + ch + ", ptr " + room + ", ptr " + at + ", ptr " + done + ")")
+	e.supports(name, []string{"ptr " + ch, "ptr " + room, "ptr " + at}, done)
 	return e.def("load i8, ptr " + done)
 }
 

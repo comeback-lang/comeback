@@ -60,11 +60,11 @@ func TestAValueThatHoldsACellIsLentWhereItIs(t *testing.T) {
 			parts []string
 			want  int
 		}{
-			{"the call is given the variable itself", []string{"call void @main.look(ptr %l"}, 1},
-			{"the call is given no copy", []string{"call void @main.look(ptr %s"}, 0},
-			{"a struct without a cell is copied for the call", []string{"call void @main.see(ptr %s"}, 1},
-			{"the entry of the method table passes the address it was given", []string{"call void @main.Counter.Name(ptr %self,"}, 1},
-			{"the entry copies a struct without a cell", []string{"call void @main.Plain.Name(ptr %s", "ptr %r0)"}, 1},
+			{"the call is given the variable itself", []string{"call ", " @main.look(ptr %l"}, 1},
+			{"the call is given no copy", []string{"call ", " @main.look(ptr %s"}, 0},
+			{"a struct without a cell is copied for the call", []string{"call ", " @main.see(ptr %s"}, 1},
+			{"the entry of the method table passes the address it was given", []string{"call ", " @main.Counter.Name(ptr %self)"}, 1},
+			{"`see` and the entry copy a struct without a cell for its method", []string{"call ", " @main.Plain.Name(ptr %s"}, 2},
 			{"an interface value that owns the struct keeps it in a box", []string{"call ptr @cb.alloc(", "{ { i32 } }"}, 1},
 			{"a struct without a cell of this size needs no box", []string{"call ptr @cb.alloc(", "({ i32 },"}, 0},
 		} {

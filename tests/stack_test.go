@@ -32,14 +32,16 @@ which had replaced this one:
 // the lines that stand in it already, since how many calls a stack holds is not the same on
 // every machine. Where the functions of several types call each other, any of them may be the
 // one that meets the end, and also names the others that the report may have in place of the
-// one that is written.
+// one that is written. What a function does with the result of its own call is more than one sum:
+// with -O a recursion that only adds to it is a loop, which takes no stack (see
+// TestARecursionThatOnlyAddsIsALoop).
 var deepPrograms = []struct {
 	name, source, stdout, stderr string
 	optimized, printed           string // what stderr and stdout are with -O, where stderr differs
 	also                         []string
 }{
 	{name: "small", source: `func count(n int) int {
-	return count(n+1) + 1
+	return count(n+1)*2 + 1
 }
 
 func main() {
@@ -157,7 +159,7 @@ func main() {
 ` + endless},
 	// No deferred call runs, and nothing recovers: an overflow is no panic.
 	{name: "recovered", source: `func down(n int) int {
-	return down(n+1) + n
+	return down(n+1)*2 + n
 }
 
 func main() {
@@ -193,7 +195,7 @@ func main() {
 `},
 	// A cleanup method runs since a panic is on its way, which is what went wrong first.
 	{name: "cleanup", source: `func walk(n int) int {
-	return walk(n+1) + n
+	return walk(n+1)*2 + n
 }
 
 type conn struct{ open bool }
@@ -243,7 +245,7 @@ func main() {
 	{name: "first", source: `var total = count(0)
 
 func count(n int) int {
-	return count(n+1) + n
+	return count(n+1)*2 + n
 }
 
 func main() {
@@ -255,7 +257,7 @@ func main() {
   called from inside main, setting its package variables, which starts at first.cb:3:5
 ` + endless},
 	{name: "generic", source: `func walk[T any](x T, n int) int {
-	return walk(x, n+1) + n
+	return walk(x, n+1)*2 + n
 }
 
 func main() {
@@ -419,7 +421,7 @@ func (c inout conn) cleanup() {
 }
 
 func again(n int) int {
-	return again(n+1) + 1
+	return again(n+1)*2 + 1
 }
 
 func load(items []int) {
@@ -455,7 +457,7 @@ func (w worker) down(n int) int {
 	if n < 1000 && n%50 == 0 {
 		runtime.Yield()
 	}
-	return w.down(n+1) + 1
+	return w.down(n+1)*2 + 1
 }
 
 func main() {
@@ -551,6 +553,48 @@ func TestStackOverflowIsReported(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestARecursionThatOnlyAddsIsALoop: a function that calls itself last, or only adds to what its own
+// call returns, takes no stack in a program built with -O. The same program without -O uses its stack
+// up, and says so.
+func TestARecursionThatOnlyAddsIsALoop(t *testing.T) {
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	path := filepath.Join(t.TempDir(), "deep.cb")
+	source := `package main
+
+func count(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return count(n-1) + 1
+}
+
+func last(n int, sum int) int {
+	if n == 0 {
+		return sum
+	}
+	return last(n-1, sum+n)
+}
+
+func main() {
+	println(last(1000000, 0), count(1000000))
+}
+`
+	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := runner(os.Getenv("CB_BIN"))
+	res, err := run([]string{"run", "--stack-size=256KB", "-O", path})
+	if err != nil || res.Exit != 0 || res.Stdout != "500000500000 1000000\n" {
+		t.Errorf("with -O: %v, status %d, printed %q\n%s", err, res.Exit, res.Stdout, res.Stderr)
+	}
+	res, err = run([]string{"run", "--stack-size=256KB", path})
+	if err != nil || res.Exit != 2 || !strings.HasPrefix(res.Stderr, overflow) || !strings.HasSuffix(res.Stderr, endless) {
+		t.Errorf("without -O: %v, status %d\n%s", err, res.Exit, distinct(res.Stderr))
 	}
 }
 
@@ -665,7 +709,7 @@ func chain(n int) any {
 
 func walk(n int) int {
 	look(chain(100))
-	return walk(n+1) + 1
+	return walk(n+1)*2 + 1
 }
 
 func look(x any) {}
@@ -792,7 +836,7 @@ func mergedFrames() string {
 
 func main() {
 	var xs [700]int
-	for n := range 40 {
+	for n := range 100 {
 		println(deep(n*500, &xs) > 0)
 	}
 }

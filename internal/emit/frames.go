@@ -129,7 +129,8 @@ func readChecks(ir string) map[string]checked {
 			f := out[name]
 			f.needs = needs
 			out[name] = f
-		case strings.HasPrefix(line, "  call void @"+partPrefix):
+		case strings.Contains(line, " @"+partPrefix) && isCall(line):
+			// Whatever the function returns: its first part hands that on.
 			f := out[name]
 			f.inner, _ = calledName(line)
 			out[name] = f

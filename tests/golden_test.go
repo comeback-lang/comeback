@@ -757,14 +757,14 @@ func TestLargeFrameIsReported(t *testing.T) {
 		stdout, stderr      string
 	}{
 		{"large", largeFrame, "", "",
-			small + "8000040 bytes of stack, and a goroutine may use 1 MB\n  at large.cb:3:1, in main.big\n  called from large.cb:10:10, in main.main\n" + note + "`--stack-size=8MB`\n"},
+			small + "8000048 bytes of stack, and a goroutine may use 1 MB\n  at large.cb:3:1, in main.big\n  called from large.cb:10:10, in main.main\n" + note + "`--stack-size=8MB`\n"},
 		{"large", largeFrame, "4MB", "",
-			small + "8000040 bytes of stack, and a goroutine may use 4 MB\n  at large.cb:3:1, in main.big\n  called from large.cb:10:10, in main.main\n" + note + "`--stack-size=8MB`\n"},
+			small + "8000048 bytes of stack, and a goroutine may use 4 MB\n  at large.cb:3:1, in main.big\n  called from large.cb:10:10, in main.main\n" + note + "`--stack-size=8MB`\n"},
 		{"large", largeFrame, "8MB", "3\n", ""},
 		{"two", twoGigabytes, "", "before\n",
-			small + "2147483688 bytes of stack, and a goroutine may use 1 MB\n  at two.cb:5:1, in main.big\n  called from two.cb:13:10, in main.main\nnote: no stack is larger than 1 GB; keep the value on the heap, in a slice or behind `new`\n"},
+			small + "2147483696 bytes of stack, and a goroutine may use 1 MB\n  at two.cb:5:1, in main.big\n  called from two.cb:13:10, in main.main\nnote: no stack is larger than 1 GB; keep the value on the heap, in a slice or behind `new`\n"},
 		{"two", twoGigabytes, "1GB", "before\n",
-			small + "2147483688 bytes of stack, and a goroutine may use 1 GB\n  at two.cb:5:1, in main.big\n  called from two.cb:13:10, in main.main\nnote: no stack is larger than 1 GB; keep the value on the heap, in a slice or behind `new`\n"},
+			small + "2147483696 bytes of stack, and a goroutine may use 1 GB\n  at two.cb:5:1, in main.big\n  called from two.cb:13:10, in main.main\nnote: no stack is larger than 1 GB; keep the value on the heap, in a slice or behind `new`\n"},
 	} {
 		for _, optimize := range []string{"", "-O"} {
 			t.Run(strings.Trim(test.name+" "+test.stack+optimize, " "), func(t *testing.T) {

@@ -71,7 +71,7 @@ func TestWhatCountsAnOwner(t *testing.T) {
 	}
 	for _, c := range cases {
 		text := bodyOf(t, ir, "main."+c.name)
-		text = text[:strings.Index(text, "ret void")] // without what runs when a call panics
+		text = text[:strings.Index(text, "\n  ret ")] // without what runs when a call panics
 		keeps, drops := strings.Count(text, "call void @cb.shared.keep(")+strings.Count(text, "call void @cb.keep."), strings.Count(text, "call void @cb.drop.")
 		if keeps != c.keeps || drops != c.drops {
 			t.Errorf("%s takes %d counts and gives back %d, want %d and %d:\n%s", c.name, keeps, drops, c.keeps, c.drops, text)

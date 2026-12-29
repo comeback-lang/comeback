@@ -417,10 +417,10 @@ func main() {
 		start := strings.LastIndex(ir[:at], "\n") + 1
 		return ir[start : start+strings.Index(ir[start:], "\n}\n")]
 	}
-	if first := function("box.First"); !strings.Contains(first, "store ptr inttoptr (i64 1 to ptr), ptr %r0") {
+	if first := function("box.First"); !strings.Contains(first, "store ptr inttoptr (i64 1 to ptr), ptr %l") {
 		t.Errorf("the address of a value without size may be null:\n%s", first)
 	}
-	if num := function("box.Num"); !strings.Contains(num, "store ptr null, ptr %r0") || !regexp.MustCompile(`store ptr %t\d+, ptr %r0`).MatchString(num) {
+	if num := function("box.Num"); !strings.Contains(num, "store ptr null, ptr %l") || !regexp.MustCompile(`store ptr %t\d+, ptr %l\d`).MatchString(num) {
 		t.Errorf("an optional of an address is not the address:\n%s", num)
 	}
 	if row := function("box.Row"); regexp.MustCompile(`store ptr \S+, ptr %r0`).MatchString(row) || !strings.Contains(row, "ptr %r0") {
@@ -939,7 +939,7 @@ func main() {
 	}
 	frames := 0
 	for _, line := range strings.Split(ir, "\n") {
-		if strings.HasPrefix(line, "define internal void @cb.frame.") {
+		if strings.HasPrefix(line, "define internal ") && strings.Contains(line, " @cb.frame.") {
 			frames++
 			if !strings.Contains(line, " noinline ") {
 				t.Errorf("a function that holds a large frame may be merged into its caller: %s", line)

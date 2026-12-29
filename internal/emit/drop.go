@@ -333,7 +333,7 @@ func (e *emitter) dropping(t types.Type) string {
 			e.takes(e.layout.Pointer)
 			e.line("br label %look")
 			e.mark("look")
-			e.line("call void " + e.runtime("nextLeft") + "(ptr " + q + ", ptr " + left + ")")
+			e.supports("nextLeft", []string{"ptr " + q}, left)
 			at := e.def("load ptr, ptr " + left)
 			e.line("br i1 " + e.def("icmp eq ptr "+at+", null") + ", label %empty, label %value")
 			e.mark("value")
