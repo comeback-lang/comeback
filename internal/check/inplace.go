@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -265,11 +267,23 @@ func (c *checker) outward(node int32) int32 {
 // lostOn finds, in a place, the `or` that it is reached through and that took what it found out of
 // a variable: the value is gone when the statement ends, and with it what is written there. Of
 // several it is the first that did, the one that stands next to the variable: the others look into
-// what is gone already. It returns 0 where there is none, as in what a call returned.
+// what is gone already. A call on the way that lends a place is followed (see lostInCall). It
+// returns 0 where there is none, as in what a call returned.
 func (c *checker) lostOn(node int32) int32 {
 	first := int32(0)
 	for node = c.underNames(node); node != 0; node = c.outward(node) {
 		n := c.tree.Node(node)
+		if inner := c.strip(n.A); n.Kind == syntax.NodeUnary && n.Op == syntax.And && c.tree.Node(inner).Kind == syntax.NodeOr {
+			// Right under an `&` it looks at the value where that is.
+			node = inner
+			continue
+		}
+		if n.Kind == syntax.NodeCall {
+			if or := c.lostInCall(node); or != 0 {
+				first = or
+			}
+			return first
+		}
 		if n.Kind != syntax.NodeOr || c.info.InPlace[node] || c.info.Types.IsCopy(c.info.TypeOf[node]) {
 			continue
 		}
@@ -278,6 +292,45 @@ func (c *checker) lostOn(node int32) int32 {
 		}
 	}
 	return first
+}
+
+// lostInCall is lostOn for a place that a call lends, which is a part of what the clause of the
+// function names. It is lost where all of these are, unless the type of one says that something may
+// lie behind it that others see as well, as behind a raw pointer or a shared value: the call may
+// lend a place there.
+func (c *checker) lostInCall(call int32) int32 {
+	if c.lentAt(call) == 0 {
+		return 0
+	}
+	T := &c.info.Types
+	first := int32(0)
+	for _, from := range c.lentFrom(call) {
+		if from == 0 {
+			return 0
+		}
+		if t := c.info.TypeOf[c.strip(from)]; T.LeadsOut(t) || T.HoldsBorrow(t) {
+			return 0
+		}
+		or := c.lostOn(from)
+		if or == 0 {
+			return 0
+		}
+		if first == 0 {
+			first = or
+		}
+	}
+	return first
+}
+
+// lentPast returns the call through which a place is reached that lies in what an `or` took out,
+// or 0 where the place is reached without one.
+func (c *checker) lentPast(node int32) int32 {
+	for node = c.underNames(node); node != 0; node = c.outward(node) {
+		if c.tree.Node(node).Kind == syntax.NodeCall {
+			return node
+		}
+	}
+	return 0
 }
 
 // inVariable reports whether a place is a variable or lies in one, and is not reached through a
@@ -303,18 +356,48 @@ func (c *checker) askedPlace(or int32) int32 {
 
 // lostWritten reports a write into what an `or` took out of a variable (see lostOn).
 func (c *checker) lostWritten(node int32, or int32, action string) {
-	n := c.tree.Node(or)
-	v, from := c.spare("v", "w", "found"), c.text(c.askedPlace(or))
-	d := diag.Diagnostic{
+	v := c.spare("v", "w", "found")
+	c.lostReport(node, or, v, "change `"+v+"`", diag.Diagnostic{
 		Code:    diag.NotAssignable,
 		Message: action + ", but that value is gone when the statement ends",
 		Primary: diag.Label{Span: c.span(node), Text: "no variable holds what is changed here"},
-		Related: []diag.Label{{Span: c.span(or), Text: "this `or` takes the value out of `" + from + "`"}},
-		Notes:   c.whyOut(or, c.info.TypeOf[c.strip(n.A)]),
-		Help:    []string{"to change the value where it is, borrow it first, `" + v + " := &" + c.text(n.A) + " or { ... }` with a block that leaves, and change `" + v + "`"},
+	})
+}
+
+// lostLent reports a place in what an `or` took out of a variable that is lent for writing to a
+// call (see lostOn). whole is the argument with its `&`.
+func (c *checker) lostLent(whole int32, or int32) {
+	v := c.spare("v", "w", "found")
+	then := "lend that part of `" + v + "`"
+	text, taken := c.tree.Text(whole), "("+c.tree.Text(or)+")"
+	if at := strings.Index(text, taken); at >= 0 {
+		if part := text[:at] + v + text[at+len(taken):]; part == shortened(part) {
+			then = "lend `" + part + "`"
+		}
 	}
+	c.lostReport(whole, or, v, then, diag.Diagnostic{
+		Code:    diag.NotBorrowable,
+		Message: "`" + c.text(whole) + "` is lent for writing, but that value is gone when the statement ends",
+		Primary: diag.Label{Span: c.span(whole), Text: "no variable holds what the function may change here"},
+	})
+}
+
+// lostReport completes and reports what lostWritten and lostLent have to say. v is the variable that
+// the help declares, and then says what is done with it.
+func (c *checker) lostReport(node int32, or int32, v string, then string, d diag.Diagnostic) {
+	n := c.tree.Node(or)
+	from := c.text(c.askedPlace(or))
+	d.Related = []diag.Label{{Span: c.span(or), Text: "this `or` takes the value out of `" + from + "`"}}
+	d.Notes = c.whyOut(or, c.info.TypeOf[c.strip(n.A)])
+	if call := c.lentPast(node); call != 0 {
+		d.Related = append(d.Related, diag.Label{Span: c.span(call), Text: "what this call lends lies in that value"})
+		if len(d.Notes) == 0 {
+			d.Notes = []string{"a method that changes its receiver is called on a value of its own there: the `or` takes it out of `" + from + "`, and leaves nothing behind"}
+		}
+	}
+	d.Help = []string{"to change the value where it is, borrow it first, `" + v + " := &" + c.text(n.A) + " or { ... }` with a block that leaves, and " + then}
 	if !c.leavesAhead(n.C) {
-		d.Help = append(d.Help, "to use the changed value, give it a name first, `"+v+" := "+shortened(c.text(or))+"`, and change `"+v+"`")
+		d.Help = append(d.Help, "to use the changed value, give it a name first, `"+v+" := "+shortened(c.text(or))+"`, and "+then)
 	}
 	c.report(d)
 }

@@ -1434,6 +1434,14 @@ func (t Table) leadsTo(x Type, seen map[Type]bool, asked func(at Type) bool) boo
 	switch t.Under(x) {
 	case KindSlice, KindArray, KindOptional, KindPointer, KindShared, KindMap:
 		return t.leadsTo(t.Elem(t.Underlying(x)), seen, asked)
+	case KindResult:
+		return t.leadsTo(t.Elem(t.Underlying(x)), seen, asked) || t.leadsTo(t.Err(t.Underlying(x)), seen, asked)
+	case KindTuple:
+		for i := 0; i < t.Count(x); i++ {
+			if t.leadsTo(t.At(x, i), seen, asked) {
+				return true
+			}
+		}
 	case KindStruct:
 		for i := 0; i < t.NumFields(t.Underlying(x)); i++ {
 			if t.leadsTo(t.Field(t.Underlying(x), i).Type, seen, asked) {

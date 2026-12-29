@@ -2324,6 +2324,11 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 		x.mode = modeInvalid
 		return
 	}
+	if or := c.lostOn(node); or != 0 {
+		c.lostLent(node, or)
+		x.mode = modeInvalid
+		return
+	}
 	c.changes(x.root, node, changeLend)
 	c.wrote(x.root, node)
 }

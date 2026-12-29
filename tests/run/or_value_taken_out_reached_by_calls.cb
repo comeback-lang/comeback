@@ -1,0 +1,105 @@
+package main
+
+import "unsafe"
+
+// What a call lends may be written where the write is seen: the value stays where it is, or what
+// is lent lies behind an address or a shared value that something else leads to as well.
+
+type Page struct {
+	rows  []int
+	inner Inner?
+}
+
+type Inner struct {
+	cells []int
+}
+
+type Bad struct {
+	lines []int
+}
+
+func (p inout Page) all() []int from p { return p.rows }
+
+func (p inout Page) first() int from p { return p.rows[0] }
+
+func page() Page { return Page{rows: []int{1, 2}, inner: Inner{cells: []int{3}}} }
+
+func load() (Page ! Bad) { return page() }
+
+func fill(rows inout []int) { rows[0] = 7 }
+
+func whole(p inout Page) { p.rows[0] = 8 }
+
+// Handle leads to a number that something else owns.
+type Handle struct {
+	at    unsafe.Ptr[int]
+	names []string
+}
+
+func (h inout Handle) number() int from h {
+	unsafe {
+		return *h.at
+	}
+}
+
+// Hits is a number that all of its owners change.
+type Hits struct {
+	n unsafe.Cell[int]
+}
+
+// Kept shares the number with whoever has another owner of it.
+type Kept struct {
+	hits  shared Hits
+	names []string
+}
+
+func (k inout Kept) count() int from k {
+	unsafe {
+		return *unsafe.CellData(&k.hits.n)
+	}
+}
+
+func inPlace() {
+	a := load()
+	whole(&(a or { return }))
+	println((a or { return }).rows[0])
+	var b Page? = page()
+	fill(&(b or { return }).rows)
+	fill(&((b or { return }).inner or { return }).cells)
+	v := &b or { return }
+	v.first()++
+	v.all()[1] = 4
+	println(v.rows[0], v.rows[1], (v.inner or { return }).cells[0])
+}
+
+func ofNobody() {
+	fill(&(load() or { return }).rows)
+	(load() or { return }).all()[0] = 3
+	// The call gives something that was made with the change.
+	var a Page? = page()
+	println((a or { page() }).all()[1])
+	var b Page? = page()
+	n := take(&(b or { page() }).rowsOf().inner) or { return }
+	println(n.cells[0])
+}
+
+func (p inout Page) rowsOf() Page from p { return p }
+
+func elsewhere() {
+	n := 1
+	var h Handle? = Handle{at: unsafe.Addr(&n), names: []string{"n"}}
+	(h or { return }).number() = 5
+	println(n)
+	hits := shared(Hits{n: unsafe.Cell[int](6)})
+	var k Kept? = Kept{hits: hits, names: []string{"k"}}
+	(k or { return }).count()++
+	unsafe {
+		println(*unsafe.CellData(&hits.n))
+	}
+}
+
+func main() {
+	inPlace()
+	ofNobody()
+	elsewhere()
+}

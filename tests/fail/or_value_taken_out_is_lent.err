@@ -1,0 +1,106 @@
+error[E0803]: `&(a or { return }).rows` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:34:7
+   |
+34 |     fill(&(a or { return }).rows)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |            ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &a or { ... }` the block borrows the error, and what `a` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and lend `&v.rows`
+
+error[E0803]: `&(b or err { println(len(err.lines));...` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:36:7
+   |
+36 |     grow(&(b or err { println(len(err.lines)); return }).rows)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &b or { ... }` the block borrows the error, and what `b` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and lend `&v.rows`
+
+error[E0803]: `&((c or { return }).inner or { return...` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:38:7
+   |
+38 |     fill(&((c or { return }).inner or { return }).cells)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |             ~~~~~~~~~~~~~~~ this `or` takes the value out of `c`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &c or { ... }` the block borrows the error, and what `c` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &c or { ... }` with a block that leaves, and lend `&(v.inner or { return }).cells`
+
+error[E0803]: `&(d or { return }).rows[:1]` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:40:7
+   |
+40 |     fill(&(d or { return }).rows[:1])
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |            ~~~~~~~~~~~~~~~ this `or` takes the value out of `d`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &d or { ... }` the block borrows the error, and what `d` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &d or { ... }` with a block that leaves, and lend `&v.rows[:1]`
+
+error[E0803]: `&(e or { return }).rows` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:42:9
+   |
+42 |     lastOf(&(e or { return }).rows) = 8
+   |            ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |              ~~~~~~~~~~~~~~~ this `or` takes the value out of `e`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &e or { ... }` the block borrows the error, and what `e` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &e or { ... }` with a block that leaves, and lend `&v.rows`
+
+error[E0803]: `&(a or { page() }).rows` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:48:7
+   |
+48 |     fill(&(a or { page() }).rows)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |            ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `a` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and lend `&v.rows`
+help: to use the changed value, give it a name first, `v := a or { page() }`, and lend `&v.rows`
+
+error[E0803]: `&(b.(Page) or { page() }).rows` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:50:7
+   |
+50 |     fill(&(b.(Page) or { page() }).rows)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |            ~~~~~~~~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `b.(Page)` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &b.(Page) or { ... }` with a block that leaves, and lend `&v.rows`
+help: to use the changed value, give it a name first, `v := b.(Page) or { page() }`, and lend `&v.rows`
+
+error[E0803]: `&((c or { page() }).inner or { return...` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:52:7
+   |
+52 |     fill(&((c or { page() }).inner or { return }).cells)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |             ~~~~~~~~~~~~~~~ this `or` takes the value out of `c`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &c or { ... }` with a block that leaves, and lend `&(v.inner or { return }).cells`
+help: to use the changed value, give it a name first, `v := c or { page() }`, and lend `&(v.inner or { return }).cells`
+
+error[E0803]: `&(a or { return }).all()` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:58:7
+   |
+58 |     fill(&(a or { return }).all())
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |           ~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |            ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `a`, and leaves nothing behind
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and lend `&v.all()`
+
+error[E0803]: `&(b or { ...` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_lent.cb:60:7
+   |
+60 |     fill(&(b or {
+   |          ^^^^^^^^ no variable holds what the function may change here
+   |           ~~~~~~~ what this call lends lies in that value
+   |            ~~~~~~ this `or` takes the value out of `b`
+   |
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `b`, and leaves nothing behind
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and lend `&v.all()[1:]`
+
+cb: found 10 errors; run `cb explain E0803` to read more about the first

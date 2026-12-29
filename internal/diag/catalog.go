@@ -1817,6 +1817,15 @@ Borrow the value where it is, with a block that leaves, or give it a name first:
 
     v := &o or { return }        v := o or { []int{0} }
     v[0] = 7                     v[0] = 7
+
+The same holds for a place that a call lends out of such a value. A method that changes its
+receiver is called on a value of its own there, whatever the block of the or does, so what
+it lends of that is gone as well:
+
+    (page or { return }).row(0)[1] = 7
+
+    p := &page or { return }
+    p.row(0)[1] = 7
 `},
 	{ReadOnly, "something that is read only is changed, kept or given away: a parameter, a receiver, or a package variable after initialization", `
 A parameter or receiver in the default mode is borrowed from the caller for reading,
@@ -3920,6 +3929,18 @@ is a statement too, and holds the value until it is left:
     for _, row := range &(load(name) or return) {
         println(row.name)
     }
+
+What an or takes out of a variable is such a value too. It is taken out where the block of
+the or gives a value to use instead, where the error of the result is moved, and where a
+method that changes its receiver is called on it. A function that is lent a part of it for
+writing would change what nobody has afterwards:
+
+    fill(&(page or { Page{} }).rows)
+
+Borrow the value where it is, with a block that leaves, or give it a name first:
+
+    p := &page or { return }     p := page or { Page{} }
+    fill(&p.rows)                fill(&p.rows)
 
 What an interface value holds can be borrowed where it is, under the type it was stored
 with or under an interface type that is a set of methods:

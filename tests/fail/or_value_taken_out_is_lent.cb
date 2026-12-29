@@ -1,0 +1,69 @@
+package main
+
+// What an `or` takes out of a variable is gone when the statement ends. A function that is lent
+// a part of it for writing would change what nobody has afterwards.
+
+type Page struct {
+	rows  []int
+	inner Inner?
+}
+
+type Inner struct {
+	cells []int
+}
+
+type Bad struct {
+	lines []int
+}
+
+func (p inout Page) all() []int from p { return p.rows }
+
+func page() Page { return Page{rows: []int{1, 2}, inner: Inner{cells: []int{3}}} }
+
+func load() (Page ! Bad) { return page() }
+
+func fill(rows inout []int) { rows[0] = 7 }
+
+func grow(rows inout var []int) { rows = append(rows, 7) }
+
+func lastOf(rows inout []int) int from rows { return rows[len(rows)-1] }
+
+// The error of the result is moved, so the whole result is.
+func ofResults() {
+	a := load()
+	fill(&(a or { return }).rows)
+	b := load()
+	grow(&(b or err { println(len(err.lines)); return }).rows)
+	c := load()
+	fill(&((c or { return }).inner or { return }).cells)
+	d := load()
+	fill(&(d or { return }).rows[:1])
+	e := load()
+	lastOf(&(e or { return }).rows) = 8
+}
+
+// A block that gives a value has no place to give.
+func withAnother() {
+	var a Page? = page()
+	fill(&(a or { page() }).rows)
+	var b any = page()
+	fill(&(b.(Page) or { page() }).rows)
+	var c Page? = page()
+	fill(&((c or { page() }).inner or { return }).cells)
+}
+
+// Nor has a method that changes its receiver: it is called on a value of its own.
+func byCalls() {
+	var a Page? = page()
+	fill(&(a or { return }).all())
+	var b Page? = page()
+	fill(&(b or {
+		return
+	}).all()[1:])
+}
+
+func main() {
+	ofResults()
+	withAnother()
+	byCalls()
+}

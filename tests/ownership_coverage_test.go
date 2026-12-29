@@ -488,6 +488,11 @@ var ownershipRules = []rule{
 		fails: []string{"or_value_taken_out_is_written", "assign_behind_or"},
 	},
 	{
+		section: values, rule: "No function is lent a part of what an `or` took out of a variable for writing, and nothing is written into what a call lends of it. The write is accepted where it may be seen: the call lends of a type that holds a raw pointer, a shared value or anything else that leads out of the value",
+		runs:  []use{{"or_value_taken_out_reached_by_calls", "whole(&(a or { return }))"}, {"or_value_taken_out_reached_by_calls", "(h or { return }).number() = 5"}, {"or_value_taken_out_reached_by_calls", "(k or { return }).count()++"}},
+		fails: []string{"or_value_taken_out_is_lent", "or_value_taken_out_through_a_call"},
+	},
+	{
 		section: values, rule: "What a type assertion finds as an interface type, under an `&`, only lends what the value holds, also where another assertion asks it on the same way: that one's slice or function value is not lent as a variable, given a new value or asked for a method that grows",
 		runs:  []use{{"what_or_finds_lent_in_place", "inc(&((h.shape.(Shape) or { return }).(Point) or { return }).x)"}},
 		fails: []string{"what_or_finds_asked_again"},

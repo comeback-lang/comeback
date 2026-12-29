@@ -1,0 +1,76 @@
+package main
+
+// A method can lend a part of what an `or` took out of a variable. What is written there is as
+// lost as a write into the value itself.
+
+type Cell struct {
+	n    int
+	word []byte
+}
+
+type Page struct {
+	cells []Cell
+	seen  map[string]int
+}
+
+func (p inout Page) row(i int) Cell from p { return p.cells[i] }
+
+func (p inout Page) all() []Cell from p { return p.cells }
+
+func (p inout Page) counts() map[string]int from p { return p.seen }
+
+func (p inout Page) find(i int) Cell? from p {
+	if i < len(p.cells) {
+		return p.cells[i]
+	}
+	return none
+}
+
+func (p inout Page) itself() Page from p { return p }
+
+func either(a inout Page, b inout Page, first bool) Cell from (a, b) {
+	if first {
+		return a.cells[0]
+	}
+	return b.cells[0]
+}
+
+func page() Page {
+	return Page{cells: []Cell{Cell{n: 1, word: []byte("a")}}, seen: map[string]int{"a": 1}}
+}
+
+func assigned() {
+	var a Page? = page()
+	(a or { page() }).row(0).n = 7
+	var b Page? = page()
+	(b or { return }).row(0).n++
+	var c Page ! error = page()
+	(c or { return }).itself().row(0) = Cell{n: 2, word: []byte("b")}
+	var d Page? = page()
+	n := 0
+	n, (d or { return }).counts()["b"] = 1, 2
+	var e Page? = page()
+	((e or { return }).find(n) or { return }).n += 9
+}
+
+func byBuiltins(src []byte) {
+	var a Page? = page()
+	copy((a or { page() }).row(0).word, src)
+	var b Page? = page()
+	delete((b or { return }).counts(), "a")
+	var c Page? = page()
+	clear((c or { return }).all())
+}
+
+// Both values that the function may lend a part of are gone.
+func ofTwo() {
+	var a Page ! error = page()
+	var b Page ! error = page()
+	either(&(a or { return }).itself(), &(b or { return }).itself(), true).n = 8
+}
+
+func main() {
+	assigned()
+	byBuiltins([]byte("x"))
+	ofTwo()
+}

@@ -1,0 +1,113 @@
+error[E0409]: `(a or { page() }).row(0).n` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:44:2
+   |
+44 |     (a or { page() }).row(0).n = 7
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `a` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := a or { page() }`, and change `v`
+
+error[E0409]: `(b or { return }).row(0).n` is changed, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:46:2
+   |
+46 |     (b or { return }).row(0).n++
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `b`, and leaves nothing behind
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `(c or { return }).itself().row(0)` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:48:2
+   |
+48 |     (c or { return }).itself().row(0) = Cell{n: 2, word: []byte("b")}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `c`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &c or { ... }` the block borrows the error, and what `c` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &c or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `(d or { return }).counts()["b"]` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:51:5
+   |
+51 |     n, (d or { return }).counts()["b"] = 1, 2
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |        ~~~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |         ~~~~~~~~~~~~~~~ this `or` takes the value out of `d`
+   |
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `d`, and leaves nothing behind
+help: to change the value where it is, borrow it first, `v := &d or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `((e or { return }).find(n) or { retur...` is changed, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:53:2
+   |
+53 |     ((e or { return }).find(n) or { return }).n += 9
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |      ~~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |       ~~~~~~~~~~~~~~~ this `or` takes the value out of `e`
+   |
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `e`, and leaves nothing behind
+help: to change the value where it is, borrow it first, `v := &e or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `copy` writes into `(a or { page() }).row(0).word`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:58:7
+   |
+58 |     copy((a or { page() }).row(0).word, src)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |          ~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |           ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `a` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := a or { page() }`, and change `v`
+
+error[E0409]: `delete` removes an entry from `(b or { return }).counts()`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:60:9
+   |
+60 |     delete((b or { return }).counts(), "a")
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |             ~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `b`, and leaves nothing behind
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `clear` writes to `(c or { return }).all()`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:62:8
+   |
+62 |     clear((c or { return }).all())
+   |           ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |           ~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |            ~~~~~~~~~~~~~~~ this `or` takes the value out of `c`
+   |
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `c`, and leaves nothing behind
+help: to change the value where it is, borrow it first, `v := &c or { ... }` with a block that leaves, and change `v`
+
+error[E0803]: `&(a or { return }).itself()` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:69:9
+   |
+69 |     either(&(a or { return }).itself(), &(b or { return }).itself(), true).n = 8
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |              ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &a or { ... }` the block borrows the error, and what `a` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and lend `&v.itself()`
+
+error[E0803]: `&(b or { return }).itself()` is lent for writing, but that value is gone when the statement ends
+  at fail/or_value_taken_out_through_a_call.cb:69:38
+   |
+69 |     either(&(a or { return }).itself(), &(b or { return }).itself(), true).n = 8
+   |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |                                           ~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &b or { ... }` the block borrows the error, and what `b` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and lend `&v.itself()`
+
+cb: found 10 errors; run `cb explain E0409` to read more about the first
