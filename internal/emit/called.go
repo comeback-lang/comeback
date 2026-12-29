@@ -153,17 +153,17 @@ func (e *emitter) border(at int32, awaits int32) string {
 	if f.Recovers {
 		args = append(args, "ptr null")
 	}
-	returns, result, slot := "void", types.CValue{}, ""
+	returns, result, slot, dests := "void", types.CValue{}, "", []string{}
 	if byAddress {
-		args = append(args, "ptr %r")
+		dests = append(dests, "%r")
 	} else if len(f.Results) == 1 {
 		t := f.Locals[f.Results[0]].Type
 		result = cross(t)
 		returns = strings.TrimSpace(result.Extend + " " + result.IR)
 		slot = e.slot(e.ty(t))
-		args = append(args, "ptr "+slot)
+		dests = append(dests, slot)
 	}
-	call := "void " + e.symbol(at) + "(" + strings.Join(args, ", ") + ")"
+	call := e.signature(f).calls(e.symbol(at), args, dests).text
 	if e.opts.Frames[e.borderName(at)] > 0 {
 		// Some frame turned out too large. This one is to stay small, since it asks for nothing.
 		call += " noinline"

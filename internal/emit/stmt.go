@@ -884,9 +884,12 @@ func (e *emitter) clear(s mir.Stmt) {
 
 // ---- Terminators
 
-// arguments returns the arguments of a call, from the argument first on, and the
-// addresses its results go to, as the call instruction lists them.
-func (e *emitter) arguments(t mir.Term, first int) []string {
+// arguments returns the arguments of a call, from the argument first on, as the call instruction lists
+// them. sig is how the function behind the call takes them.
+func (e *emitter) arguments(t mir.Term, first int, sig signature) []string {
+	if len(t.Args)-first != len(sig.params) {
+		broken("a call in " + e.f.Name + " with another number of arguments than the function takes")
+	}
 	args := []string{}
 	for i := first; i < len(t.Args); i++ {
 		arg := t.Args[i]
@@ -919,12 +922,21 @@ func (e *emitter) arguments(t mir.Term, first int) []string {
 			}
 			args = append(args, e.ty(arg.Value.Type)+" "+v)
 		}
-	}
-	for _, d := range t.Dests {
-		at, _ := e.address(d)
-		args = append(args, "ptr "+at)
+		if ty := sig.params[i-first].ty; !strings.HasPrefix(args[i-first], ty+" ") {
+			broken("an argument of a call in " + e.f.Name + " that the function takes as " + ty + ": " + args[i-first])
+		}
 	}
 	return args
+}
+
+// destinations returns the addresses of the places that the results of a call go to.
+func (e *emitter) destinations(t mir.Term) []string {
+	out := []string{}
+	for _, d := range t.Dests {
+		at, _ := e.address(d)
+		out = append(out, at)
+	}
+	return out
 }
 
 func (e *emitter) term(t mir.Term) {
@@ -976,7 +988,10 @@ func (e *emitter) term(t mir.Term) {
 		}
 		// The call of a part of this function is none that the program wrote.
 		e.apartly = e.p.Funcs[t.Func].Part != ""
-		e.leaving(e.flight.panics.Crosses[t.Func], "", "void "+e.symbol(t.Func)+"("+strings.Join(e.arguments(t, 0), ", ")+")", t.Span, t.Unwind)
+		name, sig := e.symbol(t.Func), e.signature(e.p.Funcs[t.Func])
+		args := e.arguments(t, 0, sig)
+		c := sig.calls(name, args, e.destinations(t))
+		e.leaving(e.flight.panics.Crosses[t.Func], c.into, c.text, t.Span, t.Unwind)
 		e.apartly = false
 		e.given(t)
 		e.line("br " + block(t.Then))
@@ -990,9 +1005,10 @@ func (e *emitter) term(t mir.Term) {
 		e.fitsSlot(t)
 		at, _ := e.address(t.Args[0].Value.Place)
 		function, self := e.method(at, int(t.Slot))
+		sig := e.signatureOf(e.p.Types.IMethod(e.p.Types.Underlying(t.Args[0].Value.Type), int(t.Slot)).Sig)
 		args := []string{"ptr " + self}
-		args = append(args, e.arguments(t, 1)...)
-		call := "void " + function + "(" + strings.Join(args, ", ") + ")"
+		args = append(args, e.arguments(t, 1, sig)...)
+		c := sig.calls(function, args, e.destinations(t))
 		if t.Args[0].Pass == mir.PassMove {
 			// The entry of a method that the interface lists as `sink` consumes what
 			// the value held, also where it panics. The box that kept it is all that is
@@ -1000,16 +1016,16 @@ func (e *emitter) term(t mir.Term) {
 			// it is.
 			release := "call void " + e.rt("cb.iface.release") + "(ptr " + at + ")"
 			if e.flight.unwinds && !e.sealed {
-				e.invoke("", call, e.site(t.Span, 0), func(panicked string) {
+				e.invoke(c.into, c.text, e.site(t.Span, 0), func(panicked string) {
 					e.line(release)
 					e.onward(panicked, t.Unwind)
 				})
 			} else {
-				e.line("call " + call)
+				e.line(c.into + "call " + c.text)
 			}
 			e.line(release)
 		} else {
-			e.leaving(true, "", call, t.Span, t.Unwind)
+			e.leaving(true, c.into, c.text, t.Span, t.Unwind)
 		}
 		e.given(t)
 		e.line("br " + block(t.Then))

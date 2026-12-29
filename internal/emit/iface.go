@@ -228,6 +228,9 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	if !mir.ClauseFits(T, callee, sig, 1) {
 		broken("a method table with the method " + callee.Name + ", whose result borrows from something else than its signature says")
 	}
+	if !e.standsFor(callee, 1, sig) {
+		broken("a method table with the method " + callee.Name + ", which is called in another way than its signature says")
+	}
 	state := e.aside()
 	if callee.Noted && e.on.Threads {
 		e.notes("null") // the call through the interface value does not say where it is
@@ -271,25 +274,22 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		}
 		args = append(args, e.ty(t)+" "+e.def("load "+e.ty(t)+", ptr "+at))
 	}
-	for i := 0; i < T.Count(sig); i++ {
-		pt := T.At(sig, i)
-		// A parameter that is lent for writing is the address of the caller's place.
-		arg := "ptr %a" + strconv.Itoa(i)
-		if !e.inMemory(pt) && T.ParamMode(sig, i) != types.ModeInout {
-			arg = e.ty(pt) + " %a" + strconv.Itoa(i)
-		}
+	listed := e.signatureOf(sig)
+	for i, p := range listed.params {
+		arg := p.ty + " %a" + strconv.Itoa(i)
 		params = append(params, arg)
 		args = append(args, arg)
 	}
 	if callee.Recovers {
 		args = append(args, "ptr null")
 	}
-	for i := 0; i < T.Count(T.Results(sig)); i++ {
-		arg := "ptr %r" + strconv.Itoa(i)
-		params = append(params, arg)
-		args = append(args, arg)
+	dests := []string{}
+	for i := range listed.results {
+		at := "%r" + strconv.Itoa(i)
+		params = append(params, "ptr "+at)
+		dests = append(dests, at)
 	}
-	call := "void " + e.symbol(sel.Method.Func) + "(" + strings.Join(args, ", ") + ")"
+	call := e.signature(callee).calls(e.symbol(sel.Method.Func), args, dests).text
 	if consumes && !taken && T.NeedsDrop(c) && e.flight.unwinds && e.flight.panics.Crosses[sel.Method.Func] {
 		// The value is used up where the method panics too.
 		e.invoke("", call, e.site(callee.Span, 0), func(panicked string) {
@@ -559,7 +559,7 @@ func (e *emitter) entryPoint() string {
 		e.reported(call, func() {})
 	}
 	for _, f := range p.Start {
-		run("void " + e.symbol(f) + "(" + strings.TrimPrefix(e.nothing(f), ", ") + ")")
+		run(e.alone(f, []string{}))
 		e.comesTo(mir.Stage{Func: f, Block: -1})
 	}
 	if starts {
@@ -571,7 +571,7 @@ func (e *emitter) entryPoint() string {
 		}
 	}
 	if len(main.Results) == 0 {
-		run("void " + e.symbol(p.Main) + "(" + strings.TrimPrefix(e.nothing(p.Main), ", ") + ")")
+		run(e.alone(p.Main, []string{}))
 		returned()
 	} else {
 		rt := main.Locals[main.Results[0]].Type
@@ -593,7 +593,7 @@ func (e *emitter) entryPoint() string {
 				e.mistaken("a panic came out of the code that frees a value")
 			})
 		}
-		run("void " + e.symbol(p.Main) + "(" + strings.TrimPrefix(e.nothing(p.Main)+", ptr "+result, ", ") + ")")
+		run(e.alone(p.Main, []string{result}))
 		returned()
 		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result, rt)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
 		e.mark("failed")

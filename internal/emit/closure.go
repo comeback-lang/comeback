@@ -75,8 +75,8 @@ func (e *emitter) entry(index int32, owning bool) string {
 	e.entries[key] = name
 	state := e.aside()
 	params := []string{"ptr %env"}
-	args := []string{}
-	env := e.envType(f)
+	args, dests := []string{}, []string{}
+	env, sig := e.envType(f), e.signature(f)
 	for k, local := range f.Params {
 		l := f.Locals[local]
 		if f.Recovers && k == len(f.Params)-1 {
@@ -96,21 +96,18 @@ func (e *emitter) entry(index int32, owning bool) string {
 			}
 			continue
 		}
-		ty := e.ty(l.Type)
-		if l.Ref || e.inMemory(l.Type) {
-			ty = "ptr"
-		}
-		p := "%a" + strconv.Itoa(k)
-		params = append(params, ty+" "+p)
-		args = append(args, ty+" "+p)
+		p := sig.params[k].ty + " %a" + strconv.Itoa(k)
+		params = append(params, p)
+		args = append(args, p)
 	}
 	for k := range f.Results {
 		p := "%r" + strconv.Itoa(k)
 		params = append(params, "ptr "+p)
-		args = append(args, "ptr "+p)
+		dests = append(dests, p)
 	}
 	// The entry owns nothing: a panic passes it.
-	e.line("call void " + e.symbol(index) + "(" + strings.Join(args, ", ") + ")")
+	c := sig.calls(e.symbol(index), args, dests)
+	e.line(c.into + "call " + c.text)
 	e.line("ret void")
 	lines := []string{}
 	lines = append(lines, e.head...)
@@ -153,6 +150,9 @@ func (e *emitter) envFree(index int32, t types.Type) string {
 func (e *emitter) closure(s mir.Stmt) {
 	f := e.p.Funcs[s.Func]
 	at, t := e.address(s.Dest)
+	if f, t := e.p.Funcs[s.Func], e.p.Types.Underlying(mir.PlaceType(e.p, e.f, s.Dest)); !e.standsFor(f, int(f.Captures), t) {
+		broken("the function value of " + f.Name + " is called in another way than a value of its type")
+	}
 	code := e.entry(s.Func, s.Flag)
 	env := "null"
 	switch {
@@ -202,10 +202,12 @@ func (e *emitter) dropFunc(at string, t types.Type) {
 
 // callValue emits a TermCallValue up to the jump that follows it.
 func (e *emitter) callValue(t mir.Term) {
-	v := e.value(t.A)
+	v, sig := e.value(t.A), e.signatureOf(e.p.Types.Underlying(t.A.Type))
 	args := []string{"ptr " + e.part(funcType, v, 1)}
-	args = append(args, e.arguments(t, 0)...)
-	e.leaving(true, "", "void "+e.part(funcType, v, 0)+"("+strings.Join(args, ", ")+")", t.Span, t.Unwind)
+	args = append(args, e.arguments(t, 0, sig)...)
+	dests := e.destinations(t)
+	c := sig.calls(e.part(funcType, v, 0), args, dests)
+	e.leaving(true, c.into, c.text, t.Span, t.Unwind)
 }
 
 // ---- Deferred calls
@@ -340,23 +342,23 @@ func (e *emitter) deferCall(s mir.Stmt) {
 	if !ok {
 		run = e.runOf(s.Func)
 		e.entries[key] = run
-		state := e.aside()
+		state, sig := e.aside(), e.signature(f)
 		args := []string{}
-		for i, arg := range s.Args {
-			field := e.def("getelementptr inbounds " + ty + ", ptr %p, i32 0, i32 " + strconv.Itoa(i+2))
+		for i := range s.Args {
+			field, p := e.def("getelementptr inbounds "+ty+", ptr %p, i32 0, i32 "+strconv.Itoa(i+2)), sig.params[i]
 			switch {
 			case e.reached(s, i):
 				args = append(args, "ptr "+e.def("load ptr, ptr "+field))
-			case e.inMemory(arg.Type):
+			case p.how == byCopy:
 				args = append(args, "ptr "+field)
 			default:
-				args = append(args, e.ty(arg.Type)+" "+e.def("load "+e.ty(arg.Type)+", ptr "+field))
+				args = append(args, p.ty+" "+e.def("load "+p.ty+", ptr "+field))
 			}
 		}
 		if f.Recovers {
 			args = append(args, "ptr %from")
 		}
-		call := "void " + e.symbol(s.Func) + "(" + strings.Join(args, ", ") + ")"
+		call := sig.calls(e.symbol(s.Func), args, []string{}).text // a deferred call has no use for a result
 		if s.Flag {
 			e.m.Declare("void @free(ptr)")
 			if e.flight.unwinds && e.flight.panics.Leaves[s.Func] {

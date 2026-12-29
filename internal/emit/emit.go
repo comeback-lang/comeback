@@ -349,7 +349,11 @@ func Emit(p mir.Program, opts Options) string {
 		// as it does with the address sanitizer.
 		e.m.Variable(racesText(e.on))
 	}
-	return e.locate(e.m.Text())
+	text := e.m.Text()
+	if wrong := disagreement(text); wrong != "" {
+		broken(wrong)
+	}
+	return e.locate(text)
 }
 
 // racesText returns what the thread sanitizer asks a program: how it is to run, and whether a report is one.
@@ -838,24 +842,21 @@ func (e *emitter) function(at int32) string {
 	e.enter()
 	e.addr = make([]string, len(f.Locals))
 	e.direct = make([]string, len(f.Locals))
-	params := []string{}
+	params, sig := []string{}, e.signature(f)
 	for k, local := range f.Params {
 		l := f.Locals[local]
 		name := "%p" + strconv.Itoa(k)
-		switch {
-		case l.Ref:
+		params = append(params, sig.params[k].ty+" "+name)
+		switch sig.params[k].how {
+		case byPlace:
 			e.direct[local] = name
-			params = append(params, "ptr "+name)
-		case e.inMemory(l.Type):
-			// The caller made this copy for the function, which uses it as its own.
+		case byCopy:
 			e.addr[local] = name
-			params = append(params, "ptr "+name)
-		default:
+		case asValue:
 			e.addr[local] = "%l" + strconv.Itoa(int(local))
 			e.head = append(e.head, "  "+e.addr[local]+" = alloca "+e.ty(l.Type))
 			e.takes(e.p.Types.Size(l.Type, e.layout))
 			e.head = append(e.head, "  store "+e.ty(l.Type)+" "+name+", ptr "+e.addr[local])
-			params = append(params, e.ty(l.Type)+" "+name)
 		}
 	}
 	for k, local := range f.Results {
