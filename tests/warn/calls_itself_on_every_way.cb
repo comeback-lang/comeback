@@ -1,0 +1,111 @@
+package main
+
+// A function that calls itself on every way through it: cb tells of it, and builds the program.
+
+type Tree struct {
+	left  *Tree?
+	right *Tree?
+	size  int
+}
+
+type ReadError struct {
+	cause string
+}
+
+type List[T any] struct {
+	items []T
+}
+
+func count(n int) int {
+	return count(n-1) + 1
+}
+
+// The value of a call is tested, and the call was made.
+func found(n int) bool {
+	if found(n - 1) {
+		return true
+	}
+	return false
+}
+
+func either(n int) int {
+	if n%2 == 0 {
+		return either(n / 2)
+	}
+	return either(n + 1)
+}
+
+func many(n int) int {
+	switch n % 5 {
+	case 0:
+		return many(n + 1)
+	case 1:
+		return many(n + 2)
+	case 2:
+		return many(n + 3)
+	case 3:
+		return many(n + 4)
+	default:
+		return many(n + 5)
+	}
+}
+
+// A check that fails stops the program, and is no way that was written for that.
+func over(xs []int, i int) int {
+	return xs[i] / i + over(xs, i+1)
+}
+
+func (e ReadError) Error() string {
+	return "cannot read: " + e.Error()
+}
+
+func (t Tree) Size() int {
+	n := 1
+	for i := range 3 {
+		n += i
+	}
+	return n + t.Size()
+}
+
+func (l List[T]) Len() int {
+	return l.Len()
+}
+
+func largest[T any](xs []T) int {
+	return largest(xs) + 1
+}
+
+// Where the program asks for no instance of a function, it is told of all the same.
+func smallest[T any](xs []T) int {
+	return smallest(xs) + 1
+}
+
+func serve(turn int) {
+	for {
+		println("turn", turn)
+		serve(turn + 1)
+	}
+}
+
+func later(n int) {
+	defer later(n - 1)
+	println(n)
+}
+
+func first(n int) (int ! string) {
+	v := first(n - 1) or return
+	return v + 1
+}
+
+func main() {
+	// Nothing calls one of them unless a word stands behind the name of the program, and none does.
+	var words []int
+	if len(words) > 0 {
+		println(count(1), found(1), either(1), many(1), over(words, 0), ReadError{cause: "x"}.Error())
+		println(Tree{size: 1}.Size(), largest(words), List[int]{items: words}.Len())
+		println(first(1) or { 0 })
+		serve(1)
+		later(1)
+	}
+	println("done")
+}

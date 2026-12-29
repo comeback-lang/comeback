@@ -137,6 +137,11 @@ func main() {
 			text = strings.Replace(text, "\tselect {\n\tcase v := <-ch:\n\t\tprintln(v == none)\n\tdefault:\n\t}\n", "", 1)
 		}
 		program, held := withRuntime(t, text, on)
+		for i, f := range program.Funcs {
+			if f.Symbol == "app_sized" {
+				program.Funcs[i].NoReturn = true // as a header may say of it
+			}
+		}
 		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots())), emit.Options{Target: on})
 		defined := map[string]bool{}
 		for _, m := range regexp.MustCompile(`(?m)^define internal [^@\n]*@([\w.]+)\(`).FindAllStringSubmatch(ir, -1) {

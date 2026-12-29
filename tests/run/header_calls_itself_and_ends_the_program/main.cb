@@ -1,0 +1,39 @@
+package main
+
+// A function of C that never returns ends a recursion as `return` does, whether a header says so of it, or
+// the program declares one of the C library by hand. cb says nothing of these functions.
+
+import (
+	app "app.h"
+	"c"
+)
+
+extern func exit(status c.int)
+
+func stops(n int) int {
+	println("stops", n)
+	if n == 0 {
+		unsafe { app.app_stop(3) }
+	}
+	return stops(n-1) + 1
+}
+
+func leaves(n int) int {
+	if n == 0 {
+		unsafe { app.app_leave(4) }
+	}
+	return leaves(n-1) + 1
+}
+
+func ends(n int) int {
+	if n == 0 {
+		unsafe { exit(5) }
+	}
+	return ends(n-1) + 1
+}
+
+func main() {
+	if stops(2) == 3 {
+		println(leaves(1), ends(1))
+	}
+}

@@ -24,6 +24,7 @@ type Made struct {
 	Through []Spelled  // the functions that only C can call, by the name that the file gives the linker
 	Given   []string   // the functions among Rest that the program does not take: it has a function of its own for each
 	Never   []string   // what the header says never returns, `_Noreturn`, among the names that functions of the program have for C
+	Ends    []string   // the functions among Rest of which it says the same, by their symbols
 	Scan    Scan       // what else is in the header
 	ofC     string     // the name of package `c` in the file, and that of `unsafe`
 	raw     string
@@ -1475,6 +1476,7 @@ func standsFor(body string) string {
 // function declares a function, and reports whether it did. target is the name that the linker knows, as the IR has it.
 func (w *writer) function(n Name, id int, target string) bool {
 	symbol, _ := nameAt(target)
+	never := w.facts.never[w.facts.groups[symbol]]
 	sig := w.signature(id, "")
 	if w.scan.keepsOther(n.C, n.Given) && sig.why == "" {
 		sig.why = otherWay
@@ -1543,6 +1545,9 @@ func (w *writer) function(n Name, id int, target string) bool {
 	}
 	w.made.Rest = append(w.made.Rest, text+"extern func "+name+"("+strings.Join(params, ", ")+")"+sig.result()+"\n")
 	w.taken[symbol] = n.C
+	if never {
+		w.made.Ends = append(w.made.Ends, symbol)
+	}
 	return true
 }
 

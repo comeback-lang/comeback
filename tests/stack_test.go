@@ -508,6 +508,15 @@ func distinct(text string) string {
 	return out
 }
 
+// aboutTheSource matches the warnings that cb gives ahead of what a program says.
+var aboutTheSource = regexp.MustCompile("(?s)^warning\\[W.*?\ncb: found [0-9]+ warnings?; run `cb explain W[0-9]+` [^\n]*\n")
+
+// behindWarnings returns what a program said, without the warnings of cb about it: most programs here call
+// themselves on every way through a function, of which cb tells when it compiles them.
+func behindWarnings(said string) string {
+	return aboutTheSource.ReplaceAllString(said, "")
+}
+
 // TestStackOverflowIsReported: a program whose calls go too deep ends with a message and a
 // trace, however it got there, and never with a signal.
 func TestStackOverflowIsReported(t *testing.T) {
@@ -537,7 +546,7 @@ func TestStackOverflowIsReported(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				got := distinct(res.Stderr)
+				got := distinct(behindWarnings(res.Stderr))
 				for _, name := range p.also {
 					if written := regexp.MustCompile("`[^` ]*(Tree|Dir)`").FindString(want); !strings.Contains(got, written) {
 						got = strings.Replace(got, name, written, 1)
@@ -745,7 +754,7 @@ func main() {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.Exit != 2 || !strings.HasPrefix(res.Stderr, overflow) || !strings.HasSuffix(res.Stderr, endless) || strings.Contains(res.Stderr, "calls in between") != (source == many) {
+			if res.Exit != 2 || !strings.HasPrefix(behindWarnings(res.Stderr), overflow) || !strings.HasSuffix(res.Stderr, endless) || strings.Contains(res.Stderr, "calls in between") != (source == many) {
 				t.Errorf("%v: status %d\n%s", args, res.Exit, distinct(res.Stderr))
 			}
 		}

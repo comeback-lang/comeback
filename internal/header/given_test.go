@@ -2,6 +2,7 @@ package header
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -136,6 +137,8 @@ noreturn void macro(int n);
 				t.Parallel()
 				if m := madeWith(t, triple, "#define PREFIX \""+prefix+"\"\n"+header, takes, given); !reflect.DeepEqual(m.Never, never) {
 					t.Errorf("got %q, want %q", m.Never, never)
+				} else if slices.Sort(m.Ends); !reflect.DeepEqual(m.Ends, slices.Sorted(slices.Values(never))) {
+					t.Errorf("among those that the file declares, got %q, want %q", m.Ends, never)
 				}
 			})
 		}

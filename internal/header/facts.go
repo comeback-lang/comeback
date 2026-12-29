@@ -68,6 +68,7 @@ func readFacts(ir string) facts {
 			if start := strings.IndexByte(line, '@'); start >= 0 {
 				name, _ := nameAt(line[start:])
 				f.inner[name] = true
+				f.groups[name] = GroupOf(line)
 			}
 		case strings.HasPrefix(line, "declare "):
 			if start := strings.IndexByte(line, '@'); start >= 0 {

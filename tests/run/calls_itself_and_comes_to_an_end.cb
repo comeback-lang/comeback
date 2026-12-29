@@ -1,0 +1,145 @@
+package main
+
+// Functions that call themselves and come to an end, or to a stop: cb says nothing of any of them.
+
+type Node struct {
+	next  *Node?
+	value int
+}
+
+type Walker interface {
+	Walk(depth int) int
+}
+
+type Deep struct{}
+
+func (d Deep) Walk(depth int) int {
+	return walk(d, depth-1)
+}
+
+func walk(w Walker, depth int) int {
+	if depth == 0 {
+		return 0
+	}
+	return w.Walk(depth) + 1
+}
+
+func sum(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return sum(n-1) + n
+}
+
+func either(n int) bool {
+	return n == 0 || either(n-1)
+}
+
+func both(n int) bool {
+	return n > 0 && both(n-1)
+}
+
+func (n Node) Sum() int {
+	if next := &n.next {
+		return n.value + next.Sum()
+	}
+	return n.value
+}
+
+func each(xs []int) int {
+	total := 0
+	for _, x := range xs {
+		total += x + each([]int{})
+	}
+	return total
+}
+
+func stops(n int) int {
+	if n == 0 {
+		panic("the end")
+	}
+	return stops(n - 1)
+}
+
+func fail(what string) {
+	panic("fail: " + what)
+}
+
+func stopsThere(n int) int {
+	if n == 0 {
+		fail("the end")
+	}
+	return stopsThere(n - 1)
+}
+
+func waits(n int) int {
+	if n < 0 {
+		for {
+		}
+	}
+	return waits(n - 1)
+}
+
+// The call that finds no element ends the recursion there, and each one ahead of it returns then.
+func caught(xs []int, i int) (n int) {
+	defer func() {
+		if recover() != none {
+			n = i
+		}
+	}()
+	return xs[i] - xs[i] + caught(xs, i+1)
+}
+
+func upTo(n int) func(func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func turns(n int) int {
+	total := 1
+	for i := range upTo(n) {
+		total += turns(i)
+	}
+	return total
+}
+
+func ping(n int) int {
+	return pong(n)
+}
+
+func pong(n int) int {
+	return ping(n)
+}
+
+func deferred(n int) {
+	if n > 0 {
+		defer deferred(n - 1)
+	}
+	println("deferred", n)
+}
+
+func literal(n int) func() int {
+	return func() int { return literal(n - 1)() }
+}
+
+func largest[T any](xs []T, n int) int {
+	if n == 0 {
+		return 0
+	}
+	return largest(xs, n-1) + 1
+}
+
+func main() {
+	println(sum(4), either(3), both(3), each([]int{1, 2}), turns(4))
+	println(walk(Deep{}, 3), Node{value: 2}.Sum(), largest([]string{}, 3))
+	deferred(2)
+	println(caught([]int{1, 2, 3}, 0))
+	if sum(1) == 0 {
+		println(stops(1), stopsThere(1), waits(1), ping(1), literal(1)())
+	}
+}

@@ -222,7 +222,7 @@ func meet(at unsafe.Ptr[int], n int) {
 	}
 }
 
-func down(n int) int { return down(n+1) + n }
+func down(n int) int { return down(n+1)*2 + n }
 
 func index(xs []int, i int) int { return xs[i] }
 

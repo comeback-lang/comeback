@@ -236,8 +236,9 @@ const (
 	OfOneGoroutine        = "E1606"
 
 	// What does not stop a build.
-	LinkerWarns  = "W0301"
-	StrayAddress = "W0302"
+	LinkerWarns      = "W0301"
+	StrayAddress     = "W0302"
+	EndlessRecursion = "W0303"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -9257,6 +9258,47 @@ the value or of a part of it, or one that the value holds and its cleanup method
 
 It is no error, because a raw pointer is the business of the unsafe block that follows it.
 What a function of C returns is not looked at: cb cannot tell what it leads to.
+`},
+	{EndlessRecursion, "a function calls itself on every way through it", `
+This is a warning: the program was built, and it can be run.
+
+A function that calls itself needs a way on which it does not, or no call of it ever
+returns:
+
+    func count(n int) int {
+        return count(n-1) + 1
+    }
+
+Each call waits for the one that it makes. Without -O the program uses up its stack and
+stops with a report. With -O the calls can become a loop, which runs for ever and reports
+nothing.
+
+Look for the case that needs no further call, ahead of the one that is made:
+
+    func count(n int) int {
+        if n == 0 {
+            return 0
+        }
+        return count(n-1) + 1
+    }
+
+A method often calls itself where the method of a field was meant:
+
+    func (e ReadError) Error() string {
+        return "cannot read: " + e.Error()
+    }
+
+It is the field that has the other one:
+
+    func (e ReadError) Error() string {
+        return "cannot read: " + e.cause.Error()
+    }
+
+Where a function is meant to go on for ever, write a for loop, which needs no stack.
+
+Nothing is said where the function returns, panics or stays in a loop on one way before it
+calls itself, even if no program ever goes that way, nor where two functions call each
+other without end. A program that is built without -O reports those when it is run.
 `},
 }
 

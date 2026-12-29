@@ -151,7 +151,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// The functions with type parameters are followed first, each once, on stand in
 	// types: in a program of its own, lowered from a copy of the tables, which is
 	// given up when it has been followed.
-	inGeneric := []diag.Diagnostic{}
+	inGeneric, endless, decls := []diag.Diagnostic{}, []diag.Diagnostic{}, withBodies(tree)
 	if info.StandIns() && !noStandIns {
 		probe := info
 		probe.Probe = true
@@ -166,6 +166,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 		// variables no values.
 		followed.Library = true
 		inGeneric = inStandIns(followed)
+		endless = own.Endless(followed, decls, neverReturn(prog, followed))
 	}
 	lowered := lower.Lower(tree, info, turns)
 	for i := range lowered.Files {
@@ -210,7 +211,60 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// A library has no function main to start at: cb check checks it, and nothing
 	// builds it.
 	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"
-	return lowered, prog.File, info.Warnings
+	return lowered, prog.File, inOrder(info.Warnings, endless, own.Endless(lowered, decls, neverReturn(prog, lowered)))
+}
+
+// inOrder returns the warnings of several passes in the order of the source. Two of one kind at one place
+// are one, also where they are about several instances of a function.
+func inOrder(warnings []diag.Diagnostic, more ...[]diag.Diagnostic) []diag.Diagnostic {
+	all := []diag.Diagnostic{}
+	all = append(all, warnings...)
+	for _, list := range more {
+		for _, d := range list {
+			known := false
+			for _, other := range all {
+				known = known || other.Code == d.Code && other.Primary.Span == d.Primary.Span
+			}
+			if !known {
+				all = append(all, d)
+			}
+		}
+	}
+	diag.Sort(all)
+	return all
+}
+
+// withBodies returns the declarations of functions with a body, by where they begin.
+func withBodies(tree syntax.Tree) map[int]own.Declared {
+	decls := map[int]own.Declared{}
+	for _, n := range tree.Nodes {
+		if n.Kind == syntax.NodeFuncDecl && n.C != 0 {
+			decls[n.Span.Start] = own.Declared{Name: tree.Node(n.A).Span, Method: n.D != 0}
+		}
+	}
+	return decls
+}
+
+// neverReturn says which functions of C never return: those of which a header says so, and those of the
+// C library that a program declares by hand.
+func neverReturn(prog load.Program, lowered mir.Program) []bool {
+	never := make([]bool, len(lowered.Funcs))
+	for i, f := range lowered.Funcs {
+		switch f.Extern {
+		case "":
+			continue
+		case "_Exit", "_exit", "abort", "exit", "longjmp", "pthread_exit", "quick_exit", "siglongjmp":
+			never[i] = true
+			continue
+		}
+		if f.Pkg < 0 || int(f.Pkg) >= len(prog.Packages) {
+			continue
+		}
+		for _, name := range prog.Packages[f.Pkg].Of.Ends {
+			never[i] = never[i] || name == f.Extern
+		}
+	}
+	return never
 }
 
 // libraries returns the libraries of C that the packages of a program name, each once, in the order
