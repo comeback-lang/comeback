@@ -725,12 +725,12 @@ func Pin() {
 	unsafe {
 		g := self()
 		g.pins++
+		inOrder() // see comesFromC
 		if g.w != unsafe.Null {
 			if g.pins == 1 {
 				// What one did here that was pinned before is over: the thread is lent as by a lock.
 				comesAfter(unsafe.Addr(&g.w.mine))
 			}
-			inOrder() // see comesFromC
 			g.pinned, g.w.mine, g.w.lent = g.w, g, true
 		}
 	}
@@ -784,19 +784,21 @@ func mayRoam(g unsafe.Ptr[routine]) {
 //
 // A handler may also interrupt this function or goesToC, and call one of the program itself. It leaves the count as
 // it was, and lets the goroutine go where that is 0. So the goroutine is counted first and kept after that, and
-// let go only once it is counted no more.
+// let go only once it is counted no more. The first goroutine of a program may even get its worker in the handler,
+// where that one starts another goroutine. So the worker is read again once the goroutine is counted.
 //
 //cb:nopanic
 func comesFromC() uint8 {
 	unsafe {
 		g := self()
 		w, state := g.w, unsafe.AtomicLoad(unsafe.Addr(&g.state))
-		if w != unsafe.Null && state != runs || w == unsafe.Null && state != ended {
+		if w != unsafe.Null && state != runs || w == unsafe.Null && state != ended && g.w == unsafe.Null {
 			return astray
 		}
 		g.calls++
+		inOrder()
+		w = g.w
 		if w != unsafe.Null {
-			inOrder()
 			g.pinned, w.mine, w.lent = w, g, true
 		}
 		if !g.inC {

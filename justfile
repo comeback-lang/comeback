@@ -96,7 +96,7 @@ panics shard="": build
 # plainly, with AddressSanitizer, and with ThreadSanitizer, which watches the program in one
 # build and its runtime as well in another. Needs both sanitizer runtimes of clang.
 race shard="": build
-    CB_SHARD="{{shard}}" CB_RACE=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestTurnsOfThreads|TestWritersGetTheirTurn|TestSeedsDecide|TestGoneFramesAreFound|TestWhoAnswersIsNotReplaced|TestUnusedStacks|TestRacesAreFound|TestNumberOfThreads|TestPinnedGoroutines|TestThreadsOfPinnedGoroutines|TestThreadsWithC|TestThreadsAskedForMakeNoTurnShorter|TestThreadsThatRestEnd|TestCalledFunctions)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_RACE=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestTurnsOfThreads|TestWritersGetTheirTurn|TestSeedsDecide|TestGoneFramesAreFound|TestWhoAnswersIsNotReplaced|TestUnusedStacks|TestRacesAreFound|TestNumberOfThreads|TestPinnedGoroutines|TestThreadsOfPinnedGoroutines|TestThreadsWithC|TestThreadsAskedForMakeNoTurnShorter|TestThreadsThatRestEnd|TestCalledFunctions|TestHandlersAtEachInstruction)$' -count=1 -timeout 30m -v
 
 # The same programs without the sanitizers, again and again for a number of seconds, on 1 to 16
 # threads and with a new seed each time; then the whole walk of the model in which goroutines wait.
