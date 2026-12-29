@@ -88,6 +88,10 @@ func (c *checker) deref(node int32) operand {
 		Message: "`*` reads what a pointer owns, and `" + c.text(n.A) + "` is " + c.describe(x),
 		Primary: diag.Label{Span: n.Span, Text: "`*` cannot be applied to " + c.kindOf(x)},
 	}
+	if c.readPacked(&d, n.A, x.typ, func(value types.Type) bool { return T.Under(value) == types.KindRaw }) {
+		c.report(d)
+		return invalid()
+	}
 	if x.root != 0 && x.mode == modeVar {
 		// In Go this would be a pointer. Here a borrow is used like the value it borrows.
 		o := c.info.Objects[x.root]

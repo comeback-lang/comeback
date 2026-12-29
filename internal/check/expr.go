@@ -1959,7 +1959,7 @@ func (c *checker) condition(x *operand, keyword string) {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != 0", Text: "compare it with zero"}}
 	case T.IsString(x.typ):
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != \"\"", Text: "compare it with the empty string"}}
-	case c.readAtomic(&d, x.node, x.typ), c.stillToCome(&d, x.node, x.typ, T.IsBoolean):
+	case c.packedCondition(&d, *x), c.readAtomic(&d, x.node, x.typ, T.IsBoolean), c.stillToCome(&d, x.node, x.typ, T.IsBoolean):
 	default:
 		c.starWanted(&d, x.node, x.typ, false, T.IsBoolean)
 	}
@@ -2150,8 +2150,11 @@ func (c *checker) unaryOf(node int32) operand {
 		takes := func(elem types.Type) bool {
 			return n.Op == syntax.Not && T.IsBoolean(elem) || n.Op == syntax.Xor && T.IsInteger(elem) || n.Op != syntax.Not && n.Op != syntax.Xor && T.IsNumeric(elem)
 		}
-		if !c.readAtomic(&d, n.A, x.typ) && !c.stillToCome(&d, n.A, x.typ, takes) && !c.starWanted(&d, n.A, x.typ, false, takes) {
+		if !c.readAtomic(&d, n.A, x.typ, takes) && !c.stillToCome(&d, n.A, x.typ, takes) && !c.starWanted(&d, n.A, x.typ, false, takes) {
 			c.forEvery(&d, x.typ, needOf(n.Op, true))
+		}
+		if n.Op == syntax.Not && T.IsNumeric(c.packedValue(x.typ)) {
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.packedAs(n.A) + ".Get() == 0", Text: "read the value, and compare it with zero"}}
 		}
 		c.report(d)
 		return invalid()
@@ -2689,8 +2692,8 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			c.stillToCome(&d, pair[0].node, pair[0].typ, takes)
 			c.cursorBeside(&d, pair[0], other)
 		}
-		if !c.readAtomic(&d, x.node, before.typ) {
-			c.readAtomic(&d, y.node, after.typ)
+		if !c.packedOperands(&d, op, before, after) && !c.readAtomic(&d, x.node, before.typ, allTypes) {
+			c.readAtomic(&d, y.node, after.typ, allTypes)
 		}
 		// A number beside a union that lists closed enums: it is none of their members
 		// by itself.
@@ -2735,6 +2738,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 				Primary: diag.Label{Span: at, Text: "`" + text + "` is not defined on `" + c.typeName(typ) + "`"},
 			}
 			d.Notes, d.Help = c.noEquality(typ)
+			c.packedOperands(&d, op, x, y)
 			if T.Under(typ) == types.KindParam {
 				d.Notes, d.Help = []string{}, []string{}
 				c.forEvery(&d, typ, needEqual)
@@ -2763,6 +2767,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			Related: []diag.Label{{Span: c.span(x.node), Text: "this is " + c.kindOf(before)}},
 		}
 		c.rawOperands(&d, op, x, y)
+		c.packedOperands(&d, op, x, y)
 		c.forEvery(&d, typ, needOf(op, false))
 		c.stillToCome(&d, before.node, typ, func(elem types.Type) bool {
 			return T.IsNumeric(elem) || op == syntax.Add && T.IsString(elem) || (op == syntax.LogicalAnd || op == syntax.LogicalOr) && T.IsBoolean(elem)
@@ -2960,6 +2965,7 @@ func (c *checker) shiftOf(node int32, op syntax.Kind, x operand, y operand) oper
 			Notes:   notes,
 		}
 		c.starWanted(&d, at, c.info.TypeOf[c.strip(at)], false, func(elem types.Type) bool { return T.IsInteger(elem) })
+		c.readPacked(&d, at, c.info.TypeOf[c.strip(at)], func(value types.Type) bool { return T.IsInteger(value) })
 		c.report(d)
 		return invalid()
 	}

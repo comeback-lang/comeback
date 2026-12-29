@@ -194,6 +194,7 @@ func (c *checker) callAs(node int32, f operand) operand {
 			c.shapeless(&d, called, "a call", "~func(int) int", "")
 		}
 		c.stillToCome(&d, n.A, called, func(elem types.Type) bool { return c.oneKind(elem, types.KindFunc) })
+		c.readPacked(&d, n.A, called, c.info.Types.IsCFunc)
 		c.sharedAsName(&d, n.A)
 		c.report(d)
 	}
@@ -1553,7 +1554,15 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				return invalid()
 			}
 			if !T.Ordered(x.typ) {
-				return c.badArgument(x.node, "`"+name+"` compares numbers or strings, and `"+c.text(x.node)+"` is "+c.describe(x), "this cannot be ordered", []string{}, []string{})
+				d := diag.Diagnostic{
+					Code:    diag.InvalidArgument,
+					Message: "`" + name + "` compares numbers or strings, and `" + c.text(x.node) + "` is " + c.describe(x),
+					Primary: diag.Label{Span: c.span(x.node), Text: "this cannot be ordered"},
+				}
+				c.onlyUnderLock(&d, x.node, x.typ)
+				c.readPacked(&d, x.node, x.typ, T.Ordered)
+				c.report(d)
+				return invalid()
 			}
 			allConst = allConst && x.mode == modeConst
 			if i == 0 {
@@ -1716,7 +1725,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				c.onlyUnderLock(&d, arg(i), x.typ)
 				parts := d.Help
 				d.Help = []string{}
-				if !c.readAtomic(&d, arg(i), x.typ) && !c.stillToCome(&d, arg(i), x.typ, c.goesToPrintln) && !T.IsChan(x.typ) {
+				if !c.readAtomic(&d, arg(i), x.typ, c.goesToPrintln) && !c.stillToCome(&d, arg(i), x.typ, c.goesToPrintln) && !T.IsChan(x.typ) || T.Under(c.packedValue(x.typ)) == types.KindStruct {
 					d.Help = parts
 				}
 				if T.Under(x.typ) == types.KindFunc {

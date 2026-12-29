@@ -1,0 +1,56 @@
+package main
+
+// A field of a packed struct has the bytes of a value, which is read with `Get` and written with `Set`.
+
+import (
+	"c"
+	"unsafe"
+
+	w "wire.h"
+)
+
+func count(n c.int) {}
+
+func total(n int) {}
+
+func add(n inout c.int) { n++ }
+
+func reads(r w.struct_record, other w.struct_record) {
+	println(r.count + 1, r.rows[1], -r.count)
+	println(int(r.count), r.name == unsafe.Null)
+	count(r.count)
+	total(r.count)
+	n := r.count
+	if n > 3 { println("more") }
+	if r.count { println("set") }
+	switch r.count {
+	case 1:
+		println("one")
+	}
+	println(r.weight == other.weight, r.count < other.count, r.data == other.data)
+	unsafe {
+		w.take(r.count)
+		var s unsafe.Ptr[c.char] = r.name
+		println(s == unsafe.Null)
+	}
+}
+
+func writes(r inout w.struct_record) {
+	r.count = 5
+	r.count = c.int(5)
+	r.count += 2
+	r.count--
+	r.rows[0] = 1
+	r.weight.Set("a")
+	add(&r.count)
+	unsafe { w.look(unsafe.Addr(&r.count)) }
+}
+
+func made() {
+	r := w.struct_record{kind: 1, count: 3}
+	e := w.struct_event{}
+	e.data = w.data_t{}
+	println(r.kind, e.events.Get())
+}
+
+func main() {}

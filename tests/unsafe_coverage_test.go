@@ -406,6 +406,12 @@ var unsafeRules = []rule{
 	},
 	{
 		section: cHeaders,
+		rule:    "Milestone 11: a field that C has at any address, as in a packed struct, is read and written whole by its name, with the methods `Get` and `Set` of a type that holds its bytes; it is never lent as the value",
+		runs:    []use{{"header_packed_fields", "(*r).count.Set((*r).count.Get() + 1)"}, {"header_packed_fields", "inner := (*r).inner.Get()"}, {"header_packed_fields", "twice := (*r).twice.Get()"}, {"header_layouts", "rows.number[2].Set(0x01010101)"}},
+		fails:   []string{"header_packed_fields_misused", "header_packed_fields_in_expressions"},
+	},
+	{
+		section: cHeaders,
 		rule:    "Milestone 11: another name that C has for `void` is a type of its own, which stands behind a raw pointer only, unless the name says `void` itself; a function that returns such a name returns nothing",
 		runs:    []use{{"header_types_that_stand_for_void", "type Handle unsafe.Ptr[q.Easy]"}, {"header_types_that_stand_for_void", "var s unsafe.Ptr[q.Simple] = again"}, {"header_types_that_stand_for_void", "var p unsafe.Pointer = both"}},
 		fails:   []string{"header_types_that_stand_for_void_misused"},

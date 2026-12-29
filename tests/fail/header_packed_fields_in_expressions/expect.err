@@ -1,0 +1,488 @@
+error[E0401]: `r.count + r.part` mixes two types: `w.packed_int` and `w.packed_short`
+  at fail/header_packed_fields_in_expressions/main.cb:14:17
+   |
+14 |     println(r.count+r.part, int(n)+r.count, r.weight*r.part)
+   |             ~~~~~~~ this is `w.packed_int`
+   |                    ^ `+` needs both sides to be of one type
+   |                     ~~~~~~ this is `w.packed_short`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read both values
+   |
+14 |     println(r.count.Get()+c.int(r.part.Get()), int(n)+r.count, r.weight*r.part)
+   |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0401]: `int(n) + r.count` mixes two types: `int` and `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:14:32
+   |
+14 |     println(r.count+r.part, int(n)+r.count, r.weight*r.part)
+   |                             ~~~~~~ this is `int`
+   |                                   ^ `+` needs both sides to be of one type
+   |                                    ~~~~~~~ this is `w.packed_int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+14 |     println(r.count+r.part, int(n)+int(r.count.Get()), r.weight*r.part)
+   |                                    ~~~~~~~~~~~~~~~~~~
+
+error[E0401]: `r.weight * r.part` mixes two types: `w.packed_double` and `w.packed_short`
+  at fail/header_packed_fields_in_expressions/main.cb:14:50
+   |
+14 |     println(r.count+r.part, int(n)+r.count, r.weight*r.part)
+   |                                             ~~~~~~~~ this is `w.packed_double`
+   |                                                     ^ `*` needs both sides to be of one type
+   |                                                      ~~~~~~ this is `w.packed_short`
+   |
+note: C has a `c.double` at any address here, as in a packed struct, so `w.packed_double` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read both values
+   |
+14 |     println(r.count+r.part, int(n)+r.count, r.weight.Get()*c.double(r.part.Get()))
+   |                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0422]: `max` compares numbers or strings, and `r.count` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:15:14
+   |
+15 |     println(max(r.count, 3), 1<<r.count, r.in.a)
+   |                 ^^^^^^^ this cannot be ordered
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+15 |     println(max(r.count.Get(), 3), 1<<r.count, r.in.a)
+   |                        ++++++
+
+error[E0424]: a shift count must be an integer, and `r.count` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:15:30
+   |
+15 |     println(max(r.count, 3), 1<<r.count, r.in.a)
+   |                                 ^^^^^^^ this says how many bits to shift by
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+15 |     println(max(r.count, 3), 1<<r.count.Get(), r.in.a)
+   |                                        ++++++
+
+error[E0219]: `w.packed_struct_in` has no field or method `a`
+  at fail/header_packed_fields_in_expressions/main.cb:15:44
+    |
+ 15 |     println(max(r.count, 3), 1<<r.count, r.in.a)
+    |                                               ^ a `w.struct_in` has this field
+  at cb:example.com/x/wire.h:115:6
+    |
+115 | type packed_struct_in struct {
+    |      ~~~~~~~~~~~~~~~~ `w.packed_struct_in` is declared here
+    |
+note: C has a `w.struct_in` at any address here, as in a packed struct, so `w.packed_struct_in` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+    |
+ 15 |     println(max(r.count, 3), 1<<r.count, r.in.Get().a)
+    |                                              ++++++
+
+error[E0425]: values of type `w.packed_struct_in` cannot be compared with `==`
+  at fail/header_packed_fields_in_expressions/main.cb:16:15
+   |
+16 |     println(r.in == r.in, r.data == r.data)
+   |                  ^^ `==` is not defined on `w.packed_struct_in`
+   |
+note: C has a `w.struct_in` at any address here, as in a packed struct, so `w.packed_struct_in` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read both values
+   |
+16 |     println(r.in.Get() == r.in.Get(), r.data == r.data)
+   |                 ~~~~~~~~~~~~~~~~~~~~
+
+error[E0425]: values of type `w.packed_data_t` cannot be compared with `==`
+  at fail/header_packed_fields_in_expressions/main.cb:16:31
+   |
+16 |     println(r.in == r.in, r.data == r.data)
+   |                                  ^^ `==` is not defined on `w.packed_data_t`
+   |
+note: C has a `w.data_t` at any address here, as in a packed struct, so `w.packed_data_t` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read both with `Get`, and compare the parts that matter, one by one
+
+error[E0401]: `r.mode == w.ON` mixes two types: `w.packed_enum_mode` and `w.enum_mode`
+  at fail/header_packed_fields_in_expressions/main.cb:17:17
+   |
+17 |     println(r.mode == w.ON, !r.count, !r.in)
+   |             ~~~~~~ this is `w.packed_enum_mode`
+   |                    ^^ `==` needs both sides to be of one type
+   |                       ~~~~ this is `w.enum_mode`
+   |
+note: C has a `w.enum_mode` at any address here, as in a packed struct, so `w.packed_enum_mode` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+17 |     println(r.mode.Get() == w.ON, !r.count, !r.in)
+   |                   ++++++
+
+error[E0403]: `!` needs a boolean, and `r.count` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:17:26
+   |
+17 |     println(r.mode == w.ON, !r.count, !r.in)
+   |                             ^^^^^^^^ `!` cannot be applied to `w.packed_int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value, and compare it with zero
+   |
+17 |     println(r.mode == w.ON, r.count.Get() == 0, !r.in)
+   |                             ~~~~~~~~~~~~~~~~~~
+
+error[E0403]: `!` needs a boolean, and `r.in` is of type `w.packed_struct_in`
+  at fail/header_packed_fields_in_expressions/main.cb:17:36
+   |
+17 |     println(r.mode == w.ON, !r.count, !r.in)
+   |                                       ^^^^^ `!` cannot be applied to `w.packed_struct_in`
+   |
+note: C has a `w.struct_in` at any address here, as in a packed struct, so `w.packed_struct_in` holds the bytes of one: `Get` reads the value, and `Set` writes it
+
+error[E0401]: `r.count && n > 0` mixes two types: `w.packed_int` and a boolean
+  at fail/header_packed_fields_in_expressions/main.cb:18:13
+   |
+18 |     if r.count && n > 0 {
+   |        ~~~~~~~ this is `w.packed_int`
+   |                ^^ `&&` needs both sides to be of one type
+   |                   ~~~~~ this is a boolean
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+18 |     if r.count.Get() != 0 && n > 0 {
+   |               +++++++++++
+
+error[E0414]: the condition of this `if` is `w.packed_struct_in`, not a boolean
+  at fail/header_packed_fields_in_expressions/main.cb:21:5
+   |
+21 |     if r.in {
+   |        ^^^^ `if` needs a value that is `true` or `false`
+   |
+note: comeback, like Go, does not read a number or a string as true or false
+note: C has a `w.struct_in` at any address here, as in a packed struct, so `w.packed_struct_in` holds the bytes of one: `Get` reads the value, and `Set` writes it
+
+error[E0401]: this `case` is `w.packed_int`, but the `switch` compares values of type `c.int`
+  at fail/header_packed_fields_in_expressions/main.cb:25:7
+   |
+24 |     switch n {
+   |            ~ this is `c.int`
+25 |     case r.count:
+   |          ^^^^^^^ this is `w.packed_int`
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+25 |     case r.count.Get():
+   |                 ++++++
+
+error[E0421]: `r.count` is of type `w.packed_int`, which a loop cannot range over
+  at fail/header_packed_fields_in_expressions/main.cb:28:17
+   |
+28 |     for i := range r.count {
+   |                    ^^^^^^^ not a number, a string, an array, a slice, a map, a channel or a function
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+28 |     for i := range r.count.Get() {
+   |                           ++++++
+
+error[E0422]: the length given to `make` must be an integer, and `r.count` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:31:20
+   |
+31 |     xs := make([]int, r.count)
+   |                       ^^^^^^^ not an integer
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+31 |     xs := make([]int, r.count.Get())
+   |                              ++++++
+
+error[E0418]: an index must be an integer, and `r.part` is of type `w.packed_short`
+  at fail/header_packed_fields_in_expressions/main.cb:32:13
+   |
+32 |     println(xs[r.part], r.data.fd)
+   |                ^^^^^^ not an integer
+   |
+note: C has a `c.short` at any address here, as in a packed struct, so `w.packed_short` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+32 |     println(xs[r.part.Get()], r.data.fd)
+   |                      ++++++
+
+error[E1123]: `fd` is a field of a union of C, which cannot be selected
+  at fail/header_packed_fields_in_expressions/main.cb:32:29
+   |
+32 |     println(xs[r.part], r.data.fd)
+   |                                ^^ comeback does not know which field of `data_t` has a value
+   |
+help: read the value into a variable first: `u := r.data.Get()`
+help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `fd` for `T`
+help: or write a function of C that returns the field
+
+error[E0207]: `r.call` is of type `w.packed_Func_int_int` and cannot be called
+  at fail/header_packed_fields_in_expressions/main.cb:34:11
+   |
+34 |         println(r.call(3), *r.name)
+   |                 ^^^^^^ this is not a function
+   |
+note: only functions can be called
+note: C has a `c.Func[func(c.int) c.int]` at any address here, as in a packed struct, so `w.packed_Func_int_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+34 |         println(r.call.Get()(3), *r.name)
+   |                       ++++++
+
+error[E0403]: `*` reads what a pointer owns, and `r.name` is of type `w.packed_Ptr_char`
+  at fail/header_packed_fields_in_expressions/main.cb:34:22
+   |
+34 |         println(r.call(3), *r.name)
+   |                            ^^^^^^^ `*` cannot be applied to `w.packed_Ptr_char`
+   |
+note: C has an `unsafe.Ptr[c.char]` at any address here, as in a packed struct, so `w.packed_Ptr_char` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+34 |         println(r.call(3), *r.name.Get())
+   |                                   ++++++
+
+error[E0401]: `*at + 1` mixes two types: `w.packed_int` and an integer constant
+  at fail/header_packed_fields_in_expressions/main.cb:36:14
+   |
+36 |         println(*at+1, int(*at))
+   |                 ~~~ this is `w.packed_int`
+   |                    ^ `+` needs both sides to be of one type
+   |                     ~ this is an integer constant
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+36 |         println(at.Get()+1, int(*at))
+   |                 ~~~~~~~~
+
+error[E0408]: `*at`, which is of type `w.packed_int`, cannot be converted to `int`
+  at fail/header_packed_fields_in_expressions/main.cb:36:18
+   |
+36 |         println(*at+1, int(*at))
+   |                        ^^^^^^^^ no conversion from `w.packed_int` to `int`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value
+   |
+36 |         println(*at+1, int(at.Get()))
+   |                            ~~~~~~~~
+
+error[E0402]: `5` is an integer constant, but `*at` is `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:37:9
+   |
+37 |         *at = 5
+   |               ^ expected `w.packed_int`, found an integer constant
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: write the value
+   |
+37 |         at.Set(5)
+   |         ~~~~~~~~~
+
+error[E0403]: `+=` needs a number, and `*at` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:38:3
+   |
+38 |         *at += n - 1
+   |         ^^^ this holds the bytes of a `c.int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value, and write the new one
+   |
+38 |         at.Set(at.Get() + (n - 1))
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0402]: `r.count` is of type `w.packed_int`, but the result of `reads` is `int`
+  at fail/header_packed_fields_in_expressions/main.cb:40:9
+   |
+13 | func reads(r w.struct_record, p unsafe.Ptr[w.struct_record], n c.int) int {
+   |                                                                       ~~~ the result of `reads` is declared here
+  ...
+40 |     return r.count
+   |            ^^^^^^^ expected `int`, found `w.packed_int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value and convert it
+   |
+40 |     return int(r.count.Get())
+   |            ++++       +++++++
+
+error[E0403]: `*=` needs a number, and `r.count` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:44:2
+   |
+44 |     r.count *= n - 1
+   |     ^^^^^^^ this holds the bytes of a `c.int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value, and write the new one
+   |
+44 |     r.count.Set(r.count.Get() * (n - 1))
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0403]: `-=` needs a number, and `r.count` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:45:2
+   |
+45 |     r.count -= r.part
+   |     ^^^^^^^ this holds the bytes of a `c.int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value, and write the new one
+   |
+45 |     r.count.Set(r.count.Get() - c.int(r.part.Get()))
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0403]: `<<=` needs a number, and `r.count` is of type `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:46:2
+   |
+46 |     r.count <<= 2
+   |     ^^^^^^^ this holds the bytes of a `c.int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value, and write the new one
+   |
+46 |     r.count.Set(r.count.Get() << 2)
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0403]: `++` needs a number, and `r.name` is of type `w.packed_Ptr_char`
+  at fail/header_packed_fields_in_expressions/main.cb:47:2
+   |
+47 |     r.name++
+   |     ^^^^^^ this holds the bytes of an `unsafe.Ptr[c.char]`
+   |
+note: C has an `unsafe.Ptr[c.char]` at any address here, as in a packed struct, so `w.packed_Ptr_char` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: `unsafe.Add` moves a raw pointer: `r.name.Set(unsafe.Add(r.name.Get(), 1))`
+
+error[E0403]: `-=` needs a number, and `r.name` is of type `w.packed_Ptr_char`
+  at fail/header_packed_fields_in_expressions/main.cb:48:2
+   |
+48 |     r.name -= 2
+   |     ^^^^^^ this holds the bytes of an `unsafe.Ptr[c.char]`
+   |
+note: C has an `unsafe.Ptr[c.char]` at any address here, as in a packed struct, so `w.packed_Ptr_char` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: `unsafe.Add` moves a raw pointer: `r.name.Set(unsafe.Add(r.name.Get(), -2))`
+
+error[E0403]: `+=` needs a number, and `r.name` is of type `w.packed_Ptr_char`
+  at fail/header_packed_fields_in_expressions/main.cb:49:2
+   |
+49 |     r.name += "a"
+   |     ^^^^^^ this holds the bytes of an `unsafe.Ptr[c.char]`
+   |
+note: C has an `unsafe.Ptr[c.char]` at any address here, as in a packed struct, so `w.packed_Ptr_char` holds the bytes of one: `Get` reads the value, and `Set` writes it
+
+error[E0403]: `+=` needs a number, and `r.in` is of type `w.packed_struct_in`
+  at fail/header_packed_fields_in_expressions/main.cb:50:2
+   |
+50 |     r.in += 1
+   |     ^^^^ this holds the bytes of a `w.struct_in`
+   |
+note: C has a `w.struct_in` at any address here, as in a packed struct, so `w.packed_struct_in` holds the bytes of one: `Get` reads the value, and `Set` writes it
+
+error[E0402]: `100000` is an integer constant, but `r.part` is `w.packed_short`
+  at fail/header_packed_fields_in_expressions/main.cb:51:11
+   |
+51 |     r.part = 100000
+   |              ^^^^^^ expected `w.packed_short`, found an integer constant
+   |
+note: C has a `c.short` at any address here, as in a packed struct, so `w.packed_short` holds the bytes of one: `Get` reads the value, and `Set` writes it
+note: `100000` is no value of `c.short`
+
+error[E0402]: `r.count` is of type `w.packed_int`, but `r.part` is `w.packed_short`
+  at fail/header_packed_fields_in_expressions/main.cb:52:11
+   |
+52 |     r.part = r.count
+   |              ^^^^^^^ expected `w.packed_short`, found `w.packed_int`
+   |
+note: C has a `c.short` at any address here, as in a packed struct, so `w.packed_short` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: write the value
+   |
+52 |     r.part.Set(c.short(r.count.Get()))
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0402]: `n` is of type `c.int`, but `r.weight` is `w.packed_double`
+  at fail/header_packed_fields_in_expressions/main.cb:53:13
+   |
+53 |     r.weight = n
+   |                ^ expected `w.packed_double`, found `c.int`
+   |
+note: C has a `c.double` at any address here, as in a packed struct, so `w.packed_double` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: write the value
+   |
+53 |     r.weight.Set(c.double(n))
+   |             ~~~~~~~~~~~~~~~~~
+
+error[E0402]: `n` is of type `c.int`, but `r.count` is `w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:54:20
+   |
+54 |     r.count, r.part = n, 1
+   |                       ^ expected `w.packed_int`, found `c.int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: write it in a statement of its own: `r.count.Set(n)`
+
+error[E0402]: `1` is an integer constant, but `r.part` is `w.packed_short`
+  at fail/header_packed_fields_in_expressions/main.cb:54:23
+   |
+54 |     r.count, r.part = n, 1
+   |                          ^ expected `w.packed_short`, found an integer constant
+   |
+note: C has a `c.short` at any address here, as in a packed struct, so `w.packed_short` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: write it in a statement of its own: `r.part.Set(1)`
+
+error[E0402]: `[2]c.int{1, 2}` is of type `[2]c.int`, but `r.rows` is `[2]w.packed_int`
+  at fail/header_packed_fields_in_expressions/main.cb:55:11
+   |
+55 |     r.rows = [2]c.int{1, 2}
+   |              ^^^^^^^^^^^^^^ expected `[2]w.packed_int`, found `[2]c.int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: write the elements one by one, each with `Set`: `for i := range from { to[i].Set(from[i]) }`
+
+error[E0219]: `w.packed_struct_in` has no field or method `a`
+  at fail/header_packed_fields_in_expressions/main.cb:56:7
+    |
+ 56 |     r.in.a = 5
+    |          ^ a `w.struct_in` has this field
+  at cb:example.com/x/wire.h:115:6
+    |
+115 | type packed_struct_in struct {
+    |      ~~~~~~~~~~~~~~~~ `w.packed_struct_in` is declared here
+    |
+note: C has a `w.struct_in` at any address here, as in a packed struct, so `w.packed_struct_in` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value, change it, and write it back: `v := r.in.Get()`, then `v.a` gets what it is to hold, and `r.in.Set(v)`
+
+error[E0219]: `w.packed_struct_in` has no field or method `a`
+  at fail/header_packed_fields_in_expressions/main.cb:57:7
+    |
+ 57 |     r.in.a++
+    |          ^ a `w.struct_in` has this field
+  at cb:example.com/x/wire.h:115:6
+    |
+115 | type packed_struct_in struct {
+    |      ~~~~~~~~~~~~~~~~ `w.packed_struct_in` is declared here
+    |
+note: C has a `w.struct_in` at any address here, as in a packed struct, so `w.packed_struct_in` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the value, change it, and write it back: `v := r.in.Get()`, then `v.a` gets what it is to hold, and `r.in.Set(v)`
+
+error[E0402]: `r.rows` is of type `[2]w.packed_int`, but variable `xs` is `[2]c.int`
+  at fail/header_packed_fields_in_expressions/main.cb:61:20
+   |
+61 |     var xs [2]c.int = r.rows
+   |            ~~~~~~~~ variable `xs` is declared here
+   |                       ^^^^^^ expected `[2]c.int`, found `[2]w.packed_int`
+   |
+note: C has a `c.int` at any address here, as in a packed struct, so `w.packed_int` holds the bytes of one: `Get` reads the value, and `Set` writes it
+help: read the elements one by one: `for i := range r.rows { to[i] = r.rows[i].Get() }`
+
+error[E0911]: the header `wire.h` has no `packed_longlong`
+  at fail/header_packed_fields_in_expressions/main.cb:65:15
+   |
+65 | func made(p w.packed_longlong) {}
+   |               ^^^^^^^^^^^^^^^ no program writes this name
+   |
+note: `w.packed_longlong` is how a message calls the type of a field that C has at any address, as in a packed struct
+help: give a function the value itself, which `Get` reads and `Set` writes, or lend it the struct that has the field
+
+cb: found 42 errors; run `cb explain E0401` to read more about the first

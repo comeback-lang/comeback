@@ -90,6 +90,16 @@ func (c *checker) notInHeader(node int32, q int32) {
 		Message: "the header `" + p.Header + "` has no `" + name + "`",
 		Primary: diag.Label{Span: c.span(n.B), Text: "nothing in the header has this name, nor in those that it includes"},
 	}
+	for _, packed := range p.Of.Packed {
+		if strings.TrimRight(packed, "_") != name {
+			continue // with a `_`, since the program asks for the name
+		}
+		d.Primary.Text = "no program writes this name"
+		d.Notes = []string{"`" + o.Name + "." + name + "` is how a message calls the type of a field that C has at any address, as in a packed struct"}
+		d.Help = []string{"give a function the value itself, which `Get` reads and `Set` writes, or lend it the struct that has the field"}
+		c.report(d)
+		return
+	}
 	near := []string{}
 	for _, candidate := range p.Of.Scan.Near() {
 		if candidate != name {
@@ -115,18 +125,20 @@ func (c *checker) notInHeader(node int32, q int32) {
 }
 
 // refusedInHeader reports a name of a header that a program cannot use, or a field of a struct, `struct_tm.x`,
-// and returns whether it did. at is the node of the name.
-func (c *checker) refusedInHeader(at int32, pkg int32, name string) bool {
+// and returns whether it did. at is the node of the name, and before what has to be done first.
+func (c *checker) refusedInHeader(at int32, pkg int32, name string, before ...string) bool {
 	for _, r := range c.info.Packages[pkg].Of.Refused {
 		if r.Name != name {
 			continue
 		}
+		help := before
+		help = append(help, r.Help...)
 		c.report(diag.Diagnostic{
 			Code:    diag.HeaderName,
 			Message: r.Message,
 			Primary: diag.Label{Span: c.span(at), Text: r.Label},
 			Notes:   r.Notes,
-			Help:    r.Help,
+			Help:    help,
 		})
 		return true
 	}
@@ -146,10 +158,16 @@ func (c *checker) ofHeader(t types.Type) int32 {
 }
 
 // fieldOfHeader reports a field that a struct has in C and a program cannot select, and returns whether it
-// did. at is the node of the name.
-func (c *checker) fieldOfHeader(at int32, t types.Type, name string) bool {
+// did. at is the node of the name, and of that of the value, which is 0 in a
+// composite literal.
+func (c *checker) fieldOfHeader(at int32, t types.Type, name string, of int32) bool {
+	before := []string{}
+	if value := c.packedValue(t); of != 0 && c.ofHeader(value) >= 0 {
+		before = []string{"read the value into a variable first: `u := " + c.packedAs(of) + ".Get()`"}
+		t = value
+	}
 	pkg := c.ofHeader(t)
-	return pkg >= 0 && c.refusedInHeader(at, pkg, c.info.Types.Name(t)+"."+name)
+	return pkg >= 0 && c.refusedInHeader(at, pkg, c.info.Types.Name(t)+"."+name, before...)
 }
 
 // opaque returns why a program has no value of a type of C, or nothing for a type that it can have one of.

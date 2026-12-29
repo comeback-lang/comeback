@@ -1,0 +1,65 @@
+package main
+
+// The fields of a packed struct lie at any address in C. A program has the bytes of each and reads and writes it whole,
+// by its name.
+
+import (
+	"c"
+	"unsafe"
+
+	w "wire.h"
+)
+
+func sum(es []w.struct_event) int {
+	n := 0
+	for _, e := range es {
+		n += int(e.events.Get())
+	}
+	return n
+}
+
+// A copy of the field is a value like any other.
+func handed(kind w.struct_event) uint32 {
+	events := kind.events
+	return events.Get()
+}
+
+func main() {
+	unsafe {
+		r := w.record_new()
+		println(int((*r).code.Get()), int((*r).count.Get()), float64((*r).weight.Get()), c.String((*r).name.Get()) or { "" })
+		println(int((*r).rows[1][0].Get()), (*r).mode.Get() == w.MODE_ON, (*r).inner.Get().at, (*r).set, (*r).last.Get())
+		twice := (*r).twice.Get()
+		println(int(twice(21)))
+
+		text := c.NewText("xyz") or { return }
+		(*r).kind = 's'
+		(*r).code.Set((*r).code.Get() - 1)
+		(*r).count.Set((*r).count.Get() + 1)
+		(*r).weight.Set(5)
+		(*r).name.Set(text.Ptr())
+		(*r).rows[1][0].Set(30)
+		(*r).mode.Set(w.MODE_OFF)
+		(*r).twice.Set(unsafe.Null)
+		inner := (*r).inner.Get()
+		inner.at++
+		inner.name[1] = 'z'
+		(*r).inner.Set(inner)
+		(*r).last.Set((*r).last.Get() + 1)
+		println(int(w.record_right(r)), int(w.record_size()) == int(unsafe.Sizeof(*r)))
+
+		e := w.event_of(5, 77)
+		data := e.data.Get()
+		println(e.events.Get(), int(*unsafe.Ptr[c.int](unsafe.Addr(&data))), handed(e))
+		println(int(w.half_of(w.half_with(1 << 40))), w.half_with(6).number.Get() == 6)
+	}
+
+	es := make([]w.struct_event, 3)
+	for i := range len(es) {
+		es[i].events.Set(uint32(i) + 1)
+	}
+	println(sum(es), es[0].events == es[1].events, es[2].events == es[2].events)
+
+	var zero w.struct_record
+	println(int(zero.count.Get()), zero.twice.Get() == unsafe.Null, zero.set)
+}

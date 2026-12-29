@@ -37,7 +37,18 @@ type struct_bits struct {
 }
 type struct_packed struct {
 	a c.char
-	b [4]uint8
+	b packed_int
+}
+type packed_int struct {
+	bytes [4]uint8
+}
+func (p packed_int) Get() c.int {
+	var v c.int
+	unsafe { *unsafe.Ptr[packed_int](unsafe.Addr(&v)) = p }
+	return v
+}
+func (p inout packed_int) Set(v c.int) {
+	unsafe { p = *unsafe.Ptr[packed_int](unsafe.Addr(&v)) }
 }
 type struct_flex struct {
 	n c.int
@@ -47,14 +58,47 @@ type struct_wide struct {
 }
 type struct_packed_parts struct {
 	a c.char
-	p [8]uint8
-	d [8]uint8
+	p packed_Ptr_int
+	d packed_double
+}
+type packed_Ptr_int struct {
+	bytes [8]uint8
+}
+func (p packed_Ptr_int) Get() unsafe.Ptr[c.int] {
+	var v unsafe.Ptr[c.int]
+	unsafe { *unsafe.Ptr[packed_Ptr_int](unsafe.Addr(&v)) = p }
+	return v
+}
+func (p inout packed_Ptr_int) Set(v unsafe.Ptr[c.int]) {
+	unsafe { p = *unsafe.Ptr[packed_Ptr_int](unsafe.Addr(&v)) }
+}
+type packed_double struct {
+	bytes [8]uint8
+}
+func (p packed_double) Get() c.double {
+	var v c.double
+	unsafe { *unsafe.Ptr[packed_double](unsafe.Addr(&v)) = p }
+	return v
+}
+func (p inout packed_double) Set(v c.double) {
+	unsafe { p = *unsafe.Ptr[packed_double](unsafe.Addr(&v)) }
 }
 type struct_packed_rows struct {
 	a c.char
-	rows [3][2][4]uint8
-	at [3][4][4]uint8
-	in [2][24]uint8
+	rows [3][2]packed_int
+	at [3][4]packed_int
+	in [2]packed_struct_three
+}
+type packed_struct_three struct {
+	bytes [24]uint8
+}
+func (p packed_struct_three) Get() struct_three {
+	var v struct_three
+	unsafe { *unsafe.Ptr[packed_struct_three](unsafe.Addr(&v)) = p }
+	return v
+}
+func (p inout packed_struct_three) Set(v struct_three) {
+	unsafe { p = *unsafe.Ptr[packed_struct_three](unsafe.Addr(&v)) }
 }
 type node = struct_node
 type cells = [3][4]c.int
@@ -80,7 +124,9 @@ partial union_num: it is a union, and comeback does not know which of its fields
 partial struct_anon: C has the field `i` in it, which comeback does not see
 partial struct_bits: C has the field `a` in it, which comeback does not see
 partial struct_flex: C has the field `data` in it, which comeback does not see
+partial packed_double: it has the bytes of a value, and equal values may differ in those
 partial struct_packed_parts: its field `d` lies at a place where comeback has only the bytes of it, and equal values may differ in those
+partial packed_struct_three: it has the bytes of a value, and equal values may differ in those
 partial struct_packed_rows: its field `in` lies at a place where comeback has only the bytes of it, and equal values may differ in those
 layout point: size 8, align 4, x at 0, y at 4
 layout struct_node: size 32, align 8, next at 0, in at 8, any at 16, name at 24
@@ -121,11 +167,9 @@ aarch64-unknown-linux-gnu
 arm64-apple-macosx14.0
 
 wasm32-unknown-wasip1
-- 	p [8]uint8
 - layout struct_node: size 32, align 8, next at 0, in at 8, any at 16, name at 24
 - layout struct_next_fn: size 24, align 8, f at 0, stop at 8, next at 16
 - layout struct_packed_parts: size 17, align 1, a at 0, p at 1, d at 9
-+ 	p [4]uint8
 + layout struct_node: size 16, align 4, next at 0, in at 4, any at 8, name at 12
 + layout struct_next_fn: size 12, align 4, f at 0, stop at 4, next at 8
 + layout struct_packed_parts: size 13, align 1, a at 0, p at 1, d at 5

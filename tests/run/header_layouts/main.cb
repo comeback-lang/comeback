@@ -19,7 +19,8 @@ func main() {
 	plain.a, plain.b, plain.c = 1, 2.5, 3
 	var packed lay.struct_packed
 	// A field that is not where its type would have it is an array of bytes.
-	packed.a, packed.c[0] = 1, 3
+	packed.a = 1
+	packed.c.Set(3)
 	var aligned8 lay.struct_aligned8
 	aligned8.a, aligned8.b = 1, 2
 	var fields lay.struct_field_aligned
@@ -43,7 +44,8 @@ func main() {
 	var outer lay.struct_holds_packal
 	outer.x, outer.p.a, outer.p.c = 1, 2, 3
 	var held port
-	held.frame.port, held.frame.m.b[5], held.frame.m.kind = 1, 2, [2]byte{3, 3}
+	held.frame.port, held.frame.m.b[5] = 1, 2
+	held.frame.m.kind.Set(0x0303)
 	var atomic lay.struct_has_atomic
 	atomic.k, atomic.plain = 3, 4
 	unsafe {
@@ -79,6 +81,8 @@ func main() {
 	_ = within
 	println(int(keyword.type_), int(holder.s[4]), self.next == unsafe.Null)
 	var rows lay.struct_rows
-	rows.first, rows.number[2], rows.grid[1][1][7] = 1, [4]byte{1, 1, 1, 1}, 2
+	rows.first = 1
+	rows.number[2].Set(0x01010101)
+	rows.grid[1][1].Set(2.5)
 	unsafe { println("rows", int(lay.check_rows(unsafe.Addr(&rows))), len(rows.number), len(rows.grid[1])) }
 }

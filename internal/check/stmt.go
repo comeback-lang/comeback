@@ -116,7 +116,7 @@ func (c *checker) statement(node int32) {
 			c.enumStep(n.Span, n.Op.String(), x)
 			return
 		}
-		if c.changedByMethods(n.A, x.typ, "`"+c.text(n.A)+"` is changed") {
+		if c.packedChanged(node, n.A, x.typ, invalid()) || c.changedByMethods(n.A, x.typ, "`"+c.text(n.A)+"` is changed") {
 			return
 		}
 		if !c.info.Types.IsNumeric(x.typ) {
@@ -1565,7 +1565,7 @@ func (c *checker) opAssign(node int32) {
 	if y.mode != modeInvalid && (c.absentPlace(node, x, y) || c.entryFromZero(node, l, x)) {
 		return
 	}
-	if c.changedByMethods(l, x.typ, "`"+c.text(l)+"` is changed") {
+	if c.packedChanged(node, l, x.typ, y) || c.changedByMethods(l, x.typ, "`"+c.text(l)+"` is changed") {
 		return
 	}
 	// The place is read as a value: `m[k] += v` starts from zero when the key is missing.
@@ -2012,6 +2012,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 				c.shapeless(&d, c.leading(ranged), "a loop over a value", "~[]int", "")
 			}
 			c.onlyUnderLock(&d, over, x.typ)
+			c.readPacked(&d, over, x.typ, T.IsInteger)
 			c.report(d)
 		}
 	}
@@ -2312,7 +2313,10 @@ func (c *checker) caseOfAnotherType(value int32, tag operand, v int32, x operand
 		Related: []diag.Label{{Span: c.span(value), Text: "this is `" + c.typeName(tag.typ) + "`"}},
 		Notes:   []string{"each `case` is compared with the value of the `switch` using `==`, so they must be of one type"},
 	}
-	c.stillToCome(&d, value, tag.typ, func(elem types.Type) bool { return c.way(x, elem).state == wayFound })
+	takes := func(value types.Type) bool { return c.way(x, value).state == wayFound }
+	if !c.readPacked(&d, value, tag.typ, takes) && !c.readPacked(&d, v, x.typ, func(value types.Type) bool { return value == tag.typ }) {
+		c.stillToCome(&d, value, tag.typ, func(elem types.Type) bool { return c.way(x, elem).state == wayFound })
+	}
 	return d
 }
 

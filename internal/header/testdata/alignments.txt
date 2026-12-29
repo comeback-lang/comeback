@@ -53,7 +53,18 @@ type lower struct {
 }
 type CELL struct {
 	c c.char
-	n [4]uint8
+	n packed_int
+}
+type packed_int struct {
+	bytes [4]uint8
+}
+func (p packed_int) Get() c.int {
+	var v c.int
+	unsafe { *unsafe.Ptr[packed_int](unsafe.Addr(&v)) = p }
+	return v
+}
+func (p inout packed_int) Set(v c.int) {
+	unsafe { p = *unsafe.Ptr[packed_int](unsafe.Addr(&v)) }
 }
 type struct_wide_one struct {
 	b [16]c.char
@@ -69,9 +80,20 @@ type raised_ struct {
 }
 type raised struct{}
 type lowered struct {
-	d [8]uint8
+	d packed_double
 	n c.int
 	_ [4]uint8
+}
+type packed_double struct {
+	bytes [8]uint8
+}
+func (p packed_double) Get() c.double {
+	var v c.double
+	unsafe { *unsafe.Ptr[packed_double](unsafe.Addr(&v)) = p }
+	return v
+}
+func (p inout packed_double) Set(v c.double) {
+	unsafe { p = *unsafe.Ptr[packed_double](unsafe.Addr(&v)) }
 }
 type low_wide struct {
 	_ [0]uint64
@@ -88,8 +110,8 @@ type struct_ends struct {
 type struct_ends_segments struct{}
 type struct_una struct {
 	c c.char
-	n [4]uint8
-	m [4]uint8
+	n packed_int
+	m packed_int
 }
 type struct_al8 struct {
 	_ [0]uint64
@@ -108,14 +130,25 @@ type struct_outer struct {
 	n c.int
 }
 type struct_fits struct {
-	a [4]uint8
-	b [4]uint8
+	a packed_int
+	b packed_int
 }
 type union_none struct{}
 type struct_pal struct {
 	_ [0]uint32
 	s c.short
-	p [8]uint8
+	p packed_Ptr_int
+}
+type packed_Ptr_int struct {
+	bytes [8]uint8
+}
+func (p packed_Ptr_int) Get() unsafe.Ptr[c.int] {
+	var v unsafe.Ptr[c.int]
+	unsafe { *unsafe.Ptr[packed_Ptr_int](unsafe.Addr(&v)) = p }
+	return v
+}
+func (p inout packed_Ptr_int) Set(v unsafe.Ptr[c.int]) {
+	unsafe { p = *unsafe.Ptr[packed_Ptr_int](unsafe.Addr(&v)) }
 }
 type enum_wide struct{}
 type struct_conn struct {
@@ -239,6 +272,7 @@ opaque struct_ends_segments: it ends in the array `addr`, whose length C does no
 opaque struct_al16: C places it at a multiple of 16 bytes, and comeback at one of 8
 opaque union_none: it ends in the array `a`, whose length C does not say
 opaque enum_wide: C places it at a multiple of 16 bytes, and comeback at one of 4
+partial packed_double: it has the bytes of a value, and equal values may differ in those
 partial lowered: its field `d` lies at a place where comeback has only the bytes of it, and equal values may differ in those
 partial low_wide: C has the field `d` in it, which comeback does not see
 partial struct_ends: C has the field `b` in it, which comeback does not see
@@ -342,7 +376,5 @@ arm64-apple-macosx14.0
 + layout low_wide: size 16, align 8, n at 8
 
 wasm32-unknown-wasip1
-- 	p [8]uint8
 - layout struct_pal: size 12, align 4, s at 0, p at 2
-+ 	p [4]uint8
 + layout struct_pal: size 8, align 4, s at 0, p at 2

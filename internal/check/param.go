@@ -511,6 +511,7 @@ func (c *checker) badShapeFor(node int32, typ types.Type, message string, label 
 	}
 	c.onlyUnderLock(&d, node, typ)
 	c.stillToCome(&d, node, typ, func(elem types.Type) bool { return c.shapeOf(elem, op, such) })
+	c.readPacked(&d, node, typ, func(value types.Type) bool { return c.shapeOf(value, op, such) })
 	c.report(d)
 	return invalid()
 }

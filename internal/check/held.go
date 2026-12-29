@@ -646,6 +646,9 @@ func (c *checker) rawWanted(d *diag.Diagnostic, node int32, found types.Type, ta
 	convert := func(why string) {
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + text + ")", Text: why}}
 	}
+	if c.packedWanted(d, node, found, target) {
+		return true
+	}
 	if c.textWanted(d, node, found, target) {
 		return true
 	}
@@ -698,6 +701,9 @@ func (c *checker) rawConversion(d *diag.Diagnostic, arg int32, from types.Type, 
 	T := &c.info.Types
 	u := c.unsafeName()
 	text := c.text(arg)
+	if c.readPacked(d, arg, from, func(value types.Type) bool { return T.ConvertibleTo(value, target) }) {
+		return
+	}
 	switch {
 	case from == types.UntypedNull:
 		d.Notes = []string{"`" + u + ".Null` is the null pointer of the raw pointer types, and of no other type"}

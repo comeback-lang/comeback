@@ -1,0 +1,67 @@
+package main
+
+// What is offered for the bytes of a value means what the program meant: the right side stays one operand, two numbers
+// are converted toward the type that loses less, and nothing is offered that would not compile.
+
+import (
+	"c"
+	"unsafe"
+
+	w "wire.h"
+)
+
+func reads(r w.struct_record, p unsafe.Ptr[w.struct_record], n c.int) int {
+	println(r.count+r.part, int(n)+r.count, r.weight*r.part)
+	println(max(r.count, 3), 1<<r.count, r.in.a)
+	println(r.in == r.in, r.data == r.data)
+	println(r.mode == w.ON, !r.count, !r.in)
+	if r.count && n > 0 {
+		println("both")
+	}
+	if r.in {
+		println("no condition")
+	}
+	switch n {
+	case r.count:
+		println("same")
+	}
+	for i := range r.count {
+		println(i)
+	}
+	xs := make([]int, r.count)
+	println(xs[r.part], r.data.fd)
+	unsafe {
+		println(r.call(3), *r.name)
+		at := unsafe.Addr(&(*p).count)
+		println(*at+1, int(*at))
+		*at = 5
+		*at += n - 1
+	}
+	return r.count
+}
+
+func writes(r inout w.struct_record, n c.int) {
+	r.count *= n - 1
+	r.count -= r.part
+	r.count <<= 2
+	r.name++
+	r.name -= 2
+	r.name += "a"
+	r.in += 1
+	r.part = 100000
+	r.part = r.count
+	r.weight = n
+	r.count, r.part = n, 1
+	r.rows = [2]c.int{1, 2}
+	r.in.a = 5
+	r.in.a++
+}
+
+func rows(r w.struct_record) {
+	var xs [2]c.int = r.rows
+	println(xs[0])
+}
+
+func made(p w.packed_longlong) {}
+
+func main() {}

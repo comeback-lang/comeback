@@ -437,7 +437,11 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// A pointer to a view: that there is none was reported where its type is written.
 		return
 	}
-	if literal == "" && c.hiddenOfCursor(node, name) || c.fieldOfHeader(at, t, name) {
+	of := c.tree.Node(node).A
+	if literal != "" {
+		of = 0
+	}
+	if literal == "" && c.hiddenOfCursor(node, name) || c.fieldOfHeader(at, t, name, of) {
 		return
 	}
 	candidates := T.Names(t, c.at)
@@ -474,6 +478,8 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// `n.Ref()`, which a function of package `arena` does.
 	case literal == "" && c.notOfSync(&d, c.tree.Node(node).A, t, name):
 		// `mu.Unlock()`, or `mu.hits` for what the lock holds.
+	case literal == "" && c.packedField(&d, c.tree.Node(node).A, at, t, name):
+		// `h.at.x`, where `at` is a struct that C has at any address.
 	case literal == "" && c.calledOtherwise(&d, at, t, name, c.tree.Node(node).A):
 		// `nodes.Add(n)` on an `arena.Log`, where `At` is the closest name.
 	case found && literal == "" && T.LookupFrom(t, similar, c.at).Kind == types.MethodSel && !c.called(c.span(at)):
@@ -858,7 +864,7 @@ func (c *checker) indexValue(node int32, bound bool, length int64, of string) (i
 			Message: message,
 			Primary: diag.Label{Span: c.span(node), Text: label},
 		}
-		if !c.readAtomic(&d, node, x.typ) && !c.stillToCome(&d, node, x.typ, c.info.Types.IsInteger) {
+		if !c.readAtomic(&d, node, x.typ, c.info.Types.IsInteger) && !c.stillToCome(&d, node, x.typ, c.info.Types.IsInteger) {
 			c.starWanted(&d, node, x.typ, false, func(elem types.Type) bool { return T.IsInteger(elem) })
 		}
 		c.report(d)

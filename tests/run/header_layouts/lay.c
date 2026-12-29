@@ -28,7 +28,7 @@ int check_frame(struct frame *v) {
 	return v->port == 1 && v->m.b[5] == 2 && v->m.kind == 0x0303 && (size_t)v % _Alignof(struct frame) == 0;
 }
 int check_rows(struct rows *v) {
-	return v->first == 1 && v->number[0] == 0 && v->number[2] == 0x01010101 && v->grid[1][0] == 0 && ((char *)&v->grid[1][1])[7] == 2;
+	return v->first == 1 && v->number[0] == 0 && v->number[2] == 0x01010101 && v->grid[1][0] == 0 && v->grid[1][1] == 2.5;
 }
 far_int *odd_int(int n) {
 	static char room[8];

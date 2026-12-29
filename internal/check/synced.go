@@ -155,9 +155,16 @@ func (c *checker) onlyUnderLock(d *diag.Diagnostic, node int32, t types.Type) {
 	}
 }
 
+// allTypes is for a message that says itself which types are meant.
+func allTypes(_ types.Type) bool { return true }
+
 // readAtomic adds, to a message on an operator or a function that wants a number or a flag, how an
-// atomic one is read, and reports whether node is one.
-func (c *checker) readAtomic(d *diag.Diagnostic, node int32, t types.Type) bool {
+// atomic one is read, and reports whether node is one. One that C has at any address is read by a method as well.
+// takes says what such a value has to be.
+func (c *checker) readAtomic(d *diag.Diagnostic, node int32, t types.Type, takes func(value types.Type) bool) bool {
+	if c.readPacked(d, node, t, takes) {
+		return true
+	}
 	known, _ := c.syncType(t)
 	if !strings.HasPrefix(known, "atomic.") {
 		return false

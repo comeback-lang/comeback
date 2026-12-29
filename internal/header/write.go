@@ -20,6 +20,7 @@ type Made struct {
 	Layouts []Layout   // where C has the fields of the structs
 	C       string     // functions of C around those that have their body in the header
 	Include string     // the lines with which a C file takes the header in
+	Packed  []string   // the types for a value at any address, each of which has the methods `Get` and `Set`
 	Spelled []Spelled  // how C writes each struct and each union that the file declares with fields
 	Through []Spelled  // the functions that only C can call, by the name that the file gives the linker
 	Given   []string   // the functions among Rest that the program does not take: it has a function of its own for each
@@ -101,6 +102,7 @@ type writer struct {
 	opaque  map[string]bool
 	handles map[string]string // what the file calls each typedef for `void` that has a type of its own, see handle
 	asksFor map[string]string // what the program calls each name of C that it takes
+	packs   map[string]string // the type for a value at any address, by the text of the type of the value, see anywhere
 	partial map[string]bool
 	own     map[int]int64 // the same for the type itself, where a typedef that names it asks for another place
 	least   map[int]int64 // see lent
@@ -123,8 +125,8 @@ func Write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 
 func write(names []Name, ir string, refused map[int]bool, s Scan, label string) writer {
 	w := writer{facts: readFacts(ir), scan: s, label: label, called: map[int]string{}, named: map[string]int{}, wanted: map[int]string{}, used: map[string]bool{}, asked: map[int]int64{}, whole: []int{},
-		aligned: map[string]int64{}, opaque: map[string]bool{}, handles: map[string]string{}, asksFor: map[string]string{}, partial: map[string]bool{}, own: map[int]int64{}, taken: map[string]string{}, ofC: "c", raw: "unsafe"}
-	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Spelled: []Spelled{}, Through: []Spelled{}, Given: []string{}, Scan: s}
+		aligned: map[string]int64{}, opaque: map[string]bool{}, handles: map[string]string{}, asksFor: map[string]string{}, packs: map[string]string{}, partial: map[string]bool{}, own: map[int]int64{}, taken: map[string]string{}, ofC: "c", raw: "unsafe"}
+	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Packed: []string{}, Spelled: []Spelled{}, Through: []Spelled{}, Given: []string{}, Scan: s}
 	for _, n := range w.facts.nodes {
 		if n.fields["tag"] == "DW_TAG_pointer_type" {
 			w.pointer = max(w.pointer, n.bits("size"))
@@ -894,15 +896,46 @@ func (w *writer) lengths(n node) (string, bool) {
 	return text, true
 }
 
-// bytesOf is the type of the bytes of a value. An array keeps its elements, each of them the bytes of one, so that an
-// index means what it means in C.
-func (w *writer) bytesOf(id int) string {
+// anywhere returns the type for a value that C has at any address, as in a packed struct: its bytes, and two methods
+// that read and write the value whole. An address inside of it is nothing that a program can use, since what is read
+// through a pointer lies at a multiple. An array keeps its elements, each of them such a value, so that an index means
+// what it means in C. owner names what has no name in C.
+func (w *writer) anywhere(id int, owner string) string {
 	if n := w.facts.at(w.plain(id, true)); n.fields["tag"] == "DW_TAG_array_type" {
 		if lengths, known := w.lengths(n); known {
-			return lengths + w.bytesOf(n.ref("baseType"))
+			return lengths + w.anywhere(n.ref("baseType"), owner)
 		}
 	}
-	return "[" + strconv.FormatInt(w.size(id), 10) + "]uint8"
+	value, _ := w.typeOf(id, owner)
+	if known := w.packs[value]; known != "" {
+		return known
+	}
+	name, words := "packed", map[string]bool{}
+	for _, word := range wordsOf(value) {
+		words[word] = true
+		if word != w.ofC && word != w.raw && word != "func" {
+			name += "_" + word
+		}
+	}
+	name = w.unused(name)
+	w.packs[value] = name
+	free := func(word string) string {
+		for words[word] || word == w.ofC || word == w.raw || word == name {
+			word += "_"
+		}
+		return word
+	}
+	p, v := free("p"), free("v")
+	at := "*" + w.raw + ".Ptr[" + name + "](" + w.raw + ".Addr(&" + v + "))"
+	text := "type " + name + " struct {\n\tbytes [" + strconv.FormatInt(w.size(id), 10) + "]uint8\n}\n"
+	text += "\nfunc (" + p + " " + name + ") Get() " + value + " {\n\tvar " + v + " " + value + "\n\tunsafe { " + at + " = " + p + " }\n\treturn " + v + "\n}\n"
+	text += "\nfunc (" + p + " inout " + name + ") Set(" + v + " " + value + ") {\n\tunsafe { " + p + " = " + at + " }\n}\n"
+	w.made.Types = append(w.made.Types, Declared{Name: name, Text: text})
+	w.made.Packed = append(w.made.Packed, name)
+	if !w.exact(id) {
+		w.holdsMore(name, "it has the bytes of a value, and equal values may differ in those")
+	}
+	return name
 }
 
 // held returns of how many bytes a value of a type is in comeback, where the elements of an array lie side by side. C
@@ -1085,7 +1118,7 @@ func (w *writer) finish(at int, text string) {
 type item struct {
 	name  string
 	text  string
-	bytes string // the text where comeback can only have its bytes
+	id    int // of its type
 	at    int64
 	size  int64
 	align int64
@@ -1111,7 +1144,7 @@ func (w *writer) structure(id int, n node, name string) {
 			continue
 		}
 		// It is packed: comeback would read it with an instruction that wants it at a multiple.
-		items[i].text, items[i].align = f.bytes, 1
+		items[i].text, items[i].align = w.anywhere(f.id, name+"_"+f.name), 1
 		if !f.exact {
 			w.holdsMore(name, "its field `"+f.name+"` lies at a place where comeback has only the bytes of it, and equal values may differ in those")
 		}
@@ -1203,7 +1236,7 @@ func (w *writer) items(n node, base int64, owner string, taken map[string]bool) 
 			refuse(field, "is "+why, "comeback has no type for it", write)
 			continue
 		}
-		found = append(found, item{name: written(field), text: text, bytes: w.bytesOf(m.ref("baseType")), at: at, size: w.held(m.ref("baseType")), align: w.ours(m.ref("baseType")), exact: w.exact(m.ref("baseType"))})
+		found = append(found, item{name: written(field), text: text, id: m.ref("baseType"), at: at, size: w.held(m.ref("baseType")), align: w.ours(m.ref("baseType")), exact: w.exact(m.ref("baseType"))})
 	}
 	return found
 }
