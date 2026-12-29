@@ -1,0 +1,19 @@
+error[E1101]: `note`, which C calls, cannot take any number of arguments
+  at fail/called_function_takes_dots.cb:8:56
+  |
+8 | extern func note(level c.int, form unsafe.Ptr[c.char], ...) {}
+  |                                                        ^^^ nothing says what C passes here
+  |
+note: a function of C reads such arguments one after another, each as the type that it takes it for; comeback has no way to read what has no type
+help: write that function in a C file of the package, and have it call this one with what it has read
+
+error[E1101]: `sum`, which C calls, cannot take any number of arguments
+  at fail/called_function_takes_dots.cb:10:17
+   |
+10 | extern func sum(numbers ...c.int) c.int {
+   |                 ^^^^^^^^^^^^^^^^ nothing says what C passes here
+   |
+note: a function of C reads such arguments one after another, each as the type that it takes it for; comeback has no way to read what has no type
+help: write that function in a C file of the package, and have it call this one with what it has read
+
+cb: found 2 errors; run `cb explain E1101` to read more about the first

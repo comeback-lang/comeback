@@ -1,0 +1,16 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func note(level c.int, form unsafe.Ptr[c.char], ...) {}
+
+extern func sum(numbers ...c.int) c.int {
+	return 0
+}
+
+func main() {
+	note(1, unsafe.Null)
+}

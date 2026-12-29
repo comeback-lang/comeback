@@ -560,6 +560,7 @@ func (e *emitter) entryPoint() string {
 	}
 	for _, f := range p.Start {
 		run("void " + e.symbol(f) + "(" + strings.TrimPrefix(e.nothing(f), ", ") + ")")
+		e.comesTo(mir.Stage{Func: f, Block: -1})
 	}
 	if starts {
 		e.line("call void " + e.runtime("begin") + "()")
@@ -618,6 +619,11 @@ func (e *emitter) entryPoint() string {
 			e.line("call void " + e.runtime("asks") + "(i64 " + strconv.Itoa(forFailed) + ")")
 		}
 		frees()
+		if !e.on.WASI && len(mir.CalledByC(p)) > 0 {
+			// What C still calls at the end finds no goroutine any more, as where main has returned no error.
+			// Another thread may be reading it.
+			e.line("store atomic i64 0, ptr @cb.stack.low monotonic, align 8")
+		}
 		if starts {
 			e.line("call void " + e.runtime("answered") + "()")
 			e.line("call void " + e.runtime("quit") + "(i32 1)")

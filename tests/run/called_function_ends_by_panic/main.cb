@@ -1,0 +1,25 @@
+package main
+
+// No panic goes through a function of C, which could not let go of what it holds. One that nothing in
+// the called function recovers ends the program at once, as every fatal error does: no deferred call
+// runs any more. The report names the function that the panic was about to leave, and the way there.
+
+import "c"
+
+extern func run(f c.Func[func(c.int) c.int], n c.int) c.int
+
+extern func pick(n c.int) c.int {
+	defer println("`pick` has ended for", n)
+	xs := []c.int{4, 5, 6}
+	return xs[int(n)]
+}
+
+func ask(n c.int) c.int {
+	unsafe { return run(pick, n) }
+}
+
+func main() {
+	defer func() { _ = recover() }()
+	println(int(ask(1)))
+	println(int(ask(3)))
+}

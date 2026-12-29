@@ -1,0 +1,32 @@
+package main
+
+// A function that C calls keeps its goroutine on the thread by itself. What `runtime.Pin` and
+// `runtime.Unpin` do in it counts for the program, and never lets go of the thread that C waits on.
+
+import (
+	"c"
+	"runtime"
+)
+
+extern func run(f c.Func[func(c.int) c.int], n c.int) c.int
+
+extern func each(n c.int) c.int {
+	runtime.Pin()
+	runtime.Unpin()
+	runtime.Yield()
+	if n == 3 {
+		runtime.Unpin()
+	}
+	return n
+}
+
+func main() {
+	done := make(chan int)
+	go func() { done <- 1 }()
+	_ = <-done
+	runtime.Pin()
+	unsafe { println(run(each, 1)) }
+	unsafe { println(run(each, 3)) }
+	runtime.Unpin()
+	println("the pin of the program is gone, by the callback")
+}

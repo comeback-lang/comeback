@@ -361,6 +361,70 @@ func main() {
 }
 `, [][]string{{}, {"-O"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4"}}, 2, "", `fatal error: stack overflow: a goroutine may use 1 MB of stack\n(?:.*\n)*`},
 	// The thread of the goroutine has nothing to do, so no other one is needed for it.
+	// The number of the last error belongs to the thread, and a goroutine that calls such a function through its
+	// address may be on another one each time.
+	{"the number of the last error on another thread", `package main
+
+import (
+	"c"
+	"runtime"
+	"sync"
+	"sync/atomic"
+)
+
+extern func fails(with c.int) c.int
+
+var wrong atomic.Int64
+
+extern func each(n c.int) c.int {
+	unsafe { fails(1000 + n) }
+	return n + 1
+}
+
+extern func other(n c.int) c.int {
+	unsafe { fails(2000 + n) }
+	return n + 2
+}
+
+func twice() {
+	var f c.Func[func(c.int) c.int] = each
+	var g c.Func[func(c.int) c.int] = other
+	unsafe {
+		fails(7)
+		f(1)
+		if c.Errno() != 7 {
+			wrong.Add(1)
+		}
+	}
+	runtime.Yield()
+	unsafe {
+		fails(8)
+		g(2)
+		if c.Errno() != 8 {
+			wrong.Add(1)
+		}
+	}
+}
+
+func main() {
+	wg := shared(sync.WaitGroup{})
+	for range 40 {
+		wg.Go(func() {
+			for range 500 {
+				twice()
+			}
+		})
+	}
+	wg.Wait()
+	println(wrong.Load())
+}
+`, `#include <errno.h>
+
+int fails(int with) {
+	errno = with;
+	return -1;
+}
+`, [][]string{{}, {"-O"}}, []threading{{"CB_PROCS=4"}, {"CB_PROCS=8"}}, 0, "0\n", ``},
 	{"one can run while C holds the only place", `package main
 
 import "runtime"

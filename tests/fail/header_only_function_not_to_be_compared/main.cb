@@ -1,0 +1,18 @@
+package main
+
+import (
+	"c"
+
+	h "app.h"
+)
+
+// The import is there for the comparison, so it is not called unused as well.
+//
+//cb:symbol app_bare
+extern func bare(n c.int) c.int {
+	return n
+}
+
+func main() {
+	println(bare(1))
+}

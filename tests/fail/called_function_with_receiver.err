@@ -1,0 +1,19 @@
+error[E1101]: an `extern` function has no receiver
+  at fail/called_function_with_receiver.cb:9:13
+  |
+9 | extern func (t table) compare(a c.int, b c.int) c.int {
+  | ~~~~~~ with `extern` and a body, this is a function that C calls
+  |             ^^^^^^^^^ C calls a function by its address, and has no value for a receiver
+  |
+help: take the value as C passes it, through a pointer among the parameters, and call the method in the body
+
+error[E1101]: `extern` function `pick` has type parameters
+  at fail/called_function_with_receiver.cb:13:17
+   |
+13 | extern func pick[T any](a c.int) c.int {
+   | ~~~~~~ with `extern` and a body, this is a function that C calls
+   |                 ^^^^^^^ C calls one function at one address, with the types that it passes
+   |
+help: write one such function for each type that C passes, and have it call a function with type parameters
+
+cb: found 2 errors; run `cb explain E1101` to read more about the first

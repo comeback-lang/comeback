@@ -1,0 +1,12 @@
+package lib
+
+import (
+	"c"
+
+	app "app.h"
+)
+
+// Run has C do something.
+func Run(n int) int {
+	unsafe { return int(app.run(c.int(n))) }
+}

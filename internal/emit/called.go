@@ -1,0 +1,245 @@
+package emit
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/llvmir"
+	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// Functions that C calls.
+//
+// An `extern func` with a body is two functions of the module. One is the function as the program
+// wrote it, which is called in the way of comeback and is like any other. The other stands at the
+// border: C has its address, or its name, and calls it in the way of C. It
+//
+//   - sees that it runs on the stack of a goroutine. C may call it on a thread of its own, where
+//     nothing of what a function of the program relies on is there: that ends the program;
+//   - keeps the goroutine on its thread until it returns, since the frames of C that wait below it
+//     may hold what belongs to the thread. So the function may wait like any other;
+//   - keeps the number of the last error of C, which the one that calls it may still want to read;
+//   - lets no panic through: nothing goes up the stack through a frame of C. A panic that comes to
+//     it ends the program.
+//
+// The function itself always asks whether the stack has room, however little it takes: nobody knows
+// what the functions of C below it have taken. The one at the border never asks.
+
+// borderEnds is what the name of the function at the border ends with where C has its address alone. No
+// function of the program has such a name.
+const borderEnds = "$called"
+
+// atBorder returns the name of the function at the border: the one by which C calls it, but for one that takes or
+// returns a struct, which C comes to through a function that cb writes in C.
+func (e *emitter) atBorder(at int32) string {
+	f := e.p.Funcs[at]
+	if number, is := e.calledInC[at]; is {
+		return llvmir.Global("cb_border_" + strconv.Itoa(number))
+	}
+	if f.Symbol != "" {
+		return llvmir.Global(f.Symbol)
+	}
+	return global(f.Name + borderEnds)
+}
+
+// borderName returns the same without what LLVM writes around a name.
+func (e *emitter) borderName(at int32) string {
+	return definedName("define void " + e.atBorder(at) + "(")
+}
+
+// begun is the variable that says how many of the stages are done that a function which C calls waits for while the
+// program begins. See mir.Awaits.
+const begun = "@cb.called.begun"
+
+// comesTo notes that the program has come to a place, where a function that C calls waits for that.
+func (e *emitter) comesTo(at mir.Stage) {
+	for i, stage := range e.awaits.Stages {
+		if stage == at {
+			e.line("store atomic i32 " + strconv.Itoa(i+1) + ", ptr " + begun + " monotonic, align 4")
+		}
+	}
+}
+
+// border returns the function that C calls in place of one of the program. awaits is how many of those stages have to
+// be done by then.
+func (e *emitter) border(at int32, awaits int32) string {
+	f := e.p.Funcs[at]
+	e.fromNothing()
+	T := e.p.Types
+	cross := func(t types.Type) types.CValue {
+		c, passes := T.CValueOf(t)
+		if !passes || c.IR != e.ty(t) {
+			broken("a parameter or a result of the type " + T.String(t) + " in " + f.Name + ", which C calls")
+		}
+		if !e.on.CWidens() {
+			c = c.Plain()
+		}
+		return c
+	}
+	// C has a `bool` that is 0 or 1. One that a function without a declaration of it passes may be any byte.
+	truly := func(t types.Type, v string) string {
+		if e.kind(t) != types.KindBool {
+			return v
+		}
+		return e.truth(e.def("icmp ne i8 " + v + ", 0"))
+	}
+	if !e.on.WASI {
+		text := "fatal error: a function of C called `" + e.shown(f) + "` where no goroutine of the program runs\n" +
+			"note: that is so on a thread that C has started, in a handler of a signal that has a stack of its own or comes to a thread without a goroutine, in what C does while a thread ends, and before `main` begins or after it has ended\n"
+		e.line("call void " + e.rt("cb.called.here") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ")")
+	}
+	// The goroutine is on this thread until the function returns, so the address stays right: the call says so, and is
+	// left out with the rest where the function comes to nothing that writes the number. That holds for this function
+	// alone. A goroutine that calls it through its address may be on another thread the next time, so with goroutines
+	// it is never made a part of its caller.
+	function := rtir.ErrnoFunction(e.on)
+	e.m.Declare(function)
+	where := e.def("call " + function + " nounwind willreturn memory(none)")
+	number := e.def("load i32, ptr " + where + ", !nosanitize !{}")
+	if e.on.Threads {
+		stays := e.slot("i8")
+		e.line("call void " + e.runtime("comesFromC") + "(ptr " + stays + ")")
+		astray, on := e.label("astray"), e.label("on")
+		e.line("br i1 " + e.def("icmp eq i8 "+e.def("load i8, ptr "+stays)+", 0") + ", label %" + astray + ", label %" + on)
+		e.behind(func() {
+			e.mark(astray)
+			text := "fatal error: a function of C called `" + e.shown(f) + "` in a handler of a signal, where no goroutine of the program runs\n" +
+				"note: that is so where the handler has a stack of its own, and where the signal comes to a thread that waits for work\n"
+			e.line("call void " + e.rt("cb.called.astray") + "(ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ")")
+			e.line("unreachable")
+		})
+		e.mark(on)
+	}
+	if awaits > 0 {
+		// A thread that runs beside the first one may read it, so it is read and written whole.
+		have := e.def("load atomic i32, ptr " + begun + " monotonic, align 4")
+		soon, on := e.label("soon"), e.label("on")
+		e.line("br i1 " + e.def("icmp slt i32 "+have+", "+strconv.Itoa(int(awaits))) + ", label %" + soon + ", label %" + on)
+		e.behind(func() {
+			e.mark(soon)
+			name := e.shown(f)
+			call := "void " + e.runtime("tooSoon") + "(" + stringType + " { ptr " + e.m.Constant(name) + ", i64 " + strconv.Itoa(len(name)) + ", ptr null })"
+			if !e.flight.unwinds {
+				e.line("call " + call)
+				e.line("unreachable")
+				return
+			}
+			e.invoke("", call, e.record("", "", 0, 0, markHidden), func(string) {
+				e.mistaken("a panic came out of the report of a fatal error")
+			})
+			e.line("unreachable")
+		})
+		e.mark(on)
+	}
+	params, args := []string{}, []string{}
+	byAddress := len(f.Results) == 1 && T.CStruct(f.Locals[f.Results[0]].Type)
+	if byAddress {
+		// The result goes where the function in C has room for it, whose address comes before everything else.
+		params = append(params, "ptr %r")
+	}
+	for i, param := range f.TakenByC() {
+		t, name := f.Locals[param].Type, "%p"+strconv.Itoa(i)
+		if T.CStruct(t) {
+			// The function in C has a copy of its own, which is that of the function of the program now.
+			params, args = append(params, "ptr "+name), append(args, "ptr "+name)
+			continue
+		}
+		params = append(params, cross(t).Text()+" "+name)
+		args = append(args, e.ty(t)+" "+truly(t, name))
+	}
+	if f.Recovers {
+		args = append(args, "ptr null")
+	}
+	returns, result, slot := "void", types.CValue{}, ""
+	if byAddress {
+		args = append(args, "ptr %r")
+	} else if len(f.Results) == 1 {
+		t := f.Locals[f.Results[0]].Type
+		result = cross(t)
+		returns = strings.TrimSpace(result.Extend + " " + result.IR)
+		slot = e.slot(e.ty(t))
+		args = append(args, "ptr "+slot)
+	}
+	call := "void " + e.symbol(at) + "(" + strings.Join(args, ", ") + ")"
+	if e.opts.Frames[e.borderName(at)] > 0 {
+		// Some frame turned out too large. This one is to stay small, since it asks for nothing.
+		call += " noinline"
+	}
+	if !e.flight.unwinds {
+		e.line("call " + call)
+	} else {
+		// Also where no panic comes out of it: the trace of a stack overflow says that C was in between.
+		e.invoke("", call, e.record(e.shown(f), "", 0, 0, markCalled|markHidden), func(string) {
+			e.mistaken("a panic came out of a function that C calls")
+		})
+	}
+	if e.on.Threads {
+		e.line("call void " + e.runtime("goesToC") + "()")
+	}
+	e.line("store i32 " + number + ", ptr " + where + ", !nosanitize !{}")
+	if slot == "" {
+		e.line("ret void")
+	} else {
+		t := f.Locals[f.Results[0]].Type
+		e.line("ret " + result.IR + " " + truly(t, e.def("load "+result.IR+", ptr "+slot)))
+	}
+	e.close()
+	linkage := "internal "
+	if _, inC := e.calledInC[at]; inC || f.Symbol != "" {
+		// A library that is loaded with the program may have the name for something else: it does not get this one.
+		linkage = "hidden "
+	}
+	apart := ""
+	if e.on.Threads {
+		apart = " noinline"
+	}
+	lines := []string{"define " + linkage + returns + " " + e.atBorder(at) + "(" + strings.Join(params, ", ") + ")" + apart + e.attributes() + e.announcedAs(f) + e.personality() + " {", "entry:"}
+	lines = append(lines, e.head...)
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	return strings.Join(lines, "\n")
+}
+
+// announcedAs returns what the function at the border of another one says of itself. LLVM may have put that other
+// one into it, and the frame is then the one of both.
+func (e *emitter) announcedAs(f mir.Func) string {
+	if !e.personal || !e.flight.unwinds {
+		return ""
+	}
+	_, line, column := e.p.File.Where(f.Span.Start)
+	return e.numbered(description{function: e.shown(f), file: e.fileName(f.Span.Start), line: line, column: column, marks: markWhole | markCalled})
+}
+
+// shown returns what a message calls a function of the program.
+func (e *emitter) shown(f mir.Func) string {
+	was := e.f
+	e.f = f
+	name := e.shownName()
+	e.f = was
+	return name
+}
+
+// seeker returns the function that the package `runtime` starts the search of a fatal error with that
+// is no panic: it goes up the stack for the trace, and comes back. C++ has frames that stop whatever comes up the
+// stack, `catch (...)`, and the unwinder takes such a frame for the end of the search where a function of C++ has
+// called one of the program. It then goes up once more to give each frame the control, and the
+// first one that gets it is this one, which returns.
+func (e *emitter) seeker() string {
+	e.fromNothing()
+	e.m.Declare("i32 @_Unwind_RaiseException(ptr)")
+	e.invoke(e.tmp()+" = ", "i32 @_Unwind_RaiseException(ptr %p)", e.record("", "", 0, 0, markHidden), func(string) {
+		e.line("ret void")
+	})
+	e.line("ret void")
+	e.close()
+	lines := []string{"define internal void @" + seeks + "(ptr %p) noinline" + e.attributes() + e.announced() + e.personality() + " {", "entry:"}
+	lines = append(lines, e.head...)
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	return strings.Join(lines, "\n")
+}
+
+// seeks is the name of that function, which the package `runtime` declares as a support routine.
+const seeks = "cb.panic.seek"

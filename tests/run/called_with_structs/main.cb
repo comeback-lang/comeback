@@ -1,0 +1,85 @@
+package main
+
+// Structs go by value to the functions that C calls, and back from them, in the way that the C
+// compiler of the target passes them: in registers, in memory, or in both.
+
+import "c"
+
+type Point struct {
+	X, Y c.double
+}
+
+type Small struct {
+	A c.schar
+	B c.short
+}
+
+type Mixed struct {
+	F c.float
+	N c.int
+	D c.double
+}
+
+type Big struct {
+	V [7]c.long
+}
+
+type Flags struct {
+	On bool
+	N  c.int
+}
+
+extern func walk(step c.Func[func(Point, c.int) Point], times c.int) Point
+
+extern func turns(times c.int) Point
+
+extern func sum(by c.int) c.long
+
+extern func all() c.int
+
+extern func flip(f c.Func[func(Flags) Flags]) Flags
+
+//cb:symbol turn
+extern func turn(p Point, n c.int) Point {
+	return Point{X: -p.Y, Y: p.X + c.double(n)}
+}
+
+extern func step(p Point, n c.int) Point {
+	p.X += c.double(n)
+	p.Y *= 2
+	return p
+}
+
+//cb:symbol grown
+extern func grown(b Big, s Small, by c.int) Big {
+	for i := range b.V {
+		b.V[i] += c.long(by) + c.long(s.B)
+	}
+	s.B = 100
+	return b
+}
+
+//cb:symbol scaled
+extern func scaled(a c.int, m Mixed, f c.float, p Point, s Small, b Big, last c.char) c.int {
+	println(a, m.F, m.N, m.D, f, p.X, p.Y, s.A, s.B, b.V[0], b.V[6], last)
+	return a + m.N + c.int(p.X)
+}
+
+extern func flipped(x Flags) Flags {
+	return Flags{On: !x.On, N: x.N + 1}
+}
+
+func main() {
+	unsafe {
+		p := walk(step, 4)
+		println(p.X, p.Y)
+		q := turns(5)
+		println(q.X, q.Y)
+		println(sum(10))
+		println(all())
+		f := flip(flipped)
+		println(f.On, f.N)
+	}
+	r := turn(Point{X: 3, Y: 4}, 1)
+	println(r.X, r.Y)
+}

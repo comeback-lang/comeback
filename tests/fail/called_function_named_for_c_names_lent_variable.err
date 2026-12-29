@@ -1,0 +1,14 @@
+error[E0815]: `limits` is lent for writing to `probe.show`, which calls a function of C, and C may call `limit`, which uses it by name
+  at fail/called_function_named_for_c_names_lent_variable.cb:26:15
+   |
+11 |     return c.int(limits[int(at)])
+   |                  ~~~~~~~~~~~~~~~ `limit`, or a function it calls, uses `limits` by name here
+  ...
+26 |     probe{}.show(&limits)
+   |                  ^^^^^^^ `limits` is lent for writing here
+   |
+note: a package variable can be written while the program is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
+note: nobody can say which functions of the program a function of C calls, so every one counts that C can know: one that is given to C as a `c.Func`, and one that has a name for C, by `//cb:symbol`
+help: call the function of C where `limits` is not lent, or let `limit` reach the value through what C hands to it, and not by name
+
+cb: found 1 error; run `cb explain E0815` to read more about it

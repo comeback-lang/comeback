@@ -1,0 +1,14 @@
+package main
+
+import "c"
+
+//cb:symbol app_half
+extern func half(n c.int) c.int {
+	return n / 2
+}
+
+extern func app_half(n c.long) c.int
+
+func main() {
+	unsafe { println(app_half(4)) }
+}

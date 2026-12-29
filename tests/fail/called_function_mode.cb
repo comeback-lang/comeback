@@ -1,0 +1,18 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func each(call c.Func[func(unsafe.Pointer, c.int)])
+
+extern func count(n inout c.int) {
+	n++
+}
+
+extern func forget(p sink unsafe.Pointer, last sink c.int) {}
+
+func main() {
+	unsafe { each(forget) }
+}

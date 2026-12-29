@@ -1,0 +1,11 @@
+error[E1105]: the program calls `lib_bound` from the header `lib.h`, and would come to `bound` of the package `size`
+  at fail/header_names_function_of_other_package/size/size.cb:5:13
+  |
+5 | //cb:symbol lib_bound
+  |             ^^^^^^^^^ `bound` has this name for C
+  |
+note: a symbol is one function for the linker, which would take this one without a word, whatever the header means by the name: the package `size` does not import the header
+help: where the header means another function, one of a library, give `bound` another name for C
+help: where it means this one, declare the function in the package that imports the header, and have it call what it is given
+
+cb: found 1 error; run `cb explain E1105` to read more about it

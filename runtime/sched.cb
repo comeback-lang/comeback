@@ -85,7 +85,8 @@ type routine struct {
 	pinned  unsafe.Ptr[worker] // the only worker that may run it, or null
 	pins    int64              // how often Pin was called for it, and not undone
 	system  [2]uint64          // for the address sanitizer: the stack that a thread was on before, see cb.go.land
-	rest    [6]uint64
+	calls   int64              // how many functions run on it that C has called, see comesFromC
+	rest    [5]uint64
 	limit   uintptr
 	asks    unsafe.Pointer     // where in the program the statement is that asked for memory last,
 	asksN   int64              // which the function that it stands in writes here
@@ -431,7 +432,7 @@ func newRoutine(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routin
 		}
 		g.onWay = unsafe.Null
 		g.crew = unsafe.Null
-		g.pinned, g.pins = unsafe.Null, 0
+		g.pinned, g.pins, g.calls = unsafe.Null, 0, 0
 		g.number = unsafe.AtomicAdd(unsafe.Addr(&s.made), 1)
 		readied(g, fresh)
 		return g
@@ -719,8 +720,58 @@ func Unpin() {
 		g.pins--
 		if g.pins == 0 && g.w != unsafe.Null {
 			comesBefore(unsafe.Addr(&g.w.mine))
+		}
+		mayRoam(g)
+	}
+}
+
+// mayRoam has a goroutine go on on any thread again, where neither the program nor a function of C
+// holds it on this one.
+//
+//cb:nopanic
+func mayRoam(g unsafe.Ptr[routine]) {
+	unsafe {
+		if g.pins == 0 && g.calls == 0 && g.w != unsafe.Null {
 			g.pinned, g.w.mine = unsafe.Null, unsafe.Null
 		}
+	}
+}
+
+// comesFromC is what a function of the program does first that C has called. It keeps the goroutine on its thread, as
+// Pin does, until goesToC: the functions of C that wait below may have taken a lock that belongs to the
+// thread, or hold an address of what is kept for each thread. The count is another one than that of Pin, so
+// that no Unpin in such a function lets the goroutine go.
+//
+// It returns false where the stack is none of a goroutine: a handler of a signal may run on the one where
+// a worker looks for work, or on the one for faults. The first has a worker, and is never said to run. The second
+// has none, as the one goroutine of a program that has started no other, but has a state.
+//
+//cb:nopanic
+func comesFromC() bool {
+	unsafe {
+		g := self()
+		w, state := g.w, unsafe.AtomicLoad(unsafe.Addr(&g.state))
+		if w != unsafe.Null {
+			if state != runs {
+				return false
+			}
+			g.pinned, w.mine = w, g
+		} else if state != ended {
+			return false
+		}
+		g.calls++
+		return true
+	}
+}
+
+// goesToC is what it does last.
+//
+//cb:nopanic
+func goesToC() {
+	unsafe {
+		g := self()
+		g.calls--
+		mayRoam(g)
 	}
 }
 
@@ -2140,7 +2191,7 @@ func reserve(s unsafe.Ptr[scheduler]) {
 		first.away, first.thread, first.now = awake, true, g
 		s.both = threads*oneWorker + threads - 1
 		g.number, g.state, g.w = 1, runs, first
-		if g.pins != 0 {
+		if g.pins != 0 || g.calls != 0 {
 			g.pinned, first.mine = first, g
 		}
 		if s.seeded {
@@ -2499,7 +2550,7 @@ func giveBack(s unsafe.Ptr[scheduler], spare int64) int64 {
 func noStack(s unsafe.Ptr[scheduler]) {
 	unsafe {
 		p := fatalStorage()
-		_Unwind_RaiseException(p)
+		seek(p)
 		toErrorOutput()
 		write("fatal error: there is no room for the stack of another goroutine: the program has ")
 		if n := living(s); n == 1 {

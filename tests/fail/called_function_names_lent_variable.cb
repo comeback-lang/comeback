@@ -1,0 +1,35 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func qsort(base unsafe.Pointer, n c.size_t, size c.size_t, compare c.Func[func(unsafe.Pointer, unsafe.Pointer) c.int])
+
+type config struct {
+	ranks []int32
+}
+
+var cfg config
+
+extern func byRank(a unsafe.Pointer, b unsafe.Pointer) c.int {
+	unsafe { return c.int(cfg.ranks[int(*unsafe.Ptr[int32](a))] - cfg.ranks[int(*unsafe.Ptr[int32](b))]) }
+}
+
+func order(of inout config) {
+	first := &of.ranks[0]
+	places := []int32{2, 0, 1}
+	unsafe { qsort(unsafe.SliceData(&places), 3, 4, byRank) }
+	first++
+	println(places[0])
+}
+
+func init() {
+	cfg.ranks = append(cfg.ranks, 7, 9, 8)
+	order(&cfg)
+}
+
+func main() {
+	println(len(cfg.ranks))
+}

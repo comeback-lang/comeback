@@ -1,0 +1,14 @@
+error[E1118]: `app_each` is defined twice, by the program and in the C file `fail/called_function_inline_in_c_too/app.c`
+  at fail/called_function_inline_in_c_too/main.cb:10:1
+   |
+10 | extern func each(n c.int) c.int {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this function has the name for C
+  at fail/called_function_inline_in_c_too/app.c:1:12
+   |
+ 1 | inline int app_each(int n) {
+   |            ~~~~~~~~ and defined here, as `inline`
+   |
+note: C may run a body that is `inline` in the place of the function, or call the function, as it likes: which of the two runs would change with `-O`
+help: only declare the function in C, without a body, or give one of the two another name
+
+cb: found 1 error; run `cb explain E1118` to read more about it

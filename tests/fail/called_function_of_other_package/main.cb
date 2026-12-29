@@ -1,0 +1,16 @@
+package main
+
+import (
+	"c"
+
+	"example.com/app/audio"
+)
+
+//cb:symbol app_level
+extern func level(n c.int) c.int {
+	return n
+}
+
+func main() {
+	println(audio.Run())
+}

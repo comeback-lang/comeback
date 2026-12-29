@@ -1278,10 +1278,17 @@ func globalsNamed(p Program) globalNames {
 			}
 		}
 	}
+	// The functions that C may call: those it knows by a name, and those whose address is taken. The
+	// list is made here and not shared with the ownership checker.
+	known := make([]bool, len(p.Funcs))
 	for i, f := range p.Funcs {
+		known[i] = known[i] || f.Symbol != "" && len(f.Blocks) > 0
 		uses := make([]bool, len(p.Globals))
 		for _, b := range f.Blocks {
 			for _, s := range b.Stmts {
+				if s.Rv == RvCode && s.Func >= 0 && int(s.Func) < len(known) {
+					known[s.Func] = true
+				}
 				places := []Place{s.Dest, s.Base, s.A.Place, s.B.Place}
 				for _, arg := range s.Args {
 					places = append(places, arg.Place)
@@ -1313,6 +1320,17 @@ func globalsNamed(p Program) globalNames {
 	for changed := true; changed; {
 		changed = false
 		for i, f := range p.Funcs {
+			if f.Extern != "" {
+				// A function of C may call each of them.
+				for v, is := range known {
+					for g := range n.byFunc[i] {
+						if is && n.byFunc[v][g] && !n.byFunc[i][g] {
+							n.byFunc[i][g] = true
+							changed = true
+						}
+					}
+				}
+			}
 			for _, b := range f.Blocks {
 				from := []bool{}
 				switch {

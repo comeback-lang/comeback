@@ -1,0 +1,28 @@
+error[E0309]: C calls `app_level` with other values than `level` takes and returns
+  at fail/called_function_differs_from_c_file/main.cb:12:1
+   |
+12 | extern func level(n c.long) c.int {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ in C this is `(i64) -> i32`
+  at fail/called_function_differs_from_c_file/app.c:10:9
+   |
+10 |     return app_level(3) + (int)app_turn(p).x;
+   |            ~~~~~~~~~ and called here as `(i32) -> i32`
+   |
+note: a call passes the values as the declaration in C says, and the function reads them as the program defines it, so it would find others than those that were passed
+help: declare it in C as the program defines it: `int app_level(long);`
+
+error[E0309]: C calls `app_turn` with other values than `turn` takes and returns
+  at fail/called_function_differs_from_c_file/main.cb:17:1
+   |
+17 | extern func turn(p point) point {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ defined here with a struct that crosses by value
+  at fail/called_function_differs_from_c_file/app.c:10:29
+   |
+10 |     return app_level(3) + (int)app_turn(p).x;
+   |                                ~~~~~~~~ and called here with other values, or for another result
+   |
+note: a call passes the values as the declaration in C says, and the function reads them as the program defines it, so it would find others than those that were passed
+note: a struct is the same one on both sides where it has the same fields, in the same order, and C places them in the same way
+help: compare the fields of the struct and the other parameters with those in C, where a `long` is a `c.long`; or import the header that declares the struct, and use the one of that
+
+cb: found 2 errors; run `cb explain E0309` to read more about the first

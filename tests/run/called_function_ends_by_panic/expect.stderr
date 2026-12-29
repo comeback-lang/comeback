@@ -1,0 +1,6 @@
+fatal error: a panic left `main.pick`, which a function of C had called
+panic: runtime error: index out of range [3] with length 3
+  at main.cb:14:12, in main.pick
+  called from main.cb:18:18, in main.ask (through a function of C)
+  called from main.cb:24:14, in main.main
+note: no panic goes through a function of C; `main.pick` can recover it in a deferred call, and return what C takes for a failure

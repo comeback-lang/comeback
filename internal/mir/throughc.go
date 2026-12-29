@@ -51,9 +51,11 @@ func ThroughC(p Program) []int32 {
 
 // OnlyInC reports whether only C can call a function.
 func (p Program) OnlyInC(f Func) bool {
-	if f.Extern == "" {
-		return false
-	}
+	return f.Extern != "" && (p.structsByValue(f) || p.InHeader(f) != "")
+}
+
+// structsByValue reports whether a function takes or returns a struct of C.
+func (p Program) structsByValue(f Func) bool {
 	for _, list := range [][]int32{f.Params, f.Results} {
 		for _, local := range list {
 			if p.Types.CStruct(f.Locals[local].Type) {
@@ -61,7 +63,20 @@ func (p Program) OnlyInC(f Func) bool {
 			}
 		}
 	}
-	return p.InHeader(f) != ""
+	return false
+}
+
+// CalledThroughC returns the functions of a program that C calls and that take or return a struct, by their places in
+// Funcs. C calls a function in C in the place of each, which hands the addresses of the structs on. It is numbered
+// behind those of ThroughC, so the first of them has the number behind the last of these.
+func CalledThroughC(p Program) []int32 {
+	list := []int32{}
+	for _, at := range CalledByC(p) {
+		if p.structsByValue(p.Funcs[at]) {
+			list = append(list, at)
+		}
+	}
+	return list
 }
 
 // InHeader returns how C names a function of a header that only C can call, and nothing for any other.

@@ -382,6 +382,12 @@ type Func struct {
 	// directive `//cb:support`. ThroughPointer is no symbol: such a function calls the
 	// function of C whose address is its first parameter, with the others.
 	Extern string
+	// Called is set for a function declared `extern func` with a body, which C calls: its parameters and
+	// its result are values that C has. The program calls it like any other function, and an RvCode of it
+	// is the address that C calls it by. A panic never leaves it on the way to C, see Panics. Symbol is the
+	// name that it has for C, and is empty where only its address is given to C.
+	Called bool
+	Symbol string
 	// Dots is set for a function of C that takes any number of arguments, `...`: the place in Params, counted from
 	// one, of the first one behind those that C declares. A call passes such a parameter as C does there, a small
 	// integer as an `int` and a `float` as a `double`.

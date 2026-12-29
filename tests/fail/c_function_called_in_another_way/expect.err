@@ -6,10 +6,10 @@ error[E0309]: the C function `twice` is not called in the way of C
   at fail/c_function_called_in_another_way/twice.c:1:36
   |
 1 | __attribute__((preserve_most)) int twice(int n) {
-  |                                    ~~~~~ defined here with another way to pass its values, `preserve_mostcc`
+  |                                    ~~~~~ defined here with another way to pass its values, `preserve_most`
   |
 note: both sides of a call have to agree in which registers the values lie, and an `extern` function is called as C calls a function that says nothing about it
-help: take the attribute that says so away from `twice`, such as `ms_abi` or `vectorcall`
+help: take the attribute `preserve_most` away from `twice`
 help: or write a function of C without it, which calls this one, and declare that
 
 cb: found 1 error; run `cb explain E0309` to read more about it

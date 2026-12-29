@@ -37,6 +37,14 @@ import (
 // of them. What they define is left out of such a file (see onlyRead), and a function that one of them keeps for itself
 // is another one than the one that cb calls, also under the same name: so cb writes the name with labelled in front of it.
 
+// It is the other way round where C calls a function of the program that takes or returns a struct (see
+// mir.CalledThroughC). The function that C calls is the one in C, under the name that the program gives it for C, and it hands
+// the addresses on:
+//
+//	cb_t1 cb_called_2(int, cb_t1) __asm__("cb:nearest");
+//	void cb_border_2(void *, int, void *);
+//	cb_t1 cb_called_2(int cb_p1, cb_t1 cb_p2) { cb_t1 cb_v; cb_border_2(&cb_v, cb_p1, &cb_p2); return cb_v; }
+
 // labelled stands in front of the name of a function in the files that cb writes, where the name is one for the linker.
 const labelled = "cb:"
 
@@ -72,8 +80,12 @@ type aroundC struct {
 // only C can call.
 func throughC(program mir.Program, on target.Target) []mir.CFile {
 	w := aroundC{program: program, on: target.Or(on), files: []textInC{}, forms: map[types.Type]int{}}
-	for i, at := range mir.ThroughC(program) {
+	through := mir.ThroughC(program)
+	for i, at := range through {
 		w.around(i+1, at)
+	}
+	for i, at := range mir.CalledThroughC(program) {
+		w.before(len(through)+i+1, at)
 	}
 	out := []mir.CFile{}
 	placed := map[int]bool{}
@@ -233,6 +245,62 @@ func (w *aroundC) around(number int, function int32) {
 	if len(headers) > 0 {
 		w.types = typesInC(w.types)
 		text = withoutMacros(inHeader, text)
+	}
+	w.files[at].text += w.lines(w.types + text)
+}
+
+// before writes the function with a number that C calls in the place of one of the program.
+func (w *aroundC) before(number int, function int32) {
+	T, f := w.program.Types, w.program.Funcs[function]
+	headers := w.headersFor(f)
+	w.now, w.types = function+1, ""
+	at := w.fileWith(headers, len(headers) > 0)
+	named := func(t types.Type) string {
+		if T.CStruct(t) {
+			return w.named(at, t, false, f.Pkg)
+		}
+		return scalarInC(T, t)
+	}
+	symbol := strconv.Itoa(number)
+	gives, returns, hands := "void", "void", ""
+	takes, passes, args := []string{}, []string{}, []string{}
+	behind := ""
+	if len(f.Results) == 1 {
+		t := f.Locals[f.Results[0]].Type
+		gives = named(t)
+		if T.CStruct(t) {
+			hands, behind = gives+" cb_v; ", " return cb_v;"
+			passes, args = append(passes, "void *"), append(args, "&cb_v")
+		} else {
+			returns, hands = gives, "return "
+		}
+	}
+	declared := []string{}
+	for i, param := range f.TakenByC() {
+		t := f.Locals[param].Type
+		name, kind := "cb_p"+strconv.Itoa(i+1), named(t)
+		takes, declared = append(takes, kind+" "+name), append(declared, kind)
+		if T.CStruct(t) {
+			passes, args = append(passes, "void *"), append(args, "&"+name)
+		} else {
+			passes, args = append(passes, kind), append(args, name)
+		}
+	}
+	called := "cb_called_" + symbol
+	text, inFile := "", "static "
+	if f.Symbol != "" {
+		mark := ""
+		if w.on.System == "darwin" {
+			mark = "_"
+		}
+		text, inFile = gives+" "+called+"("+listInC(declared)+") __asm__(\""+labelled+mark+f.Symbol+"\");\n", ""
+	}
+	text += returns + " cb_border_" + symbol + "(" + listInC(passes) + ");\n"
+	text += inFile + gives + " " + called + "(" + listInC(takes) + ") { " + hands + "cb_border_" + symbol + "(" + strings.Join(args, ", ") + ");" + behind + " }\n"
+	text += "void *cb_address_" + symbol + "(void) { return (void *)" + called + "; }\n"
+	if len(headers) > 0 {
+		w.types = typesInC(w.types)
+		text = withoutMacros("", text)
 	}
 	w.files[at].text += w.lines(w.types + text)
 }

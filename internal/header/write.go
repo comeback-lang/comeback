@@ -41,6 +41,7 @@ type Refusal struct {
 	Label   string // what is said below the name
 	Notes   []string
 	Help    []string
+	ForC    string // the name in C, where a function of the program has it, which cannot be compared for this reason
 }
 
 // Reason says why something does not hold for a type.
@@ -126,7 +127,7 @@ func write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 	w.answers()
 	for i, n := range names {
 		w.used[n.Written] = true
-		if refused[lineOf(i, asType)] || n.Written == "_" {
+		if refused[lineOf(i, asType)] || n.Written == "_" || n.Given {
 			continue
 		}
 		// The type itself, or the one that has no other name than this one.
@@ -151,6 +152,9 @@ func write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 	w.ofC, w.raw = w.unused("c"), w.unused("unsafe")
 	// The types come first, so that each has the name that the program asks for.
 	for i, n := range names {
+		if n.Given {
+			continue
+		}
 		if n.Written == "_" {
 			if _, isMacro := s.macros["_"]; !isMacro && refused[lineOf(i, asType)] && refused[lineOf(i, asPlace)] && refused[lineOf(i, asValue)] {
 				continue // the header has nothing of this name
@@ -176,7 +180,9 @@ func write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 		}
 	}
 	for i, n := range names {
-		if refused[lineOf(i, asType)] && n.Written != "_" {
+		if n.Given {
+			w.given(n, i, refused)
+		} else if refused[lineOf(i, asType)] && n.Written != "_" {
 			w.value(n, i, refused)
 		}
 	}
@@ -490,7 +496,7 @@ func (w *writer) typeOf(id int, owner string) (string, string) {
 		}
 		if under := w.facts.at(w.plain(n.ref("baseType"), false)); under.kind == "DICompositeType" && under.fields["name"] == "" && under.fields["tag"] != "DW_TAG_array_type" {
 			// It has no other name.
-			owner = spelled(name)
+			owner = Writable(name)
 		}
 		return w.typeOf(n.ref("baseType"), owner)
 	case "DW_TAG_pointer_type":
@@ -760,7 +766,7 @@ func (w *writer) allOf(id int, seen map[int]int) string {
 func (w *writer) typedefOf(id int) string {
 	for _, n := range w.facts.nodes {
 		if n.fields["tag"] == "DW_TAG_typedef" && !w.facts.inFunction(n) && w.plain(n.ref("baseType"), false) == id {
-			return spelled(n.fields["name"])
+			return Writable(n.fields["name"])
 		}
 	}
 	return ""
@@ -993,7 +999,7 @@ func (w *writer) union(id int, n node, name string) {
 	size, align := w.size(id), w.place(id, n, name)
 	w.holdsMore(name, "it is a union, and comeback does not know which of its fields has a value")
 	for _, m := range w.inside(n, 0) {
-		field := spelled(m.name)
+		field := Writable(m.name)
 		r := Refusal{
 			Name:    name + "." + field,
 			Message: "`" + field + "` is a field of a union of C, which cannot be selected",
@@ -1094,7 +1100,7 @@ func (w *writer) structure(id int, n node, name string) {
 func (w *writer) items(n node, base int64, owner string, taken map[string]bool) []item {
 	found := []item{}
 	written := func(field string) string {
-		name := spelled(field)
+		name := Writable(field)
 		for name != field && taken[name] {
 			// The struct has a `type_` beside its `type`.
 			name += "_"
@@ -1350,6 +1356,44 @@ func (w *writer) value(n Name, at int, refused map[int]bool) {
 		})
 	case isMacro:
 		w.noConstant(n, macro)
+	}
+}
+
+// given declares what the header says of a name that a function of the program has for C, so that the two are compared,
+// or says why they cannot be. A type, a macro and a `static` function of the header are nothing that the linker knows
+// by this name.
+func (w *writer) given(n Name, at int, refused map[int]bool) {
+	from := len(w.made.Refused)
+	number := strconv.Itoa(at)
+	id, place := w.plain(w.typeBehind(ours+"a"+number), true), w.facts.globals[ours+"a"+number]
+	symbol, _ := nameAt(place.value)
+	name, marked := strings.CutPrefix(symbol, "\x01")
+	label := n.C
+	if w.facts.apple {
+		label = "_" + n.C // as the linker of macOS knows it, which a header writes out, and clang then marks
+	}
+	_, declared := w.scan.params[n.C]
+	other := w.scan.labels[label]
+	switch {
+	case other != "" && other != n.C:
+		w.refuse(Refusal{Message: "`" + other + "` has the name `" + n.C + "` for the linker"})
+	case w.scan.static[n.C] || w.facts.inner[symbol]:
+		return
+	case refused[lineOf(at, asGiven)] && declared:
+		w.refuse(Refusal{Message: "`" + n.C + "` is declared in a way in which clang gives out no address of it"})
+	case refused[lineOf(at, asGiven)] || !strings.HasPrefix(place.value, "@") || !marked && name != n.C || marked && name != label:
+		return
+	case w.facts.at(id).kind == "DISubroutineType":
+		w.function(n, id, place.value)
+	default:
+		w.refuse(Refusal{Message: "`" + n.C + "` is a variable"})
+	}
+	for i := from; i < len(w.made.Refused); i++ {
+		r := &w.made.Refused[i]
+		r.ForC, r.Help = n.C, []string{}
+		if w.signature(id, "").why == notSaid {
+			r.Help = []string{"where the header can be changed, write between the brackets what the function takes, or `void` for nothing"}
+		}
 	}
 }
 

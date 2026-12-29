@@ -1,0 +1,12 @@
+error[E1105]: `bare` cannot be compared with what the header `app.h` declares as `app_bare`
+  at fail/header_only_function_not_to_be_compared/main.cb:11:13
+   |
+11 | //cb:symbol app_bare
+   |             ^^^^^^^^ the header has this name too
+   |
+note: in the header `app_bare` is declared without its parameters
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: where the header can be changed, write between the brackets what the function takes, or `void` for nothing
+help: give `bare` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `bare` by the other one
+
+cb: found 1 error; run `cb explain E1105` to read more about it

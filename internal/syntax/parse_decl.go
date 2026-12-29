@@ -1892,10 +1892,10 @@ func (p *parser) mixedParameters(what string, bare int32, named int32) {
 	p.diags = append(p.diags, d)
 }
 
-// ExternDecl = "extern" "func" identifier Signature .
+// ExternDecl = "extern" "func" identifier Signature [ Block ] .
 //
-// A function of C. Its name is the symbol of the function, and it has no receiver and
-// no body. `extern blocking func`, which tells the scheduler that the call may block,
+// A function of C, whose name is its symbol, or with a body one that C calls. It has no
+// receiver. `extern blocking func`, which tells the scheduler that the call may block,
 // is read and reported as not supported yet.
 func (p *parser) externDecl() (int32, bool) {
 	word := p.tok()
@@ -1913,13 +1913,19 @@ func (p *parser) externDecl() (int32, bool) {
 	p.advance()
 	example := "extern func getpid() c.int"
 	if p.tok().Kind == LeftParen {
-		p.fail(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.BadExtern,
 			Message: "an `extern` function has no receiver",
 			Primary: diag.Label{Span: p.group(), Text: "a function of C is not a method of a type"},
 			Related: []diag.Label{{Span: word.Span, Text: "`extern` declares a function that is written in C"}},
 			Help:    []string{"declare the C function by its own name, as in `" + example + "`, and write the method as a function of comeback that calls it"},
-		})
+		}
+		if p.bodyAhead() {
+			d.Primary.Text = "C calls a function by its address, and has no value for a receiver"
+			d.Related[0].Text = "with `extern` and a body, this is a function that C calls"
+			d.Help = []string{"take the value as C passes it, through a pointer among the parameters, and call the method in the body"}
+		}
+		p.fail(d)
 		return 0, false
 	}
 	if tok := p.tok(); tok.Kind.IsKeyword() && p.peek().Kind == LeftParen {
@@ -1949,13 +1955,19 @@ func (p *parser) externDecl() (int32, bool) {
 	name := p.ident()
 	text := p.tree.Name(name)
 	if p.tok().Kind == LeftBracket {
-		p.fail(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.BadExtern,
 			Message: "`extern` function `" + text + "` has type parameters",
 			Primary: diag.Label{Span: p.group(), Text: "a function of C takes the types its declaration names"},
 			Related: []diag.Label{{Span: word.Span, Text: "`extern` declares a function that is written in C"}},
 			Help:    []string{"declare the C function with the types it has in C, and write the function with type parameters in comeback, around a call of it"},
-		})
+		}
+		if p.bodyAhead() {
+			d.Primary.Text = "C calls one function at one address, with the types that it passes"
+			d.Related[0].Text = "with `extern` and a body, this is a function that C calls"
+			d.Help = []string{"write one such function for each type that C passes, and have it call a function with type parameters"}
+		}
+		p.fail(d)
 		return 0, false
 	}
 	if p.tok().Kind != LeftParen {
@@ -1968,21 +1980,32 @@ func (p *parser) externDecl() (int32, bool) {
 	if !ok {
 		return 0, false
 	}
-	brace := p.tok()
-	if lineEnd(brace) && p.peek().Kind == LeftBrace {
-		brace = p.peek()
+	if p.tok().Kind != LeftBrace && !(lineEnd(p.tok()) && p.peek().Kind == LeftBrace) {
+		return p.add(Node{Kind: NodeFuncDecl, Flag: FlagExtern, Span: p.span(start), A: name, B: signature}), true
 	}
-	if brace.Kind == LeftBrace {
-		p.fail(diag.Diagnostic{
-			Code:    diag.BadExtern,
-			Message: "`extern` function `" + text + "` has a body",
-			Primary: diag.Label{Span: brace.Span, Text: "an `extern` function is written in C, so it has no body here"},
-			Related: []diag.Label{{Span: word.Span, Text: "declared `extern` here"}},
-			Help:    []string{"remove the body to declare the C function `" + text + "`, or remove `extern` to write the function in comeback"},
-		})
+	// With a body it is a function of comeback, which C calls.
+	if !p.openBrace(start, "a function body", "the signature", "declaration") {
 		return 0, false
 	}
-	return p.add(Node{Kind: NodeFuncDecl, Flag: FlagExtern, Span: p.span(start), A: name, B: signature}), true
+	outer := p.noResult
+	p.noResult = p.returnsNothing(signature)
+	body := p.block()
+	p.noResult = outer
+	return p.add(Node{Kind: NodeFuncDecl, Flag: FlagExtern, Span: p.span(start), A: name, B: signature, C: body}), true
+}
+
+// bodyAhead reports whether the line that is being read ends with the brace of a body, or with
+// a body as a whole.
+func (p *parser) bodyAhead() bool {
+	last := p.tok()
+	for i := 1; !lineEnd(last) && last.Kind != EOF; i++ {
+		next := p.peekAt(i)
+		if lineEnd(next) || next.Kind == EOF || p.file.LineOf(next.Span.Start) != p.file.LineOf(last.Span.Start) {
+			break
+		}
+		last = next
+	}
+	return last.Kind == LeftBrace || last.Kind == RightBrace
 }
 
 // symbolAbove reports whether the line above a declaration that starts at an offset is a
@@ -2172,7 +2195,7 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 		return
 	}
 	node := p.tree.Nodes[decl]
-	extern := node.Kind == NodeFuncDecl && node.Flag&FlagExtern != 0
+	extern := node.Kind == NodeFuncDecl && node.Flag&FlagExtern != 0 && node.C == 0
 	if name == "link" || name == "symbol" {
 		p.namesOfC(Directive{Span: span, Name: name, Decl: decl}, next, remove)
 		return

@@ -121,10 +121,10 @@ func stackGroup(on target.Target) Group {
 		g.Declares = append(g.Declares, "i32 @madvise(ptr, i64, i32)")
 		advice = "  %advised = call i32 @madvise(ptr %stack, i64 $size, i32 " + strconv.Itoa(m.advise) + ")\n"
 	}
-	before, after, begin := "  call void @cb.stack.listen()\n", "", stackListen
+	before, after, begin := "  call void @cb.stack.listen()\n", "", stackRegion+stackListen
 	if on.Watched {
 		// A sanitizer reports a fault itself.
-		before, begin = "", unheard
+		before, begin = "", stackRegion
 	} else {
 		g.Declares = append(g.Declares, "i32 @sigaltstack(ptr, ptr)", "i32 @sigaction(i32, ptr, ptr)", "i32 @raise(i32)")
 	}
@@ -135,7 +135,7 @@ func stackGroup(on target.Target) Group {
 		g.Declares = append(g.Declares, "void @__sanitizer_start_switch_fiber(ptr, ptr, i64)", "void @__sanitizer_finish_switch_fiber(ptr, ptr, ptr)")
 		before = "  store ptr %run, ptr @cb.stack.first\n  call void @__sanitizer_start_switch_fiber(ptr @cb.stack.fake, ptr %stack, i64 $size)\n"
 		after = "  %fake = load ptr, ptr @cb.stack.fake\n  call void @__sanitizer_finish_switch_fiber(ptr %fake, ptr null, ptr null)\n"
-		begin = unheard + watchedBegin
+		begin = stackRegion + watchedBegin
 		first = "@cb.stack.begin"
 	}
 	known, asks := knownStack, ""
@@ -291,19 +291,8 @@ $letthrough  %taken = sub i64 %last, %at
 // be made runs without. A library of C may have asked for the same signals before the program
 // starts, to report a crash: what it asked for is kept.
 const stackListen = `@cb.stack.signals = internal global i64 0
-@cb.stack.region.low = internal global i64 0
-@cb.stack.region.size = internal global i64 0
 @cb.stack.segv = internal global [$action x i8] zeroinitializer, align 8
 @cb.stack.bus = internal global [$action x i8] zeroinitializer, align 8
-
-; Says where the stacks lie, side by side, that the goroutines of the program may have.
-define internal void @cb.stack.region(ptr %low, i64 %size) {
-entry:
-  %at = ptrtoint ptr %low to i64
-  store atomic i64 %at, ptr @cb.stack.region.low monotonic, align 8
-  store atomic i64 %size, ptr @cb.stack.region.size monotonic, align 8
-  ret void
-}
 
 ; Has the system call the program at a fault of this thread on the stack whose usable bytes start at
 ; an address, or on none any more where the size is 0.
@@ -367,7 +356,7 @@ entry:
 $known  %place = getelementptr inbounds i8, ptr %about, i64 $addressat
   %at = load i64, ptr %place
   %from = load i64, ptr @cb.stack.from
-  %low = load i64, ptr @cb.stack.low
+  %low = load atomic i64, ptr @cb.stack.low monotonic, align 8
   %least = add i64 %low, $guard
   %after = icmp uge i64 %at, %from
   %before = icmp ult i64 %at, %least
@@ -432,13 +421,79 @@ asked:
   %known = or i1 %main, %thread
 `
 
-// unheard is for a program that is not called at a fault.
-const unheard = `define internal void @cb.stack.region(ptr %low, i64 %size) {
+// stackRegion keeps where the stacks of the goroutines are.
+const stackRegion = `@cb.stack.region.low = internal global i64 0
+@cb.stack.region.size = internal global i64 0
+
+; Says where the stacks lie, side by side, that the goroutines of the program may have.
+define internal void @cb.stack.region(ptr %low, i64 %size) {
 entry:
+  %at = ptrtoint ptr %low to i64
+  store atomic i64 %at, ptr @cb.stack.region.low monotonic, align 8
+  store atomic i64 %size, ptr @cb.stack.region.size monotonic, align 8
   ret void
 }
 
 `
+
+// calledGroup has what a function of the program does first that C has called.
+func calledGroup(on target.Target) Group {
+	others, more := "astray", ""
+	if on.Threads {
+		others = "others"
+		more = `others:
+  %region = load atomic i64, ptr @cb.stack.region.low monotonic, align 8
+  %extent = load atomic i64, ptr @cb.stack.region.size monotonic, align 8
+  %off = sub i64 %at, %region
+  %in = icmp ult i64 %off, %extent
+  br i1 %in, label %ours, label %astray
+`
+	}
+	return Group{
+		Name:     "called",
+		Routines: []string{"cb.called.here", "cb.called.astray"},
+		Needs:    []string{"stack", "c.write"},
+		Declares: []string{declExit, "ptr @llvm.frameaddress.p0(i32)", "i32 @usleep(i32)"},
+		Text: `; Whether the function that C has called runs on the stack of a goroutine. On any other the program
+; ends with a message.
+define internal void @cb.called.here(ptr %text, i64 %n) alwaysinline {
+entry:
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %fp to i64
+  %low = and i64 %at, -` + strconv.FormatInt(on.Stack, 10) + `
+  %main = load atomic i64, ptr @cb.stack.low monotonic, align 8
+  %first = icmp eq i64 %low, %main
+  br i1 %first, label %ours, label %` + others + `
+` + more + `astray:
+  call void @cb.called.astray(ptr %text, i64 %n)
+  unreachable
+ours:
+  ret void
+}
+
+; Ends the program where nothing of the package runtime can be called: the thread is not the program's. Where two
+; threads come here at once, one report is written, and the other thread leaves it the time for that.
+@cb.called.told = internal global i32 0
+
+define internal void @cb.called.astray(ptr %text, i64 %n) noinline cold noreturn {
+entry:
+  %told = atomicrmw xchg ptr @cb.called.told, i32 1 monotonic
+  %first = icmp eq i32 %told, 0
+  br i1 %first, label %tells, label %waits
+tells:
+  %written = call i64 @cb.c.write(i32 2, ptr %text, i64 %n)
+  br label %ends
+waits:
+  %slept = call i32 @usleep(i32 100000)
+  br label %ends
+ends:
+  call void @_exit(i32 2)
+  unreachable
+}
+`,
+		Unwatched: true,
+	}
+}
 
 // watchedBegin runs first on the stack of a program that is built with the address sanitizer.
 const watchedBegin = `@cb.stack.first = internal global ptr null

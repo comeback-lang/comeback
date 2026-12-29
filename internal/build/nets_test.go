@@ -134,6 +134,9 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"interface_call_lends_package_variable_method_names", diag.LentAndNamed},
 		{"interface_call_lends_package_variable_named_by_type_never_stored", diag.LentAndNamed},
 		{"package_variable_lent_to_function_that_calls_through_function_value", diag.LentAndNamed},
+		// A function of C calls every function of the program that C can know.
+		{"called_function_names_lent_variable", diag.LentAndNamed},
+		{"called_function_named_for_c_names_lent_variable", diag.LentAndNamed},
 		// What a deferred call is lent has to be there when the function returns.
 		{"deferred_call_uses_loop_borrow_and_slice_grows", diag.BorrowOutlives},
 		{"deferred_call_lent_part_of_temporary", diag.BorrowOutlives},

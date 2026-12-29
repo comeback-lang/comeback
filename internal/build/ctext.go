@@ -67,6 +67,9 @@ func blanked(text string) string {
 	return string(out)
 }
 
+// isNameByte reports whether a byte stands in a name of C, where clang takes `$` for a letter.
+func isNameByte(b byte) bool { return isWordByte(b) || b == '$' }
+
 // defines finds the definition of a name in the text of a C file, and reports whether it is `static`.
 // What stands in braces defines nothing for others, and a definition that a macro writes is not found.
 func defines(text string, name string) (at int, static bool, found bool) {
@@ -78,9 +81,9 @@ func defines(text string, name string) (at int, static bool, found bool) {
 	for i := 0; i < len(code); i++ {
 		outside := braces == 0 && round == 0
 		switch b := code[i]; {
-		case isWordByte(b):
+		case isNameByte(b):
 			end := i
-			for end < len(code) && isWordByte(code[end]) {
+			for end < len(code) && isNameByte(code[end]) {
 				end++
 			}
 			if outside {
@@ -127,6 +130,47 @@ func defines(text string, name string) (at int, static bool, found bool) {
 	return 0, false, false
 }
 
+// withBody returns the functions that a C file has a body for, where its includes are expanded.
+func withBody(text string) map[string]bool {
+	code := blanked(text)
+	out := map[string]bool{}
+	braces, round := 0, 0
+	last, name := "", "" // the last word, and the first one that a list of parameters stands behind
+	for i := 0; i < len(code); i++ {
+		switch b := code[i]; {
+		case isNameByte(b):
+			end := i
+			for end < len(code) && isNameByte(code[end]) {
+				end++
+			}
+			if braces == 0 && round == 0 {
+				last = code[i:end]
+			}
+			i = end - 1
+		case b == '(':
+			if braces == 0 && round == 0 && name == "" && !strings.HasPrefix(last, "__") {
+				name = last
+			}
+			round++
+		case b == ')':
+			round--
+		case b == '{':
+			if braces == 0 && name != "" {
+				out[name] = true
+			}
+			braces++
+		case b == '}' || b == ';' && round == 0:
+			if b == '}' {
+				braces--
+			}
+			if braces == 0 {
+				last, name = "", ""
+			}
+		}
+	}
+	return out
+}
+
 // calls finds the first place in the functions of a C file that names another function. A call that a
 // macro writes is not found.
 func calls(text string, name string) (at int, found bool) {
@@ -134,9 +178,9 @@ func calls(text string, name string) (at int, found bool) {
 	braces := 0
 	for i := 0; i < len(code); i++ {
 		switch b := code[i]; {
-		case isWordByte(b):
+		case isNameByte(b):
 			end := i
-			for end < len(code) && isWordByte(code[end]) {
+			for end < len(code) && isNameByte(code[end]) {
 				end++
 			}
 			if braces > 0 && code[i:end] == name {

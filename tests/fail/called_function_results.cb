@@ -1,0 +1,39 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type failed struct{}
+
+func (f failed) Error() string { return "failed" }
+
+extern func parse(n c.int) c.int ! failed {
+	if n < 0 {
+		return failed{}
+	}
+	return n
+}
+
+extern func split(n c.int) (c.int, c.int) {
+	return n / 10, n % 10
+}
+
+extern func name(n c.int) string {
+	return "one"
+}
+
+extern func find(n c.int) c.int? {
+	return none
+}
+
+extern func sizes(n c.int) []c.int {
+	return []c.int{n}
+}
+
+extern func shown(n unsafe.Pointer) *c.int {
+	return new(c.int)
+}
+
+func main() {}

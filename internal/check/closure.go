@@ -1319,7 +1319,7 @@ func (c *checker) funcValue(x *operand) {
 		c.unsafeValue(x.node, fi)
 		sig = types.Invalid
 	}
-	if c.info.Funcs[fi].Extern {
+	if c.info.Funcs[fi].Extern || c.info.Funcs[fi].Called {
 		c.externValue(x, fi)
 		return
 	}

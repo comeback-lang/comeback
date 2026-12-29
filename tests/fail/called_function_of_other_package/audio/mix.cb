@@ -1,0 +1,9 @@
+package audio
+
+import "c"
+
+extern func mix_run() c.int
+
+func Run() c.int {
+	unsafe { return mix_run() }
+}

@@ -13,18 +13,22 @@ type Name struct {
 	Written string
 	C       string // `struct stat`, `select`
 	Tag     bool
+	Given   bool // a function of the program has it for C: what the header says of it is compared, and not taken
 }
 
 // The forms in which the asking file asks for a name, each on a line of its own. A name can be asked for
 // only in the forms that fit what it is, so clang says what it is by the lines that it refuses: a type
 // goes with the last form alone, a function and a variable with the first, a constant with the second and the
-// third.
+// third. A name that is given is asked for in the form asGiven alone, on the line of asNumber, behind one that takes a
+// macro of that name away.
 const (
 	asPlace  = iota // __auto_type cb_asks_a1 = &(N);
 	asNumber        // enum { cb_asks_e1 = (N) } cb_asks_v1;
 	asValue         // __auto_type cb_asks_q1 = (N);
 	asType          // N *cb_asks_y1;
 	forms
+
+	asGiven = asNumber
 )
 
 // ours begins each name that cb declares behind a header.
@@ -123,9 +127,12 @@ func Ask(include string, names []Name, placed []string, refused map[int]bool) st
 				// The header may have a macro of the same name, which `struct` in front of it does not keep away.
 				_, tag, _ := strings.Cut(n.C, " ")
 				line = "#undef " + tag
+			case n.Given && form == asPlace:
+				line = "#undef " + n.C
+			case n.Given && form != asGiven:
 			case form == asType:
 				line = n.C + " *" + ours + "y" + number + ";"
-			case form == asPlace:
+			case form == asPlace || n.Given:
 				line = "__auto_type " + ours + "a" + number + " = &(" + n.C + ");"
 			case form == asNumber:
 				line = "enum { " + ours + "e" + number + " = (" + n.C + ") } " + ours + "v" + number + ";"
@@ -356,8 +363,8 @@ func isNoLetter(r rune) bool {
 	return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
-// spelled returns a name of C as a program writes it.
-func spelled(name string) string {
+// Writable returns a name of C as a program writes it.
+func Writable(name string) string {
 	if isKeyword(name) {
 		return name + "_"
 	}
@@ -365,8 +372,9 @@ func spelled(name string) string {
 }
 
 // Named returns the names of C that a program means with the names that it writes behind the one of the
-// header. The tags come last: a macro with the name of one is taken away where it is asked for.
-func Named(written []string, s Scan) []Name {
+// header, and those that it gives to functions of its own, which are written as C has them. The tags come last: a macro
+// with the name of one is taken away where it is asked for.
+func Named(written []string, given []string, s Scan) []Name {
 	names := []Name{}
 	for _, w := range written {
 		n := Name{Written: w, C: w}
@@ -395,10 +403,15 @@ func Named(written []string, s Scan) []Name {
 		}
 		names = append(names, n)
 	}
+	for _, name := range given {
+		if name != "_" && !asked[Writable(name)] {
+			names = append(names, Name{Written: Writable(name), C: name, Given: true})
+		}
+	}
 	sorted := []Name{}
-	for _, tags := range []bool{false, true} {
+	for _, last := range []bool{false, true} {
 		for _, n := range names {
-			if n.Tag == tags {
+			if (n.Tag || n.Given) == last {
 				sorted = append(sorted, n)
 			}
 		}

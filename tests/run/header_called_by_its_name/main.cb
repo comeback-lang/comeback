@@ -1,0 +1,41 @@
+package main
+
+// A function of the program has a name for C by `//cb:symbol`: the C files of its package call it as
+// one of their own, and a header that declares it is held to what the program defines. Another
+// package has one that is called the same in comeback, and C knows it by its address alone.
+
+import (
+	"c"
+	"unsafe"
+
+	"example.com/app/count"
+	h "shapes.h"
+)
+
+//cb:symbol app_area
+extern func area(s h.shape) c.double {
+	return s.width * s.height
+}
+
+//cb:symbol app_wants
+extern func wants(at h.level, part c.uchar) bool {
+	return at == h.HIGH && part > 150
+}
+
+//cb:symbol app_note
+extern func note(text unsafe.Ptr[c.char], n c.int) {
+	unsafe { println(c.String(text) or { "nothing" }, n) }
+}
+
+extern func each(n c.int) c.int {
+	return n + 1
+}
+
+func main() {
+	unsafe {
+		println(int(h.shapes_run()))
+		println(int(count.Times(3, each)))
+	}
+	println(int(count.Own(3)))
+	println(float64(area(h.shape{width: 2, height: 5})), wants(h.LOW, 200))
+}

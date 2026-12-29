@@ -1,0 +1,14 @@
+// Package lib takes a struct from a header that has names of the program as well.
+package lib
+
+import (
+	"c"
+
+	h "app.h"
+)
+
+// Room returns how much a page has room for.
+func Room(lines c.int, width c.int) c.int {
+	page := h.struct_page{lines: lines, width: width}
+	return page.lines * page.width
+}

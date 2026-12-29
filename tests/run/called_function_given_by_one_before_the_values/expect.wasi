@@ -1,0 +1,2 @@
+fatal error: a function of C called `main.add` before the package variables that it uses have their values
+note: the `init` functions of a package run once its variables have their values, and `main` runs last of all: the call belongs into one of these

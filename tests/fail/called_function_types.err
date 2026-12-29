@@ -1,0 +1,83 @@
+error[E1102]: a parameter of the `extern` function `named` cannot have the type `string`
+  at fail/called_function_types.cb:21:24
+   |
+21 | extern func named(name string, sizes []int32, n int) c.int {
+   |                        ^^^^^^ a string of comeback is bytes with a length, and C passes the address of bytes up to one that is 0
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.char]`: `c.String(p)` copies the text up to its zero byte, and returns a `string?`, which is none where the pointer is null
+
+error[E1102]: a parameter of the `extern` function `named` cannot have the type `[]int32`
+  at fail/called_function_types.cb:21:38
+   |
+21 | extern func named(name string, sizes []int32, n int) c.int {
+   |                                      ^^^^^^^ a slice is a pointer, a length and a capacity, and C has no such value
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare the two parameters that C has for it, `unsafe.Ptr[int32]` and `c.size_t`, and read the values through `unsafe.Slice(p, int(n))`
+
+error[E1102]: a parameter of the `extern` function `named` cannot have the type `int`
+  at fail/called_function_types.cb:21:49
+   |
+21 | extern func named(name string, sizes []int32, n int) c.int {
+   |                                                 ^^^ `int` has 64 bits in comeback, and `int` has 32 in C
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: write `c.int` where the C declaration says `int`, `c.size_t` where it says `size_t`, and `int64` where it says `int64_t`
+
+error[E1102]: a parameter of the `extern` function `kept` cannot have the type `entry`
+  at fail/called_function_types.cb:25:20
+   |
+25 | extern func kept(e entry, h sink handle, rows [4]c.int, found c.int?) c.int {
+   |                    ^^^^^ C has no type for its field `name`, which is of type `string`
+   |
+note: C passes a struct by value to a function, and reads one from it, where it has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where C passes the address of such a value, declare `unsafe.Ptr[entry]`, and use the value as `*p` in an `unsafe` block
+
+error[E1102]: a parameter of the `extern` function `kept` cannot have the type `handle`
+  at fail/called_function_types.cb:25:34
+   |
+25 | extern func kept(e entry, h sink handle, rows [4]c.int, found c.int?) c.int {
+   |                                  ^^^^^^ a value of this type has one owner, and C passes a copy
+   |
+note: a value of a type with a cleanup method is never copied, and the method runs where its owner dies; C knows nothing of either
+help: declare a struct with the same fields and without the method for what C passes, and where the function takes the value over, make the `handle` from it in the body
+help: where C passes the address of such a value, declare `unsafe.Ptr[handle]`, and use the value as `*p` in an `unsafe` block
+
+error[E1102]: a parameter of the `extern` function `kept` cannot have the type `[4]c.int`
+  at fail/called_function_types.cb:25:47
+   |
+25 | extern func kept(e entry, h sink handle, rows [4]c.int, found c.int?) c.int {
+   |                                               ^^^^^^^^ C passes an array as a pointer to its first element
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.int]`, and read the values through `unsafe.Slice(p, n)`
+
+error[E1102]: a parameter of the `extern` function `kept` cannot have the type `c.int?`
+  at fail/called_function_types.cb:25:63
+   |
+25 | extern func kept(e entry, h sink handle, rows [4]c.int, found c.int?) c.int {
+   |                                                               ^^^^^^ C has no value that may be absent or hold an error
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare the type that C passes there, which says so with a value of its own, such as -1 or a null pointer, and check it in the body
+
+error[E1102]: a parameter of the `extern` function `told` cannot have the type `chan c.int`
+  at fail/called_function_types.cb:29:23
+   |
+29 | extern func told(news chan c.int, state map[string]int) {}
+   |                       ^^^^^^^^^^ a channel is kept by the runtime of comeback, and C cannot send or receive on it
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: C hands a pointer of the program on to the functions that it calls, often one named `data` or `user`: declare that as an `unsafe.Pointer`, and find the value behind it
+
+error[E1102]: a parameter of the `extern` function `told` cannot have the type `map[string]int`
+  at fail/called_function_types.cb:29:41
+   |
+29 | extern func told(news chan c.int, state map[string]int) {}
+   |                                         ^^^^^^^^^^^^^^ a map is a table that only comeback can read
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: C hands a pointer of the program on to the functions that it calls, often one named `data` or `user`: declare that as an `unsafe.Pointer`, and find the value behind it
+
+cb: found 9 errors; run `cb explain E1102` to read more about the first

@@ -1,0 +1,14 @@
+error[E1118]: `app_level` is defined twice, by the program and in the C file `fail/called_function_defined_in_c_too/app.c`
+  at fail/called_function_defined_in_c_too/app.c:1:5
+  |
+1 | int app_level(int level) {
+  |     ^^^^^^^^^ defined here
+  at fail/called_function_defined_in_c_too/main.cb:8:1
+  |
+8 | extern func level(n c.int) c.int {
+  | ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ and this function has the name for C
+  |
+note: a symbol is one function for the linker, whatever the language it is written in
+help: take one of the two out, or give it another name
+
+cb: found 1 error; run `cb explain E1118` to read more about it

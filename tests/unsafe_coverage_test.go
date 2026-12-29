@@ -224,9 +224,9 @@ var unsafeRules = []rule{
 	},
 	{
 		section: cFunctions,
-		rule:    "Decision 16: `extern func` declares a C function at package level, with no body, no receiver and no type parameters; `extern blocking func` waits for a later step of milestone 11",
+		rule:    "Decision 16: `extern func` declares a C function at package level, without a receiver and type parameters; `extern blocking func` waits for a later step of milestone 11",
 		runs:    []use{{"extern_calls", "extern func abs(n c.int) c.int"}, {"extern_calls", "extern func free(p sink unsafe.Pointer)"}},
-		fails:   []string{"extern_function_with_body", "extern_function_with_receiver", "extern_blocking_function", "extern_named_as_keyword", "extern_parameter_named_twice"},
+		fails:   []string{"extern_function_with_receiver", "extern_blocking_function", "extern_named_as_keyword", "extern_parameter_named_twice"},
 	},
 	{
 		section: cFunctions,
@@ -263,6 +263,30 @@ var unsafeRules = []rule{
 		rule:    "A call through a `c.Func`, and a conversion that says of an address which function of C lies there, stand in an `unsafe` block",
 		runs:    []use{{"c_func", "println(int(pick(true)(c.int(say(-5)))))"}, {"c_func", "defer f(p)"}, {"c_func", "defer s(-13)"}, {"c_func", "n := go f(-11)"}, {"c_func", "h := c.Func[func(unsafe.Pointer)](g)"}},
 		fails:   []string{"c_func_called_outside_block", "c_func_converted_outside_block", "c_func_deferred_and_moved"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Milestone 11: `extern func` with a body is a function that C calls. Its name is a value of a `c.Func`, and the program calls it as any other function, without a block. Its signature holds what a signature of C may name: no modes, no `...`, no `!` and one result or none",
+		runs:    []use{{"called_by_the_c_library", "sort(&xs, downwards)"}, {"called_by_the_c_library", "return upwards(b, a)"}, {"called_by_the_c_library", "qsort(unsafe.Addr(&x[0]), 3, 4, upwards)"}, {"called_with_structs", "extern func grown(b Big, s Small, by c.int) Big {"}, {"header_called_with_what_c_hands_on", "into := unsafe.Ptr[found](data)"}},
+		fails:   []string{"called_function_mode", "called_function_takes_dots", "called_function_results", "called_function_types", "called_function_with_receiver", "called_function_of_literal"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Milestone 11: `//cb:symbol` gives a function that C calls a name for the C files of its package. One name belongs to one function, no name is one of the system, and what a header or a C file says of the function is held to what the program defines",
+		runs:    []use{{"header_declares_what_another_package_has", "app \"lib/app.h\""}, {"header_called_by_its_name", "//cb:symbol app_wants"}, {"header_with_names_that_are_taken", "//cb:symbol range"}, {"header_called_by_its_name", "extern func each(n c.int) c.int {"}, {"header_called_by_its_name", "println(int(count.Times(3, each)))"}, {"called_with_structs", "//cb:symbol scaled"}},
+		fails:   []string{"called_function_without_a_name_for_c", "header_differs_from_a_function_of_another_file", "header_differs_from_a_function_of_another_package", "header_names_function_of_the_package_above", "called_function_named_as_the_system", "called_function_name_given_twice", "called_function_declared_too", "called_function_defined_in_c_too", "called_function_of_other_package", "header_called_function_differs", "header_functions_not_to_be_compared", "header_only_function_not_to_be_compared", "called_function_differs_from_c_file"},
+	},
+	{
+		section:  cFunctions,
+		rule:     "Milestone 11: no panic leaves a function that C calls: the function recovers it, or the program ends (R21). C finds its thread, what it keeps for the thread, and the number of its last error as they were, also where the function waited",
+		runs:     []use{{"called_function_ends_by_panic", "return xs[int(n)]"}, {"called_function_recovers", "r = -10"}, {"go_called_functions_wait_for_each_other", "p.to <- (<-p.from or { -1 }) + 1"}, {"go_called_function_and_its_pins", "runtime.Unpin()"}, {"header_called_with_what_c_hands_on", "_ = close(-1)"}},
+		onlyRuns: "a panic is met when the program runs",
+	},
+	{
+		section: cFunctions,
+		rule:    "Milestone 11: a function of C calls whatever C can know: a package variable that such a function names is not lent for writing to a function that calls C, and one that has no value yet ends the program where C calls the function",
+		runs:    []use{{"called_function_runs_a_value", "weighed = Sum(3, func(n int) int { return weights[n] })"}, {"called_function_runs_a_value", "return c.int(v.each(int(n)))"}, {"called_function_once_the_values_are_there", "seen += ask(3)"}, {"called_function_before_the_values", "var early = ask(5)"}, {"called_function_before_the_values", "var late = ask(200)"}},
+		fails:   []string{"called_function_names_lent_variable", "called_function_named_for_c_names_lent_variable"},
 	},
 	{
 		section: cFunctions,

@@ -1,0 +1,43 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+//cb:symbol malloc
+extern func room(n c.size_t) unsafe.Pointer {
+	return unsafe.Null
+}
+
+//cb:symbol write
+extern func count(file c.int, text unsafe.Pointer, n c.size_t) c.ssize_t {
+	return c.ssize_t(n)
+}
+
+//cb:symbol pthread_cond_wait
+extern func waits(a unsafe.Pointer, b unsafe.Pointer) c.int {
+	return 0
+}
+
+//cb:symbol __divti3
+extern func divide(a c.int) c.int {
+	return a / 2
+}
+
+//cb:symbol puts
+extern func says(text unsafe.Ptr[c.char]) c.int {
+	return 0
+}
+
+//cb:symbol cb_called_1
+extern func first() {}
+
+//cb:symbol main
+extern func start() c.int {
+	return 0
+}
+
+func main() {
+	first()
+}

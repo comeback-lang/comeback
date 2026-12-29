@@ -415,7 +415,14 @@ func (e *emitter) assign(s mir.Stmt) {
 	case mir.RvExtern:
 		e.extern(s)
 	case mir.RvCode:
-		if number, is := e.onlyInC[s.Func]; is {
+		number, is := e.onlyInC[s.Func]
+		if e.p.Funcs[s.Func].Called {
+			if number, is = e.calledInC[s.Func]; !is {
+				set(e.atBorder(s.Func))
+				return
+			}
+		}
+		if is {
 			set(e.def("call ptr " + e.declaredInC("ptr", "cb_address_", number, []string{}) + "()"))
 			return
 		}

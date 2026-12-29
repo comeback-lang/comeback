@@ -20,7 +20,7 @@ const testsDir = path.resolve(__dirname, '../../../../tests');
 const libraries = new Set(['not_main_package.cb']);
 // What clang, the linker, or a look at what clang made of a C file finds: cb check runs none of
 // them, and accepts the package (tests/check_test.go lists the same).
-const foundByClang = new Set(['E0308', 'E0309', 'E1115', 'E1116', 'E1117', 'E1118']);
+const foundByClang = new Set(['E0308', 'E0309', 'E0312', 'E1115', 'E1116', 'E1117', 'E1118']);
 // What a header of C reads is found where the program imports it, by cb check as well.
 const foundInHeader = new Set(['E1116']);
 const cb = process.env.CB_BIN ? path.resolve(process.env.CB_BIN) : '';

@@ -1,0 +1,14 @@
+package main
+
+// The header means the function of a library, and a package that knows nothing of it has the name as well.
+
+import (
+	"example.com/app/size"
+
+	lib "lib.h"
+)
+
+func main() {
+	unsafe { println(lib.lib_bound(1000)) }
+	println(size.Of(1))
+}

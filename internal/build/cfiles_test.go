@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 )
 
@@ -240,33 +241,33 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 	whole := strings.Repeat("i", 36) + "____" // each byte of a `%struct.big`
 	symbols := []cSymbol{
 		{name: "counter"}, {name: "tentative", weak: true},
-		{"second", "(i32) -> i32", "", true}, {"third", "(i32) -> i32", "", false},
-		{"fourth", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false},
-		{"chosen", unknownForm, "", false}, {name: "part"}, {name: "renamed"}, {name: "größe", weak: true},
-		{"t1", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false},
-		{"t2", "(i8 zeroext, float, double) -> i8 zeroext", "", false},
-		{"t4", "()", "", true},
-		{"t7", "(double, double) -> {double, double}", "", false},
-		{"t8", "(ptr sret(40 align 8:" + whole + "), ptr byval(40 align 8:" + whole + "), i32)", "", false},
-		{"t9", "(i32, ...) -> i32", "", false},
-		{"a name, (odd)", "(<2 x float>, {i64, i64}) -> <2 x float>", "", false},
-		{"write", "(i32, ptr, i64) -> i64", "", false},
-		{"calloc", "(i64, i64) -> ptr", "", false},
-		{"@", "(i64) -> ptr", "", false},
-		{"t10", "(i32) -> i32", "win64cc", false},
-		{"t11", "(ptr, i32) -> i32", "cc 10, swiftself, inreg", false},
-		{"t12", "(<4 x i32>) -> <4 x i32>", "aarch64_vector_pcs", false},
+		{"second", "(i32) -> i32", "", true, false}, {"third", "(i32) -> i32", "", false, false},
+		{"fourth", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false, false},
+		{"chosen", unknownForm, "", false, false}, {name: "part"}, {name: "renamed"}, {name: "größe", weak: true},
+		{"t1", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false, false},
+		{"t2", "(i8 zeroext, float, double) -> i8 zeroext", "", false, false},
+		{"t4", "()", "", true, false},
+		{"t7", "(double, double) -> {double, double}", "", false, false},
+		{"t8", "(ptr sret(40 align 8:" + whole + "), ptr byval(40 align 8:" + whole + "), i32)", "", false, false},
+		{"t9", "(i32, ...) -> i32", "", false, false},
+		{"a name, (odd)", "(<2 x float>, {i64, i64}) -> <2 x float>", "", false, false},
+		{"write", "(i32, ptr, i64) -> i64", "", false, false},
+		{"calloc", "(i64, i64) -> ptr", "", false, false},
+		{"@", "(i64) -> ptr", "", false, false},
+		{"t10", "(i32) -> i32", "win64cc", false, false},
+		{"t11", "(ptr, i32) -> i32", "cc 10, swiftself, inreg", false, false},
+		{"t12", "(<4 x i32>) -> <4 x i32>", "aarch64_vector_pcs", false, false},
 	}
 	if !reflect.DeepEqual(read.symbols, symbols) {
 		t.Errorf("symbols:\n got %+v\nwant %+v", read.symbols, symbols)
 	}
-	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"inlined", "(i32) -> i32", "", false}, {"printf", "(ptr, ...) -> i32", "", false}}; !reflect.DeepEqual(read.uses, uses) {
+	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"inlined", "(i32) -> i32", "", false, true}, {"printf", "(ptr, ...) -> i32", "", false, false}}; !reflect.DeepEqual(read.uses, uses) {
 		t.Errorf("uses:\n got %+v\nwant %+v", read.uses, uses)
 	}
 	if read.assembly || read.options {
 		t.Errorf("got assembly=%v and options=%v where the IR has none", read.assembly, read.options)
 	}
-	taken, written, calls := []string{"abs", "errno"}, []string{"rint"}, []cSymbol{{"div", "(i32, i32) -> i64", "", false}}
+	taken, written, calls := []string{"abs", "errno"}, []string{"rint"}, []cSymbol{{"div", "(i32, i32) -> i64", "", false, false}}
 	if got, names, more, called := unlisted(listed(symbols, taken, written, calls)); !reflect.DeepEqual(got, symbols) || !reflect.DeepEqual(names, taken) || !reflect.DeepEqual(more, written) || !reflect.DeepEqual(called, calls) {
 		t.Errorf("written and read again: got %+v, %q, %q and %+v", got, names, more, called)
 	}
@@ -329,12 +330,12 @@ func TestNameInC(t *testing.T) {
 // of C may have: the ones of GMP start with two underscores as well.
 func TestOfCompiler(t *testing.T) {
 	for _, name := range []string{"__udivti3", "__muloti4", "__aarch64_ldadd8_relax", "__atomic_load_16", "__extendhfsf2", "__truncdfbf2", "__fixdfti", "__floatuntidf", "__popcountdi2", "__muldc3", "__powidf2", "__cpu_model", "__clear_cache", "__unordtf2", "__fixunssfdi", "__ashlti3", "__udivmoddi4", "__addvsi3", "__negdi2", "__bswapsi2", "__absvdi2", "__getf2"} {
-		if !ofCompiler(name) {
+		if !rtir.OfCompiler(name) {
 			t.Errorf("%s belongs to the compiler", name)
 		}
 	}
 	for _, name := range []string{"__gmpz_set_si", "__gmp_printf", "__gmpn_add_n", "udivti3", "__db_env", "__own", "__exit", "__notify", "__gettc", "__nextdi", "__getsc", "__subdi", "__fixdi", "__powersf2"} {
-		if ofCompiler(name) {
+		if rtir.OfCompiler(name) {
 			t.Errorf("%s does not belong to the compiler", name)
 		}
 	}

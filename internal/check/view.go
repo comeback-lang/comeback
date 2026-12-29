@@ -822,7 +822,7 @@ func (c *checker) clausesKnown() {
 	T := &c.info.Types
 	for fi := range c.info.Funcs {
 		f := c.info.Funcs[fi]
-		if f.Extern || f.Lit || f.Decl == 0 || f.Waits != 0 || f.Sig == types.Invalid || !c.sound(int32(fi)) {
+		if f.Extern || f.Called || f.Lit || f.Decl == 0 || f.Waits != 0 || f.Sig == types.Invalid || !c.sound(int32(fi)) {
 			continue
 		}
 		sig := c.tree.Node(c.tree.Node(f.Decl).B)

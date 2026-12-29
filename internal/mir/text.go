@@ -132,6 +132,12 @@ func FuncText(p Program, f Func) string {
 	if f.Extern != "" {
 		b.WriteString("extern ")
 	}
+	if f.Called {
+		b.WriteString("called ")
+	}
+	if f.Symbol != "" {
+		b.WriteString("as " + f.Symbol + " ")
+	}
 	if f.Carrier {
 		b.WriteString("carrier ")
 	}

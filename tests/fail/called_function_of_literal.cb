@@ -1,0 +1,9 @@
+package main
+
+import "c"
+
+func main() {
+	twice := func(n c.int) c.int { return 2 * n }
+	f := c.Func[func(c.int) c.int](twice)
+	unsafe { println(f(1)) }
+}

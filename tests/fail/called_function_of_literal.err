@@ -1,0 +1,10 @@
+error[E0408]: `twice`, which is of type `func(c.int) c.int`, cannot be converted to `c.Func[func(c.int) c.int]`
+  at fail/called_function_of_literal.cb:7:7
+  |
+7 |     f := c.Func[func(c.int) c.int](twice)
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `func(c.int) c.int` to `c.Func[func(c.int) c.int]`
+  |
+note: a function value of comeback holds what it captured beside its code, and is called in comeback's own way: C could not call it
+help: give it a function that is declared with `extern func`, by its name
+
+cb: found 1 error; run `cb explain E0408` to read more about it

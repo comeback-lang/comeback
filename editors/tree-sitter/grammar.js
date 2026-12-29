@@ -290,15 +290,16 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // ExternDecl = "extern" "func" identifier Signature .
-    // A function of C: it has no receiver and no body. comeback's extern blocking, which
-    // tells the scheduler that the call may block, is read too.
+    // ExternDecl = "extern" "func" identifier Signature [ Block ] .
+    // A function of C, or with a body one that C calls: it has no receiver. comeback's extern
+    // blocking, which tells the scheduler that the call may block, is read too.
     extern_declaration: $ => seq(
       'extern',
       optional('blocking'),
       'func',
       field('name', name($)),
       ...signature($),
+      optional(field('body', $.block)),
     ),
 
     // Receiver = "(" [ identifier [ Mode ] ] Type ")" .

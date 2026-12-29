@@ -1,0 +1,37 @@
+error[E1103]: a parameter of `count`, which C calls, cannot be `inout`
+  at fail/called_function_mode.cb:10:21
+   |
+10 | extern func count(n inout c.int) {
+   |                     ^^^^^^ C hands over a copy of every argument
+   |
+note: C has no argument that a function writes back: where it wants something changed, it hands over the address
+help: remove `inout`
+   |
+10 | extern func count(n inout c.int) {
+   |                     -----
+
+error[E1103]: a parameter of `forget`, which C calls, cannot be `sink`
+  at fail/called_function_mode.cb:14:22
+   |
+14 | extern func forget(p sink unsafe.Pointer, last sink c.int) {}
+   |                      ^^^^^ C hands over a copy of every argument
+   |
+note: a number or a pointer has nothing that ends with its owner, so the function has nothing to take over
+help: remove `sink`
+   |
+14 | extern func forget(p sink unsafe.Pointer, last sink c.int) {}
+   |                      ----
+
+error[E1103]: a parameter of `forget`, which C calls, cannot be `sink`
+  at fail/called_function_mode.cb:14:48
+   |
+14 | extern func forget(p sink unsafe.Pointer, last sink c.int) {}
+   |                                                ^^^^^ C hands over a copy of every argument
+   |
+note: a number or a pointer has nothing that ends with its owner, so the function has nothing to take over
+help: remove `sink`
+   |
+14 | extern func forget(p sink unsafe.Pointer, last sink c.int) {}
+   |                                                ----
+
+cb: found 3 errors; run `cb explain E1103` to read more about the first

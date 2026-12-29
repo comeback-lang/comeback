@@ -1,0 +1,54 @@
+error[E1104]: the `extern` function `parse` cannot fail with `!`
+  at fail/called_function_results.cb:12:36
+   |
+12 | extern func parse(n c.int) c.int ! failed {
+   |                                    ^^^^^^ a function of C returns one value, and no error beside it
+   |
+note: C learns of a failure from the value that a function returns to it, and has nothing that would take an error
+help: return what the caller in C takes for a failure, often a number that is not 0, and leave the error where the program finds it once C returns: behind the pointer that C hands on, say
+
+error[E1104]: the `extern` function `split` returns 2 values
+  at fail/called_function_results.cb:19:29
+   |
+19 | extern func split(n c.int) (c.int, c.int) {
+   |                             ^^^^^^^^^^^^ a function of C returns one value, or none
+   |
+help: where C asks for more than one value, it passes pointers for the others: declare those as parameters of a raw pointer type, and write the values there
+
+error[E1102]: the result of the `extern` function `name` cannot have the type `string`
+  at fail/called_function_results.cb:23:27
+   |
+23 | extern func name(n c.int) string {
+   |                           ^^^^^^ a string of comeback is bytes with a length, and C reads the address of bytes up to one that is 0
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.char]`, and return `text.Ptr()` of a `c.Text` that lives on when the function has ended: one in a package variable, say, or behind a pointer that C passes
+
+error[E1102]: the result of the `extern` function `find` cannot have the type `c.int?`
+  at fail/called_function_results.cb:27:27
+   |
+27 | extern func find(n c.int) c.int? {
+   |                           ^^^^^^ C has no value that may be absent or hold an error
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare the type that C reads there, which says so with a value of its own, such as -1 or a null pointer, and return that
+
+error[E1102]: the result of the `extern` function `sizes` cannot have the type `[]c.int`
+  at fail/called_function_results.cb:31:28
+   |
+31 | extern func sizes(n c.int) []c.int {
+   |                            ^^^^^^^ a slice is a pointer, a length and a capacity, and C has no such value
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.int]`, and return `unsafe.SliceData(&xs)` of a slice that lives on when the function has ended: one in a package variable, say, or behind a pointer that C passes
+
+error[E1102]: the result of the `extern` function `shown` cannot have the type `*c.int`
+  at fail/called_function_results.cb:35:37
+   |
+35 | extern func shown(n unsafe.Pointer) *c.int {
+   |                                     ^^^^^^ an owning pointer frees what it owns when it dies, and C knows nothing of that
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: where C reads the address of such a value, declare `unsafe.Ptr[c.int]`, and return that of a value that lives on when the function has ended: one in a package variable, say, or behind a pointer that C passes
+
+cb: found 6 errors; run `cb explain E1104` to read more about the first

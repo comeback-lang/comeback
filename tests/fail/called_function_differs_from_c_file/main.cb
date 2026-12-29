@@ -1,0 +1,23 @@
+package main
+
+import "c"
+
+type point struct {
+	x, y c.double
+}
+
+extern func app_run() c.int
+
+//cb:symbol app_level
+extern func level(n c.long) c.int {
+	return c.int(n)
+}
+
+//cb:symbol app_turn
+extern func turn(p point) point {
+	return point{x: p.y, y: p.x}
+}
+
+func main() {
+	unsafe { println(app_run()) }
+}

@@ -1,0 +1,2 @@
+panic: odd
+  at main.cb:21:3, in main.half

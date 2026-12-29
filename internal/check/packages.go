@@ -28,7 +28,8 @@ type Package struct {
 	// and else empty. Of says what else the header has.
 	Header string
 	Of     header.Made
-	Beside int32 // 1 and the number of the package in whose folder the header lies, or 0
+	Given  []string // the names in it that the program does not take from it, and gives functions of its own for C
+	Beside int32    // 1 and the number of the package in whose folder the header lies, or 0
 }
 
 // Import is one import of a file: At is the offset where its path is written, and
@@ -444,6 +445,9 @@ func (c *checker) unusedImports() {
 			continue
 		}
 		p := c.info.Packages[o.Imported]
+		if p.Header != "" && c.namedByHeader(o.Pkg, o.Imported) {
+			continue // the import says that the header means the function of this package
+		}
 		s := c.tree.Node(spec)
 		d := diag.Diagnostic{
 			Code:    diag.UnusedImport,

@@ -38,7 +38,7 @@ func Groups(on target.Target) []Group {
 	if on.WASI {
 		groups = append(groups, aloneGroup())
 	} else {
-		groups = append(groups, routineGroup(on), goGroup(on))
+		groups = append(groups, routineGroup(on), goGroup(on), calledGroup(on))
 	}
 	return groups
 }

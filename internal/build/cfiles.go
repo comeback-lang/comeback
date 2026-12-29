@@ -36,7 +36,7 @@ type cObject struct {
 	taken   []string  // the names that the file uses and that a header of the system declares
 	written []string  // the names that clang has it use, and that the file does not name
 	asks    []string  // every name that the object asks of others
-	calls   []cSymbol // the functions of others that it calls, where cb wrote the file
+	calls   []cSymbol // the functions of others that it calls
 }
 
 // takenAway has the environment variables that would have clang read or write files that no one named
@@ -239,16 +239,17 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		uses = append(uses, byAssembly...)
 		object.symbols, object.taken = joinedSymbols(read, own), takenFrom(program, text, from, uses)
 		object.written, object.asks = byClang, own.asks
-		if f.Text != "" {
-			for _, s := range read.uses {
-				if s.form != "" && !strings.HasPrefix(s.name, "llvm.") {
-					object.calls = append(object.calls, s)
-				}
+		bodies := withBody(text)
+		for _, s := range read.uses {
+			// clang says so of a body that is `inline` where it optimizes, and else leaves it out.
+			s.copied = s.copied || s.form != "" && bodies[s.name]
+			if !strings.HasPrefix(s.name, "llvm.") {
+				object.calls = append(object.calls, s)
 			}
-			if strings.Contains(f.Text, formOf) {
-				if wrong := files.describe(opts, clang, flags, program, base, renamings, object.calls); len(wrong) > 0 {
-					return []cObject{}, files.file, wrong
-				}
+		}
+		if strings.Contains(f.Text, formOf) {
+			if wrong := files.describe(opts, clang, flags, program, base, renamings, object.calls); len(wrong) > 0 {
+				return []cObject{}, files.file, wrong
 			}
 		}
 		// Assembly may take in a file, which cb cannot see: `.incbin`, and macros that put the word together.
@@ -308,7 +309,7 @@ func (p *pages) expand(opts Options, clang toolchain.Clang, flags []string, prog
 // and its macros expanded. The number at the start is that of the way in which its names are written with
 // it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C 16 ", identity, args, text))
+	return sha256.Sum(objectText("C 18 ", identity, args, text))
 }
 
 // onlyMark is what the key of a file has besides its text where what its headers define is only looked at.

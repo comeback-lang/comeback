@@ -1,0 +1,31 @@
+package main
+
+import (
+	"c"
+
+	h "app.h"
+)
+
+//cb:symbol app_bare
+extern func bare(n c.int) c.int {
+	return n
+}
+
+//cb:symbol app_turned
+extern func turned(z float64) float64 {
+	return -z
+}
+
+//cb:symbol app_level
+extern func level() c.int {
+	return 3
+}
+
+//cb:symbol app_past
+extern func past(n c.long) c.int {
+	return c.int(n)
+}
+
+func main() {
+	unsafe { println(h.app_run()) }
+}

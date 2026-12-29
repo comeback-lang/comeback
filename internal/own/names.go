@@ -38,6 +38,9 @@ type naming struct {
 	// is not known. ranValue says that the call goes through a function value.
 	ran      [][]int32
 	ranValue [][]bool
+	// ranC says that the call is one of a function of C, which may call any function of the
+	// program that it can know.
+	ranC [][]bool
 }
 
 // named finds what every function of a program names.
@@ -107,6 +110,7 @@ func named(p mir.Program) naming {
 		n.loose = append(n.loose, make([]bool, len(p.Globals)))
 		n.ran = append(n.ran, make([]int32, len(p.Globals)))
 		n.ranValue = append(n.ranValue, make([]bool, len(p.Globals)))
+		n.ranC = append(n.ranC, make([]bool, len(p.Globals)))
 		if !starts[i] {
 			for g := range uses {
 				if uses[g] && !n.any[g] {
@@ -117,9 +121,23 @@ func named(p mir.Program) naming {
 		}
 	}
 	// What a function calls, it uses too.
+	called := mir.CalledByC(p)
 	for changed := true; changed; {
 		changed = false
 		for i, f := range p.Funcs {
+			if mir.InC(p, f) {
+				// Which functions of the program one of C calls nobody can say.
+				for _, v := range called {
+					for g := range n.uses[i] {
+						if n.uses[v][g] && !n.uses[i][g] {
+							n.uses[i][g] = true
+							n.where[i][g] = n.where[v][g]
+							n.loose[i][g], n.ran[i][g], n.ranC[i][g] = true, v+1, true
+							changed = true
+						}
+					}
+				}
+			}
 			for _, b := range f.Blocks {
 				for _, s := range b.Stmts {
 					// A call that is held back is made when the function returns.
@@ -130,7 +148,7 @@ func named(p mir.Program) naming {
 						if n.uses[s.Func][g] && !n.uses[i][g] {
 							n.uses[i][g] = true
 							n.where[i][g] = n.where[s.Func][g]
-							n.loose[i][g], n.ran[i][g], n.ranValue[i][g] = n.loose[s.Func][g], n.ran[s.Func][g], n.ranValue[s.Func][g]
+							n.loose[i][g], n.ran[i][g], n.ranValue[i][g], n.ranC[i][g] = n.loose[s.Func][g], n.ran[s.Func][g], n.ranValue[s.Func][g], n.ranC[s.Func][g]
 							changed = true
 						}
 					}
@@ -145,7 +163,7 @@ func named(p mir.Program) naming {
 						if n.uses[t.Func][g] && !n.uses[i][g] {
 							n.uses[i][g] = true
 							n.where[i][g] = n.where[t.Func][g]
-							n.loose[i][g], n.ran[i][g], n.ranValue[i][g] = n.loose[t.Func][g], n.ran[t.Func][g], n.ranValue[t.Func][g]
+							n.loose[i][g], n.ran[i][g], n.ranValue[i][g], n.ranC[i][g] = n.loose[t.Func][g], n.ran[t.Func][g], n.ranValue[t.Func][g], n.ranC[t.Func][g]
 							changed = true
 						}
 					}
@@ -218,9 +236,10 @@ type lentNamed struct {
 	method string
 	// ran is set with loose: one more than the function that such a call may run and
 	// that comes to the variable, or 0. ranValue says it is run through a function
-	// value.
+	// value, and ranC by a function of C.
 	ran      int32
 	ranValue bool
+	ranC     bool
 }
 
 // reaching returns the name of a method that a call through an interface value may
@@ -291,13 +310,13 @@ func (ls *loans) lentAndNamed(n naming, b int, st *held) []lentNamed {
 					}
 				}
 			}
-			loose, ran, ranValue := false, int32(0), false
+			loose, ran, ranValue, ranC := false, int32(0), false, false
 			if callee >= 0 {
 				uses, where, loose = n.uses[callee][g], n.where[callee][g], n.loose[callee][g]
-				ran, ranValue = n.ran[callee][g], n.ranValue[callee][g]
+				ran, ranValue, ranC = n.ran[callee][g], n.ranValue[callee][g], n.ranC[callee][g]
 			}
 			if uses {
-				found := lentNamed{acc: a, global: g, callee: callee, value: value, where: where, loose: loose, ran: ran, ranValue: ranValue}
+				found := lentNamed{acc: a, global: g, callee: callee, value: value, where: where, loose: loose, ran: ran, ranValue: ranValue, ranC: ranC}
 				if callee < 0 && t.Kind == mir.TermCallMethod {
 					found.method = n.reaching(ls.p, t, g)
 				}
@@ -386,7 +405,7 @@ func (ls *loans) deferredAndNamed(n naming, b int, j int, st *held) []lentNamed 
 				if n.uses[s.Func][g] {
 					found := lentNamed{acc: acc, global: g, callee: callee, value: value, literal: literal, where: n.where[s.Func][g], loose: callee >= 0 && n.loose[s.Func][g]}
 					if found.loose {
-						found.ran, found.ranValue = n.ran[s.Func][g], n.ranValue[s.Func][g]
+						found.ran, found.ranValue, found.ranC = n.ran[s.Func][g], n.ranValue[s.Func][g], n.ranC[s.Func][g]
 					}
 					if callee < 0 && !value {
 						for _, b := range ls.p.Funcs[s.Func].Blocks {

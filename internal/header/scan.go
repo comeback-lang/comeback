@@ -18,6 +18,8 @@ type Scan struct {
 	others map[string]bool     // the functions, variables and types
 	bodies map[string]string   // the functions with a body that others may call: Inline or Whole
 	outer  map[string]bool     // every word of a declaration that stands in no brackets
+	labels map[string]string   // the functions and variables with another name for the linker, by that name
+	static map[string]bool     // the functions and variables that each file has for itself
 	// changes has the macros that are never asked for: such as stand for something else wherever or whenever they are
 	// read, by the place of the word in changing, and those with another reason (see WithExpanded).
 	changes map[string]int
@@ -43,7 +45,7 @@ type token struct {
 
 // ReadText reads what clang writes for a header with `-E -dD`.
 func ReadText(text string) Scan {
-	s := Scan{macros: map[string]macro{}, tags: map[string]bool{}, words: map[string]bool{}, enums: map[string]string{}, params: map[string][]string{}, others: map[string]bool{}, bodies: map[string]string{}, outer: map[string]bool{}, changes: map[string]int{}}
+	s := Scan{macros: map[string]macro{}, tags: map[string]bool{}, words: map[string]bool{}, enums: map[string]string{}, params: map[string][]string{}, others: map[string]bool{}, bodies: map[string]string{}, outer: map[string]bool{}, labels: map[string]string{}, static: map[string]bool{}, changes: map[string]int{}}
 	statement := []token{} // of the declaration that is read, without what stands in its braces
 	inside := []token{}    // what stands in the outermost braces
 	depth := 0
@@ -281,7 +283,7 @@ func finished(tokens []token) (bool, bool) {
 // needsClang reports whether the text of a macro, and of those that it names, leaves open whether it stands for the
 // same everywhere, or whether it ends. clang then writes it out (see Expand).
 func (s Scan) needsClang(n Name) bool {
-	if n.Tag {
+	if n.Tag || n.Given {
 		return false
 	}
 	needs, _ := s.look(n.C)
@@ -496,7 +498,13 @@ func (s Scan) declaration(whole []token) {
 	}
 	name := declared(d)
 	depth := 0
+	inline, static, extern := false, false, false
 	for _, t := range d {
+		if depth == 0 {
+			// A word in the brackets of a parameter, as in `int x[static 4]`, says nothing about the function.
+			inline = inline || t.text == "inline" || t.text == "__inline" || t.text == "__inline__"
+			static, extern = static || t.text == "static", extern || t.text == "extern"
+		}
 		switch {
 		case t.kind == '(' || t.kind == '[':
 			depth++
@@ -519,7 +527,7 @@ func (s Scan) declaration(whole []token) {
 			}
 			behind = d[i+2]
 		} else if d[0].text == "typedef" {
-			of = spelled(name)
+			of = Writable(name)
 		}
 		for k := i + 1; behind.kind == ':' && k < len(d); k++ {
 			// The type of its members stands before them.
@@ -537,12 +545,11 @@ func (s Scan) declaration(whole []token) {
 		return
 	}
 	s.others[name] = true
+	s.static[name] = s.static[name] || static
+	if label := labelOf(whole); label != "" {
+		s.labels[label] = name
+	}
 	if d[len(d)-1].kind == '{' {
-		inline, static, extern := false, false, false
-		for _, t := range d {
-			inline = inline || t.text == "inline" || t.text == "__inline" || t.text == "__inline__"
-			static, extern = static || t.text == "static", extern || t.text == "extern"
-		}
 		if inline && !extern && !static {
 			s.bodies[name] = Inline
 		} else if !static {
@@ -555,6 +562,25 @@ func (s Scan) declaration(whole []token) {
 			break
 		}
 	}
+}
+
+// labelOf returns the name for the linker that a declaration gives with `__asm__("name")`, which may stand in several
+// texts one after the other, and "" where it gives none.
+func labelOf(whole []token) string {
+	for i, t := range whole {
+		if t.text != "__asm__" && t.text != "__asm" && t.text != "asm" || i+1 == len(whole) || whole[i+1].kind != '(' {
+			continue
+		}
+		label := ""
+		for _, part := range fromTo(whole, i+2, len(whole)) {
+			if part.kind != '"' {
+				break
+			}
+			label += strings.Trim(part.text, "\"")
+		}
+		return label
+	}
+	return ""
 }
 
 // declared returns the name that a declaration declares, the first one of several: the word before the
@@ -665,7 +691,7 @@ func (s Scan) Near() []string {
 	all := []string{}
 	for _, list := range [][]string{keys(s.others), keys(s.enums), keys(s.macros)} {
 		for _, name := range list {
-			all = append(all, spelled(name))
+			all = append(all, Writable(name))
 		}
 	}
 	for _, name := range keys(s.tags) {

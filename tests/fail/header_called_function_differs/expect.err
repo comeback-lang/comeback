@@ -1,0 +1,49 @@
+error[E1105]: `note` is not what the header `app.h` declares as `app_note`
+  at fail/header_called_function_differs/main.cb:11:13
+   |
+10 | //cb:symbol app_note
+   |             ~~~~~~~~ in the header `app_note` takes (an integer of 32 bits, a pointer) and returns nothing
+11 | extern func note(text unsafe.Ptr[c.char], level c.int) {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (a pointer, an integer of 32 bits) and returns nothing
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: parameter 1 differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `turn` is not what the header `app.h` declares as `app_turn`
+  at fail/header_called_function_differs/main.cb:16:13
+   |
+15 | //cb:symbol app_turn
+   |             ~~~~~~~~ in the header `app_turn` takes (a struct, an integer of 32 bits) and returns a struct
+16 | extern func turn(p h.point) h.point {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^ here it takes (a struct) and returns a struct
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: the number of parameters differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `each` is not what the header `app.h` declares as `app_each`
+  at fail/header_called_function_differs/main.cb:21:13
+   |
+20 | //cb:symbol app_each
+   |             ~~~~~~~~ in the header `app_each` takes (a function that takes (a floating point number of 64 bits, an integer of 32 bits) and returns an integer of 32 bits, an integer of 32 bits) and returns an integer of 32 bits
+21 | extern func each(visit c.Func[func(c.int, c.int) c.int], count c.int) c.int {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (a function that takes (an integer of 32 bits, an integer of 32 bits) and returns an integer of 32 bits, an integer of 32 bits) and returns an integer of 32 bits
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: what the function behind parameter 1 takes or returns differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+error[E1105]: `choose` is not what the header `app.h` declares as `app_choose`
+  at fail/header_called_function_differs/main.cb:26:13
+   |
+25 | //cb:symbol app_choose
+   |             ~~~~~~~~~~ in the header `app_choose` takes (an integer of 32 bits) and returns a function that takes (an integer of 32 bits, a function that takes (an integer of 32 bits) and returns nothing) and returns nothing
+26 | extern func choose(n c.int) c.Func[func(c.int, c.Func[func(int64)])] {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here it takes (an integer of 32 bits) and returns a function that takes (an integer of 32 bits, a function that takes (an integer of 64 bits) and returns nothing) and returns nothing
+   |
+note: a symbol is one function for the linker, and C calls this one as the header says: what the function behind the result takes or returns differs
+note: two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types
+help: take and return what the header says, in the same order; where this is no function of that library, give it another name for C
+
+cb: found 4 errors; run `cb explain E1105` to read more about the first

@@ -1,0 +1,14 @@
+package main
+
+import "c"
+
+extern func run(n c.int) c.int
+
+// app_next is called by C.
+extern func app_next(n c.int) c.int {
+	return n + 1
+}
+
+func main() {
+	unsafe { println(int(run(1))) }
+}

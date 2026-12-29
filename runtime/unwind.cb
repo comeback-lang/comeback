@@ -24,10 +24,16 @@ import "unsafe"
 // when the search comes to the end of the stack the report is written and the program
 // ends: no frame is ever left.
 
+// A function of the program that C calls stands behind a barrier, since nothing may leave a frame of
+// C on the way up. The search goes on there as well: a frame of C says nothing to it, and the trace names the call
+// of the function of C. A frame of C++ may ask for whatever comes up the stack, though,
+// and the unwinder then begins to leave frames. The first one that is the program's says no to that: the panic
+// ends the program, or the search returns to whoever began it (seek).
+
 // A record says which call of the program a frame stands at. The compiler writes it, as
 // constant data: each text is named by how far from the record it lies.
 type record struct {
-	function int32 // the name of the function; in a barrier, that of the method behind it; in markValue, why it takes stack
+	function int32 // the name of the function; in a barrier, that of the function behind it; in markValue, why it takes stack
 	file     int32 // the name of the file; in a barrier, the type with the method, as "a `File`"; in markValue, what it does
 	line     int32
 	column   int32
@@ -45,6 +51,7 @@ const (
 	markEmpty    = 64 // the pad of the call does nothing but go on unwinding
 	markWhole    = 128 // the record is of a function, and not of a call in it
 	markValue    = 256 // the record is of a function that frees, copies or compares a value, or deletes one from a map
+	markCalled   = 512 // a function of C called one of the program here, which no panic may leave
 )
 
 // A frame is one line of a trace.
@@ -75,6 +82,7 @@ type panicking struct {
 	origin  unsafe.Ptr[record]    // where its goroutine was started, once the search came to its first frame
 	passed  unsafe.Ptr[record]    // a barrier whose next frame is still to come
 	whole   bool                  // the frames that follow are those of the report itself
+	cut     bool                  // a frame of C++ stopped the search
 	// For a fatal error, what tells a chain of values from calls: no frame of the functions
 	// that free, copy or compare values is shown, so what they took lies between two that are.
 	here    uint64             // where the stack stands in the frame that the search is at
@@ -103,6 +111,7 @@ const (
 	fatalReport  = 2 // it left the method Error of a value, which the report called
 	fatalUnknown = 3 // it came out of a call that the compiler took for one it cannot leave
 	fatalOther   = 4 // it is no panic: no memory is left, or an enum has no such member
+	fatalCalled  = 5 // it left a function that C had called
 )
 
 // What has become of a method that the goroutine calls which ends the program, where it calls none
@@ -126,6 +135,7 @@ const (
 const (
 	panicClass   = 0x43424c414e470000 // "CBLANG" and two zeros
 	searching    = 1                  // an action: the search
+	forced       = 8                  // and another one: the thread ends, and no search was made
 	reasonFound  = 6
 	reasonEnter  = 7
 	reasonGoOn   = 8
@@ -133,6 +143,12 @@ const (
 
 //cb:unwinds
 extern func _Unwind_RaiseException(p unsafe.Pointer) int32
+
+// seek goes up the stack for the trace of a fatal error that is no panic, and always comes back.
+//
+//cb:support cb.panic.seek
+//cb:unwinds
+extern func seek(p unsafe.Ptr[panicking])
 
 extern func _Unwind_GetLanguageSpecificData(context unsafe.Pointer) unsafe.Pointer
 
@@ -360,6 +376,10 @@ func stopped(p unsafe.Ptr[panicking]) {
 			write("fatal error: a panic left the method `")
 			writeText(p.barrier, p.barrier.function)
 			write("`, which was called for the text of a panic\n")
+		case p.fatal == fatalCalled:
+			write("fatal error: a panic left `")
+			writeText(p.barrier, p.barrier.function)
+			write("`, which a function of C had called\n")
 		default:
 			write("fatal error: cb made a mistake: a panic came out of a call that no panic can leave; please report it\n")
 		}
@@ -378,6 +398,11 @@ func stopped(p unsafe.Ptr[panicking]) {
 			writeTrace(r.first, false, 0)
 		} else {
 			reportAll(p)
+			if p.fatal == fatalCalled {
+				write("note: no panic goes through a function of C; `")
+				writeText(p.barrier, p.barrier.function)
+				write("` can recover it in a deferred call, and return what C takes for a failure\n")
+			}
 			// The method may have been called because another panic was on its way. What
 			// went wrong first is the one to look at.
 			for q := self().onWay; q != unsafe.Null; q = q.under {
@@ -394,7 +419,7 @@ func stopped(p unsafe.Ptr[panicking]) {
 func exhausted() {
 	unsafe {
 		p := fatalStorage()
-		_Unwind_RaiseException(p)
+		seek(p)
 		toErrorOutput()
 		write("fatal error: out of memory\n")
 		// The statement has no record of its own: where it is was noted before it ran. Its
@@ -522,7 +547,7 @@ func overflowed(text unsafe.Pointer, length int64, needs int64, taken int64, num
 		}
 		write("\n")
 		flushOutput()
-		_Unwind_RaiseException(p)
+		seek(p)
 		begun, above := false, 0
 		why := unsafe.Ptr[record](unsafe.Null)
 		if number >= 0 {
@@ -545,8 +570,8 @@ func overflowed(text unsafe.Pointer, length int64, needs int64, taken int64, num
 				write(", in ")
 				writeText(at, at.function)
 				write("\n")
-				if first := frameOf(p, 0).at; first == unsafe.Null || first == at {
-					above = 1
+				if first := frameOf(p, 0).at; first == unsafe.Null || first == at || first.marks&markCalled != 0 && first.line == at.line && first.column == at.column {
+					above = 1 // the last one is that of a function that C calls, whose frame is also the one at the border
 				}
 			}
 		}
@@ -649,9 +674,26 @@ func writeFlag(n int64) {
 func strayed(name string, number int64, above bool) {
 	unsafe {
 		p := fatalStorage()
-		_Unwind_RaiseException(p)
+		seek(p)
 		toErrorOutput()
 		writeStrayed(name, number, above)
+		writeTrace(p, false, 0)
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// tooSoon ends the program where C calls a function that uses a package variable which has no value yet.
+func tooSoon(name string) {
+	unsafe {
+		p := fatalStorage()
+		seek(p)
+		toErrorOutput()
+		write("fatal error: a function of C called `")
+		write(name)
+		write("` before the package variables that it uses have their values\n")
+		write("note: the `init` functions of a package run once its variables have their values, and `main` runs last of all: the call belongs into one of these\n")
 		writeTrace(p, false, 0)
 		writeEarlier()
 		flushOutput()
@@ -801,7 +843,9 @@ func writeTrace(p unsafe.Ptr[panicking], begun bool, from int) {
 				write(", in ")
 				writeText(f.at, f.at.function)
 			}
-			if f.freed != unsafe.Null {
+			if f.freed != unsafe.Null && f.freed.marks&markCalled != 0 {
+				write(" (through a function of C)")
+			} else if f.freed != unsafe.Null {
 				write(" (")
 				if f.freed.marks&markValue == 0 {
 					write("freeing ")
@@ -812,6 +856,11 @@ func writeTrace(p unsafe.Ptr[panicking], begun bool, from int) {
 				write(" (running its deferred calls)")
 			}
 			write("\n")
+		}
+		if p.cut {
+			write("  called through a function of C++ that stops every exception, where the trace ends\n")
+		} else if p.passed != unsafe.Null && p.passed.marks&markCalled != 0 {
+			write("  called through a function of C that says nothing of its frame, where the trace ends\n")
 		}
 		if at := p.origin; at != unsafe.Null && at.marks&markHidden == 0 {
 			write("  started at ")
@@ -859,16 +908,76 @@ func frameOf(p unsafe.Ptr[panicking], i int) unsafe.Ptr[frame] {
 
 // ---- The personality
 
+// foreign says what a frame does about what another language sends up the stack. It passes the frames
+// of the program while it looks for whoever wants it: where nobody does, the language says so
+// itself. Behind a function that C called it may find somebody. The frames of the program would be left then
+// with nothing done that they have to do, and the program ends before that. So it does where a
+// function of C ends its thread, which leaves every frame of it and asks nobody.
+func foreign(actions int32, context unsafe.Pointer) int32 {
+	unsafe {
+		ends := actions&forced != 0
+		at := unsafe.Ptr[record](unsafe.Null)
+		if !ends {
+			at = calledAt(siteAt(unsafe.Ptr[byte](_Unwind_GetLanguageSpecificData(context)), _Unwind_GetIP(context)-1, _Unwind_GetRegionStart(context)))
+			if at == unsafe.Null {
+				return reasonGoOn
+			}
+		}
+		p := fatalStorage()
+		seek(p)
+		toErrorOutput()
+		if ends {
+			write("fatal error: a function of C ended the thread that a goroutine runs on\n")
+		} else {
+			write("fatal error: an exception of C++ or another language left `")
+			writeText(at, at.function)
+			write("`, which a function of C had called\n")
+		}
+		writeTrace(p, false, 0)
+		if ends {
+			write("note: the frames of the goroutine would be left with nothing freed, and the program needs its threads\n")
+		} else {
+			write("note: a function in C++ around the one that throws can catch it, and return a number or a text in its place\n")
+		}
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+	return reasonGoOn
+}
+
+// calledAt returns the record of a call by which a function of C came into the program, or null for any other
+// call.
+//
+//cb:nopanic
+func calledAt(s site) unsafe.Ptr[record] {
+	unsafe {
+		if s.actions == unsafe.Null {
+			return unsafe.Null
+		}
+		action := s.actions
+		for {
+			which := readSigned(&action)
+			step := action
+			next := readSigned(&step)
+			if which > 0 {
+				if at := recordOf(s, which); at.marks&markCalled != 0 {
+					return at
+				}
+			}
+			if next == 0 {
+				return unsafe.Null
+			}
+			action = unsafe.Add(action, int(next))
+		}
+	}
+}
+
 // personality says what a frame does about a panic that passes it. The unwinder calls it
 // for every frame of the program, in the search and again when the frames are left.
 //
 //cb:nopanic
-func personality(version int32, actions int32, class uint64, p unsafe.Ptr[panicking], context unsafe.Pointer) int32 {
-	if version != 1 || class != panicClass {
-		// What another language threw, or the end of a thread. Nothing of comeback's
-		// can come between yet.
-		return reasonGoOn
-	}
+func personality(actions int32, p unsafe.Ptr[panicking], context unsafe.Pointer) int32 {
 	unsafe {
 		// In the call, and not after it. Where the program itself touched the end of the
 		// stack, through a raw pointer, its frame stands at an instruction that has not
@@ -880,6 +989,13 @@ func personality(version int32, actions int32, class uint64, p unsafe.Ptr[panick
 				p.here = _Unwind_GetCFA(context)
 			}
 			return passing(p, s, _Unwind_GetRegionStart(context))
+		}
+		if p.fatal != 0 {
+			// A frame of C++ took it for its own. No frame of the program was left yet, and none is.
+			p.cut = true
+			if p.fatal != fatalOther {
+				stopped(p)
+			}
 		}
 		if s.pad == 0 || passes(s) {
 			return reasonGoOn
@@ -947,6 +1063,9 @@ func passing(p unsafe.Ptr[panicking], s site, start uint64) int32 {
 			if at != unsafe.Null || p.frames == 0 {
 				note(p, at)
 			}
+			if at != unsafe.Null && at.marks&markCalled != 0 {
+				p.passed = at // C has called the function that this frame is of
+			}
 			return reasonGoOn
 		}
 		action := s.actions
@@ -958,24 +1077,29 @@ func passing(p unsafe.Ptr[panicking], s site, start uint64) int32 {
 				at := recordOf(s, which)
 				marks := at.marks
 				switch {
-				case marks&(markBarrier|markReport) != 0:
+				case marks&(markBarrier|markReport|markCalled) != 0:
 					if p.fatal == 0 {
-						p.fatal = fatalBarrier
-						if marks&markReport != 0 {
+						switch {
+						case marks&markReport != 0:
 							p.fatal = fatalReport
+						case marks&markCalled != 0:
+							p.fatal = fatalCalled
+						default:
+							p.fatal = fatalBarrier
 						}
 						p.barrier = at
 					}
 					if marks&markReport != 0 {
 						p.whole = true
 					}
-					if marks&markBarrier != 0 {
+					if marks&(markBarrier|markCalled) != 0 {
 						p.passed = at
 					}
 				case marks&markEntry != 0:
 					if !p.whole {
 						p.origin = self().origin
 					}
+					p.passed = unsafe.Null
 					if p.fatal == 0 {
 						setOut(p)
 						return reasonFound
@@ -1038,7 +1162,7 @@ func note(p unsafe.Ptr[panicking], at unsafe.Ptr[record]) {
 		if p.fatal != 0 && at != unsafe.Null {
 			if p.first == 0 {
 				p.first = p.here
-			} else if p.passed != unsafe.Null && p.here-p.last > p.most {
+			} else if p.passed != unsafe.Null && p.passed.marks&markCalled == 0 && p.here-p.last > p.most {
 				p.most, p.freeing = p.here-p.last, p.passed
 			}
 			p.last = p.here

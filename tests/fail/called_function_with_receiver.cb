@@ -1,0 +1,17 @@
+package main
+
+import "c"
+
+type table struct {
+	rows int
+}
+
+extern func (t table) compare(a c.int, b c.int) c.int {
+	return a - b
+}
+
+extern func pick[T any](a c.int) c.int {
+	return a
+}
+
+func main() {}

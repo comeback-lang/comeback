@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -405,8 +406,10 @@ func (e *emitter) roomy(name string) bool {
 }
 
 // deepOf returns the functions of the module that ask, and those that leave the question to
-// what they call, given all of its text.
-func (e *emitter) deepOf(groups []rtir.Group, functions []string, finders []string, show string, shim string) (asks map[string]bool, leaves map[string]bool) {
+// what they call, given all of its text. A function that C calls always asks: nobody knows how
+// much of the room under the limit the functions of C have taken that wait below it. The one at the
+// border, which calls it, never does: until it has seen whose stack it runs on there is no limit to compare with.
+func (e *emitter) deepOf(groups []rtir.Group, functions []string, finders []string, others []string) (asks map[string]bool, leaves map[string]bool) {
 	all := []framed{}
 	for _, g := range groups {
 		all = readFrames(g.Text, all)
@@ -418,7 +421,7 @@ func (e *emitter) deepOf(groups []rtir.Group, functions []string, finders []stri
 	for i := range all {
 		all[i].passes = true
 	}
-	for _, list := range [][]string{functions, e.made, finders, {show, shim}} {
+	for _, list := range [][]string{functions, e.made, finders, others} {
 		for _, text := range list {
 			all = readFrames(text, all)
 		}
@@ -426,7 +429,15 @@ func (e *emitter) deepOf(groups []rtir.Group, functions []string, finders []stri
 	if len(e.opts.Frames) > 0 {
 		all = known(all, e.opts.Frames)
 	}
-	return deep(all, e.roomy)
+	asks, leaves = deep(all, e.roomy)
+	for _, at := range mir.CalledByC(e.p) {
+		name := definedName("define void " + global(e.p.Funcs[at].Name) + "(")
+		asks[name] = true
+		delete(leaves, name)
+		delete(asks, e.borderName(at))
+		delete(leaves, e.borderName(at))
+	}
+	return asks, leaves
 }
 
 // returnAddress is what a call takes beside the frame that clang reports, on the processors

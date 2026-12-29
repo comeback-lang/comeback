@@ -1,0 +1,16 @@
+package main
+
+// A body that is `inline` in C is one that C may run in the place of the function, or not.
+
+import "c"
+
+extern func app_run(n c.int) c.int
+
+//cb:symbol app_each
+extern func each(n c.int) c.int {
+	return n + 100
+}
+
+func main() {
+	unsafe { println(app_run(1)) }
+}

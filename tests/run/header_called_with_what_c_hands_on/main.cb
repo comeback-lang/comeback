@@ -1,0 +1,94 @@
+package main
+
+// What C calls finds the values of the program through the pointer that C hands on, and returns a
+// number where something went wrong. The number of the last error of C is for C what it was before,
+// whatever the function calls.
+
+import (
+	"c"
+	"unsafe"
+
+	q "query.h"
+)
+
+type person struct {
+	name  string
+	years string?
+}
+
+type found struct {
+	people []person
+	most   int
+	full   bool
+}
+
+extern func close(file c.int) c.int
+
+extern func each(data unsafe.Pointer, count c.int, values unsafe.Ptr[unsafe.Ptr[c.char]], names unsafe.Ptr[unsafe.Ptr[c.char]]) c.int {
+	unsafe {
+		into := unsafe.Ptr[found](data)
+		if len(into.people) == into.most {
+			into.full = true
+			return 7
+		}
+		row := unsafe.Slice(values, int(count))
+		into.people = append(into.people, person{name: c.String(row[0]) or { "" }, years: c.String(row[1])})
+		// This fails, and sets the number.
+		_ = close(-1)
+	}
+	return 0
+}
+
+func ask(text string, most int) (found, string) {
+	into := found{most: most}
+	problem := ""
+	asked := c.NewText(text) or { return into, "a zero byte" }
+	unsafe {
+		var what unsafe.Ptr[c.char]
+		if q.query(asked.Ptr(), each, unsafe.Addr(&into), unsafe.Addr(&what)) != 0 {
+			println("error", int(c.Errno()))
+			problem = c.String(what) or { "" }
+			q.query_forget(what)
+		}
+	}
+	return into, problem
+}
+
+type session struct {
+	at    unsafe.Ptr[q.struct_query_session]
+	state *state
+}
+
+type state struct {
+	name   string
+	closed int
+}
+
+// The value that C keeps an address of has one owner, whose cleanup method ends the use of it by C.
+func (s inout session) cleanup() {
+	unsafe { q.query_close(s.at) }
+	println(s.state.name, "was closed", s.state.closed)
+}
+
+extern func closed(data unsafe.Pointer) {
+	unsafe { unsafe.Ptr[state](data).closed++ }
+}
+
+func open(name string) session {
+	kept := new(state)
+	kept.name = name
+	unsafe { return session{at: q.query_open(closed, unsafe.Addr(&*kept)), state: kept} }
+}
+
+func main() {
+	for _, most := range []int{5, 1} {
+		into, problem := ask("everybody", most)
+		for i := range into.people {
+			println(into.people[i].name, into.people[i].years or { "of no known age" })
+		}
+		println(len(into.people), into.full, problem)
+	}
+	first := open("the first")
+	open("the second")
+	println(first.state.name)
+}

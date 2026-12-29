@@ -1,0 +1,44 @@
+package main
+
+// C calls back while the package variables are given their values, and the function that it calls runs a
+// function value. Whoever made that has seen to it that the variables which it names have theirs. Another
+// literal of the program, which names one that comes later, has nothing to do with it.
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func sum(n c.int, data unsafe.Pointer) c.int
+
+type visit struct{ each func(int) int }
+
+//cb:symbol app_step
+extern func step(data unsafe.Pointer, n c.int) c.int {
+	unsafe {
+		v := unsafe.Ptr[visit](data)
+		return c.int(v.each(int(n)))
+	}
+}
+
+// Sum adds up what a function makes of the numbers below n.
+func Sum(n int, each sink func(int) int) int {
+	v := visit{each}
+	unsafe { return int(sum(c.int(n), unsafe.Pointer(unsafe.Addr(&v)))) }
+}
+
+var (
+	squares = Sum(4, func(n int) int { return n * n })
+	weighed = Sum(3, func(n int) int { return weights[n] })
+	named   = Sum(3, weight)
+	weights = []int{100, 10, 1}
+	names   = []string{"one", "two"}
+)
+
+func weight(n int) int { return 2 * weights[n] }
+
+func main() {
+	println(squares, weighed, named)
+	later := func() int { return len(names) }
+	println(later())
+}

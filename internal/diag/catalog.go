@@ -1312,7 +1312,8 @@ A function that a C file of the package defines is compared with its declaration
 target, since cb compiles the file and knows what the function takes. It is compared too in
 the way it is called: an attribute such as ms_abi, vectorcall or preserve_most has a
 function look for its values in other registers than C, and an extern function cannot be
-called so.
+called so. The other way round, a C file that calls a function of the program by its name in
+C passes what the program takes.
 
 Of a struct that crosses by value, the declaration has the fields that C has, in the same
 order, and C has it at the same place in memory: a struct with _Alignas(16) in C has no twin
@@ -5075,7 +5076,10 @@ behind a call through a value, so such a call counts as every function it could 
     implements the interface, whether or not a value of that type is ever stored in
     one, and as what those methods call;
   * a call through a function value counts as every function that the program uses
-    as a value, function literals included, and as what those call.
+    as a value, function literals included, and as what those call;
+  * a call of a function of C counts as every extern func with a body that C can know: one
+    whose address the program takes, and one that has a name for C by //cb:symbol. qsort
+    calls the function that it is given, and another one may keep what it was given before.
 
 A function that no such call can run does not count: it may use the variable by name.
 
@@ -6702,20 +6706,18 @@ string or a slice with a lock, or keep it behind a raw pointer and exchange the 
 An integer type with a cleanup method is a move type, which an atomic operation would
 copy: keep the number in storage of its underlying type.
 `},
-	{BadExtern, "an extern function with a receiver, type parameters or a body", `
-extern func declares a function that is written in C, so that comeback code can call it.
-The declaration gives the name the function has in C and the types it takes and returns
-there, and nothing else: a C function is no method, it takes no type parameters, and its
-body is in C. The ... that ends the parameters of a function such as printf stands alone,
+	{BadExtern, "an extern function with a receiver, type parameters or arguments that say too much", `
+extern func without a body declares a function that is written in C, so that comeback code
+can call it. The declaration gives the name the function has in C and the types it takes
+and returns there, and nothing else: a C function is no method, and it takes no type
+parameters. The ... that ends the parameters of a function such as printf stands alone,
 without a type: C says nothing of the arguments behind the others.
 
 Example of the mistake:
 
-    extern func getpid() c.int {
-        return 0
-    }
+    extern func (p Process) getpid() c.int
 
-Leave the body out. The linker finds the function in the C library:
+Leave the receiver out. The linker finds the function in the C library:
 
     extern func getpid() c.int
 
@@ -6727,6 +6729,18 @@ calls it: a method, a function with comeback's own types, a result with an error
             return int(getpid())
         }
     }
+
+extern func with a body is the other direction: a function of comeback that C calls. Its
+name stands for its address, a c.Func, which a function of C is given:
+
+    extern func byValue(a unsafe.Pointer, b unsafe.Pointer) c.int {
+        unsafe { return c.int(*unsafe.Ptr[int32](a) - *unsafe.Ptr[int32](b)) }
+    }
+
+It is no method and takes no type parameters either, since C knows of neither, and it has no
+..., because nothing would say what C passes there. What it needs beside its arguments
+comes to it as C has it: most functions of C that take the address of a function take an
+unsafe.Pointer with it, and pass that on.
 `},
 	{ExternType, "a type that an extern signature cannot name", `
 An extern declaration says what a function of C takes and returns, and the compiler
@@ -6809,7 +6823,8 @@ Remove the mode:
     extern func abs(n c.int) c.int
 
 The signature of a c.Func, a pointer to a function of C, has no modes at all: two
-functions with the same parameters have one type.
+functions with the same parameters have one type. Neither has an extern func with a body,
+which C calls: it is given copies, and nothing that ends with them.
 
 Where a mode has its place:
 
@@ -6871,6 +6886,18 @@ have the target's widths: c.long and int64 agree on Linux and not on wasm32.
 The same rule holds for the functions that cb calls in the support routines of every
 program, such as write, calloc, free and memcmp. A program may declare one of them, and
 its declaration must pass what cb passes. The message shows what that is.
+
+It holds for a function of the program that has a name for C as well, by //cb:symbol: only
+one has the name, and where a header that the program imports declares it, C calls it as the
+header says. So it takes and returns the same values.
+
+    //cb:symbol app_log
+    extern func log(level c.int, text unsafe.Ptr[c.char]) {
+        ...
+    }
+
+The program calls such a function by its own name, without an unsafe block, and has no
+second declaration of it.
 `},
 	{ExternReserved, "an extern declaration of a name that is taken", `
 The name of an extern function is the name the function has in C. A few names cannot
@@ -6894,6 +6921,12 @@ the cleanups on the way read what the runtime of cb wrote about the panic.
 init is no name in comeback: it marks the functions of a package that run before main,
 and nothing can call one. A C function of that name could not be called either. The
 blank name _ names no function of C at all.
+
+A function that C calls, an extern func with a body, has a name for C where //cb:symbol
+gives it one. More names are taken then, those of every function that a program has from its
+system or that cb may call in one: malloc, write, memcpy, pthread_create. The linker would
+give the function to all who call the one of the system. A name that begins with that of
+the program or the package is free: app_log, mydb_compare.
 
 Example of the mistake:
 
@@ -7162,7 +7195,9 @@ others with that of the package:
     ssize_t calc_write(int file, const void *text, size_t length);
 
 The functions of a C file are called by the package that the file is compiled with. Another
-package that means one of them imports that package, and does not declare the function.
+package that means one of them imports that package, and does not declare the function. The
+same goes for a function of the program that has a name for C by //cb:symbol: the C files of
+its package call it. Another package is given its address, as a c.Func.
 
 Neither do the libraries that are loaded with a program get what its C files define: one of
 them may have the name for something else. A few are made to ask the program for a function

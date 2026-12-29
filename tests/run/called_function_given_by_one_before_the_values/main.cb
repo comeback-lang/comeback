@@ -1,0 +1,31 @@
+package main
+
+// C calls `step` by its name and is given another function, before anything of the program has taken
+// its address. That one waits for the variables that it uses as `step` would.
+
+import "c"
+
+type each = c.Func[func(c.int) c.int]
+
+extern func run(n c.int) c.int
+
+//cb:symbol app_step
+extern func step() each {
+	return add
+}
+
+extern func add(n c.int) c.int {
+	return c.int(*base) + n
+}
+
+func ask() int {
+	unsafe { return int(run(1)) }
+}
+
+var early = ask()
+
+var base = new(5)
+
+func main() {
+	println(early, *base)
+}

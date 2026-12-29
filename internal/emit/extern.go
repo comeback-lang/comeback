@@ -25,7 +25,8 @@ type external struct {
 // ofExtern returns the function of C that a function was declared for with `extern`, and
 // declares it in the module, once for each symbol.
 //
-// The function is declared as one that never unwinds. An integer of fewer than 32 bits
+// The function is declared as one that never unwinds, unless a function of the program may be called
+// by it: see flight.throughC. An integer of fewer than 32 bits
 // is marked with how it is widened, on the declaration and on the call, exactly where
 // the C compiler of the target marks it: a mark that is missing leaves the upper bits
 // of the register to chance on the systems where the caller fills them, and a mark on
@@ -110,7 +111,7 @@ func (e *emitter) ofExtern(f mir.Func) external {
 		list += ", ..."
 	}
 	declared := out.returns + " " + out.name + "(" + list + ")"
-	if !f.Unwinds {
+	if !f.Unwinds && !e.flight.throughC[symbol] {
 		declared += " nounwind"
 	}
 	if own, shared := e.ofC[symbol]; shared && !support {
@@ -125,7 +126,7 @@ func (e *emitter) ofExtern(f mir.Func) external {
 		broken("two declarations of one function of C, `" + first + "` and `" + declared + "`")
 	}
 	e.externs[symbol] = declared
-	if !support {
+	if !support && !e.bordered[symbol] {
 		e.m.Declare(declared)
 	}
 	return out
@@ -158,7 +159,10 @@ func (e *emitter) extern(s mir.Stmt) {
 	first, name, ends := 0, f.name, ""
 	if e.f.Extern == mir.ThroughPointer {
 		at := e.f.Params[0]
-		first, name, ends = 1, e.value(mir.Copy(mir.LocalPlace(at), e.f.Locals[at].Type)), " nounwind"
+		first, name = 1, e.value(mir.Copy(mir.LocalPlace(at), e.f.Locals[at].Type))
+		if !e.flight.throughC[mir.ThroughPointer] {
+			ends = " nounwind"
+		}
 	}
 	args := []string{}
 	for i := first; i < len(e.f.Params); i++ {
@@ -242,7 +246,11 @@ func (e *emitter) throughC(s mir.Stmt, number int) {
 // declaredInC declares a function that cb writes in C, and returns its name in the module.
 func (e *emitter) declaredInC(returns string, name string, number int, takes []string) string {
 	at := llvmir.Global(name + strconv.Itoa(number))
-	e.m.Declare(returns + " " + at + "(" + strings.Join(takes, ", ") + ") nounwind")
+	ends := " nounwind"
+	if e.flight.throughC[inC] {
+		ends = ""
+	}
+	e.m.Declare(returns + " " + at + "(" + strings.Join(takes, ", ") + ")" + ends)
 	return at
 }
 

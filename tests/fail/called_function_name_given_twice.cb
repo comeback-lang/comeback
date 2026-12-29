@@ -1,0 +1,17 @@
+package main
+
+import "c"
+
+//cb:symbol app_half
+extern func half(n c.int) c.int {
+	return n / 2
+}
+
+//cb:symbol app_half
+extern func quarter(n c.int) c.int {
+	return n / 4
+}
+
+func main() {
+	println(half(4), quarter(4))
+}

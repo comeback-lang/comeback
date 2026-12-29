@@ -58,7 +58,7 @@ test:
 # 2/3` runs the second part of three, and the parts of one count run every case exactly
 # once between them. sanitize, panics and wasi take a part in the same way.
 golden shard="": build
-    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestLibraries|TestCFiles|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds|TestStackOverflowIsReported|TestReportNamesTheValues|TestNoteOfARecursion|TestProposedStackIsEnough|TestMergedFramesAreAskedFor|TestLargeFramesInARow|TestHandlerOfCIsKept|TestFaultBelowTheStackIsReported|TestRoomForStacks|TestCThatUsesUpTheStack)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestLibraries|TestCFiles|TestCalledFunctions|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds|TestStackOverflowIsReported|TestReportNamesTheValues|TestNoteOfARecursion|TestProposedStackIsEnough|TestMergedFramesAreAskedFor|TestLargeFramesInARow|TestHandlerOfCIsKept|TestFaultBelowTheStackIsReported|TestRoomForStacks|TestCThatUsesUpTheStack)$' -count=1 -timeout 30m -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
@@ -90,7 +90,7 @@ panics shard="": build
 # plainly, with AddressSanitizer, and with ThreadSanitizer, which watches the program in one
 # build and its runtime as well in another. Needs both sanitizer runtimes of clang.
 race shard="": build
-    CB_SHARD="{{shard}}" CB_RACE=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestTurnsOfThreads|TestWritersGetTheirTurn|TestSeedsDecide|TestGoneFramesAreFound|TestWhoAnswersIsNotReplaced|TestUnusedStacks|TestRacesAreFound|TestNumberOfThreads|TestPinnedGoroutines|TestThreadsOfPinnedGoroutines|TestThreadsWithC|TestThreadsAskedForMakeNoTurnShorter|TestThreadsThatRestEnd)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_RACE=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestTurnsOfThreads|TestWritersGetTheirTurn|TestSeedsDecide|TestGoneFramesAreFound|TestWhoAnswersIsNotReplaced|TestUnusedStacks|TestRacesAreFound|TestNumberOfThreads|TestPinnedGoroutines|TestThreadsOfPinnedGoroutines|TestThreadsWithC|TestThreadsAskedForMakeNoTurnShorter|TestThreadsThatRestEnd|TestCalledFunctions)$' -count=1 -timeout 30m -v
 
 # The same programs without the sanitizers, again and again for a number of seconds, on 1 to 16
 # threads and with a new seed each time; then the whole walk of the model in which goroutines wait.

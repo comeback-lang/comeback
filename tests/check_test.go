@@ -31,7 +31,7 @@ func foundByClang(name string, want string) bool {
 			if withHeader(name) {
 				return false
 			}
-		case diag.ExternNotFound, diag.ExternMismatch, diag.CFileRefused, diag.CFileOptions, diag.CSymbolTwice:
+		case diag.ExternNotFound, diag.CallNotFound, diag.ExternMismatch, diag.CFileRefused, diag.CFileOptions, diag.CSymbolTwice:
 		default:
 			return false
 		}

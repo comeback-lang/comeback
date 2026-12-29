@@ -79,6 +79,7 @@ func VerifyEachBut(p Program, skip []bool) Findings {
 			v.fail("a cleanup method of the type " + v.name(t) + ", which holds a borrow")
 		}
 		v.extern()
+		v.called()
 		v.recovery()
 		v.holders()
 		if v.f.NoPreempt && v.f.Part == "" && (v.f.Extern != "" || v.f.Captures != 0 || v.f.Bound) {
@@ -704,6 +705,40 @@ func (v *verifier) extern() {
 	}
 }
 
+// called holds a function that C calls to a signature that C has: every parameter and the one result
+// are values of C, each a copy that the function has for itself, and nothing else is handed to it.
+func (v *verifier) called() {
+	if !v.f.Called {
+		if v.f.Symbol != "" {
+			v.fail("the name " + v.f.Symbol + " in C for a function that C does not call")
+		}
+		return
+	}
+	T := v.p.Types
+	if v.f.Extern != "" || v.f.Unsafe || v.f.Captures != 0 || v.f.Bound || v.f.Part != "" || len(v.f.From) > 0 || len(v.f.Results) > 1 {
+		v.fail("a function that C calls and that is no function of its own with one result at most")
+	}
+	for i, param := range v.f.TakenByC() {
+		if int(param) < 0 || int(param) >= len(v.f.Locals) {
+			continue
+		}
+		l := v.f.Locals[param]
+		if _, passes := T.CValueOf(l.Type); !passes && !T.CStruct(l.Type) || !T.IsCopy(l.Type) || l.Ref || l.Dependent {
+			v.fail("parameter " + strconv.Itoa(i+1) + " of a function that C calls is no value that C has")
+		}
+	}
+	for _, r := range v.f.Results {
+		if int(r) < 0 || int(r) >= len(v.f.Locals) {
+			continue
+		}
+		if t := v.f.Locals[r].Type; !T.IsCopy(t) {
+			v.fail("the result of a function that C calls has an owner")
+		} else if _, passes := T.CValueOf(t); !passes && !T.CStruct(t) {
+			v.fail("the result of a function that C calls is no value that C has")
+		}
+	}
+}
+
 // throughPointer holds a function that calls a function of C through a pointer to the type of the
 // pointer: it takes the pointer, and then what the signature there says, and returns the same.
 func (v *verifier) throughPointer() {
@@ -733,8 +768,8 @@ func (v *verifier) throughPointer() {
 	}
 }
 
-// code checks an RvCode: the function is one of C that has a name, and the destination a `c.Func`
-// of the signature it is declared with, with nothing in it that the call takes over.
+// code checks an RvCode: the function is one of C that has a name, or one that C calls, and the
+// destination a `c.Func` of the signature it is declared with, with nothing in it that the call takes over.
 func (v *verifier) code(s Stmt, dest types.Type) {
 	T := v.p.Types
 	if int(s.Func) < 0 || int(s.Func) >= len(v.p.Funcs) {
@@ -742,16 +777,17 @@ func (v *verifier) code(s Stmt, dest types.Type) {
 		return
 	}
 	callee := v.p.Funcs[s.Func]
-	if callee.Extern == "" || callee.Extern == ThroughPointer {
+	if callee.Extern == "" && !callee.Called || callee.Extern == ThroughPointer {
 		v.fail("the address of " + callee.Name + ", which is no function of C")
 		return
 	}
+	params := callee.TakenByC()
 	sig := T.CSignature(dest)
-	if sig == types.Invalid || T.Count(sig) != len(callee.Params) || T.HasDots(sig) != (callee.Dots > 0) || T.Count(T.Results(sig)) != len(callee.Results) {
+	if sig == types.Invalid || T.Count(sig) != len(params) || T.HasDots(sig) != (callee.Dots > 0) || T.Count(T.Results(sig)) != len(callee.Results) {
 		v.fail("the address of " + callee.Name + " as a " + v.name(dest))
 		return
 	}
-	for i, param := range callee.Params {
+	for i, param := range params {
 		if l := callee.Locals[param]; !v.same(l.Type, T.At(sig, i)) || !T.IsCopy(l.Type) {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " as a " + v.name(dest))
 		}

@@ -1,0 +1,13 @@
+error[E1105]: two functions have the name `app_half` in C
+  at fail/called_function_name_given_twice.cb:5:13
+   |
+ 5 | //cb:symbol app_half
+   |             ^^^^^^^^ `half` has it here
+  ...
+10 | //cb:symbol app_half
+   |             ~~~~~~~~ and `quarter` here
+   |
+note: a symbol is one function for the linker, also where the two stand in different packages
+help: give one of the two another name; where C is given the address of a function alone, it needs none, and the directive can go
+
+cb: found 1 error; run `cb explain E1105` to read more about it

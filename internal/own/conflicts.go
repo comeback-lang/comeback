@@ -2439,6 +2439,7 @@ func (c *checker) lentNamed(x clash) {
 	const (
 		anyMethod = "a call through an interface value may run the method of any type that implements the interface, whether or not a value of that type is ever stored in one: the compiler does not follow which type the value holds"
 		anyOf     = "a call through an interface value may run the method of any type that implements the interface, and a call through a function value any function that is used as a value: the compiler does not follow which one it runs"
+		anyC      = "nobody can say which functions of the program a function of C calls, so every one counts that C can know: one that is given to C as a `c.Func`, and one that has a name for C, by `//cb:symbol`"
 	)
 	to, it, fix := "a call through an interface value, and a function that the call may run uses it by name", "", "reach the value through parameters alone in the functions that use `"+name+"` by name"
 	loose, why := true, anyMethod
@@ -2472,6 +2473,11 @@ func (c *checker) lentNamed(x clash) {
 				}
 				to = "`" + callee + "`, which may run " + run + " through " + through + ", and " + short + " uses it by name"
 				it = short + ", or a function it calls,"
+				if x.named.ranC {
+					to = "`" + callee + "`, which calls a function of C, and C may call " + run + ", which uses it by name"
+					fix = "call the function of C where `" + name + "` is not lent, or let " + run + " reach the value through what C hands to it, and not by name"
+					why = anyC
+				}
 			}
 		}
 	}

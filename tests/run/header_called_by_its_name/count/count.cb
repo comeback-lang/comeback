@@ -1,0 +1,19 @@
+package count
+
+import "c"
+
+type Step = c.Func[func(c.int) c.int]
+
+extern func count_times(n c.int, each Step) c.int
+
+extern func each(n c.int) c.int {
+	return n * n
+}
+
+func Own(n c.int) c.int {
+	unsafe { return count_times(n, each) }
+}
+
+unsafe func Times(n c.int, step Step) c.int {
+	unsafe { return count_times(n, step) }
+}

@@ -1,0 +1,14 @@
+error[E0309]: the C file `fail/called_function_used_as_variable/app.c` uses `app_each` as a variable, and it is a function of the program
+  at fail/called_function_used_as_variable/main.cb:8:1
+  |
+8 | extern func each(n c.int) c.int {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this function has the name for C
+  at fail/called_function_used_as_variable/app.c:4:9
+  |
+4 |     return app_each;
+  |            ~~~~~~~~ used as a variable here
+  |
+note: the file would read and write the instructions of the function
+help: declare it in C as the program defines it: `int app_each(int);`
+
+cb: found 1 error; run `cb explain E0309` to read more about it

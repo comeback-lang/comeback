@@ -1,0 +1,13 @@
+error[E1105]: the C function `app_half` is declared, and the program defines it itself
+  at fail/called_function_declared_too.cb:10:13
+   |
+ 5 | //cb:symbol app_half
+   |             ~~~~~~~~ `half` has this name for C
+  ...
+10 | extern func app_half(n c.long) c.int
+   |             ^^^^^^^^ declared here as a function that is written in C
+   |
+note: a symbol is one function for the linker, and this one is written in comeback: the program calls it by its own name, without an `unsafe` block
+help: call `half` in place of `app_half`, and take the declaration out
+
+cb: found 1 error; run `cb explain E1105` to read more about it

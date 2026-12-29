@@ -1,0 +1,14 @@
+error[E0309]: the C file `fail/called_function_called_in_another_way/app.c` does not call `app$each` in the way of C
+  at fail/called_function_called_in_another_way/main.cb:8:1
+  |
+8 | extern func each(n c.int) c.int {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this function has the name for C, and is called as every function of C
+  at fail/called_function_called_in_another_way/app.c:4:9
+  |
+4 |     return app$each(n);
+  |            ~~~~~~~~ called here with another way to pass its values, `preserve_most`
+  |
+note: both sides of a call have to agree in which registers the values lie, and a function of the program takes them as a function of C does that says nothing about it
+help: take the attribute `preserve_most` away from the declaration in C
+
+cb: found 1 error; run `cb explain E0309` to read more about it

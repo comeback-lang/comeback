@@ -1,0 +1,14 @@
+error[E1118]: the C file `fail/called_function_of_other_package/audio/mix.c`, of the package `audio`, calls `app_level`, which is a function of the package `main`
+  at fail/called_function_of_other_package/main.cb:10:1
+   |
+10 | extern func level(n c.int) c.int {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `level` has the name for C
+  at fail/called_function_of_other_package/audio/mix.c:4:9
+   |
+ 4 |     return app_level(3);
+   |            ~~~~~~~~~ called here
+   |
+note: the linker would give that file this function without a word, whatever it means by the name: a function that has a name for C belongs to the C files that are compiled with its package
+help: give the function to the package `audio` as a value, a `c.Func`, which it hands to C; where the file means another function, give this one another name
+
+cb: found 1 error; run `cb explain E1118` to read more about it

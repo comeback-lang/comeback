@@ -1,0 +1,10 @@
+package size
+
+import "c"
+
+//cb:symbol lib_bound
+extern func bound(n c.int) c.int {
+	return n
+}
+
+func Of(n int) int { return int(bound(c.int(n))) }

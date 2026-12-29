@@ -195,7 +195,7 @@ func main() {
 			continue
 		}
 		kept := map[string]bool{}
-		for _, symbol := range inAnyProgram(on) {
+		for _, symbol := range rtir.InAnyProgram(on) {
 			kept[symbol] = true
 		}
 		read := readIR(irFor(t, text, on), on.System)
@@ -203,7 +203,7 @@ func main() {
 			t.Errorf("%s: the program calls only %d functions of C", name, len(read.uses))
 		}
 		for _, s := range read.uses {
-			if !kept[s.name] && ofSystem(s.name) == "" {
+			if !kept[s.name] && rtir.OfSystem(s.name) == "" {
 				t.Errorf("%s: a C file may define %s, which cb uses", name, s.name)
 			}
 		}

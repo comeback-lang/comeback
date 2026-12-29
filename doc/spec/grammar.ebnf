@@ -203,7 +203,7 @@ ExpressionList = Expression { "," Expression } .
 
 FunctionDecl = [ "unsafe" ] "func" identifier [ TypeParameters ] Signature Block .
 MethodDecl   = [ "unsafe" ] "func" Receiver identifier [ TypeParameters ] Signature Block .
-ExternDecl   = "extern" "func" identifier Signature .
+ExternDecl   = "extern" "func" identifier Signature [ Block ] .
 Receiver     = "(" [ identifier [ Mode ] ] Type ")" .
 Mode         = "inout" [ "var" ] | "sink" .
 

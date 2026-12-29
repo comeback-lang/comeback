@@ -233,6 +233,7 @@ func neededByC(program mir.Program, file source.File, made []cObject, stderr str
 			if belongs, header := includedOf(part.Text, program.Libraries); header != "" {
 				d.Help[0] = "`" + object.file.Name + "` includes `" + header + "`, whose library is named above the import of `c`: `//cb:link " + strings.Join(belongs, " ") + "`"
 			}
+			d = withoutName(program, object.file.Pkg, name, d)
 		}
 		for _, l := range program.Libraries {
 			if found || !asks(stderr, l.Name, name) {
@@ -246,12 +247,31 @@ func neededByC(program mir.Program, file source.File, made []cObject, stderr str
 				d.Notes = append(d.Notes, "a static program is linked with musl, and a library that was built for glibc asks for functions that only glibc has")
 				d.Help = append(d.Help, "or build the library for musl, as with `CC=musl-gcc`, or put its source into the folder of a package")
 			}
+			d = withoutName(program, -1, name, d)
 		}
 		if found {
 			diags = append(diags, d)
 		}
 	}
 	return files.file, diags
+}
+
+// withoutName changes the message on a function that C calls and nothing has, where the program has one of that name
+// with `extern func` and a body, and has not said that this is its name for C too. pkg is the package whose C file
+// calls it, or -1 where a library does.
+func withoutName(program mir.Program, pkg int32, name string, d diag.Diagnostic) diag.Diagnostic {
+	for _, f := range program.Funcs {
+		if !f.Called || f.Symbol != "" || f.Name != name && !strings.HasSuffix(f.Name, "."+name) || pkg >= 0 && f.Pkg != pkg {
+			continue
+		}
+		d.Primary.Text = "nothing has this name for C"
+		d.Related = []diag.Label{{Span: f.Span, Text: "C knows this function by its address alone, as a value that it is given"}}
+		d.Notes = append(d.Notes, "a function that C calls has a name of its own for the linker, so that two packages may each have an `"+name+"`: `//cb:symbol` gives it one for C")
+		d.Help = []string{}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: f.Span.Start, End: f.Span.Start}, Replacement: "//cb:symbol " + name + "\n", Text: "name it for C"}}
+		return d
+	}
+	return d
 }
 
 // keptFrom reports a function or a variable of a C file that a library asks the program for, as `libfl`

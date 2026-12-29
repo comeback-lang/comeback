@@ -58,8 +58,9 @@ func (c *checker) collect() []int32 {
 					templates = append(templates, index, int32(fi))
 				}
 			case syntax.NodeFuncDecl:
-				extern := decl.Flag&syntax.FlagExtern != 0
-				if extern && c.externReserved(index) {
+				ofC := decl.Flag&syntax.FlagExtern != 0
+				extern, called := ofC && decl.C == 0, ofC && decl.C != 0
+				if ofC && c.externReserved(index) {
 					c.importsUsed(decl.B)
 					if own := c.tree.Name(decl.A); own != "main" && own != "init" {
 						c.leftOut[c.leftKey(c.at, own)] = true // a use of it is no second mistake
@@ -69,7 +70,7 @@ func (c *checker) collect() []int32 {
 				name := c.tree.Name(decl.A)
 				fi := int32(len(c.info.Funcs))
 				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
-				f := Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern}
+				f := Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern, Called: called}
 				c.directed(&f, index)
 				c.info.Funcs = append(c.info.Funcs, f)
 				c.info.Ref[decl.A] = obj
@@ -1560,7 +1561,7 @@ func (c *checker) signature(fi int32) {
 		}
 		if g.Flag&syntax.FlagVariadic != 0 {
 			switch {
-			case f.Extern:
+			case f.Extern || f.Called:
 				t = types.Invalid // a `...` of C has no type, wherever it stands: said where the signature is checked
 			case i != count-1 || c.tree.ListLen(g.A) > 1:
 				c.report(diag.Diagnostic{
@@ -1743,7 +1744,7 @@ func (c *checker) signature(fi int32) {
 		f.Recv = c.receiverOf(fi, decl)
 	}
 	sources, ok := c.fromClause(fi, f, resultTypes)
-	if sig.E == 0 && !f.Extern {
+	if sig.E == 0 && !f.Extern && !f.Called {
 		sources, ok = c.viewSource(fi, f, resultTypes)
 	}
 	if ok {
@@ -1775,7 +1776,7 @@ func (c *checker) signature(fi int32) {
 	o := c.info.Objects[f.Object]
 	o.Type, o.state = f.Sig, resolved
 	c.info.Objects[f.Object] = o
-	if f.Extern {
+	if f.Extern || f.Called {
 		c.externSignature(fi)
 	}
 }
@@ -2862,7 +2863,7 @@ func (c *checker) directed(f *Func, decl int32) {
 			f.Unwinds = true
 		}
 	}
-	if f.Extern {
+	if f.Extern || f.Called {
 		f.Symbol, _ = c.symbolOf(decl)
 	}
 }

@@ -1,0 +1,42 @@
+error[E1105]: `bare` cannot be compared with what the header `app.h` declares as `app_bare`
+  at fail/header_functions_not_to_be_compared/main.cb:9:13
+  |
+9 | //cb:symbol app_bare
+  |             ^^^^^^^^ the header has this name too
+  |
+note: in the header `app_bare` is declared without its parameters
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: where the header can be changed, write between the brackets what the function takes, or `void` for nothing
+help: give `bare` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `bare` by the other one
+
+error[E1105]: `turned` cannot be compared with what the header `app.h` declares as `app_turned`
+  at fail/header_functions_not_to_be_compared/main.cb:14:13
+   |
+14 | //cb:symbol app_turned
+   |             ^^^^^^^^^^ the header has this name too
+   |
+note: in the header `app_turned` takes or returns a `_Complex` number, for which comeback has no type
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: give `turned` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `turned` by the other one
+
+error[E1105]: `level` cannot be compared with what the header `app.h` declares as `app_level`
+  at fail/header_functions_not_to_be_compared/main.cb:19:13
+   |
+19 | //cb:symbol app_level
+   |             ^^^^^^^^^ the header has this name too
+   |
+note: in the header `app_level` is a variable
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: give `level` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `level` by the other one
+
+error[E1105]: `past` cannot be compared with what the header `app.h` declares as `app_past`
+  at fail/header_functions_not_to_be_compared/main.cb:24:13
+   |
+24 | //cb:symbol app_past
+   |             ^^^^^^^^ the header has this name too
+   |
+note: in the header `app_past` is declared in a way in which clang gives out no address of it
+note: a symbol is one function for the linker, and C calls this one as the header says: where the two differed, wrong values would cross without a word
+help: give `past` another name for C; where C needs a function of this name, a `.c` file of the package can have it, and call `past` by the other one
+
+cb: found 4 errors; run `cb explain E1105` to read more about the first

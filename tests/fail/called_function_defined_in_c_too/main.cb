@@ -1,0 +1,14 @@
+package main
+
+import "c"
+
+extern func app_run() c.int
+
+//cb:symbol app_level
+extern func level(n c.int) c.int {
+	return n
+}
+
+func main() {
+	unsafe { println(app_run()) }
+}

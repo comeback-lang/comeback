@@ -24,6 +24,12 @@ var triples = []string{"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", 
 // itself.
 func madeOf(t *testing.T, triple string, text string, written ...string) Made {
 	t.Helper()
+	return madeWith(t, triple, text, written, []string{})
+}
+
+// madeWith asks for the names that a program takes from a header, and for those that it gives functions of its own.
+func madeWith(t *testing.T, triple string, text string, written []string, given []string) Made {
+	t.Helper()
 	found, diags := toolchain.FindClang()
 	if len(diags) > 0 {
 		t.Skip("no clang")
@@ -50,7 +56,7 @@ func madeOf(t *testing.T, triple string, text string, written ...string) Made {
 		t.Fatalf("clang -E: %s", said)
 	}
 	scan := ReadText(expanded)
-	names := Named(written, scan)
+	names := Named(written, given, scan)
 	if asking := Expand(`"h.h"`, names, scan); asking != "" {
 		write("a.c", asking)
 		out, said := clang("-E", "a.c")

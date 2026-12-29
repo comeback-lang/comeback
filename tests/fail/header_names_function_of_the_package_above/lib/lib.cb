@@ -1,0 +1,12 @@
+package lib
+
+import (
+	"c"
+
+	app "app.h"
+)
+
+// Next asks for the number behind another one.
+func Next(n int) int {
+	unsafe { return int(app.app_next(c.int(n))) }
+}

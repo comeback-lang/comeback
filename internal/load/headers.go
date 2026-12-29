@@ -27,12 +27,14 @@ type Header struct {
 	At      source.Span // where that file writes the path
 	From    int         // the package of that file, an index into Program.Packages once the program is made
 	Uses    []Use
+	Given   []string // see Package
 }
 
 // Use is a name that the program takes from a header, and the place where it first writes it.
 type Use struct {
-	Name string
+	Name string // as a program writes it
 	Span source.Span
+	ForC bool // a function of the program has it for C, and the program does not take it from the header
 }
 
 // Reader reads the headers of a program.
@@ -257,7 +259,8 @@ func (l *loader) readHeaders(target int, reader Reader) {
 	}
 	for p, known := range l.pkgs {
 		if known.header > 0 {
-			l.headers[known.header-1].Uses = l.usesOf(p)
+			h := known.header - 1
+			l.headers[h].Uses, l.headers[h].Given = l.usesOf(p)
 		}
 	}
 	root := l.root
@@ -294,11 +297,61 @@ func (l *loader) readHeaders(target int, reader Reader) {
 	}
 }
 
+// namesForC returns where a file writes the names that its functions with a body have for C: behind the directive
+// `//cb:symbol`.
+func namesForC(text string, toks []syntax.Token) []source.Span {
+	const directive = "//cb:symbol"
+	names := []source.Span{}
+	next := 0
+	for at := 0; ; {
+		found := strings.Index(text[at:], directive)
+		if found < 0 {
+			return names
+		}
+		start := at + found
+		at = start + len(directive)
+		// Between the word and the name there are blanks, as many as the program writes.
+		behind := at
+		for at < len(text) && (text[at] == ' ' || text[at] == '\t') {
+			at++
+		}
+		if line := strings.LastIndexByte(text[:start], '\n') + 1; at == behind || strings.Trim(text[line:start], " \t") != "" {
+			continue
+		}
+		end := at
+		for end < len(text) && text[end] > ' ' {
+			end++
+		}
+		for next < len(toks) && toks[next].Span.Start < end {
+			next++
+		}
+		depth, inHead := 0, true
+		for i := next; inHead && i < len(toks); i++ {
+			switch toks[i].Kind {
+			case syntax.LeftParen:
+				depth++
+			case syntax.RightParen:
+				depth--
+			case syntax.LeftBrace:
+				if depth == 0 && end > at {
+					names = append(names, source.Span{Start: at, End: end})
+				}
+				inHead = false
+			case syntax.Semicolon, syntax.EOF:
+				inHead = false
+			}
+		}
+	}
+}
+
 // usesOf returns the names that the program takes from a header, each once, in the order in which it writes
 // them. A variable may have the name of the import in a function: what is selected from that is looked for
-// in the header as well, which does no harm.
-func (l *loader) usesOf(p int) []Use {
-	uses, seen := []Use{}, map[string]bool{}
+// in the header as well, which does no harm. And so is each name that a function of the program has for C, whichever
+// package imports the header: where the header declares it, the two have to say the same. given has those of them that
+// the program never takes from the header, as C writes them.
+func (l *loader) usesOf(p int) (uses []Use, given []string) {
+	uses, given = []Use{}, []string{}
+	seen := map[string]bool{}
 	for _, from := range l.pkgs {
 		for _, imp := range from.imports {
 			if imp.Package != p {
@@ -319,5 +372,20 @@ func (l *loader) usesOf(p int) []Use {
 			}
 		}
 	}
-	return uses
+	for _, f := range l.files {
+		if f.held || !strings.Contains(f.text, "//cb:symbol") {
+			continue
+		}
+		src := source.New(f.shown, f.text)
+		toks, _ := syntax.Lex(src)
+		for _, at := range namesForC(f.text, toks) {
+			name := src.Slice(at)
+			if written := header.Writable(name); !seen[written] {
+				seen[written] = true
+				uses = append(uses, Use{Name: written, Span: source.Span{Start: at.Start + f.start, End: at.End + f.start}, ForC: true})
+				given = append(given, name)
+			}
+		}
+	}
+	return uses, given
 }

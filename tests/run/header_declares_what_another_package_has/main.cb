@@ -1,0 +1,20 @@
+package main
+
+// A header is held to every function of the program that has a name for C which it declares, whichever package
+// imports it. A file may also import it to say no more than that.
+
+import (
+	"c"
+
+	"example.com/app/lib"
+	app "lib/app.h"
+)
+
+//cb:symbol app_next
+extern func next(n c.int) c.int {
+	return n + 1
+}
+
+func main() {
+	println(lib.Run(3), next(1))
+}

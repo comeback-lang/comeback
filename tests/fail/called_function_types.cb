@@ -1,0 +1,33 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type entry struct {
+	name string
+	n    int
+}
+
+type handle struct {
+	n c.int
+}
+
+func (h inout handle) cleanup() {
+	h.n = 0
+}
+
+extern func named(name string, sizes []int32, n int) c.int {
+	return c.int(len(name) + len(sizes))
+}
+
+extern func kept(e entry, h sink handle, rows [4]c.int, found c.int?) c.int {
+	return 0
+}
+
+extern func told(news chan c.int, state map[string]int) {}
+
+func main() {
+	println(unsafe.Sizeof(c.int(0)))
+}

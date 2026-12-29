@@ -1,0 +1,47 @@
+package main
+
+// A function that C calls recovers its own panics, and those of what it calls: also the panic of a
+// function that C calls inside of it is one that it can stop before C is reached.
+
+import "c"
+
+extern func run(f c.Func[func(c.int) c.int], n c.int) c.int
+
+type noted struct {
+	name string
+}
+
+func (n inout noted) cleanup() {
+	println(n.name, "is cleaned up")
+}
+
+func half(n c.int) c.int {
+	kept := noted{name: "the value of `half`"}
+	if n%2 != 0 {
+		panic("odd")
+	}
+	println(kept.name)
+	return n / 2
+}
+
+extern func pick(n c.int) (r c.int) {
+	defer func() {
+		if v := recover() {
+			println("recovered:", v.(string) or { "?" })
+			r = -10
+		}
+	}()
+	return half(n)
+}
+
+extern func twice(n c.int) c.int {
+	unsafe { return run(pick, n) + run(pick, n+1) }
+}
+
+func main() {
+	unsafe {
+		println(int(run(pick, 8)))
+		println(int(run(pick, 7)))
+		println(int(run(twice, 2)))
+	}
+}

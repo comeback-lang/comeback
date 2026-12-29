@@ -129,6 +129,11 @@ var runtimeRules = []bodyRule{
 		onlyAccepts: "no form of a program is refused for it; TestPinnedGoroutines holds programs to the number of threads that they may have",
 	},
 	{
+		section: goWhere, rule: "A goroutine that runs a function which C has called stays on its thread until that has returned to C, also where it waits. What it pins and lets go of there counts for the program, and changes nothing about that",
+		accepts:     []use{{"go_called_functions_wait_for_each_other", "p.to <- (<-p.from or { -1 }) + 1"}, {"go_called_function_and_its_pins", "if n == 3 {"}},
+		onlyAccepts: "no form of a program is refused for it",
+	},
+	{
 		section: goWhere, rule: "`runtime.Unpin` panics in a goroutine that did not call `runtime.Pin` more often",
 		accepts:     []use{{"go_unpin_too_often", "println(undo())"}},
 		onlyAccepts: "whether a call is one too many is known when the program runs",

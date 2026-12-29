@@ -23,7 +23,9 @@ type Panics struct {
 	// of the function: a panic may come out of it, or it frees a value whose cleanup
 	// method the search may pass. A panic never comes out of a cleanup method, which is
 	// a fatal error, and the trace of that error goes on through the frames that freed
-	// the value.
+	// the value. The same holds for a function that C calls: a panic that would leave it
+	// is a fatal error, and the trace goes on through whoever called a function of C. And
+	// where C calls functions of the program, one of C++ may send an exception through them.
 	Crosses []bool
 	// Why says what makes Leaves hold, for the message when a function of the package
 	// `runtime` that may not panic can.
@@ -127,6 +129,14 @@ func PanicsOf(p Program) Panics {
 		for _, b := range f.Blocks {
 			if b.Term.Kind == TermTrap {
 				// No panic, but a fatal error whose trace is made by the same search.
+				crosses(int32(i))
+			}
+		}
+	}
+	if len(CalledByC(p)) > 0 {
+		// Which function of C calls one of the program nobody can say, so any may.
+		for i, f := range p.Funcs {
+			if InC(p, f) {
 				crosses(int32(i))
 			}
 		}

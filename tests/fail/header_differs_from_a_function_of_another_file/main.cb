@@ -1,0 +1,7 @@
+package main
+
+import app "app.h"
+
+func main() {
+	unsafe { println(int(app.run(1))) }
+}

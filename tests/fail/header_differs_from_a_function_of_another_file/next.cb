@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+//cb:symbol	app_next
+extern func next(n c.int) c.int {
+	return n + 1
+}

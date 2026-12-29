@@ -1,0 +1,66 @@
+error[E1106]: `room` cannot have the name `malloc` in C, which belongs to the system
+  at fail/called_function_named_as_the_system.cb:8:13
+  |
+8 | //cb:symbol malloc
+  |             ^^^^^^ every program has a function of this name already
+  |
+note: the memory of the whole program comes and goes through the functions around `malloc`: that of its comeback code, of the C library and of every other library, and the linker would give them all this one without a word
+help: choose another name: in C, a name that no library has often begins with that of the program
+
+error[E1106]: `count` cannot have the name `write` in C, which belongs to the system
+  at fail/called_function_named_as_the_system.cb:13:13
+   |
+13 | //cb:symbol write
+   |             ^^^^^ every program has a function of this name already
+   |
+note: a program of cb may call the `write` of the C library without a word of it in its source, and the linker would give it this one
+help: choose another name: in C, a name that no library has often begins with that of the program
+
+error[E1106]: `waits` cannot have the name `pthread_cond_wait` in C, which belongs to the system
+  at fail/called_function_named_as_the_system.cb:18:13
+   |
+18 | //cb:symbol pthread_cond_wait
+   |             ^^^^^^^^^^^^^^^^^ every program has a function of this name already
+   |
+note: a program of cb may call the `pthread_cond_wait` of the C library without a word of it in its source, and the linker would give it this one
+help: choose another name: in C, a name that no library has often begins with that of the program
+
+error[E1106]: `divide` cannot have the name `__divti3` in C, which belongs to the system
+  at fail/called_function_named_as_the_system.cb:23:13
+   |
+23 | //cb:symbol __divti3
+   |             ^^^^^^^^ every program has a function of this name already
+   |
+note: the compiler calls `__divti3` where the processor has no instruction for something, in the comeback code of the program as well, and the linker would give it this one without a word
+help: choose another name: in C, a name that no library has often begins with that of the program
+
+error[E1106]: `says` cannot have the name `puts` in C, which belongs to the system
+  at fail/called_function_named_as_the_system.cb:28:13
+   |
+28 | //cb:symbol puts
+   |             ^^^^ every program has a function of this name already
+   |
+note: clang writes a call of `puts` for one of `printf` where it does the same, in every part of the program, and the linker would give them this one without a word
+help: choose another name: in C, a name that no library has often begins with that of the program
+
+error[E1106]: `cb_called_1` cannot be declared with `extern`
+  at fail/called_function_named_as_the_system.cb:33:13
+   |
+33 | //cb:symbol cb_called_1
+   |             ^^^^^^^^^^^ names that begin with `cb_called_` belong to cb
+34 | extern func first() {}
+   | ~~~~~~ with `extern` and a body, this is a function that C calls
+   |
+note: cb writes functions of C under such names, around the calls that only C can make: a second function of that name cannot be linked
+
+error[E1106]: `main` cannot be declared with `extern`
+  at fail/called_function_named_as_the_system.cb:36:13
+   |
+36 | //cb:symbol main
+   |             ^^^^ every program has a `main` of its own under this name
+37 | extern func start() c.int {
+   | ~~~~~~ with `extern` and a body, this is a function that C calls
+   |
+note: the system starts a program in the C function `main`, which cb writes for every program around the `main` of comeback: a second function of that name cannot be linked
+
+cb: found 7 errors; run `cb explain E1106` to read more about the first

@@ -36,7 +36,8 @@ type global struct {
 type facts struct {
 	nodes   []node // by number
 	globals map[string]global
-	inner   map[string]bool   // the functions that this file alone has: `static inline` in the header
+	inner   map[string]bool   // the functions and variables that this file alone has: `static inline` in the header
+	apple   bool              // the target is macOS, whose linker knows each name of C with a `_` before it
 	texts   map[string]string // the bytes of the constant texts, by the name of the variable
 }
 
@@ -56,6 +57,11 @@ func readFacts(ir string) facts {
 			f.node(line)
 		case strings.HasPrefix(line, "@"):
 			f.global(line)
+			if name, rest := nameAt(line); strings.HasPrefix(rest, " = internal ") {
+				f.inner[name] = true
+			}
+		case strings.HasPrefix(line, "target triple = "):
+			f.apple = strings.Contains(line, "-apple-")
 		case strings.HasPrefix(line, "define internal "):
 			if start := strings.IndexByte(line, '@'); start >= 0 {
 				name, _ := nameAt(line[start:])

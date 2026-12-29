@@ -73,8 +73,8 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 			return l.lookup(node)
 		}
 		if fi := l.namedFunc(node); fi >= 0 {
-			if l.info.Funcs[fi].Extern {
-				// Only a `c.Func` is made of a function of C: its address.
+			if l.info.Funcs[fi].Extern || l.info.Funcs[fi].Called {
+				// Only a `c.Func` is made of a function of C, or of one that C calls: its address.
 				return l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvCode, Func: l.funcAt[fi]}, n.Span)
 			}
 			// A function named by its declaration holds nothing.

@@ -49,6 +49,33 @@ func (t Table) CText(x Type) string {
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
+// CallsAlike reports whether two values of C, where both are the address of a function, are called with the same values:
+// what each function takes and returns is the same for C, also where it is the address of a function in turn. Of a raw
+// pointer nobody knows what it leads to, so one goes with everything.
+func (t Table) CallsAlike(x Type, y Type) bool {
+	one, two := t.CSignature(x), t.CSignature(y)
+	if one == Invalid || two == Invalid {
+		return true
+	}
+	if t.Count(one) != t.Count(two) || !t.alike(t.Results(one), t.Results(two)) {
+		return false
+	}
+	for i := range t.Count(one) {
+		if x, y := t.At(one, i), t.At(two, i); t.CText(x) != t.CText(y) || !t.CallsAlike(x, y) {
+			return false
+		}
+	}
+	return true
+}
+
+// alike compares the results of two functions, each of which has one or none.
+func (t Table) alike(x Type, y Type) bool {
+	if t.Count(x) != t.Count(y) {
+		return false
+	}
+	return t.Count(x) == 0 || t.CText(t.At(x, 0)) == t.CText(t.At(y, 0)) && t.CallsAlike(t.At(x, 0), t.At(y, 0))
+}
+
 // CStruct reports whether x is a struct that C has too, so that a function of C may take or return a value of it:
 // each field is a value of C, such a struct, or an array of either, and nothing runs where a value dies.
 func (t Table) CStruct(x Type) bool {

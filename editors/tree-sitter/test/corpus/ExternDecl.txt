@@ -213,18 +213,36 @@ func extern() {}
     (parameter_list)
     (block)))
 
-=================================================
-ExternDecl: a body, which a function of C has not
-:error
-=================================================
+=======================================
+ExternDecl: a body, of one that C calls
+=======================================
 
 package main
 
-extern func getpid() c.int {
+extern func each(data unsafe.Pointer) c.int {
 	return 0
 }
 
 ---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier))))
+    (qualified_type
+      (package_identifier)
+      (type_identifier))
+    (block
+      (return_statement
+        (expression_list
+          (int_literal))))))
 
 =====================================================
 ExternDecl: a receiver, which a function of C has not

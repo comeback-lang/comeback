@@ -110,6 +110,11 @@ type emitter struct {
 	// by its place among the functions of the program, and index the place of the function being emitted.
 	onlyInC map[int32]int
 	index   int32
+	// calledInC has the number of each function that C calls through one that cb writes in C (see mir.CalledThroughC).
+	calledInC map[int32]int
+	// bordered has the names for C of the functions that the module defines: a header may declare one, and the program
+	// call it by that.
+	bordered map[string]bool
 	// guarded is set when the function has a second check of an index, a bound, a
 	// position or a tag: it then gets the block those checks leave to.
 	guarded bool
@@ -124,8 +129,9 @@ type emitter struct {
 	// when a panic passes it unseen, and hidden when the emitter wrote it, so that no
 	// trace shows it.
 	flight        flight
-	personalities bool // some function names the personality
-	landings      bool // some call has a pad
+	awaits        mir.Awaited // what those wait for that C calls while the program begins
+	personalities bool        // some function names the personality
+	landings      bool        // some call has a pad
 	pads          []string
 	panicked      string
 	resumes       bool
@@ -180,12 +186,25 @@ func Emit(p mir.Program, opts Options) string {
 	for i, at := range mir.ThroughC(p) {
 		e.onlyInC[at] = i + 1
 	}
+	e.bordered = map[string]bool{}
+	for _, at := range mir.CalledByC(p) {
+		e.bordered[p.Funcs[at].Symbol] = true
+	}
+	e.calledInC = map[int32]int{}
+	for i, at := range mir.CalledThroughC(p) {
+		e.calledInC[at] = len(e.onlyInC) + i + 1
+		e.bordered[p.Funcs[at].Symbol] = false // the module declares the one in C
+	}
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
 	e.begin(e.mainFile())
 	for _, g := range p.Globals {
 		e.m.Variable(global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
 	}
 	e.prepare()
+	e.awaits = mir.Awaits(p)
+	if len(e.awaits.Stages) > 0 {
+		e.m.Variable(begun + " = internal global i32 0")
+	}
 	functions := []string{}
 	for i := range p.Funcs {
 		// A function of the package `runtime` comes when something needs it.
@@ -198,10 +217,13 @@ func Emit(p mir.Program, opts Options) string {
 		}
 		functions = append(functions, e.function(int32(i)))
 	}
+	for _, at := range mir.CalledByC(p) {
+		functions = append(functions, e.border(at, e.awaits.For[at]))
+	}
 	entry := e.entryPoint()
 	// What is written from here on may need more routines, and those more functions of
 	// the package `runtime`, until nothing is missing.
-	shim, show, first, groups := "", "", "", []rtir.Group{}
+	shim, show, first, seek, groups := "", "", "", "", []rtir.Group{}
 	finders, rooms := []string{}, []string{}
 	for settled := false; !settled; {
 		settled = true
@@ -213,6 +235,9 @@ func Emit(p mir.Program, opts Options) string {
 		}
 		if first == "" && (e.used["cb.go.first"] || e.used["cb.go.switch"]) {
 			first = e.goroutineEntry()
+		}
+		if seek == "" && e.used[seeks] {
+			seek = e.seeker()
 		}
 		if shim == "" && e.asked() {
 			shim = e.shim()
@@ -245,7 +270,7 @@ func Emit(p mir.Program, opts Options) string {
 			// The first function that is deep brings the report of an overflow, and with it
 			// functions of the package `runtime`. Whoever looks for the record of the goroutine
 			// finds it on a stack that the program has made.
-			if asks, _ := e.deepOf(groups, functions, finders, show, shim); len(asks) > 0 || e.used["cb.stack.room"] || e.used["cb.go.self"] {
+			if asks, _ := e.deepOf(groups, functions, finders, []string{show, shim, seek}); len(asks) > 0 || e.used["cb.stack.room"] || e.used["cb.go.self"] {
 				e.rt("cb.stack.over")
 				settled = false
 			}
@@ -253,7 +278,7 @@ func Emit(p mir.Program, opts Options) string {
 	}
 	asks, leaves := map[string]bool{}, map[string]bool{}
 	if e.used["cb.stack.over"] {
-		asks, leaves = e.deepOf(groups, functions, finders, show, shim)
+		asks, leaves = e.deepOf(groups, functions, finders, []string{show, shim, seek})
 		entry = e.onItsStack(entry)
 	}
 	for _, text := range finders {
@@ -265,6 +290,9 @@ func Emit(p mir.Program, opts Options) string {
 	if shim != "" {
 		e.made = append(e.made, shim)
 	}
+	if seek != "" {
+		e.made = append(e.made, seek)
+	}
 	before := []string{}
 	if e.on.WASI && e.used["cb.stack.room"] {
 		// Where the stack ends is found before anything else runs.
@@ -275,7 +303,7 @@ func Emit(p mir.Program, opts Options) string {
 	}
 	before = append(before, "")
 	groups = rtir.Select(e.used, e.on)
-	provided := map[string]bool{"cb.value.show": true}
+	provided := map[string]bool{"cb.value.show": true, seeks: true}
 	for _, g := range groups {
 		for _, r := range g.Routines {
 			provided[r] = true
@@ -849,7 +877,7 @@ func (e *emitter) function(at int32) string {
 	for i, block := range f.Blocks {
 		e.mark("b" + strconv.Itoa(i))
 		e.next, e.block = block.Term, int32(i)
-		for _, s := range block.Stmts {
+		for k, s := range block.Stmts {
 			e.span = s.Span
 			e.at(s.Span)
 			// A statement that may ask for memory says where it is first, for the
@@ -867,6 +895,7 @@ func (e *emitter) function(at int32) string {
 			}
 			before = append(before, e.body...)
 			e.body = before
+			e.comesTo(mir.Stage{Func: e.index, Block: int32(i), Stmt: int32(k)})
 		}
 		e.at(block.Term.Span)
 		e.term(block.Term)

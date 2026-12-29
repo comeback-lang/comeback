@@ -112,9 +112,11 @@ func readHeader(opts Options, t tools, root string, h load.Header, file source.F
 	}
 	written := []string{}
 	for _, use := range h.Uses {
-		written = append(written, use.Name)
+		if !use.ForC {
+			written = append(written, use.Name)
+		}
 	}
-	names := header.Named(written, scan)
+	names := header.Named(written, h.Given, scan)
 	label := "cb_h" + strconv.Itoa(number+1)
 	if len(names) == 0 {
 		return header.Write(names, "", map[int]bool{}, scan, label), files.file, diags

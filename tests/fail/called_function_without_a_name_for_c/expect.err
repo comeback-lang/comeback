@@ -1,0 +1,19 @@
+error[E0312]: the C file `fail/called_function_without_a_name_for_c/run.c` calls `app_next`, which the linker does not find
+  at fail/called_function_without_a_name_for_c/run.c:3:25
+  |
+3 | int run(int n) { return app_next(n); }
+  |                         ^^^^^^^^ nothing has this name for C
+  at fail/called_function_without_a_name_for_c/main.cb:8:1
+  |
+8 | extern func app_next(n c.int) c.int {
+  | ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ C knows this function by its address alone, as a value that it is given
+  |
+note: the linker said: ...
+note: a function that C calls has a name of its own for the linker, so that two packages may each have an `app_next`: `//cb:symbol` gives it one for C
+help: name it for C
+  at fail/called_function_without_a_name_for_c/main.cb:8
+  |
+8 | //cb:symbol app_next
+  | ++++++++++++++++++++
+
+cb: found 1 error; run `cb explain E0312` to read more about it

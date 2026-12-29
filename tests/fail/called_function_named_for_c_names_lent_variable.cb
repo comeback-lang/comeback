@@ -1,0 +1,31 @@
+package main
+
+import "c"
+
+extern func abs(n c.int) c.int
+
+var limits []int
+
+//cb:symbol app_limit
+extern func limit(at c.int) c.int {
+	return c.int(limits[int(at)])
+}
+
+func (t probe) show(xs inout []int) {
+	defer t.done(&xs)
+}
+
+type probe struct{}
+
+func (t probe) done(xs inout []int) {
+	unsafe { xs[0] = int(abs(c.int(xs[0]))) }
+}
+
+func init() {
+	limits = append(limits, -5)
+	probe{}.show(&limits)
+}
+
+func main() {
+	println(limits[0])
+}

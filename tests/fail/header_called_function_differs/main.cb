@@ -1,0 +1,32 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+
+	h "app.h"
+)
+
+//cb:symbol app_note
+extern func note(text unsafe.Ptr[c.char], level c.int) {
+	println(level)
+}
+
+//cb:symbol app_turn
+extern func turn(p h.point) h.point {
+	return h.point{x: p.y, y: p.x}
+}
+
+//cb:symbol app_each
+extern func each(visit c.Func[func(c.int, c.int) c.int], count c.int) c.int {
+	unsafe { return visit(1, count) }
+}
+
+//cb:symbol app_choose
+extern func choose(n c.int) c.Func[func(c.int, c.Func[func(int64)])] {
+	panic("no function")
+}
+
+func main() {
+	unsafe { println(h.app_run()) }
+}

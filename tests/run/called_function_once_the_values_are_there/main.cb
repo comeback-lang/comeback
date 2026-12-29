@@ -1,0 +1,62 @@
+package main
+
+// The functions `init` run once every package variable has its value, so what C calls from there on
+// finds them all. Before that a function finds those that have their value by then, and waits for no
+// others: neither for the variables behind them, nor for what the cleanup method of a type uses that it
+// has nothing to do with. A variable that is lent for writing is no matter where C is not called
+// meanwhile.
+
+import "c"
+
+extern func run(n c.int) c.int
+
+var limits = []int{base, 20, 30}
+
+var base = 7
+
+var first = ask(1)
+
+var after = maybe(ask(2)) or { 0 }
+
+var behind = []string{"closed", "file"}
+
+type file struct {
+	name string
+}
+
+func (f inout file) cleanup() {
+	println(behind[0], f.name)
+}
+
+func maybe(n int) int? {
+	if n == 0 {
+		return none
+	}
+	return n
+}
+
+var seen int
+
+//cb:symbol app_limit
+extern func limit(at c.int) c.int {
+	return c.int(limits[int(at)])
+}
+
+func ask(n c.int) int {
+	unsafe { return int(run(n)) }
+}
+
+func grow(xs inout var []int) {
+	xs = append(xs, len(xs))
+}
+
+func init() {
+	seen = ask(0)
+	grow(&limits)
+	seen += ask(3)
+}
+
+func main() {
+	_ = file{name: "a"}
+	println(first, after, seen, ask(2), int(limit(1)))
+}

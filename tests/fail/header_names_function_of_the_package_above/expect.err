@@ -1,0 +1,11 @@
+error[E1105]: the program calls `app_next` from the header `app.h`, and would come to `next` of the package `main`
+  at fail/header_names_function_of_the_package_above/main.cb:9:13
+  |
+9 | //cb:symbol app_next
+  |             ^^^^^^^^ `next` has this name for C
+  |
+note: a symbol is one function for the linker, which would take this one without a word, whatever the header means by the name: the package `main` does not import the header
+help: where the header means another function, one of a library, give `next` another name for C
+help: where it means this one, import `lib/app.h` in the file of `next` as well, which says so
+
+cb: found 1 error; run `cb explain E1105` to read more about it

@@ -1,0 +1,42 @@
+package main
+
+import (
+	"c"
+
+	"example.com/app/lib"
+)
+
+// A keyword of comeback is a name like any other in C.
+//
+//cb:symbol range
+extern func span(n c.int) c.int {
+	return n * 2
+}
+
+// The header has functions of these names for each file that includes it, and those are others than these. What they
+// call is not needed: the program takes neither.
+//
+//cb:symbol app_near
+extern func near(n c.long, text float64) c.int {
+	return c.int(n) + 1
+}
+
+//cb:symbol app_kept
+extern func kept() c.int {
+	return 7
+}
+
+// To the header this is the name of a struct, which is none of a function.
+//
+//cb:symbol struct_page
+extern func page(n c.int) c.int {
+	return n + 40
+}
+
+extern func app_run(n c.int) c.int
+
+func main() {
+	unsafe { println(app_run(4)) }
+	println(lib.Room(3, 5))
+	println(near(1, 0.5), kept(), page(2), span(1))
+}

@@ -1,0 +1,58 @@
+package main
+
+// A function that C calls may wait, for a channel or a lock. It stays on the thread that C called it
+// on meanwhile, so that C finds its own thread, what it keeps for it, and its stack as they were; the
+// other goroutines run on other threads.
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func same(f c.Func[func(unsafe.Pointer, c.int)], data unsafe.Pointer, n c.int) c.int
+
+type pair struct {
+	from chan int
+	to   chan int
+}
+
+extern func hands(data unsafe.Pointer, n c.int) {
+	unsafe {
+		p := unsafe.Ptr[pair](data)
+		p.to <- (<-p.from or { -1 }) + 1
+	}
+}
+
+func main() {
+	const n = 40
+	const rounds = 30
+	first := make(chan int)
+	from := first
+	wrong := make(chan int, n)
+	for i := range n {
+		to := make(chan int)
+		p := pair{from: from, to: to}
+		go func() {
+			bad := 0
+			for r := range rounds {
+				unsafe { bad += int(same(hands, unsafe.Addr(&p), c.int(i*1000+r))) }
+			}
+			wrong <- bad
+		}()
+		from = to
+	}
+	go func() {
+		for r := range rounds {
+			first <- r
+		}
+	}()
+	sum := 0
+	for range rounds {
+		sum += <-from or { -1000000 }
+	}
+	bad := 0
+	for range n {
+		bad += <-wrong or { 1000 }
+	}
+	println(sum, bad)
+}

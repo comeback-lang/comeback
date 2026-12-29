@@ -117,7 +117,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	}
 	packages, imports := []check.Package{}, []check.Import{}
 	for _, p := range prog.Packages {
-		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held, Header: p.Header, Of: p.Of, Beside: int32(p.Beside)})
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held, Header: p.Header, Of: p.Of, Given: p.Given, Beside: int32(p.Beside)})
 		for _, imp := range p.Imports {
 			if imp.Package >= 0 {
 				imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
@@ -719,13 +719,13 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		}
 	}
 
-	if len(made) > 0 {
+	if len(made) > 0 || len(namedForC(program)) > 0 {
 		object, err := host.ReadFile(objectPath)
 		if err != nil {
 			return file, fileError("cannot read `"+objectPath+"`", err)
 		}
 		own := namesOf(object)
-		file, diags = disagreements(program, file, ir, own, made, opts.Target, reserved(opts, clang, musl, made, own.asks))
+		file, diags = disagreements(program, file, ir, own, made, opts.Target, reserved(opts, clang, musl, program, made, own.asks))
 		if len(diags) > 0 {
 			return file, diags
 		}

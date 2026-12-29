@@ -52,6 +52,7 @@ const (
 	markEmpty    = 64
 	markWhole    = 128
 	markValue    = 256
+	markCalled   = 512
 )
 
 // What the package `runtime` is told that a method of the program is called for at its end.
@@ -86,7 +87,20 @@ type flight struct {
 	pending []int32
 	// turns is set in a build whose checks fail in turn, for tests.
 	turns bool
+	// throughC has the symbols of the functions of C that may call one of the program, which are all of
+	// them where C knows one. The search for the trace of a fatal error goes on through the call of the
+	// function of C, and so does an exception of C++; LLVM leaves the call without a record where it
+	// takes the function for one that never unwinds. A function that the package `runtime` calls
+	// too is not among them: a module has one declaration of it.
+	throughC map[string]bool
 }
+
+// panicClass tells a panic from what other languages send up the stack: "CBLANG" and two zeros. The
+// package `runtime` has the same number.
+const panicClass = 0x43424c414e470000
+
+// inC stands among those symbols for the functions that cb writes in C around others.
+const inC = "in C"
 
 // prepare finds what the panics of the program do.
 func (e *emitter) prepare() {
@@ -102,6 +116,17 @@ func (e *emitter) prepare() {
 		broken("a function that must be one no panic comes out of, and is not: " + strings.Join(broke, "; "))
 	}
 	fl.crossing = mir.Cleanups(p, fl.panics)
+	fl.throughC = map[string]bool{}
+	for i, f := range p.Funcs {
+		if f.Extern != "" && f.Pkg != fl.held && fl.panics.Crosses[i] {
+			fl.throughC[f.Extern], fl.throughC[inC] = true, true
+		}
+	}
+	for _, f := range p.Funcs {
+		if f.Extern != "" && f.Pkg == fl.held {
+			fl.throughC[f.Extern] = false
+		}
+	}
 	fl.bare = make([]bool, len(p.Funcs))
 	for i, f := range p.Funcs {
 		for _, b := range f.Blocks {
@@ -220,7 +245,7 @@ func (e *emitter) runtime(name string) string {
 // Roots returns the functions of the package `runtime` that the emitter may call, by their
 // symbols: a program keeps them, and the module of a program has those it needs.
 func Roots() []string {
-	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter", "runtime.leave", "runtime.alone", "runtime.asks", "runtime.answered", "runtime.quit", "runtime.answer", "runtime.ready", "runtime.newChannel", "runtime.nextLeft", "runtime.freeChannel", "runtime.send", "runtime.receive", "runtime.shut", "runtime.choose", "runtime.waitIn", "runtime.roomOf"}
+	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter", "runtime.leave", "runtime.alone", "runtime.asks", "runtime.answered", "runtime.quit", "runtime.answer", "runtime.ready", "runtime.newChannel", "runtime.nextLeft", "runtime.freeChannel", "runtime.send", "runtime.receive", "runtime.shut", "runtime.choose", "runtime.waitIn", "runtime.roomOf", "runtime.comesFromC", "runtime.tooSoon", "runtime.goesToC", "runtime.foreign"}
 }
 
 // ---- Records
@@ -564,14 +589,22 @@ func (e *emitter) raises() bool {
 }
 
 // shim returns the function that the unwinder calls for every frame: it calls the one in
-// the package `runtime` the way functions of comeback are called.
+// the package `runtime` the way functions of comeback are called. What goes up the stack may
+// come from another language, and there is another function for that.
 func (e *emitter) shim() string {
 	return "; what the unwinder of the system asks about every frame\n" +
 		"define internal i32 @cb.personality(i32 %version, i32 %actions, i64 %class, ptr %panicked, ptr %context)" + e.attributes() + " {\nentry:\n" +
 		"  %r = alloca i32\n" +
-		"  call void " + e.runtime("personality") + "(i32 %version, i32 %actions, i64 %class, ptr %panicked, ptr %context, ptr %r)\n" +
+		"  %own = icmp eq i64 %class, " + strconv.Itoa(panicClass) + "\n" +
+		"  br i1 %own, label %ours, label %other\n" +
+		"ours:\n" +
+		"  call void " + e.runtime("personality") + "(i32 %actions, ptr %panicked, ptr %context, ptr %r)\n" +
 		"  %reason = load i32, ptr %r\n" +
-		"  ret i32 %reason\n}"
+		"  ret i32 %reason\n" +
+		"other:\n" +
+		"  call void " + e.runtime("foreign") + "(i32 %actions, ptr %context, ptr %r)\n" +
+		"  %others = load i32, ptr %r\n" +
+		"  ret i32 %others\n}"
 }
 
 // ---- What raises a panic

@@ -1,0 +1,37 @@
+package main
+
+// C may call a function of the program while the package variables are being set. One that uses no
+// variable, or only what has its value, runs; one that uses a variable without a value ends the
+// program before it reads anything.
+
+import "c"
+
+extern func run(n c.int) c.int
+
+//cb:symbol app_plain
+extern func plain(n c.int) c.int {
+	return n * 2
+}
+
+//cb:symbol app_limit
+extern func limit(at c.int) c.int {
+	return c.int(limits[int(at)])
+}
+
+func ask(n c.int) int {
+	unsafe { return int(run(n)) }
+}
+
+var early = ask(5)
+
+var late = ask(200)
+
+var limits = []int{late, 20, 30}
+
+func init() {
+	println("never")
+}
+
+func main() {
+	println(early)
+}

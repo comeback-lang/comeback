@@ -1,0 +1,16 @@
+package main
+
+import (
+	"c"
+
+	"example.com/app/lib"
+)
+
+//cb:symbol app_next
+extern func next(n c.int) c.int {
+	return n + 1
+}
+
+func main() {
+	println(lib.Run(1))
+}

@@ -119,6 +119,21 @@ func exhausted() {
 	}
 }
 
+// tooSoon ends the program where C calls a function that uses a package variable which has no value yet.
+//
+//cb:nopanic
+func tooSoon(name string) {
+	unsafe {
+		toErrorOutput()
+		write("fatal error: a function of C called `")
+		write(name)
+		write("` before the package variables that it uses have their values\n")
+		write("note: the `init` functions of a package run once its variables have their values, and `main` runs last of all: the call belongs into one of these\n")
+		flushOutput()
+		_exit(2)
+	}
+}
+
 // strayed ends the program where a value that is no member of its closed enum came to a
 // switch that names every member.
 //

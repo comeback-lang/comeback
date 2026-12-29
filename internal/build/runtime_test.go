@@ -72,7 +72,17 @@ func rendered(file source.File, diags []diag.Diagnostic) string {
 func TestEmitterFindsWhatItCallsOfRuntime(t *testing.T) {
 	const whole = `package main
 
-import "unsafe"
+import (
+	"c"
+	"unsafe"
+)
+
+var sizes = []int{1, 2}
+
+//cb:symbol app_sized
+extern func sized(n c.int) c.int {
+	return c.int(sizes[int(n)])
+}
 
 type State enum {
 	Idle
