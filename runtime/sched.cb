@@ -349,6 +349,17 @@ extern func usesAgain() uint8
 //cb:support cb.go.watched
 extern func watched() uint8
 
+// pins is 0 in a program that never keeps a goroutine on its thread: it calls no Pin, and C calls no function
+// of it. waitsLong is 0 in one without a function of C that may wait. Both are numbers of the program when it is
+// optimized, so what the scheduler does for the rest of the programs is not in it at all. They are asked wherever
+// the scheduler looks for a pinned goroutine or for one that waits in C: see pinnedTo, mineOf and boundOf.
+//
+//cb:support cb.go.keepsto
+extern func pins() uint8
+
+//cb:support cb.go.waitslong
+extern func waitsLong() uint8
+
 // holdsStorage and lookForLeaks are for the address sanitizer, and do nothing without it. fake is
 // what it keeps for the stack that the bytes are a part of.
 //
@@ -849,7 +860,7 @@ func waitsInC() {
 			unsafe.AtomicStore(unsafe.Addr(&s.marks), 1)
 		}
 		// Whoever makes a goroutine ready looks for the mark after that. So one of the two sees what the other did.
-		if unsafe.AtomicSwap(unsafe.Addr(&w.inC), mayWait) == counted {
+		if unsafe.AtomicSwap(unsafe.Addr(&w.inC), mayWait) == counted && pins() != 0 {
 			unsafe.AtomicAdd(unsafe.Addr(&s.holds), -1)
 		}
 		if anyWaits(s) {
@@ -884,7 +895,7 @@ func backFromC() {
 //cb:nopanic
 func countsOne(s unsafe.Ptr[scheduler]) bool {
 	unsafe {
-		if unsafe.AtomicLoad(unsafe.Addr(&s.marks)) == 0 {
+		if waitsLong() == 0 || unsafe.AtomicLoad(unsafe.Addr(&s.marks)) == 0 {
 			return false
 		}
 		for i := int64(0); i < unsafe.AtomicLoad(unsafe.Addr(&s.slots)); i++ {
@@ -899,6 +910,49 @@ func countsOne(s unsafe.Ptr[scheduler]) bool {
 			}
 		}
 		return false
+	}
+}
+
+// pinnedTo returns the worker that a goroutine is pinned to, or null.
+//
+//cb:nopanic
+func pinnedTo(g unsafe.Ptr[routine]) unsafe.Ptr[worker] {
+	unsafe {
+		if pins() == 0 {
+			return unsafe.Null
+		}
+		return g.pinned
+	}
+}
+
+// mineOf returns the goroutine that is pinned to a worker, or null.
+//
+//cb:nopanic
+func mineOf(w unsafe.Ptr[worker]) unsafe.Ptr[routine] {
+	unsafe {
+		if pins() == 0 {
+			return unsafe.Null
+		}
+		return w.mine
+	}
+}
+
+// lost reports whether the goroutine that was pinned to a worker has ended, and the thread ends with it.
+//
+//cb:nopanic
+func lost(w unsafe.Ptr[worker]) bool {
+	unsafe { return pins() != 0 && w.last }
+}
+
+// boundOf returns how many goroutines in the queue of all are pinned.
+//
+//cb:nopanic
+func boundOf(s unsafe.Ptr[scheduler]) int64 {
+	unsafe {
+		if pins() == 0 {
+			return 0
+		}
+		return unsafe.AtomicLoad(unsafe.Addr(&s.bound))
 	}
 }
 
@@ -921,7 +975,7 @@ func Yield() {
 		}
 		g := self()
 		w := g.w
-		if g.amid {
+		if pins() != 0 && g.amid {
 			return
 		}
 		here := unsafe.AtomicLoad(unsafe.Addr(&s.waits)) != 0 || waitsIn(unsafe.AtomicLoad(unsafe.Addr(&w.ends))) != 0
@@ -1005,20 +1059,20 @@ func leave(then uint32) {
 		over := int64(0)
 		if then == ended {
 			over = 1
-			if g.pinned != unsafe.Null {
+			if pinnedTo(g) != unsafe.Null {
 				comesBefore(unsafe.Addr(&w.mine)) // C may free what it has kept in the thread, which ends now
 			}
 		}
 		next := unsafe.Ptr[routine](unsafe.Null)
 		// One that is too many retires, and the worker of a pinned one goes to sleep: both on the stack
 		// of the home.
-		if w.mine == unsafe.Null && !w.gives && (w.turns%61 != 3 || !tooMany(s)) {
+		if mineOf(w) == unsafe.Null && !w.gives && (w.turns%61 != 3 || !tooMany(s)) {
 			next = nextOf(s, w)
 			if next == unsafe.Null && then == waiting {
 				// Else this one would be the next, since it is in the queue of all as soon as it has left.
 				next = fromOthers(s, w, 1, false)
 			}
-			if next != unsafe.Null && next.pinned != unsafe.Null {
+			if next != unsafe.Null && pinnedTo(next) != unsafe.Null {
 				w.drawn = next // which is given to its worker there as well, once this one has left
 				next = unsafe.Null
 			}
@@ -1046,8 +1100,8 @@ func loop(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
 		// Whoever starts a thread counts it among those that search.
 		searches := w != s.workers
 		for unsafe.AtomicLoad(unsafe.Addr(&w.away)) != goes { // see dismisses
-			g := w.mine
-			if g != unsafe.Null || w.last {
+			g := mineOf(w)
+			if g != unsafe.Null || lost(w) {
 				if !apart(s, w) {
 					break
 				}
@@ -1061,7 +1115,7 @@ func loop(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
 					break
 				}
 				searches = false
-				if g.pinned != unsafe.Null {
+				if pinnedTo(g) != unsafe.Null {
 					hands(s, w, g)
 					searches = true
 					continue
@@ -1176,7 +1230,7 @@ func settle(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) {
 		case waits:
 			unlockAll(w.unlocks)
 		case ended:
-			if w.mine == g {
+			if mineOf(w) == g {
 				w.mine, w.last = unsafe.Null, true
 			}
 			over(g)
@@ -1300,7 +1354,7 @@ func putAll(s unsafe.Ptr[scheduler], first unsafe.Ptr[routine], last unsafe.Ptr[
 			s.last.next = first
 		}
 		s.last = last
-		if first.pinned != unsafe.Null {
+		if pinnedTo(first) != unsafe.Null {
 			unsafe.AtomicStore(unsafe.Addr(&s.bound), s.bound+1)
 		}
 		unsafe.AtomicStore(unsafe.Addr(&s.waits), s.waits+n)
@@ -1326,13 +1380,13 @@ func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], most int64) unsaf
 		n := min(s.waits>>s.shares+1, s.waits, most)
 		last := g
 		for i := int64(1); i < n; i++ {
-			if s.bound != 0 && last.next.pinned != unsafe.Null {
+			if boundOf(s) != 0 && pinnedTo(last.next) != unsafe.Null {
 				n = i // that one stays where whoever has a place for it looks
 				break
 			}
 			last = last.next
 		}
-		if g.pinned != unsafe.Null {
+		if pinnedTo(g) != unsafe.Null {
 			unsafe.AtomicStore(unsafe.Addr(&s.bound), s.bound-1)
 		}
 		more := g.next
@@ -1360,7 +1414,7 @@ func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], most int64) unsaf
 //cb:nopanic
 func takePinned(s unsafe.Ptr[scheduler], next bool) unsafe.Ptr[routine] {
 	unsafe {
-		if unsafe.AtomicLoad(unsafe.Addr(&s.bound)) == 0 {
+		if boundOf(s) == 0 {
 			return unsafe.Null
 		}
 		lock(unsafe.Addr(&s.lock))
@@ -1411,7 +1465,7 @@ func drawn(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
 			s.last = before
 		}
 		// Whoever has handed on its place may still look at the numbers, see hands.
-		if g.pinned != unsafe.Null {
+		if pinnedTo(g) != unsafe.Null {
 			unsafe.AtomicStore(unsafe.Addr(&s.bound), s.bound-1)
 		}
 		unsafe.AtomicStore(unsafe.Addr(&s.waits), s.waits-1)
@@ -1547,7 +1601,7 @@ func anyWaits(s unsafe.Ptr[scheduler]) bool {
 //cb:nopanic
 func anyRests(s unsafe.Ptr[scheduler]) bool {
 	unsafe {
-		if unsafe.AtomicLoad(unsafe.Addr(&s.bound)) != 0 {
+		if boundOf(s) != 0 {
 			return true
 		}
 		threads, most := int64(0), s.room
@@ -1891,7 +1945,7 @@ const (
 func threadFor(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) int32 {
 	unsafe {
 		me, monitor := self().w, monitorOf(s)
-		if me == unsafe.Null || me == monitor || !me.lent || !monitor.thread || w == monitor {
+		if pins() == 0 || me == unsafe.Null || me == monitor || !me.lent || !monitor.thread || w == monitor {
 			return newThread(w)
 		}
 		asked := false
@@ -2169,7 +2223,7 @@ func watch(s unsafe.Ptr[scheduler]) {
 				w := unsafe.Add(s.workers, int(i))
 				turn, g := unsafe.AtomicLoad(unsafe.Addr(&w.turns)), unsafe.AtomicLoad(unsafe.Addr(&w.now))
 				// One that is marked as in C needs no monitor.
-				if turn != w.saw || g == unsafe.Null || unsafe.AtomicLoad(unsafe.Addr(&w.inC)) != 0 {
+				if turn != w.saw || g == unsafe.Null || waitsLong() != 0 && unsafe.AtomicLoad(unsafe.Addr(&w.inC)) != 0 {
 					if turn == w.saw && unsafe.AtomicLoad(unsafe.Addr(&w.away)) == retired {
 						w.rests = min(w.rests+1, idle)
 						if w.rests == idle {
@@ -2829,7 +2883,7 @@ func noThread(s unsafe.Ptr[scheduler]) {
 			if i >= 0 {
 				g = routineAt(s, i)
 			}
-			if unsafe.AtomicLoad(unsafe.Addr(&g.state)) == waits && g.pinned != unsafe.Null {
+			if unsafe.AtomicLoad(unsafe.Addr(&g.state)) == waits && pinnedTo(g) != unsafe.Null {
 				n++
 			}
 		}

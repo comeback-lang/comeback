@@ -42,7 +42,7 @@ entry:
 func routineGroup(on target.Target) Group {
 	g := Group{
 		Name:     "routine",
-		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.inorder", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after", "cb.go.ready"},
+		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.keepsto", "cb.go.waitslong", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.inorder", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after", "cb.go.ready"},
 		Declares: []string{"ptr @llvm.frameaddress.p0(i32)", ErrnoFunction(on)},
 
 		Unwatched: true,
@@ -59,6 +59,13 @@ func routineGroup(on target.Target) Group {
 		output = "@" + name + " = external global ptr\n"
 		g.Declares = append(g.Declares, "i32 @ftrylockfile(ptr)", "i32 @fflush(ptr)", "void @funlockfile(ptr)")
 		drain = strings.ReplaceAll(drainText, "$output", name)
+	}
+	pins, long := "0", "0"
+	if on.Pins {
+		pins = "1"
+	}
+	if on.WaitsLong {
+		long = "1"
 	}
 	root, leaks, watched := "", "", "0"
 	if on.Addresses() {
@@ -159,6 +166,18 @@ entry:
 define internal i8 @cb.go.watched() {
 entry:
   ret i8 ` + watched + `
+}
+
+; Whether a goroutine of the program may be kept on its thread, and whether it has functions of C
+; that may wait.
+define internal i8 @cb.go.keepsto() alwaysinline {
+entry:
+  ret i8 ` + pins + `
+}
+
+define internal i8 @cb.go.waitslong() alwaysinline {
+entry:
+  ret i8 ` + long + `
 }
 
 ; For the address sanitizer, which looks for storage that nothing refers to when the program

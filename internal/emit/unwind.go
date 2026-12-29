@@ -177,6 +177,27 @@ func StartsGoroutines(p mir.Program) bool {
 	return false
 }
 
+// keepsToThreads reports whether a goroutine of the program may be kept on its thread: by a call of
+// `runtime.Pin`, which the program holds only then, or because C calls a function of it.
+func keepsToThreads(p mir.Program) bool {
+	for _, f := range p.Funcs {
+		if p.Packages[f.Pkg].Held && f.Name == p.Packages[f.Pkg].Prefix+".Pin" {
+			return true
+		}
+	}
+	return len(mir.CalledByC(p)) > 0
+}
+
+// waitsInC reports whether the program declares a function of C that may wait for long.
+func waitsInC(p mir.Program) bool {
+	for _, f := range p.Funcs {
+		if f.Blocking {
+			return true
+		}
+	}
+	return false
+}
+
 // ownsNothing holds a function that a panic passes unseen to own nothing where one
 // leaves it: nothing would free it. What it holds of a copy type are strings, and those are
 // the texts of the program and of the package, which no one counts or frees; a function of the

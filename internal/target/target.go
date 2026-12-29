@@ -37,6 +37,9 @@ type Target struct {
 	// Threads is set for a program that starts goroutines, whose code runs on several threads
 	// at once.
 	Threads bool
+	// Pins is set for a program in which a goroutine may be kept on its thread, and WaitsLong for one
+	// with functions of C that may wait. The scheduler has code for them only there.
+	Pins, WaitsLong bool
 }
 
 // Races says what of a program the thread sanitizer watches. It reports two threads, or two
