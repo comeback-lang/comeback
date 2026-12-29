@@ -237,7 +237,7 @@ func (e *emitter) ownsNothing(at int32) {
 
 // reports has the functions of the package `runtime` that end the program with a report. Merged into the small steps of
 // the scheduler that call them, they would make each of these a call of its own.
-var reports = map[string]bool{"runtime.mistaken": true, "runtime.noGuard": true, "runtime.noStack": true, "runtime.noThread": true, "runtime.strayed": true, "runtime.tooSoon": true}
+var reports = map[string]bool{"runtime.mistaken": true, "runtime.noGuard": true, "runtime.noStack": true, "runtime.noThread": true, "runtime.strayed": true, "runtime.tooSoon": true, "runtime.cameBack": true}
 
 // symbol returns the name of a function of the program in the module. One of the package
 // `runtime` is emitted when something names it.
@@ -270,7 +270,7 @@ func (e *emitter) runtime(name string) string {
 // Roots returns the functions of the package `runtime` that the emitter may call, by their
 // symbols: a program keeps them, and the module of a program has those it needs.
 func Roots() []string {
-	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter", "runtime.leave", "runtime.alone", "runtime.asks", "runtime.answered", "runtime.quit", "runtime.answer", "runtime.ready", "runtime.newChannel", "runtime.nextLeft", "runtime.freeChannel", "runtime.send", "runtime.receive", "runtime.shut", "runtime.choose", "runtime.waitIn", "runtime.roomOf", "runtime.comesFromC", "runtime.tooSoon", "runtime.goesToC", "runtime.waitsInC", "runtime.backFromC", "runtime.shutsGuard", "runtime.opensGuard", "runtime.foreign"}
+	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter", "runtime.leave", "runtime.alone", "runtime.asks", "runtime.answered", "runtime.quit", "runtime.answer", "runtime.ready", "runtime.newChannel", "runtime.nextLeft", "runtime.freeChannel", "runtime.send", "runtime.receive", "runtime.shut", "runtime.choose", "runtime.waitIn", "runtime.roomOf", "runtime.comesFromC", "runtime.tooSoon", "runtime.cameBack", "runtime.goesToC", "runtime.waitsInC", "runtime.backFromC", "runtime.shutsGuard", "runtime.opensGuard", "runtime.foreign"}
 }
 
 // ---- Records

@@ -235,39 +235,42 @@ define dso_local cc 10 i32 @t11(ptr swiftself %0, i32 inreg noundef %1) #0 {
 define aarch64_vector_pcs <4 x i32> @t12(<4 x i32> noundef %0) #0 {
 declare i32 @printf(ptr noundef, ...) #1
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
+declare !dbg !11 void @stops(i32 noundef) local_unnamed_addr #13
+attributes #1 = { nounwind "a word"=" noreturn " }
+attributes #13 = { cold noreturn nounwind "frame-pointer"="all" }
 !llvm.ident = !{!9}
 `
 	read := readIR(ir, "darwin")
 	whole := strings.Repeat("i", 36) + "____" // each byte of a `%struct.big`
 	symbols := []cSymbol{
 		{name: "counter"}, {name: "tentative", weak: true},
-		{"second", "(i32) -> i32", "", true, false}, {"third", "(i32) -> i32", "", false, false},
-		{"fourth", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false, false},
-		{"chosen", unknownForm, "", false, false}, {name: "part"}, {name: "renamed"}, {name: "größe", weak: true},
-		{"t1", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false, false},
-		{"t2", "(i8 zeroext, float, double) -> i8 zeroext", "", false, false},
-		{"t4", "()", "", true, false},
-		{"t7", "(double, double) -> {double, double}", "", false, false},
-		{"t8", "(ptr sret(40 align 8:" + whole + "), ptr byval(40 align 8:" + whole + "), i32)", "", false, false},
-		{"t9", "(i32, ...) -> i32", "", false, false},
-		{"a name, (odd)", "(<2 x float>, {i64, i64}) -> <2 x float>", "", false, false},
-		{"write", "(i32, ptr, i64) -> i64", "", false, false},
-		{"calloc", "(i64, i64) -> ptr", "", false, false},
-		{"@", "(i64) -> ptr", "", false, false},
-		{"t10", "(i32) -> i32", "win64cc", false, false},
-		{"t11", "(ptr, i32) -> i32", "cc 10, swiftself, inreg", false, false},
-		{"t12", "(<4 x i32>) -> <4 x i32>", "aarch64_vector_pcs", false, false},
+		{"second", "(i32) -> i32", "", true, false, false}, {"third", "(i32) -> i32", "", false, false, false},
+		{"fourth", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false, false, false},
+		{"chosen", unknownForm, "", false, false, false}, {name: "part"}, {name: "renamed"}, {name: "größe", weak: true},
+		{"t1", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false, false, false},
+		{"t2", "(i8 zeroext, float, double) -> i8 zeroext", "", false, false, false},
+		{"t4", "()", "", true, false, false},
+		{"t7", "(double, double) -> {double, double}", "", false, false, false},
+		{"t8", "(ptr sret(40 align 8:" + whole + "), ptr byval(40 align 8:" + whole + "), i32)", "", false, false, false},
+		{"t9", "(i32, ...) -> i32", "", false, false, false},
+		{"a name, (odd)", "(<2 x float>, {i64, i64}) -> <2 x float>", "", false, false, false},
+		{"write", "(i32, ptr, i64) -> i64", "", false, false, false},
+		{"calloc", "(i64, i64) -> ptr", "", false, false, false},
+		{"@", "(i64) -> ptr", "", false, false, false},
+		{"t10", "(i32) -> i32", "win64cc", false, false, false},
+		{"t11", "(ptr, i32) -> i32", "cc 10, swiftself, inreg", false, false, false},
+		{"t12", "(<4 x i32>) -> <4 x i32>", "aarch64_vector_pcs", false, false, false},
 	}
 	if !reflect.DeepEqual(read.symbols, symbols) {
 		t.Errorf("symbols:\n got %+v\nwant %+v", read.symbols, symbols)
 	}
-	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"inlined", "(i32) -> i32", "", false, true}, {"printf", "(ptr, ...) -> i32", "", false, false}}; !reflect.DeepEqual(read.uses, uses) {
+	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"inlined", "(i32) -> i32", "", false, true, false}, {"printf", "(ptr, ...) -> i32", "", false, false, false}, {"stops", "(i32)", "", false, false, true}}; !reflect.DeepEqual(read.uses, uses) {
 		t.Errorf("uses:\n got %+v\nwant %+v", read.uses, uses)
 	}
 	if read.assembly || read.options {
 		t.Errorf("got assembly=%v and options=%v where the IR has none", read.assembly, read.options)
 	}
-	taken, written, calls := []string{"abs", "errno"}, []string{"rint"}, []cSymbol{{"div", "(i32, i32) -> i64", "", false, false}}
+	taken, written, calls := []string{"abs", "errno"}, []string{"rint"}, []cSymbol{{"div", "(i32, i32) -> i64", "", false, false, false}, {"kept", "()", "win64cc", false, true, false}, {"stops", "(i32)", "", false, false, true}}
 	if got, names, more, called := unlisted(listed(symbols, taken, written, calls)); !reflect.DeepEqual(got, symbols) || !reflect.DeepEqual(names, taken) || !reflect.DeepEqual(more, written) || !reflect.DeepEqual(called, calls) {
 		t.Errorf("written and read again: got %+v, %q, %q and %+v", got, names, more, called)
 	}

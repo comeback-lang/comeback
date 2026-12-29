@@ -29,6 +29,8 @@ type cSymbol struct {
 	weak bool
 	// copied says that the file has a body to look at, and that another one defines the function: `inline` in C.
 	copied bool
+	// never says that the file declares a function that never returns: `_Noreturn` in C.
+	never bool
 }
 
 // attributeOf returns the attribute with which C asks for a way of calling that has the words way in the IR.
@@ -73,7 +75,8 @@ func readIR(ir string, system string) cRead {
 	if system == "wasi" {
 		kinds[narrowPointers] = ""
 	}
-	inAssembly := false // behind `module asm(...)`, whose texts stand on the lines that follow
+	groups, never := []string{}, map[string]bool{} // the attributes of each of uses, and those of what never returns
+	inAssembly := false                            // behind `module asm(...)`, whose texts stand on the lines that follow
 	for at := 0; at < len(ir); {
 		end := strings.IndexByte(ir[at:], '\n')
 		if end < 0 {
@@ -108,7 +111,10 @@ func readIR(ir string, system string) cRead {
 				name, _, _ = strings.Cut(name, ".")
 				read.inBuilt[name] = true
 			case declares || linkage.elsewhere:
-				read.uses = append(read.uses, s)
+				for len(groups) < len(read.uses) {
+					groups = append(groups, "")
+				}
+				read.uses, groups = append(read.uses, s), append(groups, header.GroupOf(line))
 			case !linkage.hidden:
 				read.symbols = append(read.symbols, s)
 			}
@@ -128,6 +134,10 @@ func readIR(ir string, system string) cRead {
 					others[name] = target
 				}
 			}
+		case 'a':
+			if group, is := header.NeverReturns(line); is {
+				never[group] = true
+			}
 		case 'm':
 			if strings.HasPrefix(line, "module asm ") || strings.HasPrefix(line, "module asm(") {
 				read.assembly = true
@@ -146,6 +156,9 @@ func readIR(ir string, system string) cRead {
 		case '!':
 			read.options = read.options || strings.HasPrefix(line, "!llvm.dependent-libraries = !{!") || strings.HasPrefix(line, "!llvm.linker.options = !{!")
 		}
+	}
+	for i, group := range groups {
+		read.uses[i].never = never[group]
 	}
 	for i, s := range read.symbols {
 		target, second := others[s.name]
@@ -755,11 +768,14 @@ func listed(symbols []cSymbol, taken []string, written []string, calls []cSymbol
 		b.WriteString(name + "\tclang\n")
 	}
 	for _, s := range calls {
-		copied := ""
+		copied, never := "", ""
 		if s.copied {
-			copied = "\tinline\t"
+			copied = "inline"
 		}
-		b.WriteString(s.name + "\t" + s.form + "\t" + s.way + copied + "\n")
+		if s.never {
+			never = "never returns"
+		}
+		b.WriteString(s.name + "\t" + s.form + "\t" + s.way + "\t" + copied + "\t" + never + "\n")
 	}
 	return b.String()
 }
@@ -771,8 +787,8 @@ func unlisted(text string) ([]cSymbol, []string, []string, []cSymbol) {
 		switch {
 		case len(parts) == 4:
 			symbols = append(symbols, cSymbol{name: parts[0], form: parts[1], way: parts[2], weak: parts[3] != ""})
-		case len(parts) == 3 || len(parts) == 5:
-			calls = append(calls, cSymbol{name: parts[0], form: parts[1], way: parts[2], copied: len(parts) == 5})
+		case len(parts) == 5:
+			calls = append(calls, cSymbol{name: parts[0], form: parts[1], way: parts[2], copied: parts[3] != "", never: parts[4] != ""})
 		case len(parts) == 2:
 			written = append(written, parts[0])
 		case line != "":
@@ -1276,6 +1292,23 @@ func namedForC(program mir.Program) []int32 {
 		}
 	}
 	return list
+}
+
+// neverReturning notes which functions of a program a C file declares as ones that never return, by their names for C,
+// and reports whether nothing of the program said so before.
+func neverReturning(program mir.Program, made []cObject) bool {
+	found := false
+	for _, at := range namedForC(program) {
+		f := &program.Funcs[at]
+		for _, object := range made {
+			for _, s := range object.calls {
+				if s.never && s.name == f.Symbol && !f.NoReturn {
+					f.NoReturn, found = true, true
+				}
+			}
+		}
+	}
+	return found
 }
 
 // standsFor reports whether a C file that cb wrote has the function with a name for C that takes or returns a struct,

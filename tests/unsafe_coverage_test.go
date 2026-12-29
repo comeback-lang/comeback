@@ -284,6 +284,12 @@ var unsafeRules = []rule{
 	},
 	{
 		section:  cFunctions,
+		rule:     "A function that C declares `_Noreturn` and the program writes ends the program where it returns, at the `return` or at its end, once its deferred calls have run. C says so in a header that the package imports, or in a C file that calls the function",
+		runs:     []use{{"called_function_that_never_returns", "defer println(\"deferred\", log.name)"}, {"called_function_that_never_returns_returns_early", "return"}, {"header_called_function_never_returns", "fail(3)"}},
+		onlyRuns: "right programs end such a function with a panic, or with a call that never returns, which cb does not know",
+	},
+	{
+		section:  cFunctions,
 		rule:     "Milestone 11: no panic leaves a function that C calls: the function recovers it, or the program ends (R21). C finds its thread, what it keeps for the thread, and the number of its last error as they were, also where the function waited",
 		runs:     []use{{"called_function_ends_by_panic", "return xs[int(n)]"}, {"called_function_recovers", "r = -10"}, {"go_called_functions_wait_for_each_other", "p.to <- (<-p.from or { -1 }) + 1"}, {"go_called_function_and_its_pins", "runtime.Unpin()"}, {"header_called_with_what_c_hands_on", "_ = close(-1)"}},
 		onlyRuns: "a panic is met when the program runs",

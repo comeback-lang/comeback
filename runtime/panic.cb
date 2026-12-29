@@ -85,6 +85,16 @@ func writeValue(value unsafe.Pointer) {
 	write("\n")
 }
 
+// writeCameBack writes what is wrong where a function returns that C declares as one that never does.
+//
+//cb:nopanic
+func writeCameBack(name string) {
+	write("fatal error: `")
+	write(name)
+	write("` returns, and C declares it as a function that never does\n")
+	write("note: C has nothing behind a call of it, and would run into whatever stands there: end the function with a `panic`, or with a call that never returns\n")
+}
+
 // writeStrayed writes the line for a value that is no member of its closed enum.
 //
 //cb:nopanic

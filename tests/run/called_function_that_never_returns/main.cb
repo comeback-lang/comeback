@@ -1,0 +1,34 @@
+package main
+
+// C has no code behind the call of a function that it declares `_Noreturn`. Where one that the program
+// wrote comes to its end, the program ends with a report, once the deferred calls have run and what the
+// function holds is cleaned up.
+
+import "c"
+
+extern func run(n c.int) c.int
+
+type Log struct {
+	name string
+}
+
+func (l inout Log) cleanup() {
+	println("closes", l.name)
+}
+
+//cb:symbol app_fail
+extern func fail(n c.int) {
+	log := Log{name: "log"}
+	defer println("deferred", log.name)
+	println("fails with", int(n))
+}
+
+func ask(n c.int) int {
+	unsafe { return int(run(n)) }
+}
+
+func main() {
+	println(ask(1))
+	println(ask(2))
+	println("never")
+}

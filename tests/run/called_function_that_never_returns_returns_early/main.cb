@@ -1,0 +1,21 @@
+package main
+
+// The report names the `return` where a function returns that C declares `_Noreturn`. One that the
+// program has recovered from a panic in returns at its end.
+
+import "c"
+
+extern func run(n c.int) c.int
+
+//cb:symbol app_fail
+extern func fail(n c.int) {
+	if n == 2 {
+		return
+	}
+	println("fails with", int(n))
+}
+
+func main() {
+	unsafe { println(int(run(2))) }
+	println("never")
+}

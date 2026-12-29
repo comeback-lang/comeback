@@ -323,6 +323,9 @@ type Func struct {
 	// Called is set for a function declared `extern func` with a body: C calls it. For the program it is a
 	// function like any other, whose signature names types of C alone. As a value it is a `c.Func`.
 	Called bool
+	// NoReturn is set for one that C calls by a name which a header of its package declares as one that never
+	// returns, `_Noreturn`.
+	NoReturn bool
 	// OfC is set, with Abstract, for the signature of a `c.Func`: what a call through a value
 	// of the type is checked against.
 	OfC bool

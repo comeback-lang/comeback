@@ -39,12 +39,14 @@ type facts struct {
 	inner   map[string]bool   // the functions and variables that this file alone has: `static inline` in the header
 	apple   bool              // the target is macOS, whose linker knows each name of C with a `_` before it
 	texts   map[string]string // the bytes of the constant texts, by the name of the variable
+	groups  map[string]string // by function, the group of its attributes, `#0`
+	never   map[string]bool   // the groups that say of a function that it never returns
 }
 
 // readFacts reads the IR of an asking file. clang writes each node, each variable and the head of each
 // function on a line of its own, from the first column.
 func readFacts(ir string) facts {
-	f := facts{nodes: []node{}, globals: map[string]global{}, inner: map[string]bool{}, texts: map[string]string{}}
+	f := facts{nodes: []node{}, globals: map[string]global{}, inner: map[string]bool{}, texts: map[string]string{}, groups: map[string]string{}, never: map[string]bool{}}
 	for at := 0; at < len(ir); {
 		end := strings.IndexByte(ir[at:], '\n')
 		if end < 0 {
@@ -67,10 +69,50 @@ func readFacts(ir string) facts {
 				name, _ := nameAt(line[start:])
 				f.inner[name] = true
 			}
+		case strings.HasPrefix(line, "declare "):
+			if start := strings.IndexByte(line, '@'); start >= 0 {
+				name, _ := nameAt(line[start:])
+				f.groups[name] = GroupOf(line)
+			}
+		default:
+			if group, never := NeverReturns(line); never {
+				f.never[group] = true
+			}
 		}
 	}
 	f.join()
 	return f
+}
+
+// GroupOf returns the name of the group with the attributes of a function that a line of the IR declares or defines,
+// `#0`, and nothing where it has none.
+func GroupOf(line string) string {
+	_, behind, is := strings.Cut(line[strings.LastIndexByte(line, ')')+1:], " #")
+	if !is {
+		return ""
+	}
+	end := 0
+	for end < len(behind) && behind[end] >= '0' && behind[end] <= '9' {
+		end++
+	}
+	return "#" + behind[:end]
+}
+
+// NeverReturns reads a line of the IR that says which attributes a group has. It returns the name of one that says of
+// a function that it never returns, `_Noreturn` in C.
+func NeverReturns(line string) (string, bool) {
+	rest, is := strings.CutPrefix(line, "attributes ")
+	if !is {
+		return "", false
+	}
+	group, words, _ := strings.Cut(rest, " = { ")
+	words, _, _ = strings.Cut(words, "\"") // what stands in quotes is about the processor
+	for _, word := range strings.Fields(words) {
+		if word == "noreturn" {
+			return group, true
+		}
+	}
+	return "", false
 }
 
 // join makes one type of a struct, a union or an enum that a header names in several places. To C each

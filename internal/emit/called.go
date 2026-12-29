@@ -204,6 +204,15 @@ func (e *emitter) border(at int32, awaits int32) string {
 	return strings.Join(lines, "\n")
 }
 
+// cameBack stands where a function returns that C declares as one that never does: the program ends with a report. It is
+// the same where the program calls the function itself.
+func (e *emitter) cameBack(t mir.Term) {
+	name := e.shown(e.f)
+	e.where(t.Span)
+	e.leaving(true, "", "void "+e.runtime("cameBack")+"("+stringType+" { ptr "+e.m.Constant(name)+", i64 "+strconv.Itoa(len(name))+", ptr null })", t.Span, t.Unwind)
+	e.line("unreachable")
+}
+
 // announcedAs returns what the function at the border of another one says of itself. LLVM may have put that other
 // one into it, and the frame is then the one of both.
 func (e *emitter) announcedAs(f mir.Func) string {

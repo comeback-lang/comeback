@@ -698,6 +698,20 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		args = append(args, "-fstack-usage")
 	}
 	how.Frames = map[string]int64{}
+	again := func() []diag.Diagnostic {
+		ir = emit.Emit(program, how)
+		if opts.EmitLL {
+			if err := host.WriteFile(output+".ll", ir); err != nil {
+				return fileError("cannot write `"+output+".ll`", err)
+			}
+		}
+		return []diag.Diagnostic{}
+	}
+	if neverReturning(program, made) {
+		if diags := again(); len(diags) > 0 {
+			return file, diags
+		}
+	}
 	for round, done := 1, false; !done; round++ {
 		frames, diags := compile(opts, clang, args, ir, temporary, output, program)
 		if len(diags) > 0 {
@@ -717,11 +731,8 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 			}
 		}
 		if !done {
-			ir = emit.Emit(program, how)
-			if opts.EmitLL {
-				if err := host.WriteFile(output+".ll", ir); err != nil {
-					return file, fileError("cannot write `"+output+".ll`", err)
-				}
+			if diags := again(); len(diags) > 0 {
+				return file, diags
 			}
 		}
 	}

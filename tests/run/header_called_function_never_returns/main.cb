@@ -1,0 +1,25 @@
+package main
+
+// A header says of a function that it never returns, and the program writes the function. No C file of
+// the program calls it here: a library would.
+
+import (
+	"c"
+	app "app.h"
+)
+
+//cb:symbol app_fail
+extern func fail(n c.int) {
+	println("fails with", int(n))
+}
+
+//cb:symbol app_twice
+extern func twice(n c.int) c.int {
+	return n * 2
+}
+
+func main() {
+	println(int(twice(2)))
+	fail(3)
+	println("never")
+}

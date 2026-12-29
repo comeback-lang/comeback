@@ -1,6 +1,7 @@
 package header
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -100,6 +101,43 @@ func TestGivenWithAType(t *testing.T) {
 			if r.ForC != "" {
 				t.Errorf("on %s: `%s` is refused, since %s", triple, r.ForC, r.Message)
 			}
+		}
+	}
+}
+
+// TestNeverReturns: a header says of a function that it never returns in several ways, and it counts where the function
+// has the name for the linker, whether or not the program takes the function as well.
+func TestNeverReturns(t *testing.T) {
+	const header = `
+_Noreturn void word(int n);
+void attribute(int n) __attribute__((noreturn));
+__attribute__((__noreturn__)) extern void in_front(int n);
+[[noreturn]] void in_brackets(int n);
+_Noreturn int with_result(int n);
+void again(int n);
+_Noreturn void again(int n);
+_Noreturn void labelled(int n) __asm__(PREFIX "labelled");
+void plain(int n);
+_Noreturn void renamed(int n) __asm__(PREFIX "other");
+_Noreturn static inline void inner(int n) { for (;;) {} }
+void takes_one(__attribute__((noreturn)) void (*f)(void));
+#include <stdnoreturn.h>
+noreturn void macro(int n);
+`
+	never := []string{"word", "attribute", "in_front", "in_brackets", "with_result", "again", "labelled", "macro"}
+	given := append(append([]string{}, never...), "plain", "renamed", "inner", "takes_one")
+	for _, triple := range triples {
+		prefix := ""
+		if strings.Contains(triple, "apple") {
+			prefix = "_"
+		}
+		for _, takes := range [][]string{{}, {"word", "labelled", "plain"}} {
+			t.Run(triple+"/"+strings.Join(takes, ","), func(t *testing.T) {
+				t.Parallel()
+				if m := madeWith(t, triple, "#define PREFIX \""+prefix+"\"\n"+header, takes, given); !reflect.DeepEqual(m.Never, never) {
+					t.Errorf("got %q, want %q", m.Never, never)
+				}
+			})
 		}
 	}
 }

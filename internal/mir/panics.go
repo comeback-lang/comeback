@@ -127,7 +127,7 @@ func PanicsOf(p Program) Panics {
 			crosses(int32(i))
 		}
 		for _, b := range f.Blocks {
-			if b.Term.Kind == TermTrap {
+			if b.Term.Kind == TermTrap || b.Term.Kind == TermReturn && f.NoReturn {
 				// No panic, but a fatal error whose trace is made by the same search.
 				crosses(int32(i))
 			}

@@ -141,6 +141,9 @@ func FuncText(p Program, f Func) string {
 	if f.Symbol != "" {
 		b.WriteString("as " + f.Symbol + " ")
 	}
+	if f.NoReturn {
+		b.WriteString("noreturn ")
+	}
 	if f.Carrier {
 		b.WriteString("carrier ")
 	}

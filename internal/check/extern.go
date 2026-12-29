@@ -716,6 +716,7 @@ func (c *checker) externSymbol(fi int32) {
 			return
 		}
 	}
+	c.info.Funcs[fi].NoReturn = f.Called && c.neverReturns(f)
 	if c.headerElsewhere(fi) || c.notCompared(fi) {
 		return
 	}
@@ -891,6 +892,19 @@ func (c *checker) onlyGiven(header int32, name string) bool {
 	for _, given := range c.info.Packages[header].Of.Given {
 		if given == name {
 			return true
+		}
+	}
+	return false
+}
+
+// neverReturns reports whether a header that the package of a function imports declares the function, by its name for C,
+// as one that never returns.
+func (c *checker) neverReturns(f Func) bool {
+	for at, p := range c.info.Packages {
+		for _, name := range p.Of.Never {
+			if name == f.Symbol && c.importsHeader(f.Pkg, int32(at)) {
+				return true
+			}
 		}
 	}
 	return false

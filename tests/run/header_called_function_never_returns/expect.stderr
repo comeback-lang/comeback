@@ -1,0 +1,4 @@
+fatal error: `main.fail` returns, and C declares it as a function that never does
+note: C has nothing behind a call of it, and would run into whatever stands there: end the function with a `panic`, or with a call that never returns
+  at main.cb:14:1, in main.fail
+  called from main.cb:23:2, in main.main

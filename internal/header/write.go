@@ -23,6 +23,7 @@ type Made struct {
 	Spelled []Spelled  // how C writes each struct and each union that the file declares with fields
 	Through []Spelled  // the functions that only C can call, by the name that the file gives the linker
 	Given   []string   // the functions among Rest that the program does not take: it has a function of its own for each
+	Never   []string   // what the header says never returns, `_Noreturn`, among the names that functions of the program have for C
 	Scan    Scan       // what else is in the header
 	ofC     string     // the name of package `c` in the file, and that of `unsafe`
 	raw     string
@@ -1372,6 +1373,9 @@ func (w *writer) given(n Name, at int, refused map[int]bool) {
 	label := n.C
 	if w.facts.apple {
 		label = "_" + n.C // as the linker of macOS knows it, which a header writes out, and clang then marks
+	}
+	if w.facts.never[w.facts.groups[symbol]] && !w.facts.inner[symbol] && (!marked && name == n.C || marked && name == label) {
+		w.made.Never = append(w.made.Never, n.C)
 	}
 	_, declared := w.scan.params[n.C]
 	other := w.scan.otherOf(label, n.C)

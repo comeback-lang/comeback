@@ -134,6 +134,20 @@ func tooSoon(name string) {
 	}
 }
 
+// cameBack ends the program where a function returns that C declares as one that never does.
+//
+//cb:nopanic
+func cameBack(name string) {
+	unsafe {
+		report := beginReport()
+		toErrorOutput()
+		writeCameBack(name)
+		writePlace(report)
+		flushOutput()
+		_exit(2)
+	}
+}
+
 // strayed ends the program where a value that is no member of its closed enum came to a
 // switch that names every member.
 //

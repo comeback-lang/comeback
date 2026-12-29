@@ -684,6 +684,20 @@ func strayed(name string, number int64, above bool) {
 	}
 }
 
+// cameBack ends the program where a function returns that C declares as one that never does.
+func cameBack(name string) {
+	unsafe {
+		p := fatalStorage()
+		seek(p)
+		toErrorOutput()
+		writeCameBack(name)
+		writeTrace(p, false, 0)
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+}
+
 // tooSoon ends the program where C calls a function that uses a package variable which has no value yet.
 func tooSoon(name string) {
 	unsafe {

@@ -590,7 +590,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	f.Loop, f.Once, f.Started, f.Shipped = cf.Loop, cf.Once, cf.Started, cf.Shipped
 	f.NoPreempt, f.NoPanic, f.Noted = cf.NoPreempt, cf.NoPanic, cf.Starts || cf.Waiting
 	if cf.Called {
-		f.Called, f.Symbol = true, cf.Symbol
+		f.Called, f.Symbol, f.NoReturn = true, cf.Symbol, cf.NoReturn
 	}
 	f.UnsafeBlocks = l.blocksAt(f.Span)
 	// What a literal captures comes first: each is a place of the function around it,

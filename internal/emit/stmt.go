@@ -978,6 +978,10 @@ func (e *emitter) term(t mir.Term) {
 		bit := e.def("icmp ne i8 " + e.value(t.A) + ", 0")
 		e.line("br i1 " + bit + ", " + block(t.Then) + ", " + block(t.Else))
 	case mir.TermReturn:
+		if e.f.NoReturn {
+			e.cameBack(t)
+			return
+		}
 		if e.opts.Sanitize {
 			e.unmark()
 		}

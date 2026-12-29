@@ -391,6 +391,10 @@ type Func struct {
 	// name that it has for C, and is empty where only its address is given to C.
 	Called bool
 	Symbol string
+	// NoReturn is set, with Called, for a function that C declares as one that never returns, `_Noreturn`: C has
+	// nothing behind a call of it. Where it returns, the program ends with a report. A header of the program says so, or
+	// a C file, which is read when the program is linked.
+	NoReturn bool
 	// Dots is set for a function of C that takes any number of arguments, `...`: the place in Params, counted from
 	// one, of the first one behind those that C declares. A call passes such a parameter as C does there, a small
 	// integer as an `int` and a `float` as a `double`.

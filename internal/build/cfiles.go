@@ -309,7 +309,7 @@ func (p *pages) expand(opts Options, clang toolchain.Clang, flags []string, prog
 // and its macros expanded. The number at the start is that of the way in which its names are written with
 // it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C 18 ", identity, args, text))
+	return sha256.Sum(objectText("C 19 ", identity, args, text))
 }
 
 // onlyMark is what the key of a file has besides its text where what its headers define is only looked at.
