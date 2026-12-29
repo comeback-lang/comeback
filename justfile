@@ -80,6 +80,12 @@ sanitize shard="": build
 static shard="": build
     CB_SHARD="{{shard}}" CB_STATIC="${CB_STATIC:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestStatic|TestStaticCFiles|TestStaticPrograms)$' -count=1 -timeout 30m -v
 
+# A program that uses SQLite through its header: with the library of the system, and as a static program
+# that holds SQLite, built from its own source. The folder is that of SQLite's amalgamation, with sqlite3.c and
+# sqlite3.h in it. What a machine lacks is skipped with a message (CB_SQLITE=required fails then).
+sqlite source="": build
+    CB_SQLITE="${CB_SQLITE:-1}" CB_SQLITE_SOURCE="{{source}}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestSQLite$' -count=1 -timeout 30m -v
+
 # Every run case built so that its checks fail in turn, and run once for each: what a
 # panic leaves behind on every way through a program, under AddressSanitizer and its leak
 # checker, without and with -O. Needs the sanitizer runtime of clang.

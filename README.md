@@ -26,7 +26,8 @@ like Go. It is meant to have:
   coloring.
 * No `nil`: absence is a type.
 * Errors as return values, without Go's `if err != nil` written over and over.
-* Calls into C at no extra cost, with static or dynamic linking chosen by a flag.
+* Libraries of C through their own headers, with calls that cost what they cost in C, and
+  static or dynamic linking chosen by a flag.
 * A way over for Go code, through `cb convert`.
 
 Its first domains are networking and database servers, where buffers are read without being
@@ -152,7 +153,7 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 8 | [Generics](doc/milestones/08-generics.md), with range over functions and iterators that borrow | done |
 | 9 | [Views and sharing](doc/milestones/09-views-and-sharing.md), with arenas, logs and cursors | done |
 | 10 | [Goroutines and channels](doc/milestones/10-goroutines.md), with `select`, locks and atomics | done |
-| 11 | C interop and stack protection | |
+| 11 | [C interoperability and stack protection](doc/milestones/11-c-interoperability.md), with functions that C calls and static programs | done |
 | 12 | Netpoller and timers | |
 | 13 | Standard library core | |
 | 14 | Modules | |
@@ -190,6 +191,9 @@ for a mistake in the program.
   `--target=wasm32-wasip1` builds a WebAssembly module instead (see
   [WebAssembly](doc/webassembly.md)). On Linux a program has debug line information, so a debugger and a profiler show the
   lines of the source; `strip` removes it.
+  `--link=static` builds a program for Linux that holds its C library, musl, and asks for no
+  library of the machine; it needs musl (`musl-dev` on Debian). `--c-include` and `--c-lib`
+  name further folders with headers and libraries of C.
 * `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
 * `cb check file.cb` runs every check of `cb build` and stops before generating code: it
   writes no file, needs clang only for a program that imports a header of C, and reports
@@ -237,6 +241,8 @@ just sanitize     # the golden programs again, under AddressSanitizer and its le
 just panics       # every check of those programs made to fail in turn, under the same checker
 just race         # the programs with goroutines on several threads, under ThreadSanitizer as well
 just stress 60    # the same programs again and again for so many seconds, without a sanitizer
+just static       # the programs that must run, built as static programs with musl
+just sqlite DIR   # a program with SQLite, linked with that of the system and built from its source
 just wasi         # the programs that must run, built for WebAssembly and run under Node
 just editors      # the grammars and the VS Code extension (see doc/editors.md)
 just proof        # the model of the ownership rules in Lean, and its proofs

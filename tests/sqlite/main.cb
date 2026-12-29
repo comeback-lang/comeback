@@ -1,0 +1,171 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+
+	sql "sqlite3.h"
+)
+
+// A Failure is what SQLite says went wrong.
+type Failure struct {
+	code int
+	what string
+}
+
+func (f Failure) Error() string { return f.what }
+
+// A DB is an open database. It is closed when its owner is done with it.
+type DB struct {
+	at unsafe.Ptr[sql.sqlite3]
+}
+
+func (d inout DB) cleanup() {
+	unsafe { println("closed with", int(sql.sqlite3_close(d.at))) }
+}
+
+func (d DB) failure(code c.int) Failure {
+	unsafe { return Failure{code: int(code), what: c.String(sql.sqlite3_errmsg(d.at)) or { "no message" }} }
+}
+
+// open opens a database, and gives it the function twice(x), which is written in comeback.
+func open(path string) DB ! error {
+	name, function := c.NewText(path) or return, c.NewText("twice") or return
+	var at unsafe.Ptr[sql.sqlite3]
+	unsafe {
+		code := sql.sqlite3_open(name.Ptr(), unsafe.Addr(&at))
+		d := DB{at: at} // also where it failed there is something to close
+		if code == sql.SQLITE_OK {
+			code = sql.sqlite3_create_function(at, function.Ptr(), 1, sql.SQLITE_UTF8|sql.SQLITE_DETERMINISTIC, unsafe.Null, twice, unsafe.Null, unsafe.Null)
+		}
+		if code != sql.SQLITE_OK {
+			return d.failure(code)
+		}
+		return d
+	}
+}
+
+extern func twice(to unsafe.Ptr[sql.sqlite3_context], n c.int, values unsafe.Ptr[unsafe.Ptr[sql.sqlite3_value]]) {
+	unsafe { sql.sqlite3_result_int64(to, 2*sql.sqlite3_value_int64(*values)) }
+}
+
+// A Statement is one that SQLite has prepared.
+type Statement struct {
+	at unsafe.Ptr[sql.sqlite3_stmt]
+}
+
+func (s inout Statement) cleanup() {
+	unsafe { sql.sqlite3_finalize(s.at) }
+}
+
+func (d DB) prepare(text string) Statement ! error {
+	query := c.NewText(text) or return
+	var at unsafe.Ptr[sql.sqlite3_stmt]
+	unsafe {
+		if code := sql.sqlite3_prepare_v2(d.at, query.Ptr(), -1, unsafe.Addr(&at), unsafe.Null); code != sql.SQLITE_OK {
+			return d.failure(code)
+		}
+	}
+	return Statement{at: at}
+}
+
+type Person struct {
+	name string
+	born int?
+}
+
+// add writes people into the table, all with one statement.
+func (d DB) add(people []Person) ! error {
+	s := d.prepare("insert into people values (?, ?)") or return
+	for _, p := range people {
+		name := c.NewText(p.name) or return
+		unsafe {
+			sql.sqlite3_bind_text(s.at, 1, name.Ptr(), -1, sql.SQLITE_TRANSIENT)
+			if born := p.born {
+				sql.sqlite3_bind_int64(s.at, 2, sql.sqlite3_int64(born))
+			} else {
+				sql.sqlite3_bind_null(s.at, 2)
+			}
+			if code := sql.sqlite3_step(s.at); code != sql.SQLITE_DONE {
+				return d.failure(code)
+			}
+			sql.sqlite3_reset(s.at)
+		}
+	}
+}
+
+// people reads the table, row by row.
+func (d DB) people() []Person ! error {
+	s := d.prepare("select name, born from people order by name") or return
+	found := []Person{}
+	unsafe {
+		for sql.sqlite3_step(s.at) == sql.SQLITE_ROW {
+			name := c.String(unsafe.Ptr[c.char](sql.sqlite3_column_text(s.at, 0))) or { "" }
+			p := Person{name: name}
+			if sql.sqlite3_column_type(s.at, 1) != sql.SQLITE_NULL {
+				p.born = int(sql.sqlite3_column_int64(s.at, 1))
+			}
+			found = append(found, p)
+		}
+	}
+	return found
+}
+
+// Rows are what a query has found, as text.
+type Rows struct {
+	lines []string
+	most  int
+}
+
+// row is called by SQLite for each row. The query ends where it returns something else than 0.
+extern func row(to unsafe.Pointer, n c.int, values unsafe.Ptr[unsafe.Ptr[c.char]], names unsafe.Ptr[unsafe.Ptr[c.char]]) c.int {
+	unsafe {
+		rows := unsafe.Ptr[Rows](to)
+		line := ""
+		for i := range int(n) {
+			line += (c.String(unsafe.Slice(names, int(n))[i]) or { "" }) + "=" + (c.String(unsafe.Slice(values, int(n))[i]) or { "none" }) + " "
+		}
+		rows.lines = append(rows.lines, line)
+		if len(rows.lines) == rows.most {
+			return 1
+		}
+	}
+	return 0
+}
+
+// run carries out what the text says, and returns at most so many rows of it.
+func (d DB) run(text string, most int) []string ! error {
+	query := c.NewText(text) or return
+	rows := Rows{most: most}
+	unsafe {
+		code := sql.sqlite3_exec(d.at, query.Ptr(), row, unsafe.Addr(&rows), unsafe.Null)
+		if code != sql.SQLITE_OK && code != sql.SQLITE_ABORT {
+			return d.failure(code)
+		}
+	}
+	return rows.lines
+}
+
+func show() ! error {
+	unsafe {
+		if sql.sqlite3_libversion_number() != sql.SQLITE_VERSION_NUMBER {
+			println("the library is another one than the header")
+		}
+	}
+	d := open(":memory:") or return
+	d.run("create table people(name text primary key, born int)", 0) or return
+	d.add([]Person{{name: "Grace", born: 1906}, {name: "Ada", born: 1815}, {name: "Nobody"}}) or return
+	for _, p := range d.people() or return {
+		println(p.name, p.born or { 0 })
+	}
+	for _, line := range d.run("select name, twice(born) as twice from people where born > 0 order by born", 10) or return {
+		println(line)
+	}
+	println(len(d.run("select name from people", 2) or return))
+	d.add([]Person{{name: "Ada"}}) or err { println(err.Error()) }
+	d.run("select name from places", 1) or return
+}
+
+func main() {
+	show() or err { println(err.Error()) }
+}

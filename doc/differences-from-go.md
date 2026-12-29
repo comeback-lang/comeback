@@ -108,6 +108,13 @@ The features themselves are described, with programs, in the pages of the
 * A goroutine stays on its thread between `runtime.Pin()` and `runtime.Unpin()`, where Go has
   `LockOSThread` and `UnlockOSThread`. An `Unpin` that no `Pin` came before is a panic, so a mistake in
   one function does not undo what another one asked for.
+* A header of C is imported as a package, `import sql "sqlite3.h"`, where Go has cgo with C code in a comment.
+  Its names are written as the header has them, `sql.sqlite3_open`, and the types of C are in the package
+  `c`: `c.int`, `c.size_t`. A function of C is called in an `unsafe` block.
+* A function that C calls is declared `extern func` and has a body, where Go has the comment `//export`. A panic that
+  leaves it ends the program, since it cannot go through a function of C.
+* A pointer that C keeps may lead to any value that stays where it is as long as C has it. Nothing
+  moves a value in memory behind the back of the program, so there is nothing like `runtime.Pinner`.
 * A call of a function of C costs what it costs in C, and the scheduler does not hear of it. One that
   may wait for long is declared `extern blocking func`: another thread runs the other goroutines from the
   start then, and not only once the monitor finds that this one holds a thread up. That holds where the

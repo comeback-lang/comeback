@@ -127,6 +127,22 @@ jobs:
           CB_STATIC: required
         run: just static ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
 
+      # One program is linked with the library of the system, the other one holds SQLite's own source.
+      - name: Install SQLite
+        if: matrix.suite == 'golden' && matrix.part == '1/2'
+        run: |
+          sudo apt-get install -y libsqlite3-dev unzip
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/sqlite.zip" https://sqlite.org/2026/sqlite-amalgamation-3550000.zip
+          echo "c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782  $RUNNER_TEMP/sqlite.zip" | sha256sum --check
+          unzip -q -d "$RUNNER_TEMP" "$RUNNER_TEMP/sqlite.zip"
+
+      - name: Programs with SQLite
+        if: matrix.suite == 'golden' && matrix.part == '1/2'
+        env:
+          # As for the other suites: a part that is missing fails the job.
+          CB_SQLITE: required
+        run: just sqlite "$RUNNER_TEMP/sqlite-amalgamation-3550000" 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
+
       - name: Sanitizer suite
         if: matrix.suite == 'sanitize'
         run: |
