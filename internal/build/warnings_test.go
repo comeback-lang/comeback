@@ -70,6 +70,26 @@ func TestWarned(t *testing.T) {
 	}
 }
 
+// TestTheLastLine: beside a warning the line leads to the error, which is what keeps the program from being built.
+func TestTheLastLine(t *testing.T) {
+	bad, other := diag.Diagnostic{Code: "E0201"}, diag.Diagnostic{Code: "E0703"}
+	warns := diag.Diagnostic{Code: "W0303", Warning: true}
+	for _, tc := range []struct {
+		diags []diag.Diagnostic
+		want  string
+	}{
+		{[]diag.Diagnostic{bad}, "1 error; run `cb explain E0201` to read more about it"},
+		{[]diag.Diagnostic{bad, other}, "2 errors; run `cb explain E0201` to read more about the first"},
+		{[]diag.Diagnostic{warns, warns}, "2 warnings; run `cb explain W0303` to read more about the first"},
+		{[]diag.Diagnostic{warns, bad}, "1 error and 1 warning; run `cb explain E0201` to read more about the error"},
+		{[]diag.Diagnostic{warns, other, bad, warns}, "2 errors and 2 warnings; run `cb explain E0703` to read more about the first error"},
+	} {
+		if got := counted(tc.diags); got != tc.want {
+			t.Errorf("got  %s\nwant %s", got, tc.want)
+		}
+	}
+}
+
 // TestWarnedWhere: a warning belongs to the function whose call the linker names, whatever its words are,
 // and a call in a C file or in a library is none of the program.
 func TestWarnedWhere(t *testing.T) {
@@ -122,7 +142,7 @@ func TestCounted(t *testing.T) {
 		{[]diag.Diagnostic{wrong}, "1 error; run `cb explain E0201` to read more about it"},
 		{[]diag.Diagnostic{wrong, wrong}, "2 errors; run `cb explain E0201` to read more about the first"},
 		{[]diag.Diagnostic{warning}, "1 warning; run `cb explain W0301` to read more about it"},
-		{[]diag.Diagnostic{wrong, warning, warning}, "1 error and 2 warnings; run `cb explain E0201` to read more about the first"},
+		{[]diag.Diagnostic{wrong, warning, warning}, "1 error and 2 warnings; run `cb explain E0201` to read more about the error"},
 	} {
 		if got := counted(c.diags); got != c.want {
 			t.Errorf("got %q, want %q", got, c.want)

@@ -1,0 +1,185 @@
+package main
+
+// The value that a variable holds at the `defer` statement is the one that the call has in Go. Another value is refused
+// wherever it is given: in a function literal, or to a field where the variable waits whole for several calls.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("closed", f.name) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func show(f File) { println("show", f.name) }
+
+func run(f func()) { f() }
+
+type Pair struct {
+	a File
+	b File
+}
+
+func all(p Pair) { println(p.a.name, p.b.name) }
+
+type Boxed struct { p *File }
+
+func named(b Boxed) { println(b.p.name) }
+
+func calledAtOnce() {
+	f := open("f")
+	defer f.Close()
+	func() { f = open("x") }()
+	show(f)
+}
+
+func lent() {
+	f := open("f")
+	defer f.Close()
+	run(func() { f = open("x") })
+	show(f)
+}
+
+func deferred() {
+	f := open("f")
+	defer eat(f)
+	defer func() { f = open("x") }()
+	show(f)
+}
+
+func deferredBelowReceiver() {
+	f := open("f")
+	defer f.Close()
+	defer func() { show(f); f = open("x") }()
+}
+
+func field(p sink Pair) {
+	defer eat(p.a)
+	defer func() { all(p) }()
+	p.a = open("x")
+}
+
+func fieldOfReceiver(p sink Pair) {
+	defer p.a.Close()
+	defer func() { all(p) }()
+	p.a = open("x")
+}
+
+func swapped(p sink Pair) {
+	defer p.a.Close()
+	defer func() { all(p) }()
+	swap(&p.a, &p.b)
+}
+
+func whole(p sink Pair) {
+	defer eat(p.a)
+	defer func() { all(p) }()
+	p = Pair{a: open("x"), b: open("y")}
+}
+
+func pointedAt(b sink Boxed) {
+	defer eat(*b.p)
+	defer func() { named(b) }()
+	*b.p = open("z")
+}
+
+func twice() {
+	q := new(open("q"))
+	defer eat(*q)
+	show(*q)
+	defer eat(*q)
+}
+
+func twiceByMethod() {
+	q := new(open("q"))
+	defer (*q).Close()
+	show(*q)
+	defer q.Close()
+}
+
+type Lines []string
+
+func (l sink Lines) Close() { println("closed", len(l)) }
+
+func save(xs sink []int) { println("saved", len(xs)) }
+
+// A slice that is cut short has another length, which the call has not in Go.
+func shortened() {
+	xs := []int{1, 2, 3}
+	defer save(xs)
+	xs = xs[:1]
+}
+
+func shortenedField() {
+	f := open("f")
+	defer save(f.rows)
+	f.rows = f.rows[:0]
+	println(f.name)
+}
+
+func shortenedThroughBorrow() {
+	xs := []int{1, 2, 3}
+	defer save(xs)
+	r := &xs
+	r = r[:1]
+}
+
+func shortenedInLiteral() {
+	xs := []int{1, 2, 3}
+	defer save(xs)
+	func() { xs = xs[:1] }()
+}
+
+func shortenedInDeferredLiteral() {
+	xs := []int{1, 2, 3}
+	defer save(xs)
+	defer func() { xs = xs[:1] }()
+}
+
+func shortenedReceiver() {
+	l := Lines{"a", "b"}
+	defer l.Close()
+	l = l[:1]
+}
+
+// A literal that is made above the `defer` statement keeps a borrow across it.
+func givenByEarlierLiteral() {
+	f := open("f")
+	next := func() { f = open("g") }
+	defer f.Close()
+	next()
+}
+
+func inDeferOfLiteral() {
+	f := open("f")
+	defer f.Close()
+	func() {
+		defer func() { f = open("g") }()
+		println("in it")
+	}()
+}
+
+func main() {
+	inDeferOfLiteral()
+	givenByEarlierLiteral()
+	shortened()
+	shortenedField()
+	shortenedThroughBorrow()
+	shortenedInLiteral()
+	shortenedInDeferredLiteral()
+	shortenedReceiver()
+	calledAtOnce()
+	lent()
+	deferred()
+	deferredBelowReceiver()
+	field(Pair{a: open("a"), b: open("b")})
+	fieldOfReceiver(Pair{a: open("a"), b: open("b")})
+	swapped(Pair{a: open("a"), b: open("b")})
+	whole(Pair{a: open("a"), b: open("b")})
+	pointedAt(Boxed{p: new(open("p"))})
+	twice()
+	twiceByMethod()
+}

@@ -1,0 +1,289 @@
+package main
+
+// A deferred call that is given a variable shares what the variable leads to with the function, as in Go: the elements
+// of a slice, the entries of a map, what a pointer points at. The receiver of a method may change as well, as it may
+// in Go behind a pointer.
+
+type File struct {
+	name  string
+	lines []int
+	n     int
+}
+
+func (f sink File) Close() {
+	println("closes", f.name, f.n, len(f.lines))
+}
+
+func (f inout File) Add(x int) {
+	f.lines = append(f.lines, x)
+	f.n++
+}
+
+type Box struct {
+	f File
+	n int
+}
+
+func open(name string) File {
+	return File{name: name, lines: []int{1}}
+}
+
+func eat(f sink File) {
+	println("eats", f.name, f.n, len(f.lines), f.lines[0])
+}
+
+func save(xs sink []int) {
+	println("saves", len(xs), xs[0])
+}
+
+func keep(m sink map[string]int) {
+	println("keeps", len(m), m["a"] or { 0 })
+}
+
+func end(p sink *File) {
+	println("ends", p.n)
+}
+
+func fill(xs inout []int) {
+	xs[0] = 7
+}
+
+func show(f File) {
+	println("shows", f.n)
+}
+
+func elements() {
+	xs := []int{1, 2}
+	defer save(xs)
+	xs[0] = 9
+	fill(&xs)
+	for _, x := range &xs {
+		x++
+	}
+}
+
+func inside() {
+	f := open("a")
+	defer eat(f)
+	f.lines[0] = 9
+	fill(&f.lines)
+}
+
+func entries() {
+	m := map[string]int{"a": 1, "b": 2}
+	defer keep(m)
+	m["a"] = 5
+	delete(m, "b")
+}
+
+func pointed() {
+	p := new(File{name: "a", lines: []int{1}})
+	defer end(p)
+	p.n = 5
+	p.Add(1)
+}
+
+func receiver() {
+	f := open("a")
+	defer f.Close()
+	f.Add(1)
+	f.name = "b"
+}
+
+func reads() {
+	f := open("a")
+	f.n = 3
+	defer eat(f)
+	show(f)
+	r := &f
+	println(r.n, len(r.lines))
+	look := func() { println(f.n) }
+	look()
+	defer func() { println("deferred", f.n) }()
+}
+
+type Row struct {
+	cells [3]int
+	lines []int
+}
+
+func eatRow(r sink Row) {
+	println("eats a row", r.cells[1], len(r.lines), r.lines[1])
+}
+
+func windows() {
+	r := Row{cells: [3]int{1, 2, 3}, lines: []int{1, 2, 3}}
+	defer eatRow(r)
+	part := &r.lines[1:]
+	part[0] = 4
+	copy(r.lines[2:], []int{5})
+	cells := r.cells[:]
+	println(cells[1], len(r.cells[1:]))
+	swap(&r.lines[0], &r.lines[1])
+}
+
+// An array of slices has them as a part of it, and shares what they lead to.
+type Table struct {
+	rows [2][]int
+}
+
+func eatTable(t sink Table) {
+	println("eats", t.rows[0][0], t.rows[1][1])
+}
+
+func windowOverRows() {
+	t := Table{rows: [2][]int{[]int{1, 2}, []int{3, 4}}}
+	defer eatTable(t)
+	w := &t.rows[:]
+	w[0][0] = 5
+	v := &w[1:]
+	v[0][1] = 6
+}
+
+func put(to inout []int, x int) {
+	to[0], to[1] = x, x*x
+}
+
+// A window that is moved forward stands for a part of what it stood for, each time.
+func movedForward() {
+	f := open("a")
+	defer eat(f)
+	out := [48]int{}
+	b := &out[:]
+	put(&b[:2], 1)
+	b = &b[2:]
+	put(&b[:2], 2)
+	b = &b[2:]
+	put(&b[:2], 3)
+	b = &b[2:]
+	put(&b[:2], 4)
+	b = &b[2:]
+	put(&b[:2], 5)
+	b = &b[2:]
+	put(&b[:2], 6)
+	b = &b[2:]
+	put(&b[:2], 7)
+	b = &b[2:]
+	put(&b[:2], 8)
+	b = &b[2:]
+	put(&b[:2], 9)
+	b = &b[2:]
+	put(&b[:2], 10)
+	b = &b[2:]
+	put(&b[:2], 11)
+	b = &b[2:]
+	put(&b[:2], 12)
+	b = &b[2:]
+	put(&b[:2], 13)
+	b = &b[2:]
+	put(&b[:2], 14)
+	b = &b[2:]
+	put(&b[:2], 15)
+	b = &b[2:]
+	put(&b[:2], 16)
+	b = &b[2:]
+	put(&b[:2], 17)
+	b = &b[2:]
+	put(&b[:2], 18)
+	b = &b[2:]
+	put(&b[:2], 19)
+	b = &b[2:]
+	put(&b[:2], 20)
+	b = &b[2:]
+	put(&b[:2], 21)
+	b = &b[2:]
+	put(&b[:2], 22)
+	b = &b[2:]
+	put(&b[:2], 23)
+	b = &b[2:]
+	put(&b, f.n)
+	println(len(b))
+	println(out[0]+out[1], out[44]+out[45])
+}
+
+func other() {
+	b := Box{f: open("a")}
+	defer eat(b.f)
+	b.n = 2
+	println(b.n, b.f.n)
+}
+
+func literals() {
+	f := File{lines: []int{1}}
+	defer eat(f)
+	func() { f.lines[0] = 4 }()
+	set := func() { f.lines[0] += 1 }
+	set()
+	defer func() { f.lines[0] += 2 }()
+	for i := range 2 {
+		f.lines[0] += i
+	}
+	func() {
+		defer func() { f.lines[0] += 10 }()
+		defer bump(&f.lines)
+		f.lines[0] += 100
+	}()
+	println(f.lines[0])
+}
+
+func bump(to inout []int) { to[0] += 20 }
+
+type Tree struct {
+	val  int
+	kids []Tree
+}
+
+func total(t sink Tree) {
+	sum := t.val
+	for i := range t.kids {
+		sum += t.kids[i].val
+	}
+	println("total", sum)
+}
+
+// A borrow that goes from element to element stands for more and more, and none of it is a part of the variable.
+func walked(i int) {
+	t := Tree{val: 1, kids: []Tree{{val: 2, kids: []Tree{{val: 3, kids: []Tree{{val: 4}}}}}}}
+	defer total(t)
+	n := &t.kids[i]
+	n.val = 10
+	if len(n.kids) > 0 {
+		n = &n.kids[i]
+		n.val = 11
+	}
+	if len(n.kids) > 0 {
+		n = &n.kids[i]
+		n.val = 12
+	}
+	println(t.kids[0].val, t.kids[0].kids[0].val, t.kids[0].kids[0].kids[0].val)
+}
+
+func branch(first bool) {
+	f := open("a")
+	if first {
+		f.n = 1
+	} else {
+		defer eat(f)
+		println(f.n)
+		return
+	}
+	f.n = 2
+	println(f.n)
+}
+
+func main() {
+	elements()
+	inside()
+	entries()
+	pointed()
+	receiver()
+	reads()
+	windows()
+	windowOverRows()
+	movedForward()
+	other()
+	literals()
+	walked(0)
+	branch(true)
+	branch(false)
+}

@@ -130,6 +130,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 			}
 		}
 	}
+	decls := withBodies(tree) // the checker leaves those with type parameters out of the tree
 	// The checker hands back the tree as the passes after it read it: a name of
 	// another package is one name there.
 	var info check.Info
@@ -151,7 +152,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// The functions with type parameters are followed first, each once, on stand in
 	// types: in a program of its own, lowered from a copy of the tables, which is
 	// given up when it has been followed.
-	inGeneric, endless, decls := []diag.Diagnostic{}, []diag.Diagnostic{}, withBodies(tree)
+	inGeneric, endless := []diag.Diagnostic{}, []diag.Diagnostic{}
 	if info.StandIns() && !noStandIns {
 		probe := info
 		probe.Probe = true
@@ -436,15 +437,19 @@ func Report(file source.File, diags []diag.Diagnostic, opts Options) string {
 	return b.String()
 }
 
-// counted says how many errors and warnings there are, and where the first is explained.
+// counted says how many errors and warnings there are, and where the first error is explained, or the first warning
+// where there is no error.
 func counted(diags []diag.Diagnostic) string {
-	errors, warnings := 0, 0
+	errors, warnings, first := 0, 0, diags[0]
 	for _, d := range diags {
 		if d.Warning {
 			warnings++
-		} else {
-			errors++
+			continue
 		}
+		if errors == 0 {
+			first = d
+		}
+		errors++
 	}
 	several := func(count int, word string) string {
 		if count == 1 {
@@ -459,9 +464,14 @@ func counted(diags []diag.Diagnostic) string {
 	case warnings > 0:
 		text += " and " + several(warnings, "warning")
 	}
-	text += "; run `cb explain " + diags[0].Code + "` to read more about "
-	if len(diags) == 1 {
+	text += "; run `cb explain " + first.Code + "` to read more about "
+	switch {
+	case len(diags) == 1:
 		return text + "it"
+	case errors == 1:
+		return text + "the error"
+	case errors > 0 && warnings > 0:
+		return text + "the first error"
 	}
 	return text + "the first"
 }

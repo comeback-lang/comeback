@@ -54,29 +54,29 @@ func eat(f sink File, n int, s string) { println("  ate", f.name, n, s) }
 
 func wrapped() {
 	f := open("wrapped")
-	defer end(f)
 	f.add(1)
+	defer end(f)
 	println("wrapped", f.name)
 }
 
 func maybe() {
 	f := open("maybe")
-	defer endAny(f)
 	f.add(1)
+	defer endAny(f)
 	println("maybe", f.name)
 }
 
 func both(n int) {
 	f := open("both")
-	defer endMaybe(f, num("abc"))
 	f.add(n)
+	defer endMaybe(f, num("abc"))
 	println("both", f.name)
 }
 
 func order() {
 	f := open("order")
-	defer eat(f, num("ab"), f.name)
 	f.add(1)
+	defer eat(f, num("ab"), f.name)
 	println("order", f.name)
 }
 

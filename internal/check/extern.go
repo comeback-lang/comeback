@@ -897,12 +897,12 @@ func (c *checker) onlyGiven(header int32, name string) bool {
 	return false
 }
 
-// neverReturns reports whether a header that the package of a function imports declares the function, by its name for C,
-// as one that never returns.
+// neverReturns reports whether a header declares a function, by its name for C, as one that never returns. Any package
+// of the program may import the header: C code that was compiled against it calls the function by that name.
 func (c *checker) neverReturns(f Func) bool {
-	for at, p := range c.info.Packages {
+	for _, p := range c.info.Packages {
 		for _, name := range p.Of.Never {
-			if name == f.Symbol && c.importsHeader(f.Pkg, int32(at)) {
+			if name == f.Symbol {
 				return true
 			}
 		}

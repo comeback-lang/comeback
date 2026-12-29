@@ -58,16 +58,12 @@ type endless struct {
 // through it, and nothing where there is not.
 func (e *endless) always(at int32) []source.Span {
 	f := e.p.Funcs[at]
-	calls, some := make([]source.Span, len(f.Blocks)), false
+	calls, some := e.deferred(f, at), false
 	for i, b := range f.Blocks {
-		for _, s := range b.Stmts {
-			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && e.hands(s.Func, at) {
-				calls[i], some = s.Span, true
-			}
-		}
 		if calls[i].End == 0 && b.Term.Kind == mir.TermCall && b.Term.Func == at {
-			calls[i], some = b.Term.Span, true
+			calls[i] = b.Term.Span
 		}
+		some = some || calls[i].End > 0
 	}
 	if !some {
 		return []source.Span{}
@@ -76,8 +72,14 @@ func (e *endless) always(at int32) []source.Span {
 	work, first := []int32{0}, []source.Span{}
 	reached[0] = true
 	for next := 0; next < len(work); next++ {
-		if calls[work[next]].End > 0 {
-			first = append(first, calls[work[next]])
+		if at := calls[work[next]]; at.End > 0 {
+			known := false
+			for _, other := range first {
+				known = known || other == at
+			}
+			if !known {
+				first = append(first, at)
+			}
 			continue
 		}
 		for _, to := range e.next(f.Blocks[work[next]].Term) {
@@ -111,6 +113,57 @@ func (e *endless) always(at int32) []source.Span {
 		}
 	}
 	return first
+}
+
+// deferred returns, for each block of a function that runs the deferred calls, or that ends in a panic, which runs them
+// too, the `defer` statement of a call of the function itself, where every way to the block comes by one. The call is
+// made there: a function that ends the program first never makes it. A way on which the function calls itself before
+// that goes no further.
+func (e *endless) deferred(f mir.Func, at int32) []source.Span {
+	calls := make([]source.Span, len(f.Blocks))
+	defers, first := make([]bool, len(f.Blocks)), source.Span{}
+	for i, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && e.hands(s.Func, at) {
+				defers[i] = true
+				if first.End == 0 || s.Span.Start < first.Start {
+					first = s.Span
+				}
+			}
+		}
+	}
+	if first.End == 0 {
+		return calls
+	}
+	without := make([]bool, len(f.Blocks)) // reached without such a statement
+	work := []int32{0}
+	without[0] = true
+	for next := 0; next < len(work); next++ {
+		t := f.Blocks[work[next]].Term
+		if defers[work[next]] || t.Kind == mir.TermCall && t.Func == at {
+			continue
+		}
+		for _, to := range e.next(t) {
+			if !without[to] {
+				without[to] = true
+				work = append(work, to)
+			}
+		}
+	}
+	for i, b := range f.Blocks {
+		if !defers[i] && without[i] {
+			continue
+		}
+		if b.Term.Kind == mir.TermPanic {
+			calls[i] = first
+		}
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
+				calls[i] = first
+			}
+		}
+	}
+	return calls
 }
 
 // hands reports whether the function behind a `defer` statement calls another one, which the statement

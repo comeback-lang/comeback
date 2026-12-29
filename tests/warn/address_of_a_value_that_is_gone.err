@@ -228,10 +228,30 @@ warning[W0302]: the address that is stored here leads nowhere once the statement
 note: a raw pointer does not hold what it leads to, and cb does not follow it. An address of such a value is good for a call in the same statement
 help: give the value a name, which holds it for as long as the address is used: `v := open()`, and take the address from that, `v.Rows()`
 
-warning[W0302]: the address that is returned here leads nowhere once the statement ends
-  at warn/address_of_a_value_that_is_gone.cb:106:9
+warning[W0302]: the address that is stored here leads nowhere once the statement ends
+  at warn/address_of_a_value_that_is_gone.cb:101:9
     |
-106 |     return (c.NewText(s) or return).Ptr()
+101 |         at := unsafe.Addr(&unsafe.Slice(open().Rows(), 2)[1])
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this address is of no use without the value that it was taken from
+    |                                         ~~~~~~ no variable holds this value, so it is freed when the statement ends
+    |
+note: a raw pointer does not hold what it leads to, and cb does not follow it. An address of such a value is good for a call in the same statement
+help: give the value a name, which holds it for as long as the address is used: `v := open()`, and take the address from that
+
+warning[W0302]: the address that is stored here leads nowhere once the statement ends
+  at warn/address_of_a_value_that_is_gone.cb:103:13
+    |
+103 |         behind := unsafe.Addr(&unsafe.Slice(unsafe.Ptr[int](open().Handle()), 2)[1])
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this address is of no use without the value that it was taken from
+    |                                                             ~~~~~~ no variable holds this value, so its cleanup method runs when the statement ends
+    |
+note: a raw pointer does not hold what it leads to, and cb does not follow it. An address of such a value is good for a call in the same statement
+help: give the value a name, which holds it for as long as the address is used: `v := open()`, and take the address from that
+
+warning[W0302]: the address that is returned here leads nowhere once the statement ends
+  at warn/address_of_a_value_that_is_gone.cb:110:9
+    |
+110 |     return (c.NewText(s) or return).Ptr()
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this address is of no use without the value that it was taken from
     |             ~~~~~~~~~~~~~~~~~~~~~~ no variable holds this value, so it is freed when the statement ends
     |
@@ -239,9 +259,9 @@ note: a raw pointer does not hold what it leads to, and cb does not follow it. A
 help: return the value itself, and take its address where that is used: whoever has the value keeps the address good
 
 warning[W0302]: the address that the deferred call is given leads nowhere once the statement ends
-  at warn/address_of_a_value_that_is_gone.cb:112:13
+  at warn/address_of_a_value_that_is_gone.cb:116:13
     |
-112 |     defer show((c.NewText(s) or { return }).Ptr())
+116 |     defer show((c.NewText(s) or { return }).Ptr())
     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this address is of no use without the value that it was taken from
     |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~ no variable holds this value, so it is freed when the statement ends
     |
@@ -249,9 +269,9 @@ note: a raw pointer does not hold what it leads to, and cb does not follow it. A
 help: give the value a name, which holds it for as long as the address is used: `v := c.NewText(s) or { return }`, and take the address from that, `v.Ptr()`
 
 warning[W0302]: the address that the goroutine is given leads nowhere once the statement ends
-  at warn/address_of_a_value_that_is_gone.cb:113:10
+  at warn/address_of_a_value_that_is_gone.cb:117:10
     |
-113 |     go show((c.NewText(s) or { return }).Ptr())
+117 |     go show((c.NewText(s) or { return }).Ptr())
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this address is of no use without the value that it was taken from
     |              ~~~~~~~~~~~~~~~~~~~~~~~~~~ no variable holds this value, so it is freed when the statement ends
     |
@@ -259,13 +279,13 @@ note: a raw pointer does not hold what it leads to, and cb does not follow it. A
 help: give the goroutine the value itself, and take its address there: the goroutine then keeps the address good
 
 warning[W0302]: the address that is sent here leads nowhere once the statement ends
-  at warn/address_of_a_value_that_is_gone.cb:115:8
+  at warn/address_of_a_value_that_is_gone.cb:119:8
     |
-115 |     ch <- open().Handle()
+119 |     ch <- open().Handle()
     |           ^^^^^^^^^^^^^^^ this address is of no use without the value that it was taken from
     |           ~~~~~~ no variable holds this value, so its cleanup method runs when the statement ends
     |
 note: a raw pointer does not hold what it leads to, and cb does not follow it. An address of such a value is good for a call in the same statement
 help: send the value itself, and take its address where that is used: whoever receives the value keeps the address good
 
-cb: found 27 warnings; run `cb explain W0302` to read more about the first
+cb: found 29 warnings; run `cb explain W0302` to read more about the first

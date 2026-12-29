@@ -16,21 +16,21 @@ func (c *checker) handedLate(x operand) {
 	}
 	place := c.strip(x.node)
 	call := c.tree.Node(c.deferredCall)
-	given := false
+	given, argument := false, false
 	if callee := c.tree.Node(c.strip(call.A)); callee.Kind == syntax.NodeSelector {
 		given = c.strip(callee.A) == place
 	}
 	for i := 0; i < c.tree.ListLen(call.B); i++ {
-		given = given || c.strip(c.tree.ListAt(call.B, i)) == place
+		argument = argument || c.strip(c.tree.ListAt(call.B, i)) == place
 	}
 	if n := c.tree.Node(place); n.Kind == syntax.NodeUnary && n.Op == syntax.Mul {
 		place = c.strip(n.A) // `defer (*p).Close()`
 	}
-	if !given || !c.isFieldOfVariable(place) {
+	if !given && !argument || !c.isFieldOfVariable(place) {
 		return
 	}
 	f := c.info.Funcs[c.fn]
-	f.Handed = append(f.Handed, Handing{Call: c.deferredCall, Place: place})
+	f.Handed = append(f.Handed, Handing{Call: c.deferredCall, Place: place, Argument: argument})
 	c.info.Funcs[c.fn] = f
 }
 

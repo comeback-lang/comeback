@@ -125,7 +125,40 @@ func right(s string, more [](c.Text?), files []File, two Two) (unsafe.Pointer ! 
 
 func (f File) Rows() unsafe.Ptr[int] { return unsafe.SliceData(&f.rows) }
 
+func (f File) First() unsafe.Ptr[int]? {
+	if len(f.rows) == 0 {
+		return none
+	}
+	return unsafe.SliceData(&f.rows)
+}
+
+// What the condition of an `if` found stays until the block is left, and with it the value that it came from.
+func found() {
+	if p := open().First() {
+		unsafe { println("first", *p) }
+	}
+	for p := open().First() {
+		unsafe { println("again", *p) }
+		break
+	}
+}
+
+// The elements that `unsafe.Slice` shows are those that its pointer leads to.
+func behindAPointer() {
+	xs := []int{1, 2, 3}
+	base := unsafe.SliceData(&xs)
+	unsafe {
+		second := unsafe.Addr(&unsafe.Slice(base, 3)[1])
+		rest := unsafe.SliceData(&unsafe.Slice(base, 3)[1:])
+		*second = 20
+		println(*rest)
+	}
+	println(xs[1])
+}
+
 func main() {
+	found()
+	behindAPointer()
 	println((right("a", [](c.Text?){}, []File{open()}, Two{a: open(), b: []int{1}}) or { return }) == unsafe.Null)
 	defer func() {
 		h := open()

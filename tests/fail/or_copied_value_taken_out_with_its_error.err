@@ -1,0 +1,99 @@
+error[E0803]: `&(o or { return }).x` is lent for writing, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:33:6
+   |
+33 |     inc(&(o or { return }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |           ~~~~~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and lend `&v.x`
+
+error[E0803]: `&(o or { return }).a[1]` is lent for writing, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:38:6
+   |
+38 |     inc(&(o or { return }).a[1])
+   |         ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |           ~~~~~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and lend `&v.a[1]`
+
+error[E0803]: `&(o or { return }).at()` is lent for writing, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:43:6
+   |
+43 |     inc(&(o or { return }).at())
+   |         ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |          ~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |           ~~~~~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and lend `&v.at()`
+
+error[E0409]: `(o or { return }).at()` is assigned, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:48:2
+   |
+48 |     (o or { return }).at() = 7
+   |     ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |     ~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `(o or { return }).at()` is changed, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:53:2
+   |
+53 |     (o or { return }).at()++
+   |     ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |     ~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `copy` writes into `(o or { return }).all()`, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:58:7
+   |
+58 |     copy((o or { return }).all(), []int{1})
+   |          ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |          ~~~~~~~~~~~~~~~~~~~~~~~ what this call lends lies in that value
+   |           ~~~~~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and change `v`
+
+error[E0803]: `&Named(o or { return })` is lent for writing, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:63:9
+   |
+63 |     change(&Named(o or { return }))
+   |            ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |                   ~~~~~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and lend `&Named(v)`
+
+error[E0803]: `&(o or return).x` is lent for writing, but that value is gone when the statement ends
+  at fail/or_copied_value_taken_out_with_its_error.cb:69:14
+   |
+69 |     return next(&(o or return).x)
+   |                 ^^^^^^^^^^^^^^^^ no variable holds what the function may change here
+   |                   ~~~~~~~~~~~ this `or` takes the value out of `o`
+   |
+note: this `or` passes the error on, and a `Bad` is moved: so the whole result is taken out. In `v := &o or { ... }` the block borrows the error, and what `o` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &o or { ... }` with a block that leaves, and lend `&v.x`
+
+error[E0701]: `h.r` cannot be unwrapped as a value: that would move what it holds out of the parameter `h`, which the caller lent for writing
+  at fail/or_copied_value_taken_out_with_its_error.cb:78:8
+   |
+77 | func inAField(h inout Held) {
+   |               ~ `h` is declared in the mode `inout`, which borrows it from the caller
+78 |     inc(&(h.r or { return }).x)
+   |           ^^^ a `Point ! Bad` is moved, not copied
+   |
+note: a `Point ! Bad` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &h.r or { ... }` the block borrows the error, and what `h.r` holds stays where it is
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &h.r or { ... }` the block borrows the error, and what `h.r` holds stays where it is
+help: to store a copy of its own, write `clone(h.r)`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &h.r or { ... }`, and use `v`
+
+cb: found 9 errors; run `cb explain E0803` to read more about the first

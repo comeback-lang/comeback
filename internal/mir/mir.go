@@ -255,6 +255,9 @@ const (
 // which the place moves into where the function is left; drop elaboration frees what is left
 // there in the turn of the place.
 //
+// Gives is set on the parameter of the function behind a `defer` statement that is handed such a holder: what
+// the call that it makes is given of the place, in the order of the arguments. Only the ownership checker reads it.
+//
 // Turn is set on a variable of a move type that a loop with three clauses declares: the block, plus
 // one, that a turn of the loop goes on to when its body has run. From there on the name stands for
 // the variable of the next turn, which begins with what this turn left. Only the ownership checker
@@ -283,8 +286,16 @@ type Local struct {
 	Carried   bool
 	Once      int32
 	Slot      bool
+	Gives     []Given
 	Turn      int32
 	Span      source.Span
+}
+
+// Given is what a deferred call is given of a variable that it takes over when it runs: the steps that lead to it from
+// the variable, and whether it is an argument of the call, and not the receiver of a method.
+type Given struct {
+	Steps    []Proj
+	Argument bool
 }
 
 // What a capture of a function value that owns its environment borrows: see

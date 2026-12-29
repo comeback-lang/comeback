@@ -4,9 +4,9 @@ usual usual 2
 early
   ate parameter parameter 1
   freed parameter
-parameter changed
-  ate changed parameter 1
-  freed changed
+parameter parameter
+  ate parameter parameter 1
+  freed parameter
 field b a
   closed b 1
   freed b

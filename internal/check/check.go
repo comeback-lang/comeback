@@ -586,9 +586,11 @@ type Call struct {
 }
 
 // A Handing is a place that a deferred call is given to keep: the call, and the place as the program writes it.
+// Argument is set where the place is one of the arguments, and not the receiver of a method.
 type Handing struct {
-	Call  int32
-	Place int32
+	Call     int32
+	Place    int32
+	Argument bool
 }
 
 // Global is one step of package initialization.

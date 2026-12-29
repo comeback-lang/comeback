@@ -98,6 +98,10 @@ func stored(s string) {
 	unsafe {
 		w := unsafe.Slice(open().Rows(), 1)
 		println(len(w))
+		at := unsafe.Addr(&unsafe.Slice(open().Rows(), 2)[1])
+		println(at == unsafe.Null)
+		behind := unsafe.Addr(&unsafe.Slice(unsafe.Ptr[int](open().Handle()), 2)[1])
+		println(behind == unsafe.Null)
 	}
 	println(uses(p, q, h, r, a, n, t, f, g, x), m != none, len(es), len(ps), len(byKey))
 }

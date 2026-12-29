@@ -1,0 +1,426 @@
+package main
+
+// Go copies what a deferred call is given as an argument where the `defer` statement stands. Here the call takes the
+// variable over when it runs, and would find each of these changes.
+
+type File struct {
+	name  string
+	lines []int
+	n     int
+}
+
+func (f sink File) Close() {
+	println("closes", f.name, f.n, len(f.lines))
+}
+
+func (f inout File) Add(x int) {
+	f.lines = append(f.lines, x)
+	f.n++
+}
+
+type Box struct {
+	f File
+	n int
+}
+
+// The elements of an array are a part of it, and a window over them writes into the variable itself.
+type Row struct {
+	name  string
+	cells [3]int
+	lines []int
+}
+
+func eatRow(r sink Row) {
+	println("eats", r.name, r.cells[0], len(r.lines))
+}
+
+func row() Row {
+	return Row{name: "a", cells: [3]int{1, 2, 3}, lines: []int{1}}
+}
+
+func fill(xs inout []int) {
+	xs[0] = 7
+}
+
+type Named interface {
+	Called() string
+}
+
+func (f File) Called() string {
+	return f.name
+}
+
+type Keeper struct {
+	kept []File
+}
+
+func (k inout Keeper) Take(f sink File) {
+	k.kept = append(k.kept, f)
+}
+
+type Taker interface {
+	Take(f sink File)
+}
+
+func open(name string) File {
+	return File{name: name, lines: []int{1}}
+}
+
+func eat(f sink File) {
+	println("eats", f.name, f.n, len(f.lines))
+}
+
+func endAny(e sink Named) {}
+
+func maybe(f sink File?) {}
+
+func grow(xs inout var []int) {
+	xs = append(xs, 1)
+}
+
+func count(n inout int) {
+	n++
+}
+
+func each(yield func(int) bool) {
+	yield(1)
+}
+
+func field() {
+	f := open("a")
+	defer eat(f)
+	f.n = 2
+}
+
+func inner() {
+	f := open("a")
+	defer eat(f)
+	println(f.n)
+	f.lines = append(f.lines, 2)
+}
+
+func method() {
+	f := open("a")
+	defer eat(f)
+	f.Add(1)
+}
+
+func lent() {
+	f := open("a")
+	defer eat(f)
+	grow(&f.lines)
+}
+
+func number() {
+	f := open("a")
+	defer eat(f)
+	if len(f.lines) > 0 {
+		count(&f.n)
+	}
+}
+
+func borrowed() {
+	f := open("a")
+	r := &f
+	defer eat(f)
+	r.n++
+}
+
+func borrowedAfter() {
+	f := open("a")
+	defer eat(f)
+	r := &f
+	r.Add(1)
+}
+
+func called() {
+	f := open("a")
+	add := func() { f.n++ }
+	defer eat(f)
+	add()
+}
+
+func deferred() {
+	f := open("a")
+	defer eat(f)
+	defer func() { f.n++ }()
+}
+
+func turns() {
+	f := open("a")
+	defer eat(f)
+	for x := range each {
+		f.n += x
+	}
+}
+
+func wrapped() {
+	f := open("a")
+	defer endAny(f)
+	f.n = 2
+}
+
+func optional() {
+	f := open("a")
+	defer maybe(f)
+	f.n = 2
+}
+
+func pointed() {
+	p := new(File{name: "a", lines: []int{1}})
+	defer eat(*p)
+	p.n = 2
+}
+
+func ofBox() {
+	b := Box{f: open("a")}
+	defer eat(b.f)
+	b.f.n = 2
+}
+
+func literal() {
+	f := open("a")
+	defer func(g sink File) { println(g.n) }(f)
+	f.n = 2
+}
+
+func panics() {
+	f := open("a")
+	defer panic(f)
+	f.n = 2
+}
+
+func ofMethod() {
+	k := Keeper{}
+	f := open("a")
+	defer k.Take(f)
+	f.n = 2
+}
+
+func value() {
+	run := eat
+	f := open("a")
+	defer run(f)
+	f.n = 2
+}
+
+func swaps() {
+	f, g := open("a"), open("b")
+	defer eat(f)
+	swap(&f.lines, &g.lines)
+}
+
+func loops() {
+	f := open("a")
+	defer eat(f)
+	for f.n < 3 {
+		f.n++
+	}
+}
+
+type Pair struct {
+	a File
+	b File
+}
+
+func (f sink File) With(g sink File) {
+	println(f.name, g.name)
+}
+
+func all(p Pair) {}
+
+func partOfWhole(p sink Pair) {
+	defer eat(p.a)
+	defer func() { all(p) }()
+	p.a.Add(1)
+}
+
+func besideReceiver(p sink Pair) {
+	defer p.a.With(p.b)
+	defer func() { all(p) }()
+	p.b.Add(1)
+}
+
+func after() {
+	f := open("a")
+	defer with(f, more(&f))
+	println(f.n)
+}
+
+func with(f sink File, n int) {}
+
+func more(f inout File) int {
+	f.n++
+	return f.n
+}
+
+func copied() {
+	r := row()
+	defer eatRow(r)
+	copy(r.cells[1:], []int{4, 5})
+}
+
+func cleared() {
+	r := row()
+	defer eatRow(r)
+	clear(r.cells[:])
+}
+
+func filled() {
+	r := row()
+	defer eatRow(r)
+	fill(&r.cells[1:])
+}
+
+func window() {
+	r := row()
+	defer eatRow(r)
+	part := &r.cells[1:]
+	part[0] = 9
+}
+
+func windowOfWindow() {
+	r := row()
+	defer eatRow(r)
+	part := &r.cells[:]
+	rest := &part[1:]
+	rest[0] = 9
+}
+
+func windowBefore() {
+	r := row()
+	part := &r.cells[1:]
+	defer eatRow(r)
+	part[0] = 9
+}
+
+func inLiteral() {
+	r := row()
+	defer eatRow(r)
+	func() { fill(&r.cells[:]) }()
+}
+
+func inDeferredLiteral() {
+	r := row()
+	defer eatRow(r)
+	defer func() { fill(&r.cells[:]) }()
+}
+
+func elementsSwapped() {
+	r := row()
+	defer eatRow(r)
+	swap(&r.cells[0], &r.cells[1])
+}
+
+func ofArray() {
+	files := [2]File{open("a"), open("b")}
+	defer func(fs sink [2]File) { println(fs[0].name) }(files)
+	files[0].n = 3
+}
+
+func shortened() {
+	f := open("a")
+	defer eat(f)
+	f.lines = f.lines[:0]
+}
+
+// The change is made by a deferred call too, or through what was made above the `defer` statement: a function literal
+// around the call is no whole answer there.
+func byDeferredCall() {
+	f := open("a")
+	defer eat(f)
+	defer count(&f.n)
+}
+
+func throughEarlierBorrow() {
+	f := open("a")
+	n := &f.n
+	defer eat(f)
+	n++
+}
+
+func byDeferredLiteralThroughEarlierBorrow() {
+	f := open("a")
+	r := &f
+	defer eat(f)
+	defer func() { r.n = 3 }()
+}
+
+func throughEarlierLiteral() {
+	f := open("a")
+	add := func(x int) { f.n += x }
+	twice := func() { add(1); add(1) }
+	defer eat(f)
+	twice()
+}
+
+func throughEarlierMethod() {
+	f := open("a")
+	add := f.Add
+	defer eat(f)
+	add(1)
+}
+
+// However many windows, borrows and function literals lie between, the change is that of the variable.
+func throughManyWindows() {
+	r := row()
+	defer eatRow(r)
+	all := &r.cells[:]
+	body := &all[0:]
+	part := &body[0:]
+	cell := &part[1:]
+	last := &cell[1:]
+	last[0] = 5
+}
+
+func throughManyBorrows() {
+	f := open("a")
+	defer eat(f)
+	a := &f
+	b := &a
+	c := &b
+	d := &c
+	e := &d
+	g := &e
+	h := &g
+	i := &h
+	j := &i
+	k := &j
+	k.n = 1
+}
+
+func throughManyLiterals() {
+	r := row()
+	defer eatRow(r)
+	put := func(x int) { r.cells[0] = x }
+	line := func(x int) { put(x) }
+	block := func(x int) { line(x) }
+	page := func(x int) { block(x) }
+	page(7)
+}
+
+// A literal has deferred calls of its own, which run as it ends and before the call that waits.
+func inDeferOfLiteral() {
+	r := row()
+	defer eatRow(r)
+	func() {
+		w := &r.cells[:]
+		defer func() { w[0] = 7 }()
+	}()
+}
+
+func lentByDeferOfLiteral() {
+	r := row()
+	defer eatRow(r)
+	defer func() {
+		defer clearAll(&r.cells[:])
+	}()
+}
+
+func clearAll(cells inout []int) {
+	for i := range cells {
+		cells[i] = 0
+	}
+}
+
+func main() {}

@@ -1,0 +1,92 @@
+package main
+
+// A `Point` is copied, and a `Bad` is moved. The `or` gives the error to its block, so it takes the whole result out of
+// the variable, and the value with it: a write into that would be lost.
+
+type Point struct {
+	x int
+	a [2]int
+}
+
+type Bad struct {
+	why []string
+}
+
+type Named Point
+
+type Held struct {
+	r (Point ! Bad)
+}
+
+func (p inout Point) at() int from p { return p.x }
+
+func (p inout Point) all() []int from p { return p.a[:] }
+
+func find() Point ! Bad { return Point{x: 1} }
+
+func inc(n inout int) { n += 4 }
+
+func change(n inout Named) { n.x = 9 }
+
+func field() {
+	o := find()
+	inc(&(o or { return }).x)
+}
+
+func element() {
+	o := find()
+	inc(&(o or { return }).a[1])
+}
+
+func lentByCall() {
+	o := find()
+	inc(&(o or { return }).at())
+}
+
+func assigned() {
+	o := find()
+	(o or { return }).at() = 7
+}
+
+func counted() {
+	o := find()
+	(o or { return }).at()++
+}
+
+func copied() {
+	o := find()
+	copy((o or { return }).all(), []int{1})
+}
+
+func renamed() {
+	o := find()
+	change(&Named(o or { return }))
+}
+
+// What the call returns does not say that the value is gone.
+func returned() int ! Bad {
+	o := find()
+	return next(&(o or return).x)
+}
+
+func next(n inout int) int {
+	n++
+	return n
+}
+
+func inAField(h inout Held) {
+	inc(&(h.r or { return }).x)
+}
+
+func main() {
+	field()
+	element()
+	lentByCall()
+	assigned()
+	counted()
+	copied()
+	renamed()
+	println(returned() or { 0 })
+	h := Held{r: find()}
+	inAField(&h)
+}

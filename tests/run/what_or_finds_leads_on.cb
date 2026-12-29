@@ -1,7 +1,7 @@
 // An `or` that copies a raw pointer copies no more than the pointer: what is written through it
 // lands where the pointer leads, also when the pointer itself is only read. A result whose error
-// is moved is used up by the `or`, and what it held is changed as a value of its own. An index on
-// the way to a place is only read, whatever the place is lent for.
+// is moved is used up by the `or`, so what it held is given a variable before it is changed. An index
+// on the way to a place is only read, whatever the place is lent for.
 package main
 
 import "unsafe"
@@ -27,7 +27,8 @@ func load(x int) Point ! error { return Point{x: x} }
 
 func next() int ! error {
 	r := load(6)
-	return inc(&(r or return).x)
+	p := r or return
+	return inc(&p.x)
 }
 
 // through writes to where the links lead, and never to the links.

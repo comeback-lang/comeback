@@ -19,8 +19,8 @@ import "github.com/comeback-lang/comeback/internal/types"
 // to that place is.
 func Written(p Program, f Func) []bool {
 	out := make([]bool, len(f.Locals))
-	eachWrite(p, f, func(_ int, _ int, p Place) {
-		if !p.Global && (f.Locals[p.Root].Dependent || f.Locals[p.Root].Ref || p.Leads()) {
+	eachWrite(p, f, func(w Write) {
+		if p := w.Place; !p.Global && (f.Locals[p.Root].Dependent || f.Locals[p.Root].Ref || p.Leads()) {
 			out[p.Root] = true
 		}
 	})
@@ -44,27 +44,48 @@ func holdsBits(f Func, p Place) bool {
 	return !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Dependent && !f.Locals[p.Root].Ref
 }
 
-// eachWrite calls see for every place that a function stores in, changes where it is, or lends
-// to be written, with the block and the position of the statement, minus one for the
-// terminator. A local that is given something to stand for, or the bits of a value, is not
-// written by that.
-func eachWrite(p Program, f Func, see func(block int, stmt int, place Place)) {
+// A Write is a place that a function stores in, changes where it is, or lends to be written:
+// the block and the position of the statement, minus one for the terminator. Arg is the
+// position among the arguments of a place that is lent as one, and minus one for every other.
+// Inside is set where the place itself keeps its value, and what it leads to is written: an
+// element of a slice, or an entry of a map.
+type Write struct {
+	Block  int
+	Stmt   int
+	Place  Place
+	Arg    int
+	Inside bool
+}
+
+// Writes returns every Write of a function, in the order of its blocks.
+func Writes(p Program, f Func) []Write {
+	out := []Write{}
+	eachWrite(p, f, func(w Write) { out = append(out, w) })
+	return out
+}
+
+// eachWrite calls see for every Write of a function. A local that is given something to stand
+// for, or the bits of a value, is not written by that.
+func eachWrite(p Program, f Func, see func(w Write)) {
 	called := func(arg Arg) bool {
 		return arg.Pass == PassLend && arg.Value.Reads() && Mutates(p, f, arg.Value)
 	}
 	for i, block := range f.Blocks {
 		at := 0
 		mark := func(place Place) {
-			see(i, at, place)
+			see(Write{Block: i, Stmt: at, Place: place, Arg: -1})
+		}
+		inside := func(place Place) {
+			see(Write{Block: i, Stmt: at, Place: place, Arg: -1, Inside: true})
 		}
 		for j, s := range block.Stmts {
 			at = j
 			switch s.Kind {
 			case StmtDelete:
-				mark(s.Base)
+				inside(s.Base)
 			case StmtClear:
-				mark(s.Base)
-				mark(Filled(f, s.Base))
+				inside(s.Base)
+				inside(Filled(f, s.Base))
 			case StmtSwap:
 				mark(s.Dest)
 				mark(s.Base)
@@ -79,14 +100,16 @@ func eachWrite(p Program, f Func, see func(block int, stmt int, place Place)) {
 				switch s.Rv {
 				case RvCopy:
 					if s.A.Reads() {
-						mark(s.A.Place)
-						mark(Filled(f, s.A.Place))
+						inside(s.A.Place)
+						inside(Filled(f, s.A.Place))
 					}
-				case RvReplace, RvMapEntry, RvMapTake, RvPop:
+				case RvReplace, RvPop:
 					mark(s.Base)
+				case RvMapEntry, RvMapTake:
+					inside(s.Base)
 				case RvWindow, RvMapKey, RvMapValue:
 					if s.Mut {
-						mark(s.Base)
+						inside(s.Base)
 					}
 				case RvBuild:
 					// A function that is lent inside an optional is called there.
@@ -104,7 +127,7 @@ func eachWrite(p Program, f Func, see func(block int, stmt int, place Place)) {
 					// it alone.
 					for k, arg := range s.Passed() {
 						if (arg.Pass == PassInout && arg.Value.Reads()) || (called(arg) && !OnlyReadHeld(p, s, k)) {
-							mark(arg.Value.Place)
+							see(Write{Block: i, Stmt: at, Place: arg.Value.Place, Arg: k})
 						}
 					}
 				}
@@ -114,7 +137,7 @@ func eachWrite(p Program, f Func, see func(block int, stmt int, place Place)) {
 		t := block.Term
 		for k, arg := range t.Args {
 			if (arg.Pass == PassInout && arg.Value.Reads()) || (called(arg) && !OnlyRead(p, t, k)) {
-				mark(arg.Value.Place)
+				see(Write{Block: i, Stmt: at, Place: arg.Value.Place, Arg: k, Inside: p.Types.Under(arg.Value.Type) == types.KindSlice && !lentWhole(p, t, k)})
 			}
 		}
 		for _, d := range t.Dests {
@@ -123,13 +146,41 @@ func eachWrite(p Program, f Func, see func(block int, stmt int, place Place)) {
 			}
 		}
 		if t.Kind == TermFind && t.Mut && t.A.Reads() {
-			mark(t.A.Place)
+			inside(t.A.Place)
 		}
 		if t.Kind == TermCallValue && t.A.Reads() && Mutates(p, f, t.A) {
 			// The call may change what the function captured.
 			mark(t.A.Place)
 		}
 	}
+}
+
+// lentWhole reports whether argument k of a call goes to a parameter that is declared `inout var`:
+// the variable of the caller, which owns its slice. Without the word a slice is lent as a window.
+func lentWhole(p Program, t Term, k int) bool {
+	T := p.Types
+	switch t.Kind {
+	case TermCall:
+		if int(t.Func) < 0 || int(t.Func) >= len(p.Funcs) {
+			return true
+		}
+		callee := p.Funcs[t.Func]
+		return k >= len(callee.Params) || callee.Locals[callee.Params[k]].Whole
+	case TermCallMethod:
+		if k == 0 || len(t.Args) == 0 {
+			return true
+		}
+		iface := T.Underlying(t.Args[0].Value.Type)
+		if T.Kind(iface) != types.KindInterface || int(t.Slot) < 0 || int(t.Slot) >= T.NumIMethods(iface) {
+			return true
+		}
+		sig := T.IMethod(iface, int(t.Slot)).Sig
+		return k-1 >= T.Count(sig) || T.ParamWhole(sig, k-1)
+	case TermCallValue:
+		sig := T.Underlying(t.A.Type)
+		return T.Kind(sig) != types.KindFunc || k >= T.Count(sig) || T.ParamWhole(sig, k)
+	}
+	return true
 }
 
 // Filled returns the place whose elements `copy` or `clear` writes, for the place that it

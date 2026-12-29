@@ -41,7 +41,8 @@ func (v *verifier) shares() {
 			v.where = "b" + strconv.Itoa(block) + " terminator"
 		}
 	}
-	eachWrite(v.p, v.f, func(block int, stmt int, place Place) {
+	eachWrite(v.p, v.f, func(w Write) {
+		block, stmt, place := w.Block, w.Stmt, w.Place
 		if place.IsShared() {
 			at(block, stmt)
 			v.fail("what a shared value leads to is written, or is lent to be written")

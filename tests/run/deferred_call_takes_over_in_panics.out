@@ -5,9 +5,11 @@ work work
   closed work 2
   freed work
   recovered true
+  works 1
 recovers recovers
   ended recovers false
   freed recovers
+  works 1
   ended recovers true
   freed recovers
 argument argument

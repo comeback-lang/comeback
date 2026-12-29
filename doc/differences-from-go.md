@@ -232,17 +232,20 @@ The features themselves are described, with programs, in the pages of the
   `defer run(func() { n++ })`, and an argument written with `&`. A method value that only
   reads its receiver has a copy of it in Go: here the receiver stays as it was where the
   method value was made, until the deferred call has run.
-* A deferred function literal runs once, so it may give away a variable of the function, as
-  in `defer func() { f.Close() or { log(err.Error()) } }()` for a `Close` that takes `f`
-  over. The function has the variable until it returns, and does not give it away itself.
-  Another deferred literal that names it is deferred below that one, so that it runs before.
-  A variable of a block that may end before the function does, such as a turn of a loop,
-  goes to the deferred call at the `defer` statement: each call owns the value of its turn,
-  and the block does not use the variable afterwards.
-* `defer f.Close()` takes `f` over at the `defer` statement where `Close` consumes it, as a
-  deferred call takes everything it is given, and so does a literal that is handed to a
-  deferred function, as in `defer run(func() { f.Close() })`. A program that uses `f` below
-  the statement defers a literal that makes the call: `defer func() { f.Close() }()`.
+* `defer f.Close()` stands right below the line that makes `f`, as in Go, also where `Close`
+  consumes `f`: a deferred call that is given a variable takes it over when it runs, and the
+  function uses the variable until then. A function literal does the same with a variable
+  that it gives away, as in `defer func() { f.Close() or { log(err.Error()) } }()`. The
+  function does not give the variable away itself, and gives it no other value: Go's call
+  would have the first one. For the same reason a variable that is an argument of the call
+  does not change: Go's call has a copy of it. After `defer save(f)` a change of `f.name` is
+  an error, and `defer func() { save(f) }()` is the call that sees the change.
+* Another deferred literal that names such a variable is deferred below that call, so that
+  it runs before. A variable of a block that may end before the function does, such as a
+  turn of a loop, goes to the deferred call at the `defer` statement: each call owns the
+  value of its turn, and the block does not use the variable afterwards. A literal that is
+  handed to a deferred function takes over at the statement as well, as in
+  `defer run(func() { f.Close() })`.
 * `recover()` yields an `any?`, which is none when there is nothing to recover:
   `r := recover() or { return }`. It yields a panic only in the function that a `defer`
   statement names, a literal or not, and `defer recover()` is an error.
@@ -267,6 +270,15 @@ The features themselves are described, with programs, in the pages of the
   function of C is not reported any more, and one in a function of the program still is. The
   stack is one that the program makes, so a function of C that asks the system for the bounds
   of the stack of its thread gets those of another one.
+* A handler that a library of C installs for a signal needs the flag `SA_ONSTACK`, as with Go.
+  Without it the handler runs on the stack of the goroutine that the signal finds. On macOS,
+  and on Linux before 6.13, such a stack has nothing behind its end that stops a handler
+  which needs more than is left, until the goroutine has called a function of C.
+* With `-O`, a function that calls itself can become a loop, as in C and Rust, and then needs
+  no stack. One that calls itself without end runs for ever then, and no report comes. The
+  compiler warns of a function that calls itself on every way through it (W0303). A recursion
+  through two functions, and one whose end is never reached, are reported by a program that
+  is built without `-O`.
 * A map keeps its entries in the order they were inserted, and a loop over a map may assign,
   delete and insert.
 * Every integer operation has one defined result: arithmetic wraps, a shift by the width of

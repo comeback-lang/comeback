@@ -41,7 +41,6 @@ func assigned(n int) {
 func swapped() {
 	f, g := open("f"), open("g")
 	defer endAny(f)
-	f.add(1)
 	swap(&f, &g)
 	println(g.name)
 }
@@ -171,6 +170,20 @@ func parts(p sink Pair) {
 	defer func() { all(p) }()
 }
 
+func endPair(p sink Pair) { println(p.b.name) }
+
+func partAndWhole(p sink Pair) {
+	defer p.a.Close()
+	println(p.a.name)
+	defer endPair(p)
+}
+
+func partsBeforeWhole(p sink Pair) {
+	defer p.a.Close()
+	defer endPair(p)
+	all(p)
+}
+
 func once(g sink once func()) {
 	defer runs(g)
 	g()
@@ -197,5 +210,7 @@ func main() {
 	window()
 	rest(Pair{a: open("a"), b: open("b")})
 	parts(Pair{a: open("a"), b: open("b")})
+	partAndWhole(Pair{a: open("a"), b: open("b")})
+	partsBeforeWhole(Pair{a: open("a"), b: open("b")})
 	once(func() { println("once") })
 }

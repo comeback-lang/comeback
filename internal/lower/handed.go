@@ -42,18 +42,24 @@ type wrapsLater struct {
 func (l *lowerer) waiting(fi int32, cf check.Func) []takenLate {
 	out := []takenLate{}
 	for _, h := range cf.Handed {
-		obj, fields := l.handedPlace(h)
-		if l.atOnce[litKey(fi, obj)] {
-			continue // its block ends before the function does
-		}
-		if l.handedTwice(cf, h, obj, fields) {
-			continue // the ownership checker says so where the call is given both
-		}
-		if key := litKey(fi, h.Place); l.waits[key] || !l.leaves[key] && l.usedBelow(h, obj, fields) {
+		if obj, fields := l.handedPlace(h); l.waitsItself(fi, cf, h, obj, fields) {
 			out = append(out, takenLate{obj: obj, fields: fields})
 		}
 	}
 	return out
+}
+
+// waitsItself reports whether a deferred call takes a place over when it runs. It is asked for each call: one may have
+// the first value of a variable at the statement, and another one wait for the next value.
+func (l *lowerer) waitsItself(fi int32, cf check.Func, h check.Handing, obj int32, fields []int32) bool {
+	if l.atOnce[litKey(fi, obj)] {
+		return false // its block ends before the function does
+	}
+	if l.handedTwice(cf, h, obj, fields) {
+		return false // the ownership checker says so where the call is given both
+	}
+	key := litKey(fi, h.Place)
+	return l.waits[key] || !l.leaves[key] && l.usedBelow(h, obj, fields)
 }
 
 // handedTwice reports whether a deferred call is given a place, or a part of it, a second time: as another argument,
@@ -148,8 +154,7 @@ func (l *lowerer) waitsFor(call int32, v mir.Operand) (int, int) {
 	if !is {
 		return -1, 0
 	}
-	cf := l.self(l.fn)
-	if obj, fields := l.handedPlace(h); l.handedTwice(cf, h, obj, fields) {
+	if obj, fields := l.handedPlace(h); !l.waitsItself(l.fn, l.self(l.fn), h, obj, fields) {
 		return -1, 0 // also where another call waits for the place
 	}
 	for i, taken := range l.late[l.fn] {
@@ -244,6 +249,9 @@ func (l *lowerer) givenLater(node int32, want types.Type, after bool) mir.Operan
 			for l.conv(to).Next != 0 {
 				to = l.conv(to).Next
 			}
+			if after {
+				l.holdsAsWritten(from, span)
+			}
 			local := l.temp(l.conv(to).To, span)
 			l.wraps = append(l.wraps, wrapsLater{local: local, from: from, first: first})
 			return mir.Copy(mir.LocalPlace(local), l.conv(to).To)
@@ -251,10 +259,22 @@ func (l *lowerer) givenLater(node int32, want types.Type, after bool) mir.Operan
 		l.goes(l.deferring, from, false)
 		v = l.wrap(from, first, span)
 	}
-	if after {
-		return l.fixFor(l.deferring, v, span)
+	if !after {
+		return v
 	}
-	return v
+	if late, _ := l.waitsFor(l.deferring, v); late >= 0 && !l.info.Types.IsCopy(v.Type) {
+		l.holdsAsWritten(v, span)
+		return v
+	}
+	return l.fixFor(l.deferring, v, span)
+}
+
+// holdsAsWritten borrows a variable that a deferred call takes over until every argument is computed: the call is to
+// have it as it is where the argument is written, as reserve has it for an argument that is lent.
+func (l *lowerer) holdsAsWritten(v mir.Operand, span source.Span) {
+	local := l.stand(v.Place, v.Type, false, span)
+	l.f.Locals[local].Lent = true
+	l.asWritten = append(l.asWritten, local)
 }
 
 // fixFor is fix for a value that a call is given. A place that a deferred call takes over when it runs is not read

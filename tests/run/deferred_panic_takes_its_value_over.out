@@ -1,0 +1,14 @@
+variable
+  failure variable 2
+  freed variable
+field 7
+  failure field 0
+  freed field
+pointed
+  failure pointed 1
+  freed pointed
+numbers 3
+  numbers 3
+at once
+  failure at once 0
+  freed at once

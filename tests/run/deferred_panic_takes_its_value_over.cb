@@ -1,0 +1,67 @@
+package main
+
+// `defer panic(v)` takes a variable over when it runs, like any deferred call: the function goes on with the variable,
+// and the panic has its value.
+
+type Failure struct {
+	text string
+	rows []int
+}
+
+func (f Failure) Error() string { return f.text }
+
+func (f inout Failure) cleanup() { println("  freed", f.text) }
+
+type Pair struct {
+	a Failure
+	b int
+}
+
+func caught() {
+	r := recover() or { println("  nothing"); return }
+	if f := &r.(Failure) { println("  failure", f.text, len(f.rows)); return }
+	if xs := &r.([]int) { println("  numbers", len(xs)); return }
+	println("  another value")
+}
+
+func variable() {
+	defer caught()
+	f := Failure{text: "variable", rows: []int{1, 2}}
+	defer panic(f)
+	println(f.text)
+}
+
+func field(p sink Pair) {
+	defer caught()
+	defer panic(p.a)
+	println(p.a.text, p.b)
+}
+
+func pointed() {
+	defer caught()
+	q := new(Failure{text: "pointed", rows: []int{1}})
+	defer panic(*q)
+	println(q.text)
+}
+
+func numbers() {
+	defer caught()
+	xs := []int{1, 2, 3}
+	defer panic(xs)
+	println("numbers", len(xs))
+}
+
+func atOnce() {
+	defer caught()
+	f := Failure{text: "at once", rows: []int{}}
+	println(f.text)
+	defer panic(f)
+}
+
+func main() {
+	variable()
+	field(Pair{a: Failure{text: "field", rows: []int{}}, b: 7})
+	pointed()
+	numbers()
+	atOnce()
+}

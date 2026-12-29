@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [3] with length 3
+  at calls_itself_and_comes_to_an_end.cb:90:12, in main.caught

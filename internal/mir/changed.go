@@ -35,9 +35,9 @@ func (v *verifier) unchanged() {
 		}
 		v.fail("_" + strconv.Itoa(int(p.Root)) + ", which is only lent, is given another value, or a part of it is")
 	}
-	eachWrite(v.p, v.f, func(block int, stmt int, p Place) {
-		if lent(p) && !T.HoldsMutating(PlaceType(v.p, v.f, p)) {
-			changed(block, stmt, p)
+	eachWrite(v.p, v.f, func(w Write) {
+		if lent(w.Place) && !T.HoldsMutating(PlaceType(v.p, v.f, w.Place)) {
+			changed(w.Block, w.Stmt, w.Place)
 		}
 	})
 	for i, block := range v.f.Blocks {

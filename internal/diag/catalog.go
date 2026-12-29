@@ -2807,8 +2807,8 @@ mistake. Defer a function literal that handles the error or discards it in writi
 
 A type with a cleanup method releases what it holds when its owner dies, so the deferred
 call that Go needs is often not needed at all: the message offers to remove the line. A
-method that takes its receiver over, declared with a sink receiver, is not deferred: it
-is called where the value is last used, and its error is handled there.
+method that takes its receiver over, declared with a sink receiver, can be deferred in the
+same way, or is called where the value is last used, and its error is handled there.
 
 A function with type parameters meets the same rule for a value whose type is a type
 parameter with the constraint returnable. Such a parameter may stand for a result type,
@@ -3713,13 +3713,19 @@ it where it is.
 A literal that is a once func takes over, where it is written, what its body gives away,
 whether it is called or not.
 
-A deferred literal gives away a variable of the function when the function returns, which
-has the variable until then. A block inside of the function may end before that, so what
-the block declares goes to the deferred call at the defer statement:
+A deferred call takes a variable of the function over when the function returns, which has
+the variable until then, whether the call is deferred itself or stands in a literal:
+
+    f := open("log")
+    defer f.Close()
+    println(f.size)
+
+A block inside of the function may end before that, so what the block declares goes to the
+deferred call at the defer statement:
 
     for name := range 3 {
         f := open(name)
-        defer func() { f.Close() }()
+        defer f.Close()
         println(f.size)
     }
 
@@ -3727,13 +3733,10 @@ Close takes f over here, and f.size is read too late. Write the defer statement 
 last use of f, or put what one turn does into a function of its own: there f can be used
 until that function returns.
 
-Every other deferred call takes over at the defer statement what it is given, and a literal
-that it is given for a once func does the same, in the outermost block of the function too.
-To use f until the function returns, defer a literal that makes the call:
+A literal that a deferred call is given for a once func takes over at the defer statement
+what its body gives away, in the outermost block of the function too:
 
-    defer f.Close()                    // takes f over here
     defer run(func() { f.Close() })    // takes f over here
-    defer func() { f.Close() }()       // takes f over when the function returns
 
 A call of a once func uses it up, since the function may have given away what it captured. A
 second call is this error, and so is a call in a loop:
@@ -4774,17 +4777,17 @@ The same holds for a value that is assigned to itself through a borrow of it:
 Remove the statement where the borrow always refers to that value: it would change
 nothing.
 
-A deferred function literal runs once, when the function returns, so it may give away a
-variable of the function:
+A deferred call runs once, when the function returns, so it may give away a variable of the
+function, itself or in a function literal:
 
     f := open(name) or return
     defer func() { f.Close() or { println(err.Error()) } }()
 
 It takes f over when it runs. Until then the function has f and may use it, but not give
 it away itself. The deferred calls run the last one first, so the others that name f are
-function literals too, and are deferred below this one. Where the function gives the
-value away on some of its ways, let an optional hold it: take(&f) takes the value out and
-leaves none for the deferred call to find.
+function literals, which reach f when they run, and are deferred below this one. Where the
+function gives the value away on some of its ways, let an optional hold it: take(&f) takes
+the value out and leaves none for the deferred call to find.
 `},
 	{UsedWhileLent, "a value used while a borrow that is written through holds it", `
 A borrow that the function writes through holds its value alone. From where the borrow
@@ -4941,13 +4944,13 @@ A call that changes the value, or that uses one with a cleanup method, takes it 
         defer func(f sink File) { f.Flush() }(f)
     }
 
-A literal that gives the value away needs no argument. It takes the value over where the
-defer statement stands, and each deferred call owns the one of its turn. Here Close is a
-method that is declared with func (f sink File):
+A call that gives the value away needs no literal and no argument. It takes the value over
+where the defer statement stands, and each deferred call owns the one of its turn. Here
+Close is a method that is declared with func (f sink File):
 
     for name := range 3 {
         f := open(name)
-        defer func() { f.Close() }()
+        defer f.Close()
     }
 
 Where the call does not have to wait for the function, put what one turn does into a
@@ -5376,6 +5379,34 @@ In Go this prints 1. Keep a function that takes the receiver when it is called, 
 func(c inout Counter) { c.Inc() }, or call c.Inc where the change is wanted. A method
 value that is kept of a receiver that is a borrow, as u.Inc with u := &cs[0], is the
 error where it is made, since a kept function value cannot hold a borrow.
+
+A deferred call that is given a variable takes it over when the function returns, so that
+the function can use the variable until then. In Go the call has the value that the
+variable holds at the defer statement, so the variable gets no other value once the
+function has gone on with the first one:
+
+    f := open("a")
+    defer f.Close()
+    println(f.size)
+    f = open("b")                 the call would close b
+
+Give the second value a variable of its own, with a defer statement of its own.
+
+A variable that is an argument of the call is not changed in place either:
+
+    func save(f sink File) { ... }
+
+    f := open("a")
+    defer save(f)
+    f.size = 3                    in Go the call has the size from before
+    f.grow()                      the same
+
+Where the later value is meant, defer a function literal: defer func() { save(f) }()
+runs when the function returns and sees every change. Where the earlier value is meant,
+give the call a copy, as in defer save(clone(f)). What the argument leads to may change,
+since Go shares it too: the elements of a slice, the entries of a map, what a pointer
+points at. So may the receiver of the call, as in defer f.Close(), since a receiver that
+is changed or ended is a pointer in Go.
 `},
 	{WindowLentWhole, "a window lent where the variable that owns a slice is needed", `
 A parameter of a slice type that is declared inout var stands for a variable of the
@@ -9252,6 +9283,9 @@ Give the value a name, which holds it for as long as the address is used:
     text := c.NewText(name) or { return }
     p := text.Ptr()
 
+What an if or a for finds in an optional or a result lives until its block is left, so an
+address that is taken from it is good in the block.
+
 The warning is given where an address is stored in a variable, a field or an element, sent
 to a channel, returned, or given to a deferred call or a goroutine. The address is that of
 the value or of a part of it, or one that the value holds and its cleanup method sees to.
@@ -9295,6 +9329,8 @@ It is the field that has the other one:
     }
 
 Where a function is meant to go on for ever, write a for loop, which needs no stack.
+
+A deferred call counts where it runs, which is where the function returns or panics.
 
 Nothing is said where the function returns, panics or stays in a loop on one way before it
 calls itself, even if no program ever goes that way, nor where two functions call each

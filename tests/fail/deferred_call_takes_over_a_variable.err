@@ -13,12 +13,11 @@ help: give the other value a variable of its own, with a `defer` statement of it
 help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`
 
 error[E0818]: `f` is given another value while a deferred call waits that was given the first one
-  at fail/deferred_call_takes_over_a_variable.cb:45:2
+  at fail/deferred_call_takes_over_a_variable.cb:44:2
    |
 43 |     defer endAny(f)
    |                  ~ `f` goes to a deferred call here, which runs when the function returns
-44 |     f.add(1)
-45 |     swap(&f, &g)
+44 |     swap(&f, &g)
    |     ^^^^^^^^^^^^ the deferred call would find what `f` holds from here on
    |
 note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
@@ -27,12 +26,12 @@ help: give the other value a variable of its own, with a `defer` statement of it
 help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { endAny(f) }()`
 
 error[E0818]: `f` is given another value while a deferred call waits that was given the first one
-  at fail/deferred_call_takes_over_a_variable.cb:53:7
+  at fail/deferred_call_takes_over_a_variable.cb:52:7
    |
-51 |     defer end(f)
+50 |     defer end(f)
    |               ~ `f` goes to a deferred call here, which runs when the function returns
-52 |     println(f.name)
-53 |     g := replace(&f, open("g"))
+51 |     println(f.name)
+52 |     g := replace(&f, open("g"))
    |          ^^^^^^^^^^^^^^^^^^^^^^ the deferred call would find what `f` holds from here on
    |
 note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
@@ -41,12 +40,12 @@ help: give the other value a variable of its own, with a `defer` statement of it
 help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { end(f) }()`
 
 error[E0818]: `f` is given another value while a deferred call waits that was given the first one
-  at fail/deferred_call_takes_over_a_variable.cb:60:10
+  at fail/deferred_call_takes_over_a_variable.cb:59:10
    |
-58 |     defer maybe(f)
+57 |     defer maybe(f)
    |                 ~ `f` goes to a deferred call here, which runs when the function returns
-59 |     println(f == none)
-60 |     if g := take(&f) { println(g.name) }
+58 |     println(f == none)
+59 |     if g := take(&f) { println(g.name) }
    |             ^^^^^^^^ the deferred call would find what `f` holds from here on
    |
 note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
@@ -55,11 +54,11 @@ help: give the other value a variable of its own, with a `defer` statement of it
 help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { maybe(f) }()`
 
 error[E0818]: `f` is given another value while a deferred call waits that was given the first one
-  at fail/deferred_call_takes_over_a_variable.cb:68:3
+  at fail/deferred_call_takes_over_a_variable.cb:67:3
    |
-68 |         f = open("turn")
+67 |         f = open("turn")
    |         ^^^^^^^^^^^^^^^^ the deferred call would find what `f` holds from here on
-69 |         defer f.Close()
+68 |         defer f.Close()
    |               ~ `f` goes to a deferred call here, which runs when the function returns
    |
 note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
@@ -68,12 +67,12 @@ help: give the other value a variable of its own, with a `defer` statement of it
 help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`
 
 error[E0818]: `f` is given another value while a deferred call waits that was given the first one
-  at fail/deferred_call_takes_over_a_variable.cb:79:3
+  at fail/deferred_call_takes_over_a_variable.cb:78:3
    |
-77 |         defer f.Close()
+76 |         defer f.Close()
    |               ~ `f` goes to a deferred call here, which runs when the function returns
-78 |         println(f.name)
-79 |         f = open("again")
+77 |         println(f.name)
+78 |         f = open("again")
    |         ^^^^^^^^^^^^^^^^^ the deferred call would find what `f` holds from here on
    |
 note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
@@ -82,14 +81,14 @@ help: give the other value a variable of its own, with a `defer` statement of it
 help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`
 
 error[E0811]: `f` is moved while a deferred call still needs it
-  at fail/deferred_call_takes_over_a_variable.cb:89:6
+  at fail/deferred_call_takes_over_a_variable.cb:88:6
    |
-87 |     defer f.Close()
+86 |     defer f.Close()
    |           ~ `f` goes to a deferred call here, which runs when the function returns
-88 |     println(f.name)
-89 |     end(f)
+87 |     println(f.name)
+88 |     end(f)
    |         ^ `f` is moved here
-90 | }
+89 | }
    | ~ the deferred call runs here
    |
 note: a deferred call that is given a variable takes it over when it runs, and that is when the function returns: until then the function uses the variable, and does not give it away itself
@@ -97,11 +96,11 @@ help: give a copy away here: `clone(f)`
 help: where only some ways through the function give `f` away, declare it as an optional, `File?`: `take(&f)` takes the value out and leaves none, and a deferred function literal takes what is left, `if v := take(&f) { ... }`
 
 error[E0811]: `f` is moved while a deferred call still needs it
-  at fail/deferred_call_takes_over_a_variable.cb:95:20
+  at fail/deferred_call_takes_over_a_variable.cb:94:20
    |
-94 |     defer f.Close()
+93 |     defer f.Close()
    |           ~ `f` goes to a deferred call here, which runs when the function returns
-95 |     if n > 2 { return f }
+94 |     if n > 2 { return f }
    |                ~~~~~~~~ the deferred call runs here
    |                       ^ `f` is moved here
    |
@@ -110,20 +109,20 @@ help: give a copy away here: `clone(f)`
 help: where only some ways through the function give `f` away, declare it as an optional, `File?`: `take(&f)` takes the value out and leaves none, and a deferred function literal takes what is left, `if v := take(&f) { ... }`
 
 error[E0811]: `f` goes to a deferred call, and one that runs after it still needs it
-  at fail/deferred_call_takes_over_a_variable.cb:101:8
+  at fail/deferred_call_takes_over_a_variable.cb:100:8
     |
-101 |     defer f.Close()
+100 |     defer f.Close()
     |           ^ a deferred call uses `f` here, and it runs after the other one
-102 |     defer end(f)
+101 |     defer end(f)
     |               ~ `f` goes to a deferred call here, which runs first
     |
 note: the deferred calls of a function run when it returns, the last one deferred first, and a call that is given a variable takes it over when it runs
 help: only one deferred call can take `f` over: let one function literal do the work of both
 
 error[E0811]: `f` goes to a call that a loop defers more than once
-  at fail/deferred_call_takes_over_a_variable.cb:109:9
+  at fail/deferred_call_takes_over_a_variable.cb:108:9
     |
-109 |         defer f.Close()
+108 |         defer f.Close()
     |         ~~~~~ a later turn of the loop comes here again, and defers another call
     |               ^ `f` goes to the deferred call here
     |
@@ -131,56 +130,56 @@ note: every turn of the loop defers a call of its own, and they all run when the
 help: defer the call once, outside of the loop
 
 error[E0811]: `f` goes to a deferred call, and one that runs after it still needs it
-  at fail/deferred_call_takes_over_a_variable.cb:116:25
+  at fail/deferred_call_takes_over_a_variable.cb:115:25
     |
-116 |     defer func() { println(f.name) }()
+115 |     defer func() { println(f.name) }()
     |                            ^^^^^^ a deferred call uses `f` here, and it runs after the other one
-117 |     defer f.Close()
+116 |     defer f.Close()
     |           ~ `f` goes to a deferred call here, which runs first
     |
 note: the deferred calls of a function run when it returns, the last one deferred first, and a call that is given a variable takes it over when it runs
 help: write the `defer` statement of this call below the other one: it then runs before that one takes `f` over
 
 error[E0811]: `f` goes to a deferred call, and one that runs after it still needs it
-  at fail/deferred_call_takes_over_a_variable.cb:124:26
+  at fail/deferred_call_takes_over_a_variable.cb:123:26
     |
-124 |         defer func() { println(f.name) }()
+123 |         defer func() { println(f.name) }()
     |                                ^^^^^^ a deferred call uses `f` here, and it runs after the other one
-125 |         if i == 2 { defer f.Close() }
+124 |         if i == 2 { defer f.Close() }
     |                           ~ `f` goes to a deferred call here, which runs first
     |
 note: the deferred calls of a function run when it returns, the last one deferred first, and a call that is given a variable takes it over when it runs; in a loop, a call that a later turn defers runs before those of the turns before it
 help: defer the call that takes `f` over once, before the loop: it then runs last
 
 error[E0811]: `f` goes to a deferred call, and another deferred call borrows it
-  at fail/deferred_call_takes_over_a_variable.cb:132:13
+  at fail/deferred_call_takes_over_a_variable.cb:131:13
     |
-131 |     defer f.Close()
+130 |     defer f.Close()
     |           ~ `f` goes to a deferred call here, which takes it over when the function returns
-132 |     defer show(f)
+131 |     defer show(f)
     |                ^ another deferred call uses `f` here, until it has run
     |
 note: when the function returns, `f` goes to the deferred call that is given it, right before the deferred calls run, so nothing else has a borrow of it by then
 help: defer a function literal that makes this call: it uses `f` when the function returns, before the other call takes it over
     |
-132 |     defer func() { show(f) }()
+131 |     defer func() { show(f) }()
     |           ++++++++         +++
 
 error[E0811]: `f` goes to a deferred call, and another deferred call borrows it
-  at fail/deferred_call_takes_over_a_variable.cb:138:15
+  at fail/deferred_call_takes_over_a_variable.cb:137:15
     |
-137 |     defer f.Close()
+136 |     defer f.Close()
     |           ~ `f` goes to a deferred call here, which takes it over when the function returns
-138 |     defer put(n, f)
+137 |     defer put(n, f)
     |                  ^ another deferred call uses `f` here, until it has run
     |
 note: when the function returns, `f` goes to the deferred call that is given it, right before the deferred calls run, so nothing else has a borrow of it by then
 help: name `f` itself in a deferred function literal that does this work, and write its `defer` statement below the one of the call that takes `f` over: the last one deferred runs first
 
 error[E0811]: `f` goes to a deferred call, and the same call borrows it
-  at fail/deferred_call_takes_over_a_variable.cb:143:16
+  at fail/deferred_call_takes_over_a_variable.cb:142:16
     |
-143 |     defer with(f, f.rows)
+142 |     defer with(f, f.rows)
     |                ~ and takes `f` over here
     |                   ^^^^^^ the deferred call borrows `f` here, until it has run
     |
@@ -188,60 +187,88 @@ note: when the function returns, `f` goes to the deferred call that is given it,
 help: make a copy before the `defer` statement, `v := clone(f.rows)`, and pass that
 
 error[E0811]: `f` goes to a deferred call, and `r` still borrows it then
-  at fail/deferred_call_takes_over_a_variable.cb:149:7
+  at fail/deferred_call_takes_over_a_variable.cb:148:7
     |
-149 |     r := f.rows[:]
+148 |     r := f.rows[:]
     |          ^^^^^^^^^ `r` borrows `f` here
-150 |     defer f.Close()
+149 |     defer f.Close()
     |           ~ `f` goes to a deferred call here, which takes it over when the function returns
    ...
-153 | }
+152 | }
     | ~ and a deferred call uses `r`, when the function returns
     |
 note: when the function returns, `f` goes to the deferred call that is given it, right before the deferred calls run, so nothing else has a borrow of it by then
 help: name `f` itself in a deferred function literal that does this work, and write its `defer` statement below the one of the call that takes `f` over: the last one deferred runs first
 
 error[E0811]: a part of `p` is moved, and all of `p` goes to a deferred function literal
-  at fail/deferred_call_takes_over_a_variable.cb:165:2
+  at fail/deferred_call_takes_over_a_variable.cb:164:2
     |
-163 |     defer p.a.Close()
+162 |     defer p.a.Close()
     |           ~~~ a part of `p` goes to a deferred call here, and `p` waits for it whole
-164 |     defer func() { all(p) }()
-    |                        ~ another deferred function literal names all of `p`
-165 |     p.b.Close()
+163 |     defer func() { all(p) }()
+    |                        ~ another deferred call uses all of `p`
+164 |     p.b.Close()
     |     ^^^ `p.b`, a part of `p`, is moved here
-166 | }
+165 | }
     | ~ the deferred call runs here
     |
 note: a deferred call that is given a variable takes it over when it runs, and that is when the function returns: until then the function uses the variable, and does not give it away itself
-note: a variable that a deferred call takes over goes to every deferred function literal that names it. A field goes by itself where they all name fields of the variable, and none the variable
+note: a variable that a deferred call takes over goes to every deferred call that names it. A field goes by itself where they all name fields of the variable, and none the variable
 help: name the fields of `p` in the other function literal as well, in place of `p`
 
 error[E0811]: `p` goes to a deferred call, and one that runs after it still needs it
-  at fail/deferred_call_takes_over_a_variable.cb:169:8
+  at fail/deferred_call_takes_over_a_variable.cb:168:8
     |
-169 |     defer p.a.Close()
+168 |     defer p.a.Close()
     |           ^^^ a deferred call uses `p` here, and it runs after the other one
-170 |     defer p.b.Close()
+169 |     defer p.b.Close()
     |           ~~~ `p` goes to a deferred call here, which runs first
-171 |     defer func() { all(p) }()
-    |                        ~ another deferred function literal names all of `p`
+170 |     defer func() { all(p) }()
+    |                        ~ another deferred call uses all of `p`
     |
 note: the deferred calls of a function run when it returns, the last one deferred first, and a call that is given a variable takes it over when it runs
-note: a variable that a deferred call takes over goes to every deferred function literal that names it. A field goes by itself where they all name fields of the variable, and none the variable
+note: a variable that a deferred call takes over goes to every deferred call that names it. A field goes by itself where they all name fields of the variable, and none the variable
 help: name the fields of `p` in that function literal as well, in place of `p`
 
-error[E0811]: `g` is used up while a deferred call still needs it
-  at fail/deferred_call_takes_over_a_variable.cb:176:2
+error[E0811]: `p.a` is moved while a deferred call still needs it
+  at fail/deferred_call_takes_over_a_variable.cb:178:16
     |
-175 |     defer runs(g)
+176 |     defer p.a.Close()
+    |           ~~~ `p.a` goes to a deferred call here, which runs when the function returns
+177 |     println(p.a.name)
+178 |     defer endPair(p)
+    |                   ^ `p` is moved here, and `p.a` with it
+179 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred call that is given a variable takes it over when it runs, and that is when the function returns: until then the function uses the variable, and does not give it away itself
+help: only `p.a` goes to the deferred call: the other fields of `p` can be given away by name
+help: where only some ways through the function give `p.a` away, declare the field as an optional, `File?`: `take(&p.a)` takes the value out and leaves none, and a deferred function literal takes what is left, `if v := take(&p.a) { ... }`
+
+error[E0811]: `p` goes to a deferred call, and one that runs after it still needs it
+  at fail/deferred_call_takes_over_a_variable.cb:182:8
+    |
+182 |     defer p.a.Close()
+    |           ^^^ a deferred call uses `p` here, and it runs after the other one
+183 |     defer endPair(p)
+    |                   ~ `p` goes to a deferred call here, which runs first
+    |                   ~ another deferred call uses all of `p`
+    |
+note: the deferred calls of a function run when it returns, the last one deferred first, and a call that is given a variable takes it over when it runs
+note: a variable that a deferred call takes over goes to every deferred call that names it. A field goes by itself where they all name fields of the variable, and none the variable
+help: let one deferred function literal do the work of both, since the other call is given `p` whole
+
+error[E0811]: `g` is used up while a deferred call still needs it
+  at fail/deferred_call_takes_over_a_variable.cb:189:2
+    |
+188 |     defer runs(g)
     |                ~ `g` goes to a deferred call here, which runs when the function returns
-176 |     g()
+189 |     g()
     |     ^ `g` is used up here
-177 | }
+190 | }
     | ~ the deferred call runs here
     |
 note: a `once func` is called at most once, since the function may have given away what it captured
 help: use `g` in one of the two places: here, or in the deferred call
 
-cb: found 19 errors; run `cb explain E0818` to read more about the first
+cb: found 21 errors; run `cb explain E0818` to read more about the first

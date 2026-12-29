@@ -92,6 +92,22 @@ func later(n int) {
 	println(n)
 }
 
+// A deferred call is made where the function panics, too.
+func undone(n int) {
+	defer undone(n + 1)
+	panic("undone")
+}
+
+// Each way has the call, one of them in what it defers.
+func ends(n int) {
+	if n > 2 {
+		defer ends(n - 1)
+	} else {
+		ends(n + 1)
+	}
+	println(n)
+}
+
 func first(n int) (int ! string) {
 	v := first(n - 1) or return
 	return v + 1
@@ -106,6 +122,8 @@ func main() {
 		println(first(1) or { 0 })
 		serve(1)
 		later(1)
+		undone(1)
+		ends(1)
 	}
 	println("done")
 }

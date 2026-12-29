@@ -1210,8 +1210,8 @@ func (l *lowerer) deferStmt(node int32) {
 	// The interface values that the arguments of the call were shown as.
 	made := map[int32]shown{}
 	funcs := map[int32]lentFunc{}
-	around, wraps := l.deferring, l.wraps // this statement may stand among the arguments of another one
-	l.deferring, l.wraps = 0, []wrapsLater{}
+	around, wraps, asWritten := l.deferring, l.wraps, l.asWritten // this statement may stand among the arguments of another one
+	l.deferring, l.wraps, l.asWritten = 0, []wrapsLater{}, []int32{}
 	if target := l.callOf(call); target.Kind == check.CallBuiltin {
 		c := l.tree.Node(call)
 		switch target.Builtin {
@@ -1306,7 +1306,7 @@ func (l *lowerer) deferStmt(node int32) {
 		onward = append(onward, pass)
 		takes = append(takes, v.Type)
 		starts = append(starts, len(args))
-		late, rest, same := -1, []mir.Proj{}, -1
+		late, rest, same, gives := -1, []mir.Proj{}, -1, mir.Given{}
 		way := wrapsLater{from: v}
 		for _, w := range l.wraps {
 			if v.Reads() && !v.Place.Global && v.Place.Root == w.local {
@@ -1321,6 +1321,12 @@ func (l *lowerer) deferStmt(node int32) {
 					rest = append(rest, step)
 				}
 			}
+			if h, _ := l.handingOf(call, way.from); late >= 0 {
+				gives = mir.Given{Steps: rest, Argument: h.Argument}
+				if way.from.Span.End == 0 {
+					way.from.Span = l.span(h.Place) // `*q`
+				}
+			}
 		}
 		ways = append(ways, way)
 		for k, other := range waits {
@@ -1332,13 +1338,16 @@ func (l *lowerer) deferStmt(node int32) {
 		if same >= 0 {
 			// Two parts of a variable that goes to the call whole.
 			starts[i] = starts[same]
+			params[starts[i]].Gives = append(params[starts[i]].Gives, gives)
 			showAs, binds = append(showAs, 0), append(binds, lentFunc{fn: -1})
 			continue
 		}
 		if late >= 0 {
 			held := l.handsHolder(late, way.from.Span)
 			args, passes = append(args, held.Value), append(passes, held.Pass)
-			params = append(params, paramFor("", held.Value.Type, held.Pass))
+			param := paramFor("", held.Value.Type, held.Pass)
+			param.Gives = []mir.Given{gives}
+			params = append(params, param)
 			showAs, binds = append(showAs, 0), append(binds, lentFunc{fn: -1})
 			continue
 		}
@@ -1448,7 +1457,11 @@ func (l *lowerer) deferStmt(node int32) {
 			was := l.compute(types.Bool, mir.Stmt{Rv: mir.RvClose, A: mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type)}, span)
 			l.check(mir.PanicClose, was, mir.Operand{}, span)
 		case held.term.Kind == mir.TermPanic:
-			l.end(mir.Term{Kind: mir.TermPanic, A: l.give(mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type)), Span: span})
+			v := mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type)
+			if arg, is := taken[0]; is {
+				v = arg.Value
+			}
+			l.end(mir.Term{Kind: mir.TermPanic, A: l.give(v), Span: span})
 			l.dead()
 		case held.union != types.Invalid:
 			// A method that the union lists as `sink` was given the value to keep.
@@ -1468,6 +1481,9 @@ func (l *lowerer) deferStmt(node int32) {
 	if !ok {
 		broken("a `defer` statement the checker did not record")
 	}
+	for _, local := range l.asWritten {
+		l.stand(mir.LocalPlace(local), l.f.Locals[local].Type, false, span)
+	}
 	for i, arg := range args {
 		if passes[i] == mir.PassMove {
 			l.goes(call, arg, false)
@@ -1479,7 +1495,7 @@ func (l *lowerer) deferStmt(node int32) {
 		}
 	}
 	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
-	l.deferring, l.wraps = around, wraps
+	l.deferring, l.wraps, l.asWritten = around, wraps, asWritten
 }
 
 // onlyReads reports whether piece i of a call that is held back goes to a parameter

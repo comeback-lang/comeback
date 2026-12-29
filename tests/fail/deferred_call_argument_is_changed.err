@@ -1,0 +1,689 @@
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:92:2
+   |
+91 |     defer eat(f)
+   |               ~ `f` goes to a deferred call here, which runs when the function returns
+92 |     f.n = 2
+   |     ^^^^^^^ the deferred call would find this change
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+   |
+91 |     defer func() { eat(f) }()
+   |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:99:2
+   |
+97 |     defer eat(f)
+   |               ~ `f` goes to a deferred call here, which runs when the function returns
+98 |     println(f.n)
+99 |     f.lines = append(f.lines, 2)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the deferred call would find this change
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+   |
+97 |     defer func() { eat(f) }()
+   |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:105:2
+    |
+104 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+105 |     f.Add(1)
+    |     ^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+104 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:111:7
+    |
+110 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+111 |     grow(&f.lines)
+    |          ^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+110 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:118:9
+    |
+116 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+117 |     if len(f.lines) > 0 {
+118 |         count(&f.n)
+    |               ^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+116 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:126:2
+    |
+124 |     r := &f
+    |          ~~ `f` is borrowed here, before the `defer` statement
+125 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+126 |     r.n++
+    |     ^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and borrow `f` again below that statement: a function literal takes it over, and no borrow of it lasts across that
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy, `clone(f)`, and borrow `f` again below that statement as well
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:133:2
+    |
+131 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+132 |     r := &f
+133 |     r.Add(1)
+    |     ^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+131 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:140:2
+    |
+138 |     add := func() { f.n++ }
+    |            ~~~~~~~~~~~~~~~~ `f` is borrowed here, before the `defer` statement
+139 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+140 |     add()
+    |     ^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and borrow `f` again below that statement: a function literal takes it over, and no borrow of it lasts across that
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy, `clone(f)`, and borrow `f` again below that statement as well
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:146:17
+    |
+145 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+146 |     defer func() { f.n++ }()
+    |                    ^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and make this change in a deferred function literal as well, which names `f`
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:152:22
+    |
+151 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+152 |     for x := range each {
+    |                         ^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+151 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:160:2
+    |
+159 |     defer endAny(f)
+    |                  ~ `f` goes to a deferred call here, which runs when the function returns
+160 |     f.n = 2
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+159 |     defer func() { endAny(f) }()
+    |           ++++++++           +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:166:2
+    |
+165 |     defer maybe(f)
+    |                 ~ `f` goes to a deferred call here, which runs when the function returns
+166 |     f.n = 2
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+165 |     defer func() { maybe(f) }()
+    |           ++++++++          +++
+
+error[E0818]: `p` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:172:2
+    |
+171 |     defer eat(*p)
+    |                ~ `p` goes to a deferred call here, which runs when the function returns
+172 |     p.n = 2
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `p` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `p` as it is at the `defer` statement, give it a copy: `clone(p)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+171 |     defer func() { eat(*p) }()
+    |           ++++++++         +++
+
+error[E0818]: `b.f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:178:2
+    |
+177 |     defer eat(b.f)
+    |               ~~~ `b.f` goes to a deferred call here, which runs when the function returns
+178 |     b.f.n = 2
+    |     ^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `b.f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `b.f` as it is at the `defer` statement, give it a copy: `clone(b.f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+177 |     defer func() { eat(b.f) }()
+    |           ++++++++          +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:184:2
+    |
+183 |     defer func(g sink File) { println(g.n) }(f)
+    |                                              ~ `f` goes to a deferred call here, which runs when the function returns
+184 |     f.n = 2
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+183 |     defer func() { func(g sink File) { println(g.n) }(f) }()
+    |           ++++++++                                       +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:190:2
+    |
+189 |     defer panic(f)
+    |                 ~ `f` goes to a deferred call here, which runs when the function returns
+190 |     f.n = 2
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+189 |     defer func() { panic(f) }()
+    |           ++++++++          +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:197:2
+    |
+196 |     defer k.Take(f)
+    |                  ~ `f` goes to a deferred call here, which runs when the function returns
+197 |     f.n = 2
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it: `defer func() { ... }()`
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:204:2
+    |
+203 |     defer run(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+204 |     f.n = 2
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it: `defer func() { ... }()`
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:210:2
+    |
+209 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+210 |     swap(&f.lines, &g.lines)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+209 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:217:3
+    |
+215 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+216 |     for f.n < 3 {
+217 |         f.n++
+    |         ^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+215 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `p.a` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:235:2
+    |
+233 |     defer eat(p.a)
+    |               ~~~ `p.a` goes to a deferred call here, which runs when the function returns
+234 |     defer func() { all(p) }()
+235 |     p.a.Add(1)
+    |     ^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `p.a` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `p.a` as it is at the `defer` statement, give it a copy: `clone(p.a)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+233 |     defer func() { eat(p.a) }()
+    |           ++++++++          +++
+
+error[E0818]: `p.b` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:241:2
+    |
+239 |     defer p.a.With(p.b)
+    |           ~~~ `p.b` goes to a deferred call here, which runs when the function returns
+240 |     defer func() { all(p) }()
+241 |     p.b.Add(1)
+    |     ^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `p.b` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `p.b` as it is at the `defer` statement, give it a copy: `clone(p.b)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+239 |     defer func() { p.a.With(p.b) }()
+    |           ++++++++               +++
+
+error[E0810]: `f` is lent for writing while an earlier argument of the same call lends it
+  at fail/deferred_call_argument_is_changed.cb:246:21
+    |
+246 |     defer with(f, more(&f))
+    |                ~ `f` is lent to the call here, as it is at this point
+    |                        ^^ `f` is lent for writing here, before the call is made
+    |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `f`: a `clone`
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:260:2
+    |
+259 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+260 |     copy(r.cells[1:], []int{4, 5})
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+259 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:266:2
+    |
+265 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+266 |     clear(r.cells[:])
+    |     ^^^^^^^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+265 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:272:2
+    |
+271 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+272 |     fill(&r.cells[1:])
+    |     ^^^^^^^^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+271 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:279:2
+    |
+277 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+278 |     part := &r.cells[1:]
+279 |     part[0] = 9
+    |     ^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+277 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:287:2
+    |
+284 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+   ...
+287 |     rest[0] = 9
+    |     ^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+284 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:294:2
+    |
+292 |     part := &r.cells[1:]
+    |              ~~~~~~~~~~~ `r` is borrowed here, before the `defer` statement
+293 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+294 |     part[0] = 9
+    |     ^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and borrow `r` again below that statement: a function literal takes it over, and no borrow of it lasts across that
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy, `clone(r)`, and borrow `r` again below that statement as well
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:300:17
+    |
+299 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+300 |     func() { fill(&r.cells[:]) }()
+    |                    ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+299 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:306:23
+    |
+305 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+306 |     defer func() { fill(&r.cells[:]) }()
+    |                          ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and make this change in a deferred function literal as well, which names `r`
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:312:2
+    |
+311 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+312 |     swap(&r.cells[0], &r.cells[1])
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+311 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `files` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:318:2
+    |
+317 |     defer func(fs sink [2]File) { println(fs[0].name) }(files)
+    |                                                         ~~~~~ `files` goes to a deferred call here, which runs when the function returns
+318 |     files[0].n = 3
+    |     ^^^^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `files` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `files` as it is at the `defer` statement, give it a copy: `clone(files)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+317 |     defer func() { func(fs sink [2]File) { println(fs[0].name) }(files) }()
+    |           ++++++++                                                      +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:324:2
+    |
+323 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+324 |     f.lines = f.lines[:0]
+    |     ^^^^^^^^^^^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+323 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:332:14
+    |
+331 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+332 |     defer count(&f.n)
+    |                 ^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and make this change in a deferred function literal as well, which names `f`
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:339:2
+    |
+337 |     n := &f.n
+    |          ~~~~ `f` is borrowed here, before the `defer` statement
+338 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+339 |     n++
+    |     ^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and borrow `f` again below that statement: a function literal takes it over, and no borrow of it lasts across that
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy, `clone(f)`, and borrow `f` again below that statement as well
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:346:17
+    |
+344 |     r := &f
+    |          ~~ `f` is borrowed here, before the `defer` statement
+345 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+346 |     defer func() { r.n = 3 }()
+    |                    ^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and make this change in a deferred function literal as well, which names `f`
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy, `clone(f)`, and borrow `f` again below that statement as well
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:354:2
+    |
+351 |     add := func(x int) { f.n += x }
+    |            ~~~~~~~~~~~~~~~~~~~~~~~~ `f` is borrowed here, before the `defer` statement
+352 |     twice := func() { add(1); add(1) }
+353 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+354 |     twice()
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and borrow `f` again below that statement: a function literal takes it over, and no borrow of it lasts across that
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy, `clone(f)`, and borrow `f` again below that statement as well
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:361:2
+    |
+359 |     add := f.Add
+    |            ~~~~~ `f` is borrowed here, before the `defer` statement
+360 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+361 |     add(1)
+    |     ^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and borrow `f` again below that statement: a function literal takes it over, and no borrow of it lasts across that
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy, `clone(f)`, and borrow `f` again below that statement as well
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:373:2
+    |
+367 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+   ...
+373 |     last[0] = 5
+    |     ^^^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+367 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `f` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:389:2
+    |
+378 |     defer eat(f)
+    |               ~ `f` goes to a deferred call here, which runs when the function returns
+   ...
+389 |     k.n = 1
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `f` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `f` as it is at the `defer` statement, give it a copy: `clone(f)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+378 |     defer func() { eat(f) }()
+    |           ++++++++        +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:399:2
+    |
+394 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+   ...
+399 |     page(7)
+    |     ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+394 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:407:9
+    |
+405 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+406 |     func() {
+407 |         w := &r.cells[:]
+    |               ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+405 |     defer func() { eatRow(r) }()
+    |           ++++++++           +++
+
+error[E0818]: `r` is changed while a deferred call waits that was given it
+  at fail/deferred_call_argument_is_changed.cb:416:19
+    |
+414 |     defer eatRow(r)
+    |                  ~ `r` goes to a deferred call here, which runs when the function returns
+415 |     defer func() {
+416 |         defer clearAll(&r.cells[:])
+    |                         ^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `r` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to find the change, defer a function literal that makes it, and make this change in a deferred function literal as well, which names `r`
+help: where the call is meant to have `r` as it is at the `defer` statement, give it a copy: `clone(r)`
+
+cb: found 44 errors; run `cb explain E0818` to read more about the first

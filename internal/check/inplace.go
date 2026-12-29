@@ -284,7 +284,11 @@ func (c *checker) lostOn(node int32) int32 {
 			}
 			return first
 		}
-		if n.Kind != syntax.NodeOr || c.info.InPlace[node] || c.info.Types.IsCopy(c.info.TypeOf[node]) {
+		if n.Kind != syntax.NodeOr || c.info.InPlace[node] {
+			continue
+		}
+		// A value that is copied is taken out as well where the error beside it is moved.
+		if T := &c.info.Types; T.IsCopy(c.info.TypeOf[node]) && T.IsCopy(c.info.TypeOf[c.strip(n.A)]) {
 			continue
 		}
 		if c.inVariable(c.askedPlace(node)) {

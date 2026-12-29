@@ -49,8 +49,6 @@ func usual() {
 func parameter(f sink File, early bool) {
 	defer eat(f, f.name, len(f.rows))
 	if early { println("early"); return }
-	f.name = "changed"
-	f.add(2)
 	println("parameter", f.name)
 }
 
@@ -108,8 +106,8 @@ func give[T any](v sink T, show func(T), end func(_ sink T)) {
 }
 
 func parts(p sink Pair) {
-	defer both(p.a, p.b)
 	p.a.add(1)
+	defer both(p.a, p.b)
 	println("parts", p.b.name)
 }
 
@@ -122,7 +120,7 @@ func partsOfWhole(p sink Pair) {
 func partLeft(p sink Pair) {
 	defer eat(p.a, p.a.name, len(p.a.rows))
 	defer func() { all(p) }()
-	p.a.add(1)
+	p.b.add(1)
 	println("left", p.b.name)
 }
 

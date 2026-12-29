@@ -38,7 +38,7 @@ func work(n int) {
 func recovers(n int) {
 	f := open("recovers")
 	defer end(f)
-	f.add(n)
+	println("  works", len(f.rows))
 	if n > 1 { panic("recovers") }
 	println("recovers", f.name)
 }

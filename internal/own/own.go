@@ -80,7 +80,7 @@ func followed(p mir.Program, skip []bool, ours bool) []diag.Diagnostic {
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied}
+		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -194,6 +194,13 @@ type checker struct {
 	// copied has what within found in the functions of the program so far. A literal is looked
 	// into for each place that it uses, and so is every one around it.
 	copied map[usedIn][]kept
+	// followed, wrote, writers and writing have what the search for changes has found so far (see changed.go): what it
+	// reads of a function, the places that a write of this one writes, which writes write a local, and the places that
+	// all writes of another function write.
+	followed map[int32]following
+	wrote    map[[2]int][]storing
+	writers  map[[2]int][]int
+	writing  map[[2]int][]storing
 }
 
 // runAgain finds the functions that a statement makes a function value of, but for the
@@ -527,11 +534,11 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	case !whole:
 		d.Help = []string{"the parts of `" + usedName + "` that were not moved can still be used by name, and `" + usedName + "` is whole again once `" + goneName + "` is given a value"}
 		if all, ok := c.wholeLate(pr.place, pr.span, usedName); ok {
-			d.Message = "`" + usedName + "` goes to a deferred function literal after a part of it, `" + goneName + "`, was moved"
-			d.Primary.Text = "this names only a part, and `" + usedName + "` goes to the literal whole: `" + goneName + "` is missing here"
-			d.Related = append(d.Related, diag.Label{Span: all, Text: "another deferred function literal names all of `" + usedName + "`"})
+			d.Message = "`" + usedName + "` goes to a deferred call after a part of it, `" + goneName + "`, was moved"
+			d.Primary.Text = "this names only a part, and `" + usedName + "` goes to the call whole: `" + goneName + "` is missing here"
+			d.Related = append(d.Related, diag.Label{Span: all.use, Text: "another deferred call uses all of `" + usedName + "`"})
 			d.Notes = append(d.Notes, goesWhole)
-			d.Help = []string{"name the fields of `" + usedName + "` in the other function literal as well, in place of `" + usedName + "`"}
+			d.Help = []string{all.apart("`"+usedName+"`", "the other")}
 		} else if waits.is {
 			d.Help = []string{"the parts of `" + usedName + "` that were not moved can still be used by name"}
 			c.afterDefer(&d, pr, move, waits, itself, usedName, goneName)

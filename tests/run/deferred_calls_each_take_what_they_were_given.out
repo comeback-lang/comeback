@@ -1,0 +1,41 @@
+before a literal
+  ate b
+  freed b
+  ate a
+  freed a
+before a call
+  show b
+  closed b 1
+  freed b
+  closed a 1
+  freed a
+a part first
+  pair c b
+  freed c
+  freed b
+  ate a
+  freed a
+in two branches 1
+  ate f
+  freed f
+in two branches 2
+  freed f
+  show f
+  closed f 2
+  freed f
+the other field
+  freed b
+  all 1 1
+  ate a
+  freed a
+  freed d
+the receiver
+  all 2 1
+  with a 2 b
+  freed b
+  freed a
+reads later
+  show r
+  with r 1 r
+  freed r
+  freed r

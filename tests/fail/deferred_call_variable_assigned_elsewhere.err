@@ -1,0 +1,264 @@
+error[E0818]: `f` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:35:11
+   |
+34 |     defer f.Close()
+   |           ~ `f` goes to a deferred call here, which runs when the function returns
+35 |     func() { f = open("x") }()
+   |              ^ the deferred call would find what `f` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `f` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`
+
+error[E0818]: `f` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:42:6
+   |
+41 |     defer f.Close()
+   |           ~ `f` goes to a deferred call here, which runs when the function returns
+42 |     run(func() { f = open("x") })
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ the deferred call would find what `f` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `f` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`
+
+error[E0818]: `f` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:49:17
+   |
+48 |     defer eat(f)
+   |               ~ `f` goes to a deferred call here, which runs when the function returns
+49 |     defer func() { f = open("x") }()
+   |                    ^ the deferred call would find what `f` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `f` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { eat(f) }()`, and make this change in a deferred function literal as well, which names `f`
+
+error[E0818]: `f` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:56:22
+   |
+55 |     defer f.Close()
+   |           ~ `f` goes to a deferred call here, which runs when the function returns
+56 |     defer func() { show(f); f = open("x") }()
+   |                         ^ the deferred call would find what `f` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `f` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`, and make this change in a deferred function literal as well, which names `f`
+
+error[E0818]: `p.a` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:62:2
+   |
+60 |     defer eat(p.a)
+   |               ~~~ `p.a` goes to a deferred call here, which runs when the function returns
+61 |     defer func() { all(p) }()
+62 |     p.a = open("x")
+   |     ^^^^^^^^^^^^^^^ the deferred call would find what `p.a` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `p.a` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { eat(p.a) }()`
+
+error[E0818]: `p.a` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:68:2
+   |
+66 |     defer p.a.Close()
+   |           ~~~ `p.a` goes to a deferred call here, which runs when the function returns
+67 |     defer func() { all(p) }()
+68 |     p.a = open("x")
+   |     ^^^^^^^^^^^^^^^ the deferred call would find what `p.a` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `p.a` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { p.a.Close() }()`
+
+error[E0818]: `p.a` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:74:2
+   |
+72 |     defer p.a.Close()
+   |           ~~~ `p.a` goes to a deferred call here, which runs when the function returns
+73 |     defer func() { all(p) }()
+74 |     swap(&p.a, &p.b)
+   |     ^^^^^^^^^^^^^^^^ the deferred call would find what `p.a` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `p.a` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { p.a.Close() }()`
+
+error[E0818]: `p.a` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:80:2
+   |
+78 |     defer eat(p.a)
+   |               ~~~ `p.a` goes to a deferred call here, which runs when the function returns
+79 |     defer func() { all(p) }()
+80 |     p = Pair{a: open("x"), b: open("y")}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the deferred call would find what `p.a` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `p.a` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { eat(p.a) }()`
+
+error[E0818]: `b.p` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:86:2
+   |
+84 |     defer eat(*b.p)
+   |                ~~~ `b.p` goes to a deferred call here, which runs when the function returns
+85 |     defer func() { named(b) }()
+86 |     *b.p = open("z")
+   |     ^^^^^^^^^^^^^^^^ the deferred call would find what `b.p` holds from here on
+   |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `b.p` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { eat(*b.p) }()`
+
+error[E0811]: what `q` points at is moved while a deferred call still needs it
+  at fail/deferred_call_variable_assigned_elsewhere.cb:93:2
+   |
+91 |     defer eat(*q)
+   |                ~ `q` goes to a deferred call here, which runs when the function returns
+92 |     show(*q)
+93 |     defer eat(*q)
+   |     ^^^^^^^^^^^^^ what `q` points at is moved here
+94 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that is given a variable takes it over when it runs, and that is when the function returns: until then the function uses the variable, and does not give it away itself
+help: give a copy away here: `clone(*q)`
+help: or give all of `q` away in one place: here, or in the deferred call
+
+error[E0811]: what `q` points at is moved while a deferred call still needs it
+  at fail/deferred_call_variable_assigned_elsewhere.cb:100:8
+    |
+ 98 |     defer (*q).Close()
+    |           ~~~~ `q` goes to a deferred call here, which runs when the function returns
+ 99 |     show(*q)
+100 |     defer q.Close()
+    |           ^ what `q` points at is moved here
+101 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred call that is given a variable takes it over when it runs, and that is when the function returns: until then the function uses the variable, and does not give it away itself
+help: give a copy away here: `clone(q)`
+help: or give all of `q` away in one place: here, or in the deferred call
+
+error[E0818]: `xs` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:113:2
+    |
+112 |     defer save(xs)
+    |                ~~ `xs` goes to a deferred call here, which runs when the function returns
+113 |     xs = xs[:1]
+    |     ^^^^^^^^^^^ the deferred call would find what `xs` holds from here on
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `xs` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { save(xs) }()`
+
+error[E0818]: `f.rows` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:119:2
+    |
+118 |     defer save(f.rows)
+    |                ~~~~~~ `f.rows` goes to a deferred call here, which runs when the function returns
+119 |     f.rows = f.rows[:0]
+    |     ^^^^^^^^^^^^^^^^^^^ the deferred call would find what `f.rows` holds from here on
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `f.rows` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { save(f.rows) }()`
+
+error[E0818]: `xs` is changed while a deferred call waits that was given it
+  at fail/deferred_call_variable_assigned_elsewhere.cb:127:2
+    |
+125 |     defer save(xs)
+    |                ~~ `xs` goes to a deferred call here, which runs when the function returns
+126 |     r := &xs
+127 |     r = r[:1]
+    |     ^^^^^^^^^ the deferred call would find this change
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has a copy of `xs` that is made at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: where the call is meant to have `xs` as it is at the `defer` statement, give it a copy: `clone(xs)`
+help: where the call is meant to find the change, defer a function literal that makes it
+    |
+125 |     defer func() { save(xs) }()
+    |           ++++++++          +++
+
+error[E0818]: `xs` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:133:11
+    |
+132 |     defer save(xs)
+    |                ~~ `xs` goes to a deferred call here, which runs when the function returns
+133 |     func() { xs = xs[:1] }()
+    |              ^^ the deferred call would find what `xs` holds from here on
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `xs` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { save(xs) }()`
+
+error[E0818]: `xs` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:139:17
+    |
+138 |     defer save(xs)
+    |                ~~ `xs` goes to a deferred call here, which runs when the function returns
+139 |     defer func() { xs = xs[:1] }()
+    |                    ^^ the deferred call would find what `xs` holds from here on
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `xs` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { save(xs) }()`, and make this change in a deferred function literal as well, which names `xs`
+
+error[E0818]: `l` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:145:2
+    |
+144 |     defer l.Close()
+    |           ~ `l` goes to a deferred call here, which runs when the function returns
+145 |     l = l[:1]
+    |     ^^^^^^^^^ the deferred call would find what `l` holds from here on
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `l` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { l.Close() }()`
+
+error[E0818]: `f` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:153:2
+    |
+151 |     next := func() { f = open("g") }
+    |             ~~~~~~~~~~~~~~~~~~~~~~~~ `f` is borrowed here, before the `defer` statement
+152 |     defer f.Close()
+    |           ~ `f` goes to a deferred call here, which runs when the function returns
+153 |     next()
+    |     ^^^^^^ the deferred call would find what `f` holds from here on
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `f` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`, and borrow `f` again below that statement: a function literal takes it over, and no borrow of it lasts across that
+
+error[E0818]: `f` is given another value while a deferred call waits that was given the first one
+  at fail/deferred_call_variable_assigned_elsewhere.cb:160:18
+    |
+158 |     defer f.Close()
+    |           ~ `f` goes to a deferred call here, which runs when the function returns
+159 |     func() {
+160 |         defer func() { f = open("g") }()
+    |                        ^ the deferred call would find what `f` holds from here on
+    |
+note: a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then
+note: in Go the call has the value that `f` holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well
+help: or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { f.Close() }()`
+
+cb: found 19 errors; run `cb explain E0818` to read more about the first

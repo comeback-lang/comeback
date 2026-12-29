@@ -22,12 +22,18 @@ import (
 // come with cb are left out.
 func (c *checker) stray() []diag.Diagnostic {
 	s := strayFinds{own: map[int32]ownAddress{}, diags: []diag.Diagnostic{}}
+	held := map[int32]bool{} // `if p := f() { ... }`: what `f` returned lives until the block is left, and `p` with it
+	for i := 1; i < len(c.tree.Nodes); i++ {
+		if n := c.tree.Nodes[i]; n.Kind == syntax.NodeIf {
+			held[n.B] = true
+		}
+	}
 	for i := 1; i < len(c.tree.Nodes); i++ {
 		n := c.tree.Nodes[i]
 		kept, does := []int32{}, ""
 		switch n.Kind {
 		case syntax.NodeAssign:
-			if n.Op != syntax.Assign && n.Op != syntax.Define {
+			if n.Op != syntax.Assign && n.Op != syntax.Define || held[int32(i)] {
 				continue
 			}
 			kept, does = c.keptIn(n.A, n.B), "is stored here"
@@ -179,7 +185,7 @@ func (c *checker) goesWith(s *strayFinds, node int32, recv int32) (int32, bool) 
 		if c.info.Sel[node] == 0 || !c.seesTo(c.info.TypeOf[c.strip(n.A)], c.info.Selections[c.info.Sel[node]]) {
 			return 0, false
 		}
-		from, _ := c.valueOf(n.A, recv)
+		from, _ := c.valueOf(s, n.A, recv)
 		return from, true
 	case syntax.NodeCall:
 	default:
@@ -193,8 +199,7 @@ func (c *checker) goesWith(s *strayFinds, node int32, recv int32) (int32, bool) 
 		case BuiltinAdd:
 			return c.goesWith(s, c.tree.ListAt(n.B, 0), recv)
 		case BuiltinAddr, BuiltinSliceData, BuiltinCellData:
-			from, _ := c.valueOf(c.operandOf(c.tree.ListAt(n.B, 0)), recv)
-			return from, false
+			return c.valueOf(s, c.operandOf(c.tree.ListAt(n.B, 0)), recv)
 		}
 	case CallMethod:
 		callee, method := c.tree.Node(c.strip(n.A)), call.Func
@@ -206,8 +211,8 @@ func (c *checker) goesWith(s *strayFinds, node int32, recv int32) (int32, bool) 
 			return 0, false
 		}
 		if gives := c.returnsOwn(s, method); gives.owns {
-			from, _ := c.valueOf(callee.A, recv)
-			return from, gives.cleaned
+			from, cleaned := c.valueOf(s, callee.A, recv)
+			return from, cleaned || gives.cleaned
 		}
 	}
 	return 0, false
@@ -292,11 +297,11 @@ func (c *checker) returnsOwn(s *strayFinds, fi int32) ownAddress {
 }
 
 // valueOf returns the value that a place lies in: the name of the receiver recv, or with recv 0 a value
-// that no variable holds, and 0 for every other. The second result says that a cleanup method cleans up
-// the value, or a part of it that the place lies in.
-func (c *checker) valueOf(node int32, recv int32) (int32, bool) {
+// that no variable holds, and 0 for every other. The second result says that the place is no part of the value itself,
+// and goes with its cleanup method.
+func (c *checker) valueOf(s *strayFinds, node int32, recv int32) (int32, bool) {
 	T := &c.info.Types
-	cleaned, shown := false, int32(0)
+	shown := int32(0)
 	for {
 		node = c.strip(node)
 		n := c.tree.Node(node)
@@ -304,11 +309,10 @@ func (c *checker) valueOf(node int32, recv int32) (int32, bool) {
 		if t == types.Invalid {
 			return 0, false
 		}
-		cleaned = cleaned || T.HasCleanup(t)
 		switch n.Kind {
 		case syntax.NodeIdent:
 			if recv != 0 && c.info.Ref[node] == recv {
-				return node, cleaned
+				return node, false
 			}
 			return 0, false
 		case syntax.NodeSelector:
@@ -328,24 +332,28 @@ func (c *checker) valueOf(node int32, recv int32) (int32, bool) {
 				shown = node
 			}
 			if recv == 0 && c.lostOn(node) == node {
-				return shown, cleaned
+				return shown, false
 			}
 			node = n.A
 		case syntax.NodeCompositeLit:
 			if recv != 0 || T.IsCopy(t) {
 				return 0, false
 			}
-			return pickNode(shown, node), cleaned
+			return pickNode(shown, node), false
 		case syntax.NodeCall:
 			call := c.info.Calls[node]
 			if call.Kind == CallConversion && T.Relabels(c.info.TypeOf[c.strip(c.tree.ListAt(n.B, 0))], t) {
 				node = c.tree.ListAt(n.B, 0)
 				continue
 			}
+			if call.Kind == CallBuiltin && call.Builtin == BuiltinSlice {
+				// `unsafe.Slice(p, n)` is the memory that `p` leads to.
+				return c.goesWith(s, c.tree.ListAt(n.B, 0), recv)
+			}
 			if recv != 0 || T.IsCopy(t) || c.lentAt(node) != 0 || c.callLends(node) {
 				return 0, false
 			}
-			return pickNode(shown, node), cleaned
+			return pickNode(shown, node), false
 		default:
 			return 0, false
 		}

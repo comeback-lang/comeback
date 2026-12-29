@@ -1,0 +1,102 @@
+package main
+
+// Whether a deferred call takes a variable over when it runs is asked for each call by itself. One that nothing needs
+// after the statement has the value at once, also where a later call waits for the next value of the same variable.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("  closed", f.name, len(f.rows)) }
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f inout File) add(n int) { f.rows = append(f.rows, n) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func eat(f sink File) { println("  ate", f.name) }
+
+func show(f File) { println("  show", f.name) }
+
+type Pair struct {
+	a File
+	b File
+}
+
+func eatPair(p sink Pair) { println("  pair", p.a.name, p.b.name) }
+
+func all(p Pair) { println("  all", len(p.a.rows), len(p.b.rows)) }
+
+func (f sink File) With(g sink File) { println("  with", f.name, len(f.rows), g.name) }
+
+func beforeALiteral() {
+	println("before a literal")
+	f := open("a")
+	defer eat(f)
+	f = open("b")
+	defer func() { eat(f) }()
+}
+
+func beforeACall() {
+	println("before a call")
+	f := open("a")
+	defer f.Close()
+	f = open("b")
+	defer f.Close()
+	show(f)
+}
+
+func aPartFirst(p sink Pair) {
+	println("a part first")
+	defer eat(p.a)
+	p.a = open("c")
+	defer eatPair(p)
+}
+
+func inTwoBranches(n int) {
+	println("in two branches", n)
+	for i := range n {
+		f := open("f")
+		f.add(i)
+		if i == 1 {
+			defer func() { f.Close() }()
+			show(f)
+			return
+		}
+		if i == 0 && n == 1 { defer eat(f) }
+	}
+}
+
+func theOtherField(p sink Pair) {
+	println("the other field")
+	defer eat(p.a)
+	defer func() { all(p) }()
+	p.b.add(1)
+	p.b = open("d")
+}
+
+func theReceiver(p sink Pair) {
+	println("the receiver")
+	defer p.a.With(p.b)
+	defer func() { all(p) }()
+	p.a.add(1)
+}
+
+func readsLater(f sink File) {
+	println("reads later")
+	defer f.With(func() File { return open(f.name) }())
+	show(f)
+}
+
+func main() {
+	beforeALiteral()
+	beforeACall()
+	aPartFirst(Pair{a: open("a"), b: open("b")})
+	inTwoBranches(1)
+	inTwoBranches(2)
+	theOtherField(Pair{a: open("a"), b: open("b")})
+	theReceiver(Pair{a: open("a"), b: open("b")})
+	readsLater(open("r"))
+}

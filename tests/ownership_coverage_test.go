@@ -490,7 +490,7 @@ var ownershipRules = []rule{
 	{
 		section: values, rule: "No function is lent a part of what an `or` took out of a variable for writing, and nothing is written into what a call lends of it. The write is accepted where it may be seen: the call lends of a type that holds a raw pointer, a shared value or anything else that leads out of the value",
 		runs:  []use{{"or_value_taken_out_reached_by_calls", "whole(&(a or { return }))"}, {"or_value_taken_out_reached_by_calls", "(h or { return }).number() = 5"}, {"or_value_taken_out_reached_by_calls", "(k or { return }).count()++"}},
-		fails: []string{"or_value_taken_out_is_lent", "or_value_taken_out_through_a_call"},
+		fails: []string{"or_value_taken_out_is_lent", "or_copied_value_taken_out_with_its_error", "or_value_taken_out_through_a_call"},
 	},
 	{
 		section: values, rule: "What a type assertion finds as an interface type, under an `&`, only lends what the value holds, also where another assertion asks it on the same way: that one's slice or function value is not lent as a variable, given a new value or asked for a method that grows",
@@ -686,10 +686,19 @@ var ownershipRules = []rule{
 		runs: []use{
 			{"deferred_call_takes_over_a_variable", "defer f.Close()\n\tf.add(2)"}, {"deferred_call_takes_over_a_variable", "defer p.a.Close()\n\tp.a.add(1)"},
 			{"deferred_call_takes_over_a_variable", "defer f.Close()\n\tf = File{name: \"another\"}"}, {"deferred_call_takes_over_a_variable", "defer both(p.a, p.b)\n\tdefer func()"},
-			{"deferred_call_takes_over_what_it_wraps", "defer endMaybe(f, num(\"abc\"))\n\tf.add(n)"}, {"deferred_call_takes_over_each_kind", "defer p.Close()\n\tp.rows = append(p.rows, 2)"},
+			{"deferred_call_takes_over_what_it_wraps", "defer endMaybe(f, num(\"abc\"))\n\tprintln(\"both\", f.name)"}, {"deferred_call_takes_over_each_kind", "defer p.Close()\n\tp.rows = append(p.rows, 2)"},
 			{"deferred_call_takes_over_in_panics", "defer f.Close()\n\tf.add(n)\n\tif n > 1 { panic(\"work\") }"},
+			{"deferred_calls_each_take_what_they_were_given", "defer eat(f)\n\tf = open(\"b\")\n\tdefer func() { eat(f) }()"}, {"deferred_panic_takes_its_value_over", "defer panic(f)\n\tprintln(f.text)"},
 		},
-		fails: []string{"deferred_call_takes_over_a_variable", "deferred_call_took_value_before_its_last_use", "sink_interface_value_used_after_defer"},
+		fails: []string{"deferred_call_takes_over_a_variable", "deferred_call_took_value_before_its_last_use", "sink_interface_value_used_after_defer", "deferred_call_variable_assigned_elsewhere"},
+	},
+	{
+		section: functions, rule: "The function changes the variable that it has given to a deferred call only where the call ends it with a method: a variable that is an argument stays as it is until the call runs, as the copy does that Go makes at the `defer` statement. What the variable leads to, through a pointer or a map, is not a part of it",
+		runs: []use{
+			{"deferred_call_takes_over_a_variable", "defer f.Close()\n\tf.add(2)"}, {"deferred_call_argument_shares_what_it_leads_to", "defer "},
+			{"deferred_calls_each_take_what_they_were_given", "defer eat(p.a)\n\tdefer func() { all(p) }()\n\tp.b.add(1)"},
+		},
+		fails: []string{"deferred_call_argument_is_changed"},
 	},
 	{
 		section: functions, rule: "A deferred function literal that gives away a variable of a block which may end before the function returns takes it over at the `defer` statement: each turn of a loop has a call with a value of its own, and the block neither uses the variable below the statement nor gives it another value",

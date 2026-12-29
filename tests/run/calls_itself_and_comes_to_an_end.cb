@@ -123,6 +123,16 @@ func deferred(n int) {
 	println("deferred", n)
 }
 
+// The deferred call is made when the function leaves, and on one way it never does.
+func deferredAndStops(n int) {
+	defer deferredAndStops(n - 1)
+	if n == 0 {
+		for {
+		}
+	}
+	println("deferred", n)
+}
+
 func literal(n int) func() int {
 	return func() int { return literal(n - 1)() }
 }
@@ -141,5 +151,6 @@ func main() {
 	println(caught([]int{1, 2, 3}, 0))
 	if sum(1) == 0 {
 		println(stops(1), stopsThere(1), waits(1), ping(1), literal(1)())
+		deferredAndStops(1)
 	}
 }

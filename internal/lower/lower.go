@@ -140,8 +140,10 @@ type lowerer struct {
 	// wraps has the values that the deferred call being lowered takes over as values of another type:
 	// they are converted when the call runs (see handed.go).
 	wraps []wrapsLater
-	named map[int32][]int
-	last  map[int32]int
+	// asWritten has a borrow of each variable that it takes over as an argument, where a later argument may change that.
+	asWritten []int32
+	named     map[int32][]int
+	last      map[int32]int
 	// received has, for each place that the literal being lowered captured, the variable
 	// that the place is in where the literal took it over, and -1 for every other. single has,
 	// for each variable with a `once func` that it does not own, the temporary that stands for
