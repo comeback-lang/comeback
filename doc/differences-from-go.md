@@ -112,7 +112,12 @@ The features themselves are described, with programs, in the pages of the
   Its names are written as the header has them, `sql.sqlite3_open`, and the types of C are in the package
   `c`: `c.int`, `c.size_t`. A function of C is called in an `unsafe` block.
 * A function that C calls is declared `extern func` and has a body, where Go has the comment `//export`. A panic that
-  leaves it ends the program, since it cannot go through a function of C.
+  leaves it ends the program, since it cannot go through a function of C. What C gives away for good is
+  taken over with `sink`, in a type with a cleanup method.
+* The number of the last error of C is read with `c.Errno()`, right behind the call, where a call through cgo has
+  a second result. `c.SetErrno(0)` before a call serves a function that says only there whether it failed.
+* A field that lies at any address, in a packed struct of a header, is read with `Get` and written with `Set`,
+  where cgo leaves such a field out.
 * A pointer that C keeps may lead to any value that stays where it is as long as C has it. Nothing
   moves a value in memory behind the back of the program, so there is nothing like `runtime.Pinner`.
 * A call of a function of C costs what it costs in C, and the scheduler does not hear of it. One that

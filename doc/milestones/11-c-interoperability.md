@@ -75,7 +75,12 @@ header. `math.M_PI` is a macro, and a constant here.
 
 The types of C are types of their own: a `c.int` is no `int`, and what a function returns is
 converted where it is used. A pointer is an `unsafe.Ptr[T]`, and a struct whose fields a
-header keeps to itself can only be pointed to.
+header keeps to itself can only be pointed to. So can a type that a header has as another name
+for `void`, as in `typedef void CURL;`, and a pointer to one is not taken for a pointer to another.
+
+In a packed struct a number may lie at any address, where a pointer to it could not be used.
+Such a field has a type with two methods: `h.length.Get()` reads the number, and
+`h.length.Set(n)` writes it.
 
 A string of comeback is bytes with a length, while C reads up to a zero byte. The compiler
 knows both, and says what to write:
@@ -214,7 +219,12 @@ note: no panic goes through a function of C; `main.byName` can recover it in a d
 ```
 
 Where a function of C may be told of a failure, a deferred call recovers the panic and returns
-what C takes for one.
+what C takes for one. If C expects a number in `errno` beside it, `c.SetErrno(n)` sets that number.
+
+C gives a function of the program a copy of every argument. Where it gives something away for good,
+as to a function that ends what it is handed, the parameter has a type with a `cleanup` method and is
+written with `sink`: `extern func forget(h sink Handle)`. The function owns the value then, and the
+method runs where the value dies.
 
 A library may call such a function in ways that no program could stand: on a thread of its
 own, in a handler of a signal, or before `main` has begun. The program ends with a message
@@ -286,6 +296,7 @@ function once more, with the word, and the compiler compares the declaration wit
 
 Some libraries keep something for each thread: a graphics context, a locale, the last error.
 `runtime.Pin()` keeps a goroutine on its thread until `runtime.Unpin()` was called as often.
+What C changes in such a thread stays there, and no other goroutine runs on it meanwhile.
 `c.Errno()` needs none of that. It is the number that the last call of the goroutine has left,
 whatever ran on the thread meanwhile.
 
@@ -296,10 +307,20 @@ function of C does not. So the memory behind a stack on which C runs is closed: 
 that goes too deep is stopped there, and the program ends with a message that names the goroutine
 and the way to the call, in place of writing over what another goroutine has.
 
-Linux has such guards at no cost since version 6.13. On older systems and on macOS there can be
-only so many of them, while a program may have hundreds of thousands of goroutines. There a
-stack gets its guard right before C runs on it for the first time, and a goroutine that never
-calls C goes without.
+A program without C needs no such guards, and has none. In one with C, every stack has its guard
+from the start on Linux 6.13 and later, where guards cost next to nothing. On older systems and on
+macOS there can be only so many of them, while a program may have hundreds of thousands of
+goroutines. There a stack gets its guard right before C runs on it for the first time, and a
+goroutine that never calls C goes without.
+
+A handler of a signal that a library installs runs on the stack of whatever goroutine is
+there, unless it has a stack of its own. So a library installs its handlers with `SA_ONSTACK`, and gives
+them a stack with `sigaltstack`, as Go asks for too. Without that, a handler has the room that is
+left on the stack of the goroutine, and on an older Linux or on macOS nothing may stop it at the end.
+
+Such a handler may call a function of the program. It finds the goroutine wherever that one is, also
+in the middle of a `go` statement or with a lock in its hands. So the function writes an atomic
+number, or something as small, and does not start a goroutine or wait for a channel or a lock.
 
 ## One file for Linux
 
