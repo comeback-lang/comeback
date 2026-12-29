@@ -261,7 +261,7 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		// reads a receiver which holds a cell, since a copy of that would be a
 		// second cell.
 		args = append(args, "ptr "+at)
-	} else if e.inMemory(t) {
+	} else if e.signature(callee).params[0].how == byCopy {
 		own := e.room(t)
 		e.copy(own, at, t)
 		if owned {

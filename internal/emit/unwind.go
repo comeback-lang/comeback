@@ -710,7 +710,7 @@ func (e *emitter) panicWith(t mir.Term) {
 	} else {
 		record = e.placed(t.Span, marks)
 	}
-	e.raising("void "+raise+"(ptr "+at+")", record, t.Span, t.Unwind)
+	e.raising("void "+raise+"("+e.from(e.signature(f).params[0], at)+")", record, t.Span, t.Unwind)
 }
 
 // holding makes the interface value at an address one that owns an operand.

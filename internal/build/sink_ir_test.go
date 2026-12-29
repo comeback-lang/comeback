@@ -88,8 +88,8 @@ func TestAMethodListedAsSinkConsumesTheValue(t *testing.T) {
 			{"what is freed is the value the entry was given", entry("; Pipe.Close" + consuming), "(ptr %self)\n", 1},
 			{"a copy type that owns nothing has nothing to free", entry("; Code.Close" + consuming), "call void @cb.drop.", 0},
 			{"the entry of a method listed without a mode frees nothing", entry("; Pipe.Close" + lending), "call void @cb.drop.", 0},
-			{"a call that consumes frees the box", entry("define internal void @main.shut(ptr %p0)" + attributesOf(ir, "@main.shut") + " {"), "call void @cb.iface.release(ptr %p0)", ways},
-			{"a call that is lent the value frees no box", entry("define internal void @main.read(ptr %p0)" + attributesOf(ir, "@main.read") + " {"), "call void @cb.iface.release(", 0},
+			{"a call that consumes frees the box", entry("define internal void @main.shut({ ptr, ptr } %p0)" + attributesOf(ir, "@main.shut") + " {"), "call void @cb.iface.release(ptr %l0)", ways},
+			{"a call that is lent the value frees no box", entry("define internal void @main.read({ ptr, ptr } %p0)" + attributesOf(ir, "@main.read") + " {"), "call void @cb.iface.release(", 0},
 		} {
 			if got := strings.Count(tc.in, tc.part); got != tc.want {
 				t.Errorf("%s: %s: %q stands %d times, want %d, in:\n%s", name, tc.what, tc.part, got, tc.want, tc.in)
@@ -105,10 +105,10 @@ func TestAMethodListedAsSinkConsumesTheValue(t *testing.T) {
 // attributesOf returns what stands between the parameters and the brace of the
 // definition of a function with one parameter, so that a test can name the line.
 func attributesOf(ir string, name string) string {
-	at := strings.Index(ir, "define internal void "+name+"(ptr %p0)")
+	at := strings.Index(ir, "define internal void "+name+"({ ptr, ptr } %p0)")
 	if at < 0 {
 		return ""
 	}
-	rest := ir[at+len("define internal void "+name+"(ptr %p0)"):]
+	rest := ir[at+len("define internal void "+name+"({ ptr, ptr } %p0)"):]
 	return rest[:strings.Index(rest, " {\n")]
 }

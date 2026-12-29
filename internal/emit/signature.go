@@ -13,14 +13,15 @@ import (
 // deferred call, and the entry of the program each ask for the signature, since LLVM does not notice
 // where a call and the function that it reaches do not agree (see agree.go).
 //
-// A value goes to a function as itself, or as the address of a copy that whoever calls has made for it,
-// or as the address of the place where it lies. What a function returns comes back as a value where all
-// its results together are small, and whoever calls stores it. Otherwise the function is given the
-// addresses of the places for them, which stand behind the parameters.
+// A small value goes to a function as itself, also one that the emitter keeps in memory, as a struct or
+// an optional: LLVM takes it apart into registers. A larger one goes as the address of a copy that
+// whoever calls has made for it, or as the address of the place where it lies. What a function returns
+// comes back as a value where all its results together are small, and whoever calls stores it. Otherwise
+// the function is given the addresses of the places for them, which stand behind the parameters.
 
-// inRegisters is the largest size of what comes back as a value. It holds an `int ! error`, the result
-// that most functions have which can fail. LLVM knows how many registers a target has for a result, and
-// makes an address of its own where they are too few.
+// inRegisters is the largest size of what goes to a function, or comes back, as a value. It holds an
+// `int ! error`, the result that most functions have which can fail. LLVM knows how many registers a
+// target has, and makes an address of its own where they are too few.
 const inRegisters = 24
 
 // inPieces is the largest number of scalars that such a value may have. LLVM passes each by itself, so an
@@ -53,10 +54,26 @@ func (e *emitter) goesAs(t types.Type, place bool) passed {
 	switch {
 	case place:
 		return passed{how: byPlace, ty: "ptr"}
-	case e.inMemory(t):
+	case e.inMemory(t) && !e.small(t):
 		return passed{how: byCopy, ty: "ptr"}
 	}
 	return passed{how: asValue, ty: e.ty(t)}
+}
+
+// small reports whether a value of a type that is kept in memory goes to a function as itself. One that
+// holds a cell stays in its place, and one without a size has nothing that could go.
+func (e *emitter) small(t types.Type) bool {
+	size := e.p.Types.Size(t, e.layout)
+	return size > 0 && size <= inRegisters && e.scalars(t) <= inPieces && !e.p.Types.HoldsCell(t)
+}
+
+// from returns the argument for a value that lies at an address, which is the function's own where it
+// goes there by its address.
+func (e *emitter) from(p passed, at string) string {
+	if p.how == asValue {
+		return p.ty + " " + e.def("load "+p.ty+", ptr "+at)
+	}
+	return "ptr " + at
 }
 
 // scalars returns how many numbers and addresses LLVM takes a small value apart into.

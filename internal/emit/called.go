@@ -134,7 +134,7 @@ func (e *emitter) border(at int32, awaits int32) string {
 		})
 		e.mark(on)
 	}
-	params, args := []string{}, []string{}
+	params, args, sig := []string{}, []string{}, e.signature(f)
 	byAddress := len(f.Results) == 1 && T.CStruct(f.Locals[f.Results[0]].Type)
 	if byAddress {
 		// The result goes where the function in C has room for it, whose address comes before everything else.
@@ -144,7 +144,7 @@ func (e *emitter) border(at int32, awaits int32) string {
 		t, name := f.Locals[param].Type, "%p"+strconv.Itoa(i)
 		if T.CStruct(t) {
 			// The function in C has a copy of its own, which is that of the function of the program now.
-			params, args = append(params, "ptr "+name), append(args, "ptr "+name)
+			params, args = append(params, "ptr "+name), append(args, e.from(sig.params[i], name))
 			continue
 		}
 		params = append(params, cross(t).Text()+" "+name)
@@ -163,7 +163,7 @@ func (e *emitter) border(at int32, awaits int32) string {
 		slot = e.slot(e.ty(t))
 		dests = append(dests, slot)
 	}
-	c := e.calls(e.signature(f), e.symbol(at), args, dests)
+	c := e.calls(sig, e.symbol(at), args, dests)
 	if e.opts.Frames[e.borderName(at)] > 0 {
 		// Some frame turned out too large. This one is to stay small, since it asks for nothing.
 		c.text += " noinline"

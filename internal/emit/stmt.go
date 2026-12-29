@@ -900,6 +900,12 @@ func (e *emitter) arguments(t mir.Term, first int, sig signature) []string {
 		case e.inPlace(arg):
 			at, _ := e.address(arg.Value.Place)
 			args = append(args, "ptr "+at)
+		case e.inMemory(arg.Value.Type) && sig.params[i-first].how == asValue:
+			at := e.pointer(arg.Value)
+			if arg.Pass == mir.PassCopy {
+				e.kept(arg.Value, at) // the copy has counts of its own
+			}
+			args = append(args, e.from(sig.params[i-first], at))
 		case e.inMemory(arg.Value.Type):
 			// The callee gets the bytes in a place of its own. When it gets a copy,
 			// that is its own value too, with its own counts.

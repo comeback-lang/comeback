@@ -50,8 +50,8 @@ func main() {
 // a copy of its bytes: a call is given the address of the variable itself, the method
 // table's entry passes the address it was given, and an interface value that owns it
 // keeps it in a box. The struct without a cell, of the same size, which fits the word
-// of an interface value on every target, shows that the test
-// tells the two apart: it is copied at each of the three sites.
+// of an interface value on every target, shows that the test tells the two apart: it
+// goes as a value at each of the three sites.
 func TestAValueThatHoldsACellIsLentWhereItIs(t *testing.T) {
 	for name, on := range everyTarget() {
 		ir := irFor(t, cellProgram, on)
@@ -62,9 +62,9 @@ func TestAValueThatHoldsACellIsLentWhereItIs(t *testing.T) {
 		}{
 			{"the call is given the variable itself", []string{"call ", " @main.look(ptr %l"}, 1},
 			{"the call is given no copy", []string{"call ", " @main.look(ptr %s"}, 0},
-			{"a struct without a cell is copied for the call", []string{"call ", " @main.see(ptr %s"}, 1},
+			{"a struct without a cell goes as a value", []string{"call ", " @main.see({ i32 } %t"}, 1},
 			{"the entry of the method table passes the address it was given", []string{"call ", " @main.Counter.Name(ptr %self)"}, 1},
-			{"`see` and the entry copy a struct without a cell for its method", []string{"call ", " @main.Plain.Name(ptr %s"}, 2},
+			{"`see` and the entry give the method a struct without a cell as a value", []string{"call ", " @main.Plain.Name({ i32 } %t"}, 2},
 			{"an interface value that owns the struct keeps it in a box", []string{"call ptr @cb.alloc(", "{ { i32 } }"}, 1},
 			{"a struct without a cell of this size needs no box", []string{"call ptr @cb.alloc(", "({ i32 },"}, 0},
 		} {
