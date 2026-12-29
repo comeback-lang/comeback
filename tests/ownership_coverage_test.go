@@ -682,6 +682,16 @@ var ownershipRules = []rule{
 		fails: []string{"deferred_literal_takes_over_then_moved", "deferred_literal_takes_over_and_a_part_moves", "deferred_literal_takes_over_before_another_runs", "deferred_literal_takes_over_what_is_borrowed", "deferred_literal_takes_over_what_it_cannot", "deferred_literal_takes_over_without_a_value", "deferred_literal_takes_over_its_argument", "deferred_literal_takes_over_fields", "deferred_literal_takes_over_what_borrows", "deferred_literal_takes_over_view"},
 	},
 	{
+		section: functions, rule: "A deferred call that is given a variable, or a part of one, takes it over when it runs: until then the function uses the variable, and neither gives it away nor gives it another value. One that nothing needs after the statement goes to the call there, and so does one whose block may end before the function returns",
+		runs: []use{
+			{"deferred_call_takes_over_a_variable", "defer f.Close()\n\tf.add(2)"}, {"deferred_call_takes_over_a_variable", "defer p.a.Close()\n\tp.a.add(1)"},
+			{"deferred_call_takes_over_a_variable", "defer f.Close()\n\tf = File{name: \"another\"}"}, {"deferred_call_takes_over_a_variable", "defer both(p.a, p.b)\n\tdefer func()"},
+			{"deferred_call_takes_over_what_it_wraps", "defer endMaybe(f, num(\"abc\"))\n\tf.add(n)"}, {"deferred_call_takes_over_each_kind", "defer p.Close()\n\tp.rows = append(p.rows, 2)"},
+			{"deferred_call_takes_over_in_panics", "defer f.Close()\n\tf.add(n)\n\tif n > 1 { panic(\"work\") }"},
+		},
+		fails: []string{"deferred_call_takes_over_a_variable", "deferred_call_took_value_before_its_last_use", "sink_interface_value_used_after_defer"},
+	},
+	{
 		section: functions, rule: "A deferred function literal that gives away a variable of a block which may end before the function returns takes it over at the `defer` statement: each turn of a loop has a call with a value of its own, and the block neither uses the variable below the statement nor gives it another value",
 		runs: []use{
 			{"deferred_literal_owns_variable_of_a_block", "defer func() { f.Close() }()\n\t} else {"}, {"deferred_literal_owns_variable_of_a_block", "defer func() { p.a.Close() }()\n\t\tp.n += 5"},

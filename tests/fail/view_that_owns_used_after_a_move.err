@@ -19,25 +19,23 @@ note: a `Request` holds a slice, which makes it a move type: each value has one 
 help: give `s` a new value before the turn ends, or move it once, outside the loop
 
 error[E0703]: `w.Path` is used after `w` was moved
-  at fail/view_that_owns_used_after_a_move.cb:33:14
+  at fail/view_that_owns_used_after_a_move.cb:34:15
    |
-32 |     defer done(w)
-   |                ~ `w` is given to the deferred call here, which holds it until the function returns
-33 |     println(len(w.Path))
-   |                 ^^^^^^ `w` holds no value here
+33 |         defer done(w)
+   |                    ~ `w` is given to the deferred call here, which holds it until the function returns
+34 |         println(len(w.Path))
+   |                     ^^^^^^ `w` holds no value here
    |
 note: a `Request` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `w` over when the function returns, and `w` can be used until then
-   |
-32 |     defer func() { done(w) }()
-   |           ++++++++         +++
+help: write the `defer` statement after the last use of `w`: the deferred call takes `w` over where the statement stands
+help: or put what one turn of the loop does into a function of its own: `w` can be used there until that function returns
 
 error[E0703]: `x` is used after a part of it, `x.Headers`, was moved
-  at fail/view_that_owns_used_after_a_move.cb:39:7
+  at fail/view_that_owns_used_after_a_move.cb:41:7
    |
-38 |     hs := x.Headers
+40 |     hs := x.Headers
    |           ~~~~~~~~~ `x.Headers` is moved here
-39 |     done(x)
+41 |     done(x)
    |          ^ `x` is not whole here
    |
 note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was

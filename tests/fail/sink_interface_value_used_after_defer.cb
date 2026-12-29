@@ -13,7 +13,9 @@ func (f sink File) Close()   {}
 func (f File) Name() string { return f.name }
 
 func main() {
-	var a Closer = File{name: "a" + "b"}
-	defer a.Close()
-	println(a.Name())
+	for range 2 {
+		var a Closer = File{name: "a" + "b"}
+		defer a.Close()
+		println(a.Name())
+	}
 }

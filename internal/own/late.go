@@ -9,24 +9,29 @@ import (
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
-// This file holds the rules on a variable that a deferred function literal takes over (ruling
-// of 2026-12-12). Such a literal runs once, when the function returns, and may give the
-// variable away. Until then the function has it:
+// This file holds the rules on a variable that a deferred call takes over: a function literal that
+// gives the variable away (ruling of 2026-12-12), or a call that is given it, as `defer f.Close()` is
+// (ruling of 2026-12-29). Such a call runs once, when the function returns. Until then the function has
+// the variable:
 //
 //   - the variable has a value where the `defer` statement stands, and is not moved between
 //     there and the return, as for every variable that a deferred call uses;
 //   - the deferred calls run the last one first, so none that names the variable is deferred
-//     before the literal that takes it over: it would run later, and find nothing. The literal
-//     is not deferred twice either, by a loop.
+//     before the one that takes it over: it would run later, and find nothing. That one is not
+//     deferred twice either, by a loop;
+//   - a variable that a call is given holds the value that it has at the `defer` statement until the
+//     call runs. Go hands the call that value there, so another one would end up in the call in silence.
+//     A function literal names the variable itself, and finds in it what it holds then, as in Go.
 //
 // Lowering moves the variable into a holder where the function is left, and hands the
 // deferred literals that. The holder of such a variable has the mark Slot, which that of a
 // result has not. What is said here is read from the function: a literal that took the holder
 // for full where it is empty would end the program, and read nothing that is not there.
 
-// A handing is a `defer` statement whose function literal is handed the holder of a variable:
-// where it stands, where the literal names the variable first, and whether it takes the
-// variable over. The whole statement is at whole, and its first word at at.
+// A handing is a `defer` statement whose call is handed the holder of a variable: where it stands,
+// where the program names the variable first in it, and whether the call takes the variable over.
+// given says that the variable is what the call is given, and no function literal names it. The whole
+// statement is at whole, and its first word at at.
 type handing struct {
 	block int32
 	stmt  int
@@ -34,6 +39,15 @@ type handing struct {
 	whole source.Span
 	use   source.Span
 	takes bool
+	given bool
+}
+
+// away says what happens to a variable in the call that takes it over.
+func (h handing) away(named string) string {
+	if h.given {
+		return named + " goes to a deferred call here"
+	}
+	return "a deferred function literal gives " + named + " away here"
 }
 
 // handings returns the `defer` statements that are handed a holder.
@@ -49,16 +63,17 @@ func (c *checker) handings(holder int32) []handing {
 					continue
 				}
 				at := source.Span{Start: s.Span.Start, End: s.Span.Start + len("defer")}
-				out = append(out, handing{block: int32(i), stmt: j, at: at, whole: s.Span, use: arg.Span, takes: c.takesAt(s, k)})
+				takes, given := c.takesAt(s, k), c.givenItself(s, k)
+				out = append(out, handing{block: int32(i), stmt: j, at: at, whole: s.Span, use: arg.Span, takes: takes, given: given})
 			}
 		}
 	}
 	return out
 }
 
-// takesAt reports whether the function literal of a `defer` statement takes over what it is
-// handed as value k: it has no holder for it then. A literal that the call is lent takes nothing
-// out of a holder: what it gives away goes to the call at the statement.
+// takesAt reports whether the call of a `defer` statement takes over what it is handed as value k. A
+// function literal has no holder for it then. A literal that the call is lent takes nothing out of a
+// holder: what it gives away goes to the call at the statement.
 func (c *checker) takesAt(s mir.Stmt, k int) bool {
 	f := c.p.Funcs[s.Func]
 	if k >= len(f.Params) {
@@ -68,6 +83,9 @@ func (c *checker) takesAt(s mir.Stmt, k int) bool {
 	if !f.Made {
 		return f.Locals[param].Holder == mir.NotHolder
 	}
+	if c.givenItself(s, k) {
+		return true
+	}
 	for _, b := range f.Blocks {
 		if b.Term.Kind != mir.TermCall {
 			continue
@@ -76,6 +94,23 @@ func (c *checker) takesAt(s mir.Stmt, k int) bool {
 		for i, arg := range b.Term.Args {
 			if whole(arg.Value) == param {
 				return callee.Locals[callee.Params[i]].Holder == mir.NotHolder
+			}
+		}
+	}
+	return false
+}
+
+// givenItself reports whether value k of a `defer` statement is the holder of a variable that its call is
+// given: the function behind the statement takes the variable out by itself, and hands it on.
+func (c *checker) givenItself(s mir.Stmt, k int) bool {
+	f := c.p.Funcs[s.Func]
+	if !f.Made || k >= len(f.Params) {
+		return false
+	}
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvReplace && !s.Base.Global && s.Base.Root == f.Params[k] {
+				return true
 			}
 		}
 	}
@@ -109,6 +144,13 @@ func (c *checker) lateFrom(from handing, all []handing, holder int32, place mir.
 		c.movedBefore(from, holder, place, moved, c.f.Blocks[from.block].Stmts[from.stmt].Span, c.runsAfter(from.block, from.stmt+1), true)
 		return true
 	}
+	gives := place
+	if from.given && c.takesPointedAt(c.f.Blocks[from.block].Stmts[from.stmt], holder) {
+		steps := []mir.Proj{}
+		steps = append(steps, place.Proj...)
+		steps = append(steps, mir.Proj{Kind: mir.ProjDeref})
+		gives.Proj = steps
+	}
 	seen := make([]bool, len(c.f.Blocks))
 	work := []int32{from.block}
 	for next := 0; next < len(work); next++ {
@@ -139,6 +181,10 @@ func (c *checker) lateFrom(from handing, all []handing, holder int32, place mir.
 				c.movedBefore(from, holder, place, moved, s.Span, c.runsAfter(i, j+1), false)
 				return true
 			}
+			if from.given && writesAll(s, gives) {
+				c.givenAnother(from, holder, s.Span)
+				return true
+			}
 		}
 		if runs {
 			continue
@@ -151,6 +197,12 @@ func (c *checker) lateFrom(from handing, all []handing, holder int32, place mir.
 				return true
 			}
 		}
+		for _, d := range b.Term.Dests {
+			if from.given && within(gives, d) {
+				c.givenAnother(from, holder, b.Term.Span)
+				return true
+			}
+		}
 		for _, to := range succs(b.Term) {
 			if !seen[to] {
 				seen[to] = true
@@ -159,6 +211,77 @@ func (c *checker) lateFrom(from handing, all []handing, holder int32, place mir.
 		}
 	}
 	return false
+}
+
+// takesPointedAt reports whether the call of a `defer` statement is given what a pointer points at, and
+// not the pointer itself: `defer p.Close()`, where `Close` has a receiver that is no pointer.
+func (c *checker) takesPointedAt(s mir.Stmt, holder int32) bool {
+	f := c.p.Funcs[s.Func]
+	own := int32(-1)
+	for _, b := range f.Blocks {
+		read := []mir.Operand{}
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvReplace {
+				own = s.Dest.Root
+			}
+			read = append(read, s.A, s.B)
+			read = append(read, s.Args...)
+		}
+		for _, arg := range b.Term.Args {
+			read = append(read, arg.Value)
+		}
+		for _, o := range read {
+			if steps := o.Place.Proj; own >= 0 && o.Kind == mir.OperandMove && !o.Place.Global && len(steps) > 0 && steps[len(steps)-1].Kind == mir.ProjDeref {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writesAll reports whether a statement gives all of a place another value.
+func writesAll(s mir.Stmt, place mir.Place) bool {
+	switch s.Kind {
+	case mir.StmtSwap:
+		return within(place, s.Dest) || within(place, s.Base)
+	case mir.StmtAssign:
+		return within(place, s.Dest) || s.Rv == mir.RvReplace && within(place, s.Base)
+	}
+	return false
+}
+
+// within reports whether a place is another one, or a part of it.
+func within(p mir.Place, of mir.Place) bool {
+	return meets(p, of) && len(p.Proj) >= len(of.Proj)
+}
+
+// givenAnother reports another value for a variable that a deferred call is given, before the call has run.
+func (c *checker) givenAnother(from handing, holder int32, at source.Span) {
+	named := "`" + c.f.Locals[holder].Name + "`"
+	d := diag.Diagnostic{
+		Code:    diag.CopyHeldApart,
+		Message: named + " is given another value while a deferred call waits that was given the first one",
+		Primary: diag.Label{Span: at, Text: "the deferred call would find what " + named + " holds from here on"},
+		Related: []diag.Label{{Span: from.use, Text: from.away(named) + ", which runs when the function returns"}},
+		Notes: []string{
+			"a deferred call that is given a variable takes it over when it runs, so that the function can use the variable until then",
+			"in Go the call has the value that " + named + " holds at the `defer` statement, and this program would behave differently there: cb reports it in place of letting the difference pass in silence",
+		},
+		Help: []string{"give the other value a variable of its own, with a `defer` statement of its own where it has to be ended as well"},
+	}
+	if call, short := c.callOf(from.whole); short {
+		d.Help = append(d.Help, "or, where the call is meant for the last value, defer a function literal that makes it: `defer func() { "+call+" }()`")
+	} else {
+		d.Help = append(d.Help, "or, where the call is meant for the last value, defer a function literal that makes it")
+	}
+	c.diags = append(c.diags, d)
+}
+
+// callOf returns the text of the call that a `defer` statement makes, and whether it is short enough
+// to be written into a sentence.
+func (c *checker) callOf(statement source.Span) (string, bool) {
+	call := strings.TrimSpace(c.p.File.Slice(source.Span{Start: statement.Start + len("defer"), End: statement.End}))
+	return call, len(call) <= 40 && !strings.Contains(call, "\n")
 }
 
 // ends reports whether a statement ends the storage of a local.
@@ -242,8 +365,12 @@ func (c *checker) movedBefore(from handing, holder int32, place mir.Place, moved
 		Notes:   []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there"},
 	}
 	if from.takes {
-		d.Related[0].Text = "a deferred function literal gives " + named + " away here, and it runs when the function returns"
+		d.Related[0].Text = from.away(named) + ", and it runs when the function returns"
 		d.Notes = []string{"a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself"}
+	}
+	if from.given {
+		d.Related[0].Text = from.away(named) + ", which runs when the function returns"
+		d.Notes = []string{"a deferred call that is given a variable takes it over when it runs, and that is when the function returns: until then the function uses the variable, and does not give it away itself"}
 	}
 	if runs.End > 0 {
 		d.Related = append(d.Related, diag.Label{Span: runs, Text: "the deferred call runs here"})
@@ -255,6 +382,10 @@ func (c *checker) movedBefore(from handing, holder int32, place mir.Place, moved
 		d.Related[0].Text = "a deferred function literal calls " + named + " here, or gives it to be called, when the function returns"
 		d.Notes = []string{"a `once func` is called at most once, since the function may have given away what it captured"}
 		d.Help = []string{"use " + named + " in one of the two places: here, or in the deferred function literal"}
+		if from.given {
+			d.Related[0].Text = from.away(named) + ", which runs when the function returns"
+			d.Help = []string{"use " + named + " in one of the two places: here, or in the deferred call"}
+		}
 		c.diags = append(c.diags, d)
 		return
 	}
@@ -290,6 +421,9 @@ func (c *checker) movedBefore(from handing, holder int32, place mir.Place, moved
 		d.Help = append(d.Help, "or take the value out and leave none: `take(&"+h.Name+")`; the deferred call then finds none")
 	} else {
 		d.Help = append(d.Help, "where only some ways through the function give "+named+" away, "+declare+" as an optional, `"+T.String(t)+"?`: `take(&"+h.Name+")` takes the value out and leaves none, here as in the deferred call")
+		if from.given {
+			d.Help[len(d.Help)-1] = "where only some ways through the function give " + named + " away, " + declare + " as an optional, `" + T.String(t) + "?`: `take(&" + h.Name + ")` takes the value out and leaves none, and a deferred function literal takes what is left, `if v := take(&" + h.Name + ") { ... }`"
+		}
 	}
 	if len(d.Help) == 1 {
 		d.Help[0] = strings.TrimPrefix(d.Help[0], "or ")
@@ -311,6 +445,9 @@ func (c *checker) partMoved(d diag.Diagnostic, from handing, place mir.Place, mo
 	if all, ok := c.wholeLate(place, from.use, name); ok {
 		d.Message = "a part of `" + name + "` is moved, and all of `" + name + "` goes to a deferred function literal"
 		d.Related[0].Text = "this deferred function literal names a part of `" + name + "`, and is given `" + name + "` whole"
+		if from.given {
+			d.Related[0].Text = "a part of `" + name + "` goes to a deferred call here, and `" + name + "` waits for it whole"
+		}
 		d.Related = append(d.Related, diag.Label{Span: all, Text: "another deferred function literal names all of `" + name + "`"})
 		d.Notes = append(d.Notes, goesWhole)
 		d.Help = []string{"name the fields of `" + name + "` in the other function literal as well, in place of `" + name + "`"}
@@ -324,7 +461,7 @@ func (c *checker) partMoved(d diag.Diagnostic, from handing, place mir.Place, mo
 	if T.Under(t) == types.KindOptional {
 		d.Help = append(d.Help, "or take the value out and leave none: `take(&"+part+")`; the deferred call then finds none there")
 	} else if last == mir.ProjDeref {
-		d.Help = append(d.Help, "or give all of `"+name+"` away in one place: here, or in the deferred function literal")
+		d.Help = append(d.Help, "or give all of `"+name+"` away in one place: here, or in the deferred call")
 	} else {
 		d.Help = append(d.Help, "or declare the field as an optional, `"+T.String(t)+"?`: `take(&"+part+")` takes the value out and leaves none, which the deferred call then finds there")
 	}
@@ -335,7 +472,7 @@ func (c *checker) partMoved(d diag.Diagnostic, from handing, place mir.Place, mo
 }
 
 // goesWhole says when a variable goes to the deferred literals whole.
-const goesWhole = "a variable that a deferred function literal gives away goes to every one that names it. A field goes by itself where they all name fields of the variable, and none the variable"
+const goesWhole = "a variable that a deferred call takes over goes to every deferred function literal that names it. A field goes by itself where they all name fields of the variable, and none the variable"
 
 // wholeLate returns, for a use that a deferred literal makes of a place at the `defer`
 // statement, where another one names all of that place, if the literal itself names only a
@@ -377,21 +514,43 @@ func (c *checker) tooLate(from handing, to handing, holder int32) {
 		d.Related = []diag.Label{{Span: to.at, Text: "a later turn of the loop comes here again, and defers another call"}}
 		d.Notes = []string{"every turn of the loop defers a call of its own, and they all run when the function returns: the first to run takes " + named + " over, and the next one would find nothing"}
 		d.Help = []string{"defer the function literal once, outside of the loop"}
+		if to.given {
+			d.Message = named + " goes to a call that a loop defers more than once"
+			d.Primary.Text = named + " goes to the deferred call here"
+			d.Help = []string{"defer the call once, outside of the loop"}
+		}
 		c.diags = append(c.diags, d)
 		return
 	}
 	d.Message = named + " is given away by a deferred call, and one that runs after it still needs it"
 	d.Primary = diag.Label{Span: from.use, Text: "a deferred call uses " + named + " here, and it runs after the other one"}
-	d.Related = []diag.Label{{Span: to.use, Text: "a deferred function literal gives " + named + " away here, and it runs first"}}
+	d.Related = []diag.Label{{Span: to.use, Text: to.away(named) + ", and it runs first"}}
 	d.Notes = []string{"the deferred calls of a function run when it returns, the last one deferred first, and a function literal that gives a variable away takes it over when it runs"}
+	once, gone := "the function literal that gives "+named+" away", named+" is given away"
+	if to.given {
+		d.Message = named + " goes to a deferred call, and one that runs after it still needs it"
+		d.Related[0].Text = to.away(named) + ", which runs first"
+		d.Notes[0] = "the deferred calls of a function run when it returns, the last one deferred first, and a call that is given a variable takes it over when it runs"
+		once, gone = "the call that takes "+named+" over", "that one takes "+named+" over"
+	}
+	name := c.f.Locals[holder].Name
+	if all, ok := c.wholeLate(c.filledFrom(holder), from.use, name); ok && from.takes {
+		d.Related = append(d.Related, diag.Label{Span: all, Text: "another deferred function literal names all of " + named})
+		d.Notes = append(d.Notes, goesWhole)
+		d.Help = []string{"name the fields of " + named + " in that function literal as well, in place of " + named}
+		c.diags = append(c.diags, d)
+		return
+	}
 	switch {
+	case from.takes && (from.given || to.given):
+		d.Help = []string{"only one deferred call can take " + named + " over: let one function literal do the work of both"}
 	case from.takes:
 		d.Help = []string{"only one deferred call can give " + named + " away: let one function literal do the work of both"}
 	case c.leadsTo(to, from) || c.leadsTo(from, from):
 		d.Notes[0] += "; in a loop, a call that a later turn defers runs before those of the turns before it"
-		d.Help = []string{"defer the function literal that gives " + named + " away once, before the loop: it then runs last"}
+		d.Help = []string{"defer " + once + " once, before the loop: it then runs last"}
 	default:
-		d.Help = []string{"write the `defer` statement of this call below the other one: it then runs before " + named + " is given away"}
+		d.Help = []string{"write the `defer` statement of this call below the other one: it then runs before " + gone}
 	}
 	c.diags = append(c.diags, d)
 }
@@ -446,6 +605,10 @@ func (c *checker) besideLate(x clash, l loan, name string, deferred bool) {
 		of, _, _ := c.name(l.place)
 		d.Help[0] = "name the fields of `" + of + "` that this work needs in a deferred function literal of its own, and write its `defer` statement below the one of the literal that gives " + named + " away: the last one deferred runs first"
 	}
+	if h, found := c.givenAt(at); found {
+		c.besideGiven(d, h, x, l, name, deferred, named)
+		return
+	}
 	for _, h := range c.handings(at) {
 		if h.takes && l.via == viaDefer && l.span.Start >= h.whole.Start && l.span.End <= h.whole.End {
 			// The call that the literal belongs to borrows the variable itself.
@@ -479,6 +642,63 @@ func (c *checker) besideLate(x clash, l loan, name string, deferred bool) {
 		if h.takes {
 			d.Related = append(d.Related, diag.Label{Span: h.use, Text: "a deferred function literal gives " + named + " away here, when the function returns"})
 			break
+		}
+	}
+	c.diags = append(c.diags, d)
+}
+
+// givenAt returns the `defer` statement whose call is given the variable of a holder, if there is one.
+func (c *checker) givenAt(holder int32) (handing, bool) {
+	for _, h := range c.handings(holder) {
+		if h.takes {
+			return h, h.given
+		}
+	}
+	return handing{}, false
+}
+
+// besideGiven is besideLate where the variable is what a deferred call is given. d has the place of the
+// borrow and nothing else that is said here.
+func (c *checker) besideGiven(d diag.Diagnostic, h handing, x clash, l loan, name string, deferred bool, named string) {
+	d.Message = named + " goes to a deferred call, and something else still borrows it then"
+	d.Related = []diag.Label{{Span: h.use, Text: h.away(named) + ", which takes it over when the function returns"}}
+	d.Notes = []string{"when the function returns, " + named + " goes to the deferred call that is given it, right before the deferred calls run, so nothing else has a borrow of it by then"}
+	literal := "name " + named + " itself in a deferred function literal that does this work, and write its `defer` statement below the one of the call that takes " + named + " over: the last one deferred runs first"
+	d.Help = []string{literal}
+	switch {
+	case l.via == viaDefer && covers(h.whole, l.span):
+		d.Message = named + " goes to a deferred call, and the same call borrows it"
+		d.Primary.Text = "the deferred call borrows " + named + " here, until it has run"
+		d.Related[0].Text = "and takes " + named + " over here"
+		d.Help = []string{}
+		c.besideArgument(&d, problem{span: l.span, place: l.place}, true, false, strings.Trim(named, "`"), "")
+	case l.via == viaDefer:
+		d.Message = named + " goes to a deferred call, and another deferred call borrows it"
+		d.Primary.Text = "another deferred call uses " + named + " here, until it has run"
+		for _, b := range c.f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || !covers(s.Span, l.span) || s.Span.Start < h.whole.Start || len(s.Args) != 1 || c.p.Funcs[s.Func].Recovers {
+					continue
+				}
+				if call, _ := c.callOf(s.Span); !strings.Contains(call, "\n") {
+					at := source.Span{Start: s.Span.End - len(call), End: s.Span.End}
+					d.Help = []string{}
+					d.Fixes = []diag.Fix{{Span: at, Replacement: "func() { " + call + " }()", Text: "defer a function literal that makes this call: it uses " + named + " when the function returns, before the other call takes it over"}}
+				}
+			}
+		}
+	case name != "":
+		d.Message = named + " goes to a deferred call, and `" + name + "` still borrows it then"
+		d.Primary.Text = "`" + name + "` borrows " + named + " here"
+		if l.via == viaClosure || l.via == viaMethod {
+			d.Primary.Text = "`" + name + "` uses " + named + " here"
+		}
+		if x.use.End > x.use.Start && x.use != l.span {
+			used := "and `" + name + "` is used here, after " + named + " has gone"
+			if deferred {
+				used = "and a deferred call uses `" + name + "`, when the function returns"
+			}
+			d.Related = append(d.Related, diag.Label{Span: x.use, Text: used})
 		}
 	}
 	c.diags = append(c.diags, d)

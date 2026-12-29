@@ -410,6 +410,9 @@ type Func struct {
 	// function, or a method of a type that is no interface. It is -1 where the call goes
 	// through a value, and what it calls is known only when the program runs.
 	DeferTo []int32
+	// Handed lists the variables of the function, and the parts of them, that its deferred calls are given
+	// to keep, as the value a method is called on or as an argument (see handedLate).
+	Handed []Handing
 	// Recovers is the first call of `recover` in the body, not counting what function
 	// literals in it call, or 0: such a function can stop a panic for a function that
 	// defers it. Recovery is the first `defer` statement of this function that names such a
@@ -580,6 +583,12 @@ type Call struct {
 	Builtin Builtin
 	Func    int32 // CallFunc, CallMethod and CallInterface: the index in Info.Funcs
 	Spread  bool  // the same kinds: the one argument is a call whose results are the arguments
+}
+
+// A Handing is a place that a deferred call is given to keep: the call, and the place as the program writes it.
+type Handing struct {
+	Call  int32
+	Place int32
 }
 
 // Global is one step of package initialization.

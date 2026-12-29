@@ -1,0 +1,45 @@
+wrapped wrapped
+  closed wrapped 2
+  freed wrapped
+maybe maybe
+  closed maybe 2
+  freed maybe
+  num abc
+both both
+  closed both 2
+  freed both
+  n 3
+  num ab
+order order
+  ate order 2 order
+  freed order
+  num abcd
+receiver receiver
+  closed receiver 2 4 receiver
+  freed receiver
+  num abcd
+iface
+  closed iface 1 4 s
+  freed iface
+  num f
+field h
+  closed n 1 1 h
+  freed n
+  closed c 1
+  freed c
+field h
+  look h
+  closed c 1
+  freed c
+  freed n
+either
+u
+  closed u 1
+  freed u
+either
+  two 2
+gone gone
+  ate gone 3 x
+  freed gone
+  left gone
+  freed gone

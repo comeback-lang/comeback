@@ -1,0 +1,30 @@
+work work
+  closed work 2
+  freed work
+  recovered false
+  closed work 2
+  freed work
+  recovered true
+recovers recovers
+  ended recovers false
+  freed recovers
+  ended recovers true
+  freed recovers
+argument argument
+  with argument 2
+  freed argument
+  recovered false
+  recovered true
+  freed argument
+second a b
+  fails b
+  freed b
+  closed a 2
+  freed a
+  recovered false
+second a b
+  fails b
+  freed b
+  closed a 2
+  freed a
+  recovered true

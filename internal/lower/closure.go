@@ -1210,8 +1210,8 @@ func (l *lowerer) deferStmt(node int32) {
 	// The interface values that the arguments of the call were shown as.
 	made := map[int32]shown{}
 	funcs := map[int32]lentFunc{}
-	around := l.deferring // this statement may stand among the arguments of another one
-	l.deferring = 0
+	around, wraps := l.deferring, l.wraps // this statement may stand among the arguments of another one
+	l.deferring, l.wraps = 0, []wrapsLater{}
 	if target := l.callOf(call); target.Kind == check.CallBuiltin {
 		c := l.tree.Node(call)
 		switch target.Builtin {
@@ -1277,6 +1277,9 @@ func (l *lowerer) deferStmt(node int32) {
 	showAs, takes := []int32{}, []types.Type{}
 	binds := []lentFunc{}
 	starts := []int{} // where what stands for each piece begins among the arguments
+	// A variable that the call takes over when it runs stays with the function until then: the call
+	// is handed its holder, and takes what the fields in rests lead to (see handed.go).
+	waits, rests, ways := []int{}, [][]mir.Proj{}, []wrapsLater{}
 	hand := func(v mir.Operand, pass mir.PassKind, whole bool, reads bool) {
 		switch {
 		case pass == mir.PassCopy && v.Reads() && !T.IsCopy(v.Type):
@@ -1303,6 +1306,42 @@ func (l *lowerer) deferStmt(node int32) {
 		onward = append(onward, pass)
 		takes = append(takes, v.Type)
 		starts = append(starts, len(args))
+		late, rest, same := -1, []mir.Proj{}, -1
+		way := wrapsLater{from: v}
+		for _, w := range l.wraps {
+			if v.Reads() && !v.Place.Global && v.Place.Root == w.local {
+				way = w
+			}
+		}
+		if pass == mir.PassMove {
+			at, skip := l.waitsFor(call, way.from)
+			late = at
+			for i, step := range way.from.Place.Proj {
+				if late >= 0 && i >= skip {
+					rest = append(rest, step)
+				}
+			}
+		}
+		ways = append(ways, way)
+		for k, other := range waits {
+			if late >= 0 && other == late {
+				same = k
+			}
+		}
+		waits, rests = append(waits, late), append(rests, rest)
+		if same >= 0 {
+			// Two parts of a variable that goes to the call whole.
+			starts[i] = starts[same]
+			showAs, binds = append(showAs, 0), append(binds, lentFunc{fn: -1})
+			continue
+		}
+		if late >= 0 {
+			held := l.handsHolder(late, way.from.Span)
+			args, passes = append(args, held.Value), append(passes, held.Pass)
+			params = append(params, paramFor("", held.Value.Type, held.Pass))
+			showAs, binds = append(showAs, 0), append(binds, lentFunc{fn: -1})
+			continue
+		}
 		first, bind := int32(0), lentFunc{fn: -1}
 		if v.Kind == mir.OperandCopy && !v.Place.Global && len(v.Place.Proj) == 0 {
 			if s, ok := made[v.Place.Root]; ok && !s.write && pass == mir.PassLend {
@@ -1336,8 +1375,28 @@ func (l *lowerer) deferStmt(node int32) {
 	name := l.f.Name + ".defer" + strconv.Itoa(l.defers)
 	fn := l.thunk(name, span, params, []types.Type{}, 0, types.Invalid, func(ps []int32, rs []int32) {
 		l.f.Recovers = hands
+		// The call has what it takes over before anything else happens.
+		taken, owns := map[int]mir.Arg{}, map[int]int32{}
+		for i, late := range waits {
+			if late < 0 {
+				continue
+			}
+			if _, is := owns[late]; !is {
+				owns[late] = l.takenFirst(ps[starts[i]], span)
+			}
+			v := partOf(owns[late], rests[i], ways[i].from.Type)
+			if ways[i].first != 0 {
+				v = l.wrap(v, ways[i].first, span)
+			} else if held.term.Kind == mir.TermCallMethod && i == 0 && len(rests[i]) > 0 {
+				v = l.fix(v, span) // the call frees the box where it finds the value: in a local as a whole
+			}
+			taken[i] = mir.Arg{Value: l.give(v), Pass: mir.PassMove}
+		}
 		// piece returns what the call that was held back takes as piece i.
 		piece := func(i int) mir.Arg {
+			if arg, is := taken[i]; is {
+				return arg
+			}
 			p, o := int32(0), mir.Operand{}
 			if starts[i] < len(ps) { // a literal may hold nothing
 				p = ps[starts[i]]
@@ -1393,7 +1452,12 @@ func (l *lowerer) deferStmt(node int32) {
 			l.dead()
 		case held.union != types.Invalid:
 			// A method that the union lists as `sink` was given the value to keep.
-			l.dispatch(ps[0], held.union, held.name, held.pkg, onward[0] == mir.PassMove, func() []mir.Arg { return rest(1) }, dests, span)
+			on := ps[0]
+			if arg, is := taken[0]; is {
+				on = l.temp(arg.Value.Type, span)
+				l.use(mir.LocalPlace(on), arg.Value, span)
+			}
+			l.dispatch(on, held.union, held.name, held.pkg, onward[0] == mir.PassMove, func() []mir.Arg { return rest(1) }, dests, span)
 		case held.term.Kind == mir.TermCallValue:
 			l.invoke(mir.Term{Kind: mir.TermCallValue, A: piece(0).Value, Args: rest(1), Dests: dests, Span: span})
 		default:
@@ -1404,8 +1468,18 @@ func (l *lowerer) deferStmt(node int32) {
 	if !ok {
 		broken("a `defer` statement the checker did not record")
 	}
+	for i, arg := range args {
+		if passes[i] == mir.PassMove {
+			l.goes(call, arg, false)
+		}
+	}
+	for i, late := range waits {
+		if late >= 0 {
+			l.goes(call, ways[i].from, true)
+		}
+	}
 	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
-	l.deferring = around
+	l.deferring, l.wraps = around, wraps
 }
 
 // onlyReads reports whether piece i of a call that is held back goes to a parameter

@@ -1,0 +1,216 @@
+package main
+
+// The usual form of Go: the call that ends a value is deferred right where the value is made, and
+// the value is used afterwards. The deferred call takes the variable over when it runs, so the
+// function has it until then, changes it, and may use it in other deferred calls that run before.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("  closed", f.name, len(f.rows)) }
+
+func (f sink File) End() string { println("  ended", f.name); return f.name }
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f inout File) add(n int) { f.rows = append(f.rows, n) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func eat(f sink File, s string, n int) { println("  ate", f.name, s, n) }
+
+func both(a sink File, b sink File) { println("  both", a.name, b.name) }
+
+type Pair struct {
+	a File
+	b File
+}
+
+func all(p Pair) { println("  all", p.a.name, p.b.name) }
+
+type Outer struct {
+	File
+	n int
+}
+
+type Closer interface {
+	sink Close()
+}
+
+func usual() {
+	f := open("usual")
+	defer f.Close()
+	f.add(2)
+	println("usual", f.name, len(f.rows))
+}
+
+func parameter(f sink File, early bool) {
+	defer eat(f, f.name, len(f.rows))
+	if early { println("early"); return }
+	f.name = "changed"
+	f.add(2)
+	println("parameter", f.name)
+}
+
+func field(p sink Pair) {
+	defer p.a.Close()
+	p.a.add(1)
+	println("field", p.b.name, p.a.name)
+	p.b.Close()
+}
+
+func embedded(o sink Outer) {
+	defer o.File.Close()
+	o.add(2)
+	println("embedded", o.name, o.n)
+}
+
+func listed(c sink Closer) {
+	defer c.Close()
+	look(c)
+}
+
+func look(c Closer) { println("listed") }
+
+func before(f sink File) {
+	defer f.Close()
+	defer func() { println("  reads", f.name, len(f.rows)) }()
+	defer func() { f.add(5) }()
+	println("before", f.name)
+}
+
+func notUsed(f sink File) {
+	defer f.Close()
+	f = File{name: "another"}
+	println("not used", f.name)
+}
+
+func onOneWay(n int) {
+	f := open("one way")
+	if n > 0 {
+		defer f.Close()
+		println("leaves")
+		return
+	}
+	println("stays", f.name)
+}
+
+func keep[T Closer](v sink T, show func(T)) {
+	defer v.Close()
+	show(v)
+}
+
+func give[T any](v sink T, show func(T), end func(_ sink T)) {
+	defer end(v)
+	show(v)
+}
+
+func parts(p sink Pair) {
+	defer both(p.a, p.b)
+	p.a.add(1)
+	println("parts", p.b.name)
+}
+
+func partsOfWhole(p sink Pair) {
+	defer both(p.a, p.b)
+	defer func() { println("  names", p.a.name); all(p) }()
+	println("whole", p.b.name)
+}
+
+func partLeft(p sink Pair) {
+	defer eat(p.a, p.a.name, len(p.a.rows))
+	defer func() { all(p) }()
+	p.a.add(1)
+	println("left", p.b.name)
+}
+
+func turns(names []string) {
+	for i := range names {
+		f := open(names[i])
+		f.add(i)
+		if i == 1 {
+			defer f.Close()
+			println("turns", f.name)
+			f.add(i)
+			return
+		}
+		println("turn", f.name)
+	}
+}
+
+func inLiteral() {
+	f := open("literal")
+	run(func() {
+		defer f.Close()
+		f.add(2)
+		println("in literal", f.name)
+	})
+}
+
+func run(f once func()) { f() }
+
+func once(g sink once func()) {
+	defer run(g)
+	println("once")
+}
+
+func branches(n int) {
+	f := open("branches")
+	if n == 0 {
+		defer f.Close()
+	} else {
+		defer eat(f, "x", n)
+	}
+	println("branches", f.name)
+}
+
+func result(n int) string {
+	f := open("result")
+	defer f.End()
+	if n > 0 { return f.name }
+	return "none"
+}
+
+func slices(xs sink []int) {
+	defer total(xs)
+	xs[0] = 9
+	println("slices", len(xs))
+}
+
+func total(xs sink []int) { println("  total", xs[0], len(xs)) }
+
+func value(end sink func(_ sink File)) {
+	f := open("value")
+	defer end(f)
+	println("value", f.name)
+}
+
+func main() {
+	usual()
+	parameter(open("parameter"), true)
+	parameter(open("parameter"), false)
+	field(Pair{a: open("a"), b: open("b")})
+	embedded(Outer{File: open("o"), n: 5})
+	listed(open("listed"))
+	before(open("before"))
+	notUsed(open("first"))
+	onOneWay(0)
+	onOneWay(1)
+	keep(open("keep"), func(f File) { println("keep", f.name) })
+	give(open("give"), func(f File) { println("give", f.name) }, func(f sink File) { f.Close() })
+	parts(Pair{a: open("a"), b: open("b")})
+	partsOfWhole(Pair{a: open("a"), b: open("b")})
+	partLeft(Pair{a: open("a"), b: open("b")})
+	turns([]string{"x", "y", "z"})
+	inLiteral()
+	name := "literal"
+	once(func() { println("  ran", name) })
+	branches(0)
+	branches(1)
+	println(result(0))
+	println(result(1))
+	slices([]int{1, 2, 3})
+	value(func(f sink File) { f.Close() })
+}

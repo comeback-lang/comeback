@@ -64,7 +64,7 @@ error[E0703]: `p` goes to a deferred function literal after a part of it, `p.b`,
    |                             ~ another deferred function literal names all of `p`
    |
 note: a `Buf` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
-note: a variable that a deferred function literal gives away goes to every one that names it. A field goes by itself where they all name fields of the variable, and none the variable
+note: a variable that a deferred call takes over goes to every deferred function literal that names it. A field goes by itself where they all name fields of the variable, and none the variable
 help: name the fields of `p` in the other function literal as well, in place of `p`
 
 error[E0811]: a part of `e.d` is moved while a deferred call still needs all of it
@@ -124,7 +124,7 @@ error[E0811]: a part of `q` is moved while a deferred call still needs all of it
     | ~ the deferred call runs here
     |
 note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
-help: give all of `q` away in one place: here, or in the deferred function literal
+help: give all of `q` away in one place: here, or in the deferred call
 
 error[E0811]: a part of `r` is moved while a deferred call still needs all of it
   at fail/deferred_literal_takes_over_and_a_part_moves.cb:127:2
@@ -140,7 +140,7 @@ error[E0811]: a part of `r` is moved while a deferred call still needs all of it
     |
 note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
 help: give a copy away here: `clone(*r)`
-help: or give all of `r` away in one place: here, or in the deferred function literal
+help: or give all of `r` away in one place: here, or in the deferred call
 
 error[E0811]: a part of `h` is moved while a deferred call still needs all of it
   at fail/deferred_literal_takes_over_and_a_part_moves.cb:133:2
@@ -153,7 +153,7 @@ error[E0811]: a part of `h` is moved while a deferred call still needs all of it
     | ~ the deferred call runs here
     |
 note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
-help: give all of `h` away in one place: here, or in the deferred function literal
+help: give all of `h` away in one place: here, or in the deferred call
 
 error[E0811]: a part of `k.p` is moved, and all of `k.p` goes to a deferred function literal
   at fail/deferred_literal_takes_over_and_a_part_moves.cb:149:6
@@ -169,7 +169,7 @@ error[E0811]: a part of `k.p` is moved, and all of `k.p` goes to a deferred func
     | ~ the deferred call runs here
     |
 note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
-note: a variable that a deferred function literal gives away goes to every one that names it. A field goes by itself where they all name fields of the variable, and none the variable
+note: a variable that a deferred call takes over goes to every deferred function literal that names it. A field goes by itself where they all name fields of the variable, and none the variable
 help: name the fields of `k.p` in the other function literal as well, in place of `k.p`
 
 error[E0703]: `t.Outer.Pair` goes to a deferred function literal after a part of it, `t.Outer.Pair.b`, was moved
@@ -184,7 +184,7 @@ error[E0703]: `t.Outer.Pair` goes to a deferred function literal after a part of
     |                             ~~~~~~ another deferred function literal names all of `t.Outer.Pair`
     |
 note: a `Buf` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
-note: a variable that a deferred function literal gives away goes to every one that names it. A field goes by itself where they all name fields of the variable, and none the variable
+note: a variable that a deferred call takes over goes to every deferred function literal that names it. A field goes by itself where they all name fields of the variable, and none the variable
 help: name the fields of `t.Outer.Pair` in the other function literal as well, in place of `t.Outer.Pair`
 
 cb: found 13 errors; run `cb explain E0811` to read more about the first

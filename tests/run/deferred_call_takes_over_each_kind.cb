@@ -1,0 +1,136 @@
+package main
+
+// What a deferred call takes over when it runs: function values, views, pointers and what they point
+// at, maps, slices that are spread, and shared values.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("closed", f.name) }
+
+func (f inout File) cleanup() { println("freed", f.name) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func eat(g sink func() int) { println("  ate", g()) }
+
+func eatOnce(g sink once func()) { println("  once"); g() }
+
+func borrowing() {
+	n := []int{1, 2, 3}
+	g := func() int { return len(n) }
+	defer eat(g)
+	println("borrowing", g())
+}
+
+func owning() {
+	f := open("owning")
+	g := func() { f.Close() }
+	defer eatOnce(g)
+	println("owning")
+}
+
+func handed(g sink func() int) {
+	defer eat(g)
+	println("handed", g())
+}
+
+type Job struct {
+	f func() int
+	name string
+}
+
+func job(j sink Job) {
+	defer eat(j.f)
+	println("job", j.name, j.f())
+}
+
+type Win view struct {
+	rows []int
+	own sink File
+}
+
+func endWin(w sink Win) { println("  win", len(w.rows), w.own.name) }
+
+func win() {
+	xs := []int{1, 2, 3}
+	w := Win{rows: xs[:2], own: open("own")}
+	defer endWin(w)
+	println("win", w.own.name, len(w.rows))
+}
+
+func pointer() {
+	p := new(open("pointer"))
+	defer eatPointer(p)
+	p.rows = append(p.rows, 2)
+	println("pointer", p.name)
+}
+
+func eatPointer(p sink *File) { println("  at", p.name, len(p.rows)) }
+
+func deref() {
+	p := new(open("deref"))
+	defer (*p).Close()
+	println("deref", p.name)
+}
+
+func auto() {
+	p := new(open("auto"))
+	defer p.Close()
+	p.rows = append(p.rows, 2)
+	println("auto", p.name)
+}
+
+type Boxed struct { p *File }
+
+func boxed(b sink Boxed) {
+	defer b.p.Close()
+	defer func() { println("  names", b.p.name) }()
+	println("boxed", b.p.name)
+}
+
+func strs(m sink map[string]int) {
+	defer eatMap(m)
+	m["b"] = 2
+	println("map", len(m))
+}
+
+func eatMap(m sink map[string]int) { println("  map", len(m)) }
+
+func many(fs sink []File) {
+	defer eatAll(fs...)
+	println("many", len(fs))
+}
+
+func manyOf(a sink File, b sink File) {
+	defer eatAll(a, b)
+	println("many")
+}
+
+func eatAll(fs ...File) { println("  all", len(fs)) }
+
+func counted() {
+	s := shared(open("shared"))
+	defer eatShared(s)
+	println("shared", s.name)
+}
+
+func eatShared(s sink shared File) { println("  shared", s.name) }
+
+func main() {
+	borrowing()
+	owning()
+	handed(func() int { return 7 })
+	job(Job{f: func() int { return 8 }, name: "j"})
+	win()
+	pointer()
+	deref()
+	auto()
+	boxed(Boxed{p: new(open("box"))})
+	strs(map[string]int{"a": 1})
+	many([]File{open("x")})
+	manyOf(open("x"), open("y"))
+	counted()
+}

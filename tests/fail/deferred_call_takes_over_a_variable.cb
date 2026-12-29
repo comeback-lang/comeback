@@ -1,0 +1,201 @@
+package main
+
+// A deferred call that is given a variable takes it over when it runs. Until then the function
+// has the variable, and does not give it away, nor give it another value: in Go the call has the
+// value that the variable holds at the `defer` statement.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("closed", f.name) }
+
+func (f inout File) add(n int) { f.rows = append(f.rows, n) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func end(f sink File) { println("ended", f.name) }
+
+func show(f File) { println("show", f.name) }
+
+func put(n int, f File) { println("put", n, f.name) }
+
+func with(f sink File, rows []int) { println("with", f.name, len(rows)) }
+
+type Closer interface {
+	sink Close()
+}
+
+func endAny(c sink Closer) { c.Close() }
+
+func assigned(n int) {
+	f := open("assigned")
+	defer f.Close()
+	f.add(n)
+	if n > 0 {
+		f = open("another")
+	}
+}
+
+func swapped() {
+	f, g := open("f"), open("g")
+	defer endAny(f)
+	f.add(1)
+	swap(&f, &g)
+	println(g.name)
+}
+
+func replaced() {
+	f := open("f")
+	defer end(f)
+	println(f.name)
+	g := replace(&f, open("g"))
+	println(g.name)
+}
+
+func taken(f sink File?) {
+	defer maybe(f)
+	println(f == none)
+	if g := take(&f) { println(g.name) }
+}
+
+func maybe(f sink File?) { println(f == none) }
+
+func everyTurn(n int) {
+	f := open("first")
+	for i := range n {
+		f = open("turn")
+		defer f.Close()
+		println(i, f.name)
+	}
+}
+
+func inLiteral() {
+	f := open("literal")
+	run(func() {
+		defer f.Close()
+		println(f.name)
+		f = open("again")
+	})
+}
+
+func run(f once func()) { f() }
+
+func givenAway() {
+	f := open("away")
+	defer f.Close()
+	println(f.name)
+	end(f)
+}
+
+func returned(n int) File? {
+	f := open("returned")
+	defer f.Close()
+	if n > 2 { return f }
+	return none
+}
+
+func both() {
+	f := open("both")
+	defer f.Close()
+	defer end(f)
+	println(f.name)
+}
+
+func turns(n int) {
+	f := open("turns")
+	for range n {
+		defer f.Close()
+	}
+	println(f.name)
+}
+
+func before() {
+	f := open("before")
+	defer func() { println(f.name) }()
+	defer f.Close()
+	println(f.name)
+}
+
+func beforeInTurns(n int) {
+	f := open("before")
+	for i := range n {
+		defer func() { println(f.name) }()
+		if i == 2 { defer f.Close() }
+	}
+}
+
+func lentLater() {
+	f := open("lent")
+	defer f.Close()
+	defer show(f)
+}
+
+func lentWithMore(n int) {
+	f := open("lent")
+	defer f.Close()
+	defer put(n, f)
+}
+
+func argument() {
+	f := open("argument")
+	defer with(f, f.rows)
+	println(f.name)
+}
+
+func window() {
+	f := open("window")
+	r := f.rows[:]
+	defer f.Close()
+	defer func() { println(len(r)) }()
+	println(f.name)
+}
+
+type Pair struct {
+	a File
+	b File
+}
+
+func all(p Pair) { println(p.a.name) }
+
+func rest(p sink Pair) {
+	defer p.a.Close()
+	defer func() { all(p) }()
+	p.b.Close()
+}
+
+func parts(p sink Pair) {
+	defer p.a.Close()
+	defer p.b.Close()
+	defer func() { all(p) }()
+}
+
+func once(g sink once func()) {
+	defer runs(g)
+	g()
+}
+
+func runs(f sink once func()) { f() }
+
+func main() {
+	assigned(1)
+	swapped()
+	replaced()
+	taken(open("taken"))
+	everyTurn(2)
+	inLiteral()
+	givenAway()
+	returned(1)
+	both()
+	turns(2)
+	before()
+	beforeInTurns(3)
+	lentLater()
+	lentWithMore(1)
+	argument()
+	window()
+	rest(Pair{a: open("a"), b: open("b")})
+	parts(Pair{a: open("a"), b: open("b")})
+	once(func() { println("once") })
+}

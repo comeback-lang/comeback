@@ -126,6 +126,22 @@ type lowerer struct {
 	atOnce    map[int64]bool
 	ending    []int64
 	untouched types.Table
+	// waits has the places that a deferred call which is given them takes over when it runs, since
+	// something needs them after the statement: by the function and the place. leaves has those that go
+	// to the call at the statement, though the text of the program says otherwise. needed and unneeded
+	// have those that were found to be so in this run, and leavings what the deferred calls of the function
+	// being lowered are given. named and last have, for each variable of a function, where the program
+	// names it, and the last place where it is given another value (see handed.go).
+	waits    map[int64]bool
+	leaves   map[int64]bool
+	needed   []int64
+	unneeded []int64
+	leavings []leaving
+	// wraps has the values that the deferred call being lowered takes over as values of another type:
+	// they are converted when the call runs (see handed.go).
+	wraps []wrapsLater
+	named map[int32][]int
+	last  map[int32]int
 	// received has, for each place that the literal being lowered captured, the variable
 	// that the place is in where the literal took it over, and -1 for every other. single has,
 	// for each variable with a `once func` that it does not own, the temporary that stands for
@@ -207,17 +223,24 @@ type shown struct {
 // are given no values in it.
 //
 // Where a deferred literal takes over a variable whose block ends before the function
-// does, the program is lowered again, with what the first time has shown (see late.go).
+// does, the program is lowered again, with what the first time has shown (see late.go). It is the
+// same where the function needs a variable that a deferred call was given (see handed.go).
 func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
-	atOnce := map[int64]bool{}
+	atOnce, waits, leaves := map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
 	for {
-		l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}, atOnce: atOnce}
+		l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}, atOnce: atOnce, waits: waits, leaves: leaves}
 		prog := l.program()
-		if len(l.ending) == 0 {
+		if len(l.ending) == 0 && len(l.needed) == 0 && len(l.unneeded) == 0 {
 			return prog
 		}
 		for _, key := range l.ending {
 			atOnce[key] = true
+		}
+		for _, key := range l.needed {
+			waits[key] = true
+		}
+		for _, key := range l.unneeded {
+			leaves[key] = true
 		}
 		info.Types = l.untouched
 	}
@@ -456,12 +479,14 @@ func (l *lowerer) program() mir.Program {
 	}
 	// Which variables a deferred literal takes over, and which results it is handed through a
 	// holder, is found first: it says what the literal takes.
+	given := false
 	for fi, cf := range info.Funcs {
 		if info.Compiled(int32(fi)) && info.Bodied(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
 			l.takenOver(int32(fi))
+			given = given || len(cf.Handed) > 0
 		}
 	}
-	if len(l.late) > 0 {
+	if len(l.late) > 0 || given {
 		l.untouched = l.info.Types.Clone()
 	}
 	for fi, cf := range info.Funcs {
@@ -891,6 +916,7 @@ func (l *lowerer) body(fi int32) {
 	l.runDefers(end, true)
 	l.close(end)
 	l.finish(len(l.f.Results) == 0, end)
+	l.neededLater()
 	l.unwinds()
 	l.prog.Funcs[l.funcAt[fi]] = l.f
 }

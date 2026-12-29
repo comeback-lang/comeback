@@ -1,0 +1,136 @@
+package main
+
+// A deferred call takes a variable over when it runs also where the value becomes another one on its
+// way: an interface value, an optional, both. The other arguments are worked out at the `defer`
+// statement, also those that stand behind the variable.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("  closed", f.name, len(f.rows)) }
+
+func (f sink File) CloseWith(n int, s string) { println("  closed", f.name, len(f.rows), n, s) }
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f inout File) add(n int) { f.rows = append(f.rows, n) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+type Closer interface {
+	sink Close()
+}
+
+type Named interface {
+	sink CloseWith(n int, s string)
+}
+
+type Two struct{ s string }
+
+func (t sink Two) Close() { println("  two", t.s) }
+
+type Either interface {
+	File | Two
+	sink Close()
+}
+
+type Holder struct {
+	c Closer
+	n Named
+	name string
+}
+
+func num(s string) int { println("  num", s); return len(s) }
+
+func end(c sink Closer) { c.Close() }
+
+func endAny(f sink File?) { if g := f { g.Close() } }
+
+func endMaybe(c sink Closer?, n int) { if g := c { g.Close() }; println("  n", n) }
+
+func eat(f sink File, n int, s string) { println("  ate", f.name, n, s) }
+
+func wrapped() {
+	f := open("wrapped")
+	defer end(f)
+	f.add(1)
+	println("wrapped", f.name)
+}
+
+func maybe() {
+	f := open("maybe")
+	defer endAny(f)
+	f.add(1)
+	println("maybe", f.name)
+}
+
+func both(n int) {
+	f := open("both")
+	defer endMaybe(f, num("abc"))
+	f.add(n)
+	println("both", f.name)
+}
+
+func order() {
+	f := open("order")
+	defer eat(f, num("ab"), f.name)
+	f.add(1)
+	println("order", f.name)
+}
+
+func receiver() {
+	f := open("receiver")
+	defer f.CloseWith(num("abcd"), f.name)
+	f.add(1)
+	println("receiver", f.name)
+}
+
+func iface(n sink Named) {
+	defer n.CloseWith(num("abcd"), "s")
+	println("iface")
+}
+
+func field(h sink Holder) {
+	defer h.c.Close()
+	defer h.n.CloseWith(num("f"), h.name)
+	println("field", h.name)
+}
+
+func fieldWhole(h sink Holder) {
+	defer h.c.Close()
+	defer func() { look(h) }()
+	println("field", h.name)
+}
+
+func look(h Holder) { println("  look", h.name) }
+
+func either(e sink Either) {
+	defer e.Close()
+	println("either")
+	if f := &e.(File) { println(f.name) }
+}
+
+func gone(early bool) {
+	f := open("gone")
+	defer eat(f, fail(early) or { println("  left", f.name); return }, "x")
+	println("gone", f.name)
+}
+
+func fail(b bool) int ! string { if b { return "bad" }; return 3 }
+
+func main() {
+	wrapped()
+	maybe()
+	both(1)
+	order()
+	receiver()
+	iface(open("iface"))
+	field(Holder{c: open("c"), n: open("n"), name: "h"})
+	fieldWhole(Holder{c: open("c"), n: open("n"), name: "h"})
+	either(open("u"))
+	either(Two{s: "2"})
+	gone(false)
+	gone(true)
+}

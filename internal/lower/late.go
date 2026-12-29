@@ -6,7 +6,8 @@ import (
 	"github.com/comeback-lang/comeback/internal/syntax"
 )
 
-// This file lowers what a deferred function literal takes over.
+// This file lowers what a deferred call takes over when it runs: a function literal, and a call that is given a
+// variable to keep, as `defer f.Close()` is (see handed.go). What is said here of a literal holds for both.
 //
 // A literal that a `defer` statement calls runs once, when the function returns, so its body
 // may give away a variable of the function. The variable stays with the function until then.
@@ -64,6 +65,8 @@ func (l *lowerer) takenOver(fi int32) {
 			}
 		}
 	}
+	calls := l.waiting(fi, cf)
+	all = append(all, calls...)
 	if len(all) == 0 {
 		return
 	}
@@ -71,6 +74,11 @@ func (l *lowerer) takenOver(fi int32) {
 	// both of them, whole.
 	found := []takenLate{}
 	for _, taken := range all {
+		for _, other := range calls {
+			if other.obj == taken.obj && startsWith(taken.fields, other.fields) {
+				taken.fields = other.fields
+			}
+		}
 		for _, lit := range lits {
 			for _, c := range l.lits[lit] {
 				if c.obj == taken.obj && startsWith(taken.fields, c.fields) {
@@ -210,13 +218,17 @@ func (l *lowerer) placeOf(taken takenLate) mir.Place {
 // handsOver returns what a deferred literal is given for a place that is taken over: the
 // holder. The place itself is looked at here, since it has to have a value from here on.
 func (l *lowerer) handsOver(c capture) mir.Arg {
-	i := int(c.late) - 1
+	return l.handsHolder(int(c.late)-1, l.span(c.node))
+}
+
+// handsHolder is handsOver for the place of a number, which the program names at a span.
+func (l *lowerer) handsHolder(i int, at source.Span) mir.Arg {
 	if l.taking[i] < 0 {
 		broken("a deferred function literal takes over a variable that is not there")
 	}
-	at := l.span(c.node)
-	l.stand(l.placeOf(l.late[l.fn][i]), l.info.Types.Elem(c.typ), false, at)
-	v := mir.Copy(mir.LocalPlace(l.taking[i]), c.typ)
+	t := l.f.Locals[l.taking[i]].Type
+	l.stand(l.placeOf(l.late[l.fn][i]), l.info.Types.Elem(t), false, at)
+	v := mir.Copy(mir.LocalPlace(l.taking[i]), t)
 	v.Span = at
 	return mir.Arg{Value: v, Pass: mir.PassInout}
 }

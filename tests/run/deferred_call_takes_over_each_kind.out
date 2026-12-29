@@ -1,0 +1,38 @@
+borrowing 3
+  ate 3
+owning
+  once
+closed owning
+freed owning
+handed 7
+  ate 7
+job j 8
+  ate 8
+win own 2
+  win 2 own
+freed own
+pointer pointer
+  at pointer 2
+freed pointer
+deref deref
+closed deref
+freed deref
+auto auto
+closed auto
+freed auto
+boxed box
+  names box
+closed box
+freed box
+map 2
+  map 2
+many 1
+  all 1
+freed x
+many
+  all 2
+freed x
+freed y
+shared shared
+  shared shared
+freed shared

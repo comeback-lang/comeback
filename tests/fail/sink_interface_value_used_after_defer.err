@@ -1,15 +1,13 @@
 error[E0703]: `a` is used after it was moved
-  at fail/sink_interface_value_used_after_defer.cb:18:10
+  at fail/sink_interface_value_used_after_defer.cb:19:11
    |
-17 |     defer a.Close()
-   |           ~ `a` is given to the deferred call here, which holds it until the function returns
-18 |     println(a.Name())
-   |             ^ `a` holds no value here
+18 |         defer a.Close()
+   |               ~ `a` is given to the deferred call here, which holds it until the function returns
+19 |         println(a.Name())
+   |                 ^ `a` holds no value here
    |
 note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `a` over when the function returns, and `a` can be used until then
-   |
-17 |     defer func() { a.Close() }()
-   |           ++++++++           +++
+help: write the `defer` statement after the last use of `a`: the deferred call takes `a` over where the statement stands
+help: or put what one turn of the loop does into a function of its own: `a` can be used there until that function returns
 
 cb: found 1 error; run `cb explain E0703` to read more about it

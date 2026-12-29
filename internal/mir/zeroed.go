@@ -291,6 +291,44 @@ func (t Term) successors() []int32 {
 	return next
 }
 
+// Successors is successors, for the passes that follow a function before the verifier does.
+func Successors(t Term) []int32 { return t.successors() }
+
+// ReadBy returns the places that a statement reads, lends, or changes where they are. What it only writes is Dest.
+func ReadBy(s Stmt) []Place {
+	places := []Place{}
+	if s.usesBase() {
+		places = append(places, s.Base)
+	}
+	for _, o := range []Operand{s.A, s.B} {
+		if o.Reads() {
+			places = append(places, o.Place)
+		}
+	}
+	for _, o := range s.Args {
+		if o.Reads() {
+			places = append(places, o.Place)
+		}
+	}
+	return places
+}
+
+// ReadByTerm is ReadBy for a terminator, which writes Dests.
+func ReadByTerm(t Term) []Place {
+	places := []Place{}
+	for _, o := range []Operand{t.A, t.X, t.Y} {
+		if o.Reads() {
+			places = append(places, o.Place)
+		}
+	}
+	for _, arg := range t.Args {
+		if arg.Value.Reads() {
+			places = append(places, arg.Value.Place)
+		}
+	}
+	return places
+}
+
 // usesBase reports whether a statement reads, lends or changes its place Base.
 func (s Stmt) usesBase() bool {
 	switch s.Kind {

@@ -1,0 +1,2 @@
+panic: work
+  at deferred_call_takes_over_in_panics.cb:34:13, in main.work

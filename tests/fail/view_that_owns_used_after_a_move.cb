@@ -28,9 +28,11 @@ func twice() {
 
 func deferred() {
 	b := []byte("deferred")
-	w := parse(b)
-	defer done(w)
-	println(len(w.Path))
+	for range 2 {
+		w := parse(b)
+		defer done(w)
+		println(len(w.Path))
+	}
 }
 
 func rest(b []byte) int {

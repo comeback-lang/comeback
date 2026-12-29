@@ -1,0 +1,81 @@
+usual usual 2
+  closed usual 2
+  freed usual
+early
+  ate parameter parameter 1
+  freed parameter
+parameter changed
+  ate changed parameter 1
+  freed changed
+field b a
+  closed b 1
+  freed b
+  closed a 2
+  freed a
+embedded o 5
+  closed o 2
+  freed o
+listed
+  closed listed 1
+  freed listed
+before before
+  reads before 2
+  closed before 2
+  freed before
+not used another
+  closed first 1
+  freed first
+  freed another
+stays one way
+  freed one way
+leaves
+  closed one way 1
+  freed one way
+keep keep
+  closed keep 1
+  freed keep
+give give
+  closed give 1
+  freed give
+parts b
+  both a b
+  freed b
+  freed a
+whole b
+  names a
+  all a b
+  both a b
+  freed b
+  freed a
+left b
+  all a b
+  ate a a 1
+  freed a
+  freed b
+turn x
+  freed x
+turns y
+  closed y 3
+  freed y
+in literal literal
+  closed literal 2
+  freed literal
+once
+  ran literal
+branches branches
+  closed branches 1
+  freed branches
+branches branches
+  ate branches x 1
+  freed branches
+  ended result
+  freed result
+none
+  ended result
+  freed result
+result
+slices 3
+  total 9 3
+value value
+  closed value 1
+  freed value

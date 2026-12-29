@@ -217,6 +217,7 @@ func (c *checker) gave(x operand) {
 	if of := c.sending; of.value != 0 && of.in == c.fn && of.lost.node == 0 && c.strip(x.node) != of.value && c.writtenIn(x.node, of.value) {
 		c.sending.lost = x // for the value of a send in a case: see takenOut
 	}
+	c.handedLate(x)
 	if !c.captured(x.root) {
 		return
 	}

@@ -159,7 +159,7 @@ func (l *lowerer) call(node int32) []mir.Operand {
 			recv.value = mir.Copy(p, recv.typ)
 			recv.value.Span = recv.span
 			if l.rest(n.B) {
-				recv.value = l.fix(recv.value, span)
+				recv.value = l.fixFor(node, recv.value, span)
 			}
 		}
 		list = append(list, recv)
@@ -1093,8 +1093,9 @@ func (l *lowerer) callConsuming(node int32, sel types.Selection, receiver path, 
 			// The call frees the box where it finds the value, so the value it is
 			// given is a local as a whole: a field, or what a pointer owns, leaves
 			// its place first.
-			v = l.fix(v, span)
-			l.f.Locals[v.Place.Root].Given = sel.Asked.Name
+			if v = l.fixFor(node, v, span); l.isTemp(v) {
+				l.f.Locals[v.Place.Root].Given = sel.Asked.Name
+			}
 		}
 		list := []pending{{pass: mir.PassMove, typ: xt, value: v}}
 		for _, p := range l.arguments(node, callee) {
@@ -1160,6 +1161,9 @@ func (l *lowerer) after(list int32, i int) bool {
 // fixed when a later argument could change it.
 func (l *lowerer) argument(list int32, i int, want types.Type) mir.Operand {
 	node := l.tree.ListAt(list, i)
+	if l.deferring != 0 && l.tree.Node(l.deferring).B == list {
+		return l.givenLater(node, want, l.after(list, i))
+	}
 	v := l.value(node, want)
 	if l.after(list, i) {
 		return l.fix(v, l.span(node))

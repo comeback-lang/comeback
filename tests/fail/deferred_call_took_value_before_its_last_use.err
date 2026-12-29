@@ -1,193 +1,71 @@
-error[E0703]: `f.rows` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:40:22
-   |
-39 |     defer f.Close()
-   |           ~ `f` is given to the deferred call here, which holds it until the function returns
-40 |     println(f.name, len(f.rows))
-   |                         ^^^^^^ `f` holds no value here
-   |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `f` over when the function returns, and `f` can be used until then
-   |
-39 |     defer func() { f.Close() }()
-   |           ++++++++           +++
-
 error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:46:10
+  at fail/deferred_call_took_value_before_its_last_use.cb:28:11
    |
-44 |     defer end(f)
+27 |         defer f.Close()
    |               ~ `f` is given to the deferred call here, which holds it until the function returns
-45 |     if early { return }
-46 |     println(f.name)
-   |             ^^^^^^ `f` holds no value here
-   |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `f` over when the function returns, and `f` can be used until then
-   |
-44 |     defer func() { end(f) }()
-   |           ++++++++        +++
-
-error[E0703]: `p.a.name` is used after `p.a` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:52:10
-   |
-50 |     defer p.a.Close()
-   |           ~~~ `p.a` is given to the deferred call here, which holds it until the function returns
-51 |     println(p.b.name)
-52 |     println(p.a.name)
-   |             ^^^^^^^^ `p.a` holds no value here
-   |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `p.a` over when the function returns, and `p.a` can be used until then
-   |
-50 |     defer func() { p.a.Close() }()
-   |           ++++++++             +++
-
-error[E0703]: `c` is used after it was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:57:10
-   |
-56 |     defer c.Close()
-   |           ~ `c` is given to the deferred call here, which holds it until the function returns
-57 |     println(c.Name())
-   |             ^ `c` holds no value here
-   |
-note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `c` over when the function returns, and `c` can be used until then
-   |
-56 |     defer func() { c.Close() }()
-   |           ++++++++           +++
-
-error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:64:11
-   |
-63 |         defer f.Close()
-   |               ~ `f` is given to the deferred call here, which holds it until the function returns
-64 |         println(f.name)
-   |                 ^^^^^^ `f` holds no value here
-   |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `f` over when the function returns, and `f` can be used until then
-   |
-63 |         defer func() { f.Close() }()
-   |               ++++++++           +++
-
-error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:74:11
-   |
-73 |         defer f.Close()
-   |               ~ `f` is given to the deferred call here, which holds it until the function returns
-74 |         println(f.name)
+28 |         println(f.name)
    |                 ^^^^^^ `f` holds no value here
    |
 note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
 help: to keep `f`, move a copy of it: `clone(f)`
 help: write the `defer` statement after the last use of `f`: the deferred call takes `f` over where the statement stands
-help: or put what the block does into a function of its own, and defer a function literal there, `defer func() { f.Close() }()`: it takes `f` over when that function returns
+help: or put what the block does into a function of its own: `f` can be used there until that function returns
 
 error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:83:11
+  at fail/deferred_call_took_value_before_its_last_use.cb:37:11
    |
-82 |         defer f.Close()
+36 |         defer f.Close()
    |               ~ `f` is given to the deferred call here, which holds it until the function returns
-83 |         println(f.name)
+37 |         println(f.name)
    |                 ^^^^^^ `f` holds no value here
    |
 note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
 help: to keep `f`, move a copy of it: `clone(f)`
 help: write the `defer` statement after the last use of `f`: the deferred call takes `f` over where the statement stands
-help: or put what one turn of the loop does into a function of its own, and defer a function literal there, `defer func() { f.Close() }()`: it takes `f` over when that function returns
+help: or put what one turn of the loop does into a function of its own: `f` can be used there until that function returns
 
 error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:90:10
+  at fail/deferred_call_took_value_before_its_last_use.cb:44:10
    |
-89 |     defer put(f, n)
-   |               ~ `f` is given to the deferred call here, which holds it until the function returns
-90 |     println(f.name)
+43 |     defer f.Close()
+   |           ~ `f` is given to the deferred call here, which holds it until the function returns
+44 |     println(f.name)
    |             ^^^^^^ `f` holds no value here
    |
 note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: to keep `f`, move a copy of it: `clone(f)`
-help: a deferred call that takes a value over takes it where the `defer` statement stands, and runs when the function returns: make the call where `f` is last used, without `defer`, or use `f` before the `defer` statement
-
-error[E0703]: `f` is used after it was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:96:13
-   |
-95 |     defer f.Close()
-   |           ~ `f` is given to the deferred call here, which holds it until the function returns
-96 |     defer show(f)
-   |                ^ `f` holds no value here
-   |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal for each of the two calls, `defer func() { f.Close() }()` for the one that takes `f` over: `f` goes to both when the function returns, and the one that is deferred last runs first
-
-error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:102:31
-    |
-101 |     defer f.Close()
-    |           ~ `f` is given to the deferred call here, which holds it until the function returns
-102 |     defer twice(func() { println(f.name) })
-    |                                  ^^^^^^ `f` holds no value here
-    |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal for each of the two calls, `defer func() { f.Close() }()` for the one that takes `f` over: `f` goes to both when the function returns, and the one that is deferred last runs first
-
-error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:108:25
-    |
-107 |     defer f.Close()
-    |           ~ `f` is given to the deferred call here, which holds it until the function returns
-108 |     defer func() { println(f.name) }()
-    |                            ^^^^^^ `f` holds no value here
-    |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: defer a function literal that makes the call: it takes `f` over when the function returns, and `f` can be used until then
-    |
-107 |     defer func() { f.Close() }()
-    |           ++++++++           +++
-
-error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:114:10
-    |
-113 |     defer f.Close()
-    |           ~ `f` is given to the deferred call here, which holds it until the function returns
-114 |     println(f.name)
-    |             ^^^^^^ `f` holds no value here
-    |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-help: hold the value in a variable of its own, in place of the result `f`, and defer a function literal that makes the call: it takes a variable over when the function returns, and no result
-
-error[E0703]: `f.name` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:124:10
-    |
-120 |     defer f.Close()
-    |           ~ `f` is given to the deferred call here, which holds it until the function returns
-   ...
-124 |     println(f.name)
-    |             ^^^^^^ `f` may hold no value here
-    |
-note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
-note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
-help: defer a function literal that makes the call, `defer func() { f.Close() }()`: it takes over what `f` holds when the function returns, which is another value where `f` was given one
+help: hold the value in a variable of its own, in place of the result `f`: a deferred call takes a variable over when the function returns, and no result
 
 error[E0703]: `f.rows` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:129:16
-    |
-129 |     defer with(f, f.rows)
-    |                ~ `f` is given to the deferred call here, which holds it until the function returns
-    |                   ^^^^^^ `f` holds no value here
-    |
+  at fail/deferred_call_took_value_before_its_last_use.cb:50:16
+   |
+50 |     defer with(f, f.rows)
+   |                ~ `f` is given to the deferred call here, which holds it until the function returns
+   |                   ^^^^^^ `f` holds no value here
+   |
 note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
 help: to keep `f`, move a copy of it: `clone(f)`
 help: make a copy before the `defer` statement, `v := clone(f.rows)`, and pass that
 
 error[E0703]: `f.rows` is used after `f` was moved
-  at fail/deferred_call_took_value_before_its_last_use.cb:135:17
-    |
-135 |         defer with(f, f.rows)
-    |                    ~ `f` is given to the deferred call here, which holds it until the function returns
-    |                       ^^^^^^ `f` holds no value here
-    |
+  at fail/deferred_call_took_value_before_its_last_use.cb:56:17
+   |
+56 |         defer with(f, f.rows)
+   |                    ~ `f` is given to the deferred call here, which holds it until the function returns
+   |                       ^^^^^^ `f` holds no value here
+   |
 note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
 help: to keep `f`, move a copy of it: `clone(f)`
 help: put what one turn of the loop does into a function of its own: there, make a copy before the `defer` statement, `v := clone(f.rows)`, and pass that
 
-cb: found 15 errors; run `cb explain E0703` to read more about the first
+error[E0703]: `f` is used after it was moved
+  at fail/deferred_call_took_value_before_its_last_use.cb:62:16
+   |
+62 |     defer both(f, f)
+   |                ~ `f` is given to the deferred call here, which holds it until the function returns
+   |                   ^ `f` holds no value here
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `f`, move a copy of it: `clone(f)`
+help: make a copy before the `defer` statement, `v := clone(f)`, and pass that
+
+cb: found 6 errors; run `cb explain E0703` to read more about the first

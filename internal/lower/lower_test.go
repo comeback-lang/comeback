@@ -219,6 +219,114 @@ func main() {
 	}
 }
 
+// TestADeferredCallWaitsOnlyWhereItHasTo holds a deferred call to what it costs: a variable that the
+// function needs after the statement waits in a holder, and one that it does not need goes to the call
+// at the statement, whatever the text of the program looks like.
+func TestADeferredCallWaitsOnlyWhereItHasTo(t *testing.T) {
+	src := `package main
+
+type File struct {
+	n int
+}
+
+func (f inout File) cleanup() {
+	println(f.n)
+}
+
+func eat(f sink File) {
+}
+
+func waitsForUse() {
+	f := File{1}
+	defer eat(f)
+	println(f.n)
+}
+
+func waitsOnOneWay(yes bool) {
+	f := File{2}
+	defer eat(f)
+	if yes {
+		f.n++
+	}
+}
+
+func goesAtOnce() {
+	f := File{3}
+	println(f.n)
+	defer eat(f)
+	println("last")
+}
+
+func goesBeforeAnotherValue() {
+	f := File{4}
+	defer eat(f)
+	f = File{5}
+	println(f.n)
+}
+
+func goesThoughNamedBelow(yes bool) {
+	f := File{6}
+	if yes {
+		defer eat(f)
+		return
+	}
+	println(f.n)
+}
+
+func goesInATurn() {
+	for i := range 3 {
+		f := File{i}
+		defer eat(f)
+	}
+}
+
+func main() {
+	waitsForUse()
+	waitsOnOneWay(true)
+	goesAtOnce()
+	goesBeforeAnotherValue()
+	goesThoughNamedBelow(true)
+	goesInATurn()
+}
+`
+	path := filepath.Join(t.TempDir(), "waits.cb")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := lowerFile(t, path)
+	want := map[string]bool{"main.waitsForUse": true, "main.waitsOnOneWay": true, "main.goesAtOnce": false, "main.goesBeforeAnotherValue": false, "main.goesThoughNamedBelow": false, "main.goesInATurn": false}
+	seen := 0
+	for _, f := range p.Funcs {
+		waits, ok := want[f.Name]
+		if !ok {
+			continue
+		}
+		seen++
+		holders := 0
+		for _, l := range f.Locals {
+			if l.Holder != mir.NotHolder {
+				holders++
+			}
+		}
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer {
+					continue
+				}
+				if waits && s.Passes[0] != mir.PassInout || !waits && s.Passes[0] != mir.PassMove {
+					t.Errorf("%s: the deferred call is given its value with pass %d", f.Name, s.Passes[0])
+				}
+			}
+		}
+		if waits != (holders == 1) || holders > 1 {
+			t.Errorf("%s: has %d holders", f.Name, holders)
+		}
+	}
+	if seen != len(want) {
+		t.Fatalf("found %d of %d functions", seen, len(want))
+	}
+}
+
 // TestTablesOfTheCheckerAreReadThroughTheView holds the lowerer to one rule: what the
 // checker recorded about a function with type parameters is recorded once, for the
 // parameters, and a function that is lowered for a list of type arguments reads it with

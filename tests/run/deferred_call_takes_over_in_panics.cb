@@ -1,0 +1,73 @@
+package main
+
+// A variable that a deferred call takes over is taken in a panic as well, once, and only where the
+// `defer` statement was reached.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f sink File) Close() { println("  closed", f.name, len(f.rows)) }
+
+func (f inout File) cleanup() { println("  freed", f.name) }
+
+func (f inout File) add(n int) { f.rows = append(f.rows, n) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func end(f sink File) {
+	r := recover()
+	println("  ended", f.name, r != none)
+}
+
+func fails(f sink File, n int) {
+	println("  fails", f.name)
+	if n > 0 { panic("in the deferred call") }
+}
+
+func work(n int) {
+	defer func() { println("  recovered", recover() != none) }()
+	f := open("work")
+	defer f.Close()
+	f.add(n)
+	if n > 1 { panic("work") }
+	println("work", f.name)
+}
+
+func recovers(n int) {
+	f := open("recovers")
+	defer end(f)
+	f.add(n)
+	if n > 1 { panic("recovers") }
+	println("recovers", f.name)
+}
+
+func argument(xs []int, i int) {
+	defer func() { println("  recovered", recover() != none) }()
+	f := open("argument")
+	defer with(f, xs[i])
+	println("argument", f.name)
+}
+
+func with(f sink File, n int) { println("  with", f.name, n) }
+
+func second(n int) {
+	defer func() { println("  recovered", recover() != none) }()
+	a, b := open("a"), open("b")
+	defer a.Close()
+	defer fails(b, n)
+	a.add(1)
+	println("second", a.name, b.name)
+}
+
+func main() {
+	work(1)
+	work(2)
+	recovers(1)
+	recovers(2)
+	argument([]int{1, 2}, 1)
+	argument([]int{1, 2}, 2)
+	second(0)
+	second(1)
+}

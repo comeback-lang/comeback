@@ -5,7 +5,6 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/mir"
-	"github.com/comeback-lang/comeback/internal/source"
 )
 
 // A deferral is what is known of a value that a deferred call took over where its `defer` statement
@@ -23,11 +22,11 @@ type deferral struct {
 // variable that is used, and gone the part of it that went to the call.
 func (c *checker) afterDefer(d *diag.Diagnostic, pr problem, move site, waits deferral, itself bool, used string, gone string) {
 	at := waits.by.Span
-	call := strings.TrimSpace(c.p.File.Slice(source.Span{Start: at.Start + len("defer"), End: at.End}))
+	call, short := c.callOf(at)
 	at.Start = at.End - len(call)
 	wraps := !itself && pr.how == howRead && c.givesOnly(waits)
 	literal := "`defer func() { " + call + " }()`"
-	if strings.Contains(call, "\n") || len(call) > 40 {
+	if !short {
 		literal = "`defer func() { ... }()`"
 	}
 	stays, given := c.untilReturn(move)
@@ -43,7 +42,7 @@ func (c *checker) afterDefer(d *diag.Diagnostic, pr problem, move site, waits de
 		d.Help = []string{"defer a function literal for each of the two calls, " + literal + " for the one that takes `" + gone + "` over: `" + gone + "` goes to both when the function returns, and the one that is deferred last runs first"}
 	case wraps && stays && c.isResult(move.place.Root):
 		// What the results hold when the deferred calls have run is what the function returns.
-		d.Help = []string{"hold the value in a variable of its own, in place of the result `" + c.f.Locals[move.place.Root].Name + "`, and defer a function literal that makes the call: it takes a variable over when the function returns, and no result"}
+		d.Help = []string{"hold the value in a variable of its own, in place of the result `" + c.f.Locals[move.place.Root].Name + "`: a deferred call takes a variable over when the function returns, and no result"}
 	case wraps && stays && given:
 		d.Help = []string{"defer a function literal that makes the call, " + literal + ": it takes over what `" + gone + "` holds when the function returns, which is another value where `" + gone + "` was given one"}
 	case wraps && stays && !strings.Contains(call, "\n"):
@@ -52,7 +51,7 @@ func (c *checker) afterDefer(d *diag.Diagnostic, pr problem, move site, waits de
 	case wraps && stays:
 		d.Help = []string{"defer a function literal that makes the call, " + literal + ": it takes `" + gone + "` over when the function returns, and `" + used + "` can be used until then"}
 	case !itself && stays:
-		d.Help = append(d.Help, "a deferred call that takes a value over takes it where the `defer` statement stands, and runs when the function returns: make the call where `"+used+"` is last used, without `defer`, or use `"+used+"` before the `defer` statement")
+		d.Help = append(d.Help, "`"+gone+"` goes to the deferred call where the `defer` statement stands: make the call where `"+used+"` is last used, without `defer`, or use `"+used+"` before the `defer` statement")
 	default:
 		or := ""
 		if !c.inDefer(pr) {
@@ -61,7 +60,7 @@ func (c *checker) afterDefer(d *diag.Diagnostic, pr problem, move site, waits de
 			d.Help = append(d.Help, "write the `defer` statement after the last use of `"+used+"`: the deferred call takes `"+gone+"` over where the statement stands")
 		}
 		more := ": `" + used + "` can be used there until that function returns"
-		if wraps {
+		if wraps && !waits.plain {
 			more = ", and defer a function literal there, " + literal + ": it takes `" + gone + "` over when that function returns"
 		}
 		d.Help = append(d.Help, or+"put "+block+" into a function of its own"+more)

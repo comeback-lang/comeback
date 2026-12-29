@@ -41,19 +41,16 @@ note: a deferred function literal takes over a variable that it gives away, and 
 help: give a copy away here: `clone(b)`
 help: where only some ways through the function give `b` away, declare it as an optional, `Buf?`: `take(&b)` takes the value out and leaves none, here as in the deferred call
 
-error[E0811]: `b` is moved while a deferred call still needs it
-  at fail/deferred_literal_takes_over_then_moved.cb:49:12
+error[E0811]: `b` goes to a deferred call, and one that runs after it still needs it
+  at fail/deferred_literal_takes_over_then_moved.cb:48:17
    |
 48 |     defer func() { b.Close() }()
-   |                    ~ a deferred function literal gives `b` away here, and it runs when the function returns
+   |                    ^ a deferred call uses `b` here, and it runs after the other one
 49 |     defer eat(b)
-   |               ^ `b` is moved here
-50 | }
-   | ~ the deferred call runs here
+   |               ~ `b` goes to a deferred call here, which runs first
    |
-note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
-help: give a copy away here: `clone(b)`
-help: where only some ways through the function give `b` away, declare it as an optional, `Buf?`: `take(&b)` takes the value out and leaves none, here as in the deferred call
+note: the deferred calls of a function run when it returns, the last one deferred first, and a call that is given a variable takes it over when it runs
+help: only one deferred call can take `b` over: let one function literal do the work of both
 
 error[E0811]: `b` is moved while a deferred call still needs it
   at fail/deferred_literal_takes_over_then_moved.cb:59:10

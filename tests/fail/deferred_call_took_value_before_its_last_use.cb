@@ -1,5 +1,9 @@
 package main
 
+// A deferred call takes a variable over when it runs, where the variable lives until then. The
+// variable of a block does not, nor does what a result holds, which the function returns. A call
+// that is given a value and a part of it has nothing to wait for either.
+
 type File struct {
 	name string
 	rows []int
@@ -11,61 +15,11 @@ func open(name string) File { return File{name: name, rows: []int{1}} }
 
 func end(f sink File) { println("ended", f.name) }
 
-func put(f sink File, n int) { println("put", f.name, n) }
+func both(a sink File, b sink File) { println("both", a.name, b.name) }
 
 func with(f sink File, rows []int) { println("with", f.name, len(rows)) }
 
 func show(f File) { println("show", f.name) }
-
-func twice(f func()) {
-	f()
-	f()
-}
-
-type Pair struct {
-	a File
-	b File
-}
-
-type Closer interface {
-	sink Close()
-	Name() string
-}
-
-func (f File) Name() string { return f.name }
-
-func usual() {
-	f := open("usual")
-	defer f.Close()
-	println(f.name, len(f.rows))
-}
-
-func parameter(f sink File, early bool) {
-	defer end(f)
-	if early { return }
-	println(f.name)
-}
-
-func part(p sink Pair) {
-	defer p.a.Close()
-	println(p.b.name)
-	println(p.a.name)
-}
-
-func listed(c sink Closer) {
-	defer c.Close()
-	println(c.Name())
-}
-
-func returned(n int) {
-	if n > 0 {
-		f := open("returned")
-		defer f.Close()
-		println(f.name)
-		return
-	}
-	println("end")
-}
 
 func branch(n int) {
 	if n > 0 {
@@ -84,44 +38,11 @@ func turns(names []string) {
 	}
 }
 
-func beside(n int) {
-	f := open("beside")
-	defer put(f, n)
-	println(f.name)
-}
-
-func lentLater() {
-	f := open("lentLater")
-	defer f.Close()
-	defer show(f)
-}
-
-func lentToLiteral() {
-	f := open("lentToLiteral")
-	defer f.Close()
-	defer twice(func() { println(f.name) })
-}
-
-func readLater() {
-	f := open("readLater")
-	defer f.Close()
-	defer func() { println(f.name) }()
-}
-
 func result() (f File) {
 	f = open("result")
 	defer f.Close()
 	println(f.name)
 	return open("another")
-}
-
-func givenAnother(n int) {
-	f := open("givenAnother")
-	defer f.Close()
-	if n > 0 {
-		f = open("the other")
-	}
-	println(f.name)
 }
 
 func argument() {
@@ -136,20 +57,17 @@ func argumentInTurn(names []string) {
 	}
 }
 
+func twice() {
+	f := open("twice")
+	defer both(f, f)
+	println(f.name)
+}
+
 func main() {
-	usual()
-	parameter(open("parameter"), false)
-	part(Pair{a: open("a"), b: open("b")})
-	listed(open("listed"))
-	returned(1)
+	twice()
 	branch(1)
 	turns([]string{"x", "y"})
-	beside(2)
-	lentLater()
-	lentToLiteral()
-	readLater()
 	show(result())
-	givenAnother(0)
 	argument()
 	argumentInTurn([]string{"x", "y"})
 }
