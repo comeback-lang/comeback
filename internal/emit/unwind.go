@@ -214,6 +214,10 @@ func (e *emitter) ownsNothing(at int32) {
 	}
 }
 
+// reports has the functions of the package `runtime` that end the program with a report. Merged into the small steps of
+// the scheduler that call them, they would make each of these a call of its own.
+var reports = map[string]bool{"runtime.mistaken": true, "runtime.noGuard": true, "runtime.noStack": true, "runtime.noThread": true, "runtime.strayed": true, "runtime.tooSoon": true}
+
 // symbol returns the name of a function of the program in the module. One of the package
 // `runtime` is emitted when something names it.
 func (e *emitter) symbol(at int32) string {

@@ -558,7 +558,7 @@ func (e *emitter) define(d definition) string {
 			// A trace ends with this function, and one that was merged into the entry of the
 			// program would be missing there.
 			inline = " noinline"
-		} else if e.f.Cold {
+		} else if e.f.Cold || e.f.Pkg == e.flight.held && reports[e.f.Name] {
 			// It runs once at most, and what calls it stays small.
 			inline = " noinline cold"
 			if e.f.Made {
