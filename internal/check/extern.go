@@ -262,7 +262,7 @@ func (c *checker) externSignature(fi int32) {
 			Message: "the `extern` function `" + f.Name + "` cannot fail with `!`",
 			Primary: diag.Label{Span: c.span(sig.C), Text: "a function of C returns one value, and no error beside it"},
 			Notes:   []string{pick(f.Called, "C learns of a failure from the value that a function returns to it, and has nothing that would take an error", "C reports a failure through the value it returns, often -1 or a null pointer, and the number of the error is read with `c.Errno()` right after the call")},
-			Help:    []string{pick(f.Called, "return what the caller in C takes for a failure, often a number that is not 0, and leave the error where the program finds it once C returns: behind the pointer that C hands on, say", "declare the result as C has it, and write a function of comeback around the call that checks it and returns a result with `!`")},
+			Help:    []string{pick(f.Called, "return what the caller in C takes for a failure, often a number that is not 0, and leave the error where the program finds it once C returns: behind the pointer that C hands on, say; where C also looks for the number of the error, set it with `c.SetErrno(n)`", "declare the result as C has it, and write a function of comeback around the call that checks it and returns a result with `!`")},
 		})
 		sound = false
 		if f.Called {

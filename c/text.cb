@@ -12,6 +12,24 @@ import "unsafe"
 
 extern func strlen(text unsafe.Ptr[char]) size_t
 
+// SetErrno sets the number of the last error of C, which Errno returns. A function of C that says only there whether it
+// failed is called with the number 0 before it:
+//
+//	c.SetErrno(0)
+//	n := strtol(text.Ptr(), unsafe.Null, 10)
+//	if c.Errno() != 0 {
+//		return none
+//	}
+//
+// A function that C calls says so why it failed. C finds the number that such a function set last, once it returns,
+// whatever else it calls. Where it sets none, C finds the one from before the call.
+func SetErrno(n int) {
+	unsafe { setErrno(n) }
+}
+
+//cb:support cb.errno.set
+extern func setErrno(n int)
+
 // String returns a copy of the text of C that starts at p and ends before the first zero byte. It returns none where p
 // is null, which many functions of C return where they have no text.
 //

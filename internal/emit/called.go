@@ -20,7 +20,8 @@ import (
 //     nothing of what a function of the program relies on is there: that ends the program;
 //   - keeps the goroutine on its thread until it returns, since the frames of C that wait below it
 //     may hold what belongs to the thread. So the function may wait like any other;
-//   - keeps the number of the last error of C, which the one that calls it may still want to read;
+//   - keeps the number of the last error of C, which the one that calls it may still want to read, or hands on the one
+//     that the function has set for it (`c.SetErrno`);
 //   - lets no panic through: nothing goes up the stack through a frame of C. A panic that comes to
 //     it ends the program.
 //
@@ -163,6 +164,12 @@ func (e *emitter) border(at int32, awaits int32) string {
 		slot = e.slot(e.ty(t))
 		dests = append(dests, slot)
 	}
+	kept, before := "", ""
+	if e.setsErrno {
+		kept = e.slot("i32")
+		e.line("store i32 " + number + ", ptr " + kept + ", !nosanitize !{}")
+		before = e.def("call ptr " + e.rt("cb.errno.keep") + "(ptr " + kept + ")")
+	}
 	c := e.calls(sig, e.symbol(at), args, dests)
 	if e.opts.Frames[e.borderName(at)] > 0 {
 		// Some frame turned out too large. This one is to stay small, since it asks for nothing.
@@ -179,6 +186,10 @@ func (e *emitter) border(at int32, awaits int32) string {
 	e.lands(c)
 	if e.on.Threads {
 		e.line("call void " + e.runtime("goesToC") + "(i8 " + e.def("load i8, ptr "+stays) + ")")
+	}
+	if e.setsErrno {
+		e.def("call ptr " + e.rt("cb.errno.keep") + "(ptr " + before + ")")
+		number = e.def("load i32, ptr " + kept + ", !nosanitize !{}")
 	}
 	e.line("store i32 " + number + ", ptr " + where + ", !nosanitize !{}")
 	if slot == "" {

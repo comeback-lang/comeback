@@ -188,6 +188,16 @@ func keepsToThreads(p mir.Program) bool {
 	return len(mir.CalledByC(p)) > 0
 }
 
+// setsErrno reports whether the program calls `c.SetErrno`.
+func setsErrno(p mir.Program) bool {
+	for _, f := range p.Funcs {
+		if f.Extern == "cb.errno.set" {
+			return true
+		}
+	}
+	return false
+}
+
 // waitsInC reports whether the program declares a function of C that may wait for long.
 func waitsInC(p mir.Program) bool {
 	for _, f := range p.Funcs {

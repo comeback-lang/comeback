@@ -118,6 +118,7 @@ type emitter struct {
 	index   int32
 	// calledInC has the number of each function that C calls through one that cb writes in C (see mir.CalledThroughC).
 	calledInC map[int32]int
+	setsErrno bool // the program has `c.SetErrno`: see border
 	// bordered has the names for C of the functions that the module defines: a header may declare one, and the program
 	// call it by that.
 	bordered map[string]bool
@@ -181,6 +182,7 @@ func Emit(p mir.Program, opts Options) string {
 	}
 	e.on.Threads = StartsGoroutines(p)
 	e.on.Pins, e.on.WaitsLong = keepsToThreads(p), waitsInC(p)
+	e.setsErrno = setsErrno(p)
 	e.described, e.describedList = map[description]int{}, []description{}
 	e.layout = e.on.Layout
 	if opts.wrong.Pointer != 0 {

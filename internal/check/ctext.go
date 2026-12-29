@@ -135,7 +135,7 @@ func (c *checker) exportedByC(name string) bool {
 		}
 	}
 	switch name {
-	case "Errno", "Func", "String", "NewText", "Text", "ZeroByte", "CString", "GoString", "GoStringN", "GoBytes":
+	case "Errno", "SetErrno", "Func", "String", "NewText", "Text", "ZeroByte", "CString", "GoString", "GoStringN", "GoBytes":
 		return true
 	}
 	return fixedInC[name] != "" && name != "bool"

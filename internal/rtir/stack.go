@@ -50,6 +50,10 @@ const StackAsks = 200
 // of the record of the statement.
 const StackNoted = StackAsks + 16
 
+// StackErrno is where in the record the address stands at which the number of the last error of C is kept for the
+// function of C that has called one of the program, or null.
+const StackErrno = 160
+
 // StackSystem is where in the record the address sanitizer keeps the low end and the size of the stack
 // that the thread was on before this one.
 const StackSystem = 128

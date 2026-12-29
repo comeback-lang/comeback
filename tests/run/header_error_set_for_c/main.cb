@@ -1,0 +1,96 @@
+package main
+
+// A function that C calls sets the number of the last error for it with c.SetErrno. C finds the one that was set last,
+// whatever the function calls after that. Where none is set, it finds the one from before the call.
+
+import (
+	"c"
+	"unsafe"
+
+	a "asks.h"
+)
+
+extern func close(file c.int) c.int
+extern func strtol(text unsafe.Ptr[c.char], end unsafe.Ptr[unsafe.Ptr[c.char]], base c.int) c.long
+
+// fails sets the number to that of a file that is not open.
+func fails() {
+	unsafe { _ = close(-1) }
+}
+
+extern func setsNone(n c.int) c.int {
+	fails()
+	return n
+}
+
+extern func setsOne(n c.int) c.int {
+	c.SetErrno(n)
+	fails()
+	return 1
+}
+
+extern func setsTwo(n c.int) c.int {
+	c.SetErrno(n)
+	defer c.SetErrno(n + 1)
+	fails()
+	return 2
+}
+
+// The number that the inner function sets is for the call of C in between, and not for the one outside.
+extern func asksAgain(n c.int) c.int {
+	unsafe { println("  inner", a.asks(setsOne, n)) }
+	return 3
+}
+
+extern func asksThenSets(n c.int) c.int {
+	unsafe { println("  inner", a.asks(setsNone, n)) }
+	c.SetErrno(n)
+	unsafe { println("  inner", a.asks(setsOne, n+2)) }
+	return 4
+}
+
+// What a function of C has reported is handed on.
+extern func handsOn(n c.int) c.int {
+	c.SetErrno(0)
+	fails()
+	found := c.Errno()
+	c.SetErrno(found)
+	fails()
+	c.SetErrno(found - found + n)
+	return 5
+}
+
+extern func returnsNothing() {
+	c.SetErrno(12)
+	fails()
+}
+
+// number reads a number as C does. A number that is too large is told apart by the number of the error alone.
+func number(text string) c.long? {
+	t := c.NewText(text) or { return none }
+	c.SetErrno(0)
+	unsafe {
+		n := strtol(t.Ptr(), unsafe.Null, 10)
+		if c.Errno() != 0 {
+			return none
+		}
+		return n
+	}
+}
+
+func main() {
+	unsafe {
+		println(a.asks(setsNone, 0))
+		println(a.asks(setsOne, 5))
+		println(a.asks(setsTwo, 5))
+		println(a.asks(asksAgain, 9))
+		println(a.asks(asksThenSets, 20))
+		println(a.asks(handsOn, 30))
+		println(a.asks_plainly(returnsNothing))
+	}
+	fails()
+	println(number("1234") or { -1 }, number("99999999999999999999999") or { -1 })
+	set := c.SetErrno
+	set(3)
+	println(c.Errno())
+}

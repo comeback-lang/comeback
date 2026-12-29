@@ -1,0 +1,75 @@
+package main
+
+// The number of the last error that a function sets for C belongs to its goroutine: others that run meanwhile, also ones
+// that it starts itself, set theirs and change nothing for it.
+
+import (
+	"c"
+	"runtime"
+	"sync"
+)
+
+extern func asks(what c.Func[func(c.int) c.int], n c.int) c.int
+extern func close(file c.int) c.int
+
+extern func sets(n c.int) c.int {
+	c.SetErrno(n)
+	runtime.Yield()
+	unsafe { _ = close(-1) }
+	return 0
+}
+
+extern func leaves(n c.int) c.int {
+	var wg sync.WaitGroup
+	wg.Go(func() { c.SetErrno(77) })
+	wg.Wait()
+	unsafe { _ = close(-1) }
+	runtime.Yield()
+	return 0
+}
+
+extern func asksAgain(n c.int) c.int {
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		unsafe {
+			if asks(sets, n+3) != n+3 {
+				println("wrong inside")
+			}
+		}
+	})
+	runtime.Yield()
+	c.SetErrno(n)
+	wg.Wait()
+	return 0
+}
+
+func main() {
+	var wg sync.WaitGroup
+	wrong := make(chan int, 64)
+	for i := range 32 {
+		wg.Go(func() {
+			n, bad := c.int(i*10), 0
+			for range 20 {
+				unsafe {
+					if asks(sets, n) != n {
+						bad++
+					}
+					if asks(leaves, n) != 1000+n {
+						bad++
+					}
+					if asks(asksAgain, n) != n {
+						bad++
+					}
+				}
+				runtime.Yield()
+			}
+			wrong <- bad
+		})
+	}
+	wg.Wait()
+	total := 0
+	for range 32 {
+		total += <-wrong or { 0 }
+	}
+	println("wrong", total)
+}

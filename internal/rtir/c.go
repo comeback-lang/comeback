@@ -33,6 +33,48 @@ func cGroups(on target.Target) []Group {
 	return groups
 }
 
+// errnoGroup has what sets the number of the last error of C, for `c.SetErrno`. A function that C calls leaves the number
+// as it was, and what it sets itself is kept for its end, at an address that the goroutine knows: in its record, or in a
+// variable where there is only one.
+func errnoGroup(on target.Target) Group {
+	where, room := "  %where = getelementptr inbounds i8, ptr @cb.errno.kept, i64 0\n", "@cb.errno.kept = internal global ptr null\n\n"
+	g := Group{
+		Name:      "errno",
+		Routines:  []string{"cb.errno.set", "cb.errno.keep"},
+		Declares:  []string{ErrnoFunction(on)},
+		Unwatched: true,
+	}
+	if !on.WASI {
+		g.Needs = []string{"routine"}
+		where, room = "  %self = call ptr @cb.go.self()\n  %where = getelementptr inbounds i8, ptr %self, i64 "+strconv.Itoa(StackErrno)+"\n", ""
+	}
+	g.Text = room + `; Sets the number, for the program and for C, which finds it once the function that it called returns.
+define internal void @cb.errno.set(i32 %number) {
+entry:
+  %own = call ` + ErrnoFunction(on) + `
+  store i32 %number, ptr %own
+` + where + `  %at = load ptr, ptr %where
+  %none = icmp eq ptr %at, null
+  br i1 %none, label %done, label %called
+called:
+  store i32 %number, ptr %at
+  br label %done
+done:
+  ret void
+}
+
+; Has the number kept at an address, and returns the one from before: a function that C has called may call C, which
+; calls another.
+define internal ptr @cb.errno.keep(ptr %at) alwaysinline {
+entry:
+` + where + `  %before = load ptr, ptr %where
+  store ptr %at, ptr %where
+  ret ptr %before
+}
+`
+	return g
+}
+
 // wideC is the text of cGroups on a target whose size_t has 64 bits: one routine for
 // each function, in the order of cGroups, separated by an empty line.
 const wideC = `define internal i64 @cb.c.write(i32 %fd, ptr %p, i64 %n) alwaysinline {

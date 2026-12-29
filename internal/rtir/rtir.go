@@ -34,7 +34,7 @@ type Group struct {
 // request for memory is noted.
 func Groups(on target.Target) []Group {
 	groups := cGroups(on)
-	groups = append(groups, outGroup(on), printGroup(), floatGroup(), mistakeGroup(on), whereGroup(), allocGroup(on), fatalGroup(), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
+	groups = append(groups, errnoGroup(on), outGroup(on), printGroup(), floatGroup(), mistakeGroup(on), whereGroup(), allocGroup(on), fatalGroup(), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
 	if on.WASI {
 		groups = append(groups, aloneGroup())
 	} else {
