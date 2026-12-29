@@ -1,0 +1,125 @@
+error[E0810]: `f` is lent for writing while `w` borrows from it
+  at fail/window_read_by_function_lent_to_deferred_call.cb:30:2
+   |
+28 |     w := f.rows[:1]
+   |          ~~~~~~~~~~ `w` borrows from `f` here
+29 |     defer twice(func() { see(w) })
+30 |     f.Add(1)
+   |     ^ `f` is lent for writing here: the call may change it
+31 | }
+   | ~ a deferred call uses `w` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `w` is declared: the deferred call uses `w` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `f.rows` is changed while `w` borrows from it
+  at fail/window_read_by_function_lent_to_deferred_call.cb:37:2
+   |
+35 |     w := f.rows[:1]
+   |          ~~~~~~~~~~ `w` borrows `f.rows` here
+36 |     defer run(func() { see(w) })
+37 |     f.rows = append(f.rows, 5)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ `f.rows` is changed here
+38 | }
+   | ~ a deferred call uses `w` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `w` is declared: the deferred call uses `w` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: a deferred call changes `f.rows` while another deferred call has it lent
+  at fail/window_read_by_function_lent_to_deferred_call.cb:44:21
+   |
+42 |     w := f.rows[:1]
+   |          ~~~~~~~~~~ `w` borrows `f.rows` here, and a deferred call is lent that borrow until the function returns
+43 |     defer run(func() { see(w) })
+   |                            ~ a deferred call uses `w` here, and reads `f.rows` through it when it runs
+44 |     defer run(func() { f.rows = []int{5} })
+   |                        ^^^^^^ this deferred call changes `f.rows` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `f.rows` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `f.rows` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `xs` while another deferred call has it lent
+  at fail/window_read_by_function_lent_to_deferred_call.cb:51:17
+   |
+49 |     w := xs[:1]
+   |          ~~~~~~ `w` borrows `xs` here, and a deferred call is lent that borrow until the function returns
+50 |     defer twice(func() { see(w) })
+   |                              ~ a deferred call uses `w` here, and reads `xs` through it when it runs
+51 |     defer func() { xs = append(xs, 5) }()
+   |                    ^^ this deferred call changes `xs` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `xs` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `xs` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: `f` is lent for writing while `h` uses `w`, which borrows from it
+  at fail/window_read_by_function_lent_to_deferred_call.cb:59:2
+   |
+56 |     w := f.rows[:1]
+   |          ~~~~~~~~~~ `w` borrows from `f` here
+  ...
+59 |     f.Add(1)
+   |     ^ `f` is lent for writing here: the call may change it
+60 | }
+   | ~ a deferred call uses `h` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `h` uses `w`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `w` borrows `f.rows`: `h` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `w`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: `f` is lent for writing while `h` uses `w`, which borrows from it
+  at fail/window_read_by_function_lent_to_deferred_call.cb:67:2
+   |
+64 |     w := f.rows[:1]
+   |          ~~~~~~~~~~ `w` borrows from `f` here
+  ...
+67 |     f.Add(1)
+   |     ^ `f` is lent for writing here: the call may change it
+68 | }
+   | ~ a deferred call uses `h` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `h` uses `w`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `w` borrows `f.rows`: `h` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `w`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: `f` is lent for writing while `h` uses `w`, which borrows from it
+  at fail/window_read_by_function_lent_to_deferred_call.cb:76:2
+   |
+72 |     w := f.rows[:1]
+   |          ~~~~~~~~~~ `w` borrows from `f` here
+  ...
+76 |     f.Add(1)
+   |     ^ `f` is lent for writing here: the call may change it
+77 | }
+   | ~ a deferred call uses `h` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `h` uses `w`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `w` borrows `f.rows`: `h` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `w`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: a deferred call changes `f` while another deferred call has it lent
+  at fail/window_read_by_function_lent_to_deferred_call.cb:85:21
+   |
+81 |     w := f.rows[:1]
+   |          ~~~~~~~~~~ `w` borrows `f.rows` here, and a deferred call is lent that borrow until the function returns
+82 |     h := func() { see(w) }
+   |                       ~ a deferred call uses `w` here, and reads `f.rows` through it when it runs
+  ...
+85 |     defer run(func() { f.Add(1) })
+   |                        ^ this deferred call changes `f` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `f.rows` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `f.rows` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

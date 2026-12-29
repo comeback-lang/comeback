@@ -53,6 +53,9 @@ type loan struct {
 	// carrier is where a statement names the function value that carries the loan: a
 	// deferred call is given a function value, and holds what that one captured.
 	carrier source.Span
+	// inside is where a function literal stands that a deferred call is lent and that uses the
+	// place, or nothing.
+	inside source.Span
 	// shown is set for the loan of an argument that a call sees as an interface value, or
 	// inside an optional: the temporary that holds that value has it.
 	shown bool
@@ -429,7 +432,7 @@ func (ls *loans) windowVar(p mir.Place) bool {
 // each place it is given to reach where it is, and one for each value it is lent.
 func (ls *loans) lent(s mir.Stmt) []loan {
 	out := []loan{}
-	captured := capturedBy(ls.p, s)
+	captured, inside := capturedBy(ls.p, s)
 	for i, arg := range s.Passed() {
 		o := arg.Value
 		if o.Kind != mir.OperandCopy && !(o.Kind == mir.OperandMove && ls.viewed(o.Place)) {
@@ -437,7 +440,7 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		}
 		l := loan{kind: loanShared, place: o.Place, holder: s.Dest.Root, span: pick(o, s.Span), via: viaClosure, literal: i < len(captured) && captured[i]}
 		if s.Rv == mir.RvDefer {
-			l.via = viaDefer
+			l.via, l.inside = viaDefer, inside[i]
 		} else if int(s.Func) >= 0 && int(s.Func) < len(ls.p.Funcs) && ls.p.Funcs[s.Func].Bound {
 			l.via = viaMethod
 		} else if int(s.Func) >= 0 && int(s.Func) < len(ls.p.Funcs) && ls.p.Funcs[s.Func].Loop {
@@ -531,11 +534,12 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 // capturedBy says of each value that a `defer` statement holds whether a function literal uses
 // it of the function around it. The statement defers a literal that is called where it is
 // written, as `defer func() { ... }()`, which has the first of the values, or the function that
-// cb wrote for the call makes a literal that the call is lent.
-func capturedBy(p mir.Program, s mir.Stmt) []bool {
-	out := make([]bool, len(s.Args))
+// cb wrote for the call makes a literal that the call is lent. For a value of the second kind it
+// says as well where that literal stands.
+func capturedBy(p mir.Program, s mir.Stmt) ([]bool, []source.Span) {
+	out, lent := make([]bool, len(s.Args)), make([]source.Span, len(s.Args))
 	if s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(p.Funcs) {
-		return out
+		return out, lent
 	}
 	fn := p.Funcs[s.Func]
 	for _, block := range fn.Blocks {
@@ -558,13 +562,13 @@ func capturedBy(p mir.Program, s mir.Stmt) []bool {
 			for _, held := range made.Args {
 				for i, param := range fn.Params {
 					if i < len(out) && whole(held) == param {
-						out[i] = true
+						out[i], lent[i] = true, made.Span
 					}
 				}
 			}
 		}
 	}
-	return out
+	return out, lent
 }
 
 // literal returns the statement that makes the function value of a local, with its
@@ -1298,6 +1302,9 @@ func (ls *loans) accesses(b int, j int) []access {
 			a.captured = l.via == viaClosure
 			a.loop = l.loop
 			a.by = l.carrier
+			if l.inside.End > l.inside.Start {
+				a.by = l.inside
+			}
 			out = append(out, a)
 		}
 		if !ls.definesHolder(s) {

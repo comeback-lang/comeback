@@ -1,0 +1,84 @@
+package main
+
+// A function literal that a deferred call is lent is made by that call, when it runs. What the
+// literal names is reached where it is by then, as by a literal that the statement itself calls:
+// the function goes on with its variables, its windows and its borrows, and the calls see what
+// they hold when the function returns.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() { println("  freed", f.name, len(f.rows)) }
+
+func (f inout File) Add(n int) { f.rows = append(f.rows, n) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func see(w []int) { println("  see", len(w), w[len(w)-1]) }
+
+func run(f once func()) { f() }
+
+func twice(f func()) { f(); f() }
+
+func each(xs []int, f func(x int)) {
+	for _, x := range xs { f(x) }
+}
+
+func writesAfterAWindow() {
+	println("a window is read, and the literal writes later")
+	f := open("f")
+	w := f.rows[:1]
+	defer run(func() { f.Add(2) })
+	defer twice(func() { f.Add(3) })
+	see(w)
+}
+
+func goesOn() {
+	println("the function goes on")
+	n, name := 1, "first"
+	defer twice(func() { n++; println("  then", n, name) })
+	defer each([]int{4, 5}, func(x int) { n += x })
+	n = 10
+	name = "last" + name
+	println("  now", n, name)
+}
+
+func throughABorrow() {
+	println("through a borrow")
+	rows := [][]int{[]int{1}, []int{2, 3}}
+	at := &rows[1]
+	defer run(func() { see(at) })
+	at = append(at, 7)
+	at[0] = 6
+	println("  now", len(at))
+}
+
+func inTurns() {
+	println("in turns")
+	total := 0
+	for i := range 3 {
+		if i == 1 { continue }
+		defer run(func() { total += 10; println("  total", total) })
+		total++
+	}
+	println("  now", total)
+}
+
+func recovers() {
+	println("a panic")
+	count := 0
+	defer func() { println("  recovered", recover() != none, count) }()
+	defer twice(func() { count++ })
+	count = 5
+	panic("late")
+}
+
+func main() {
+	writesAfterAWindow()
+	goesOn()
+	throughABorrow()
+	inTurns()
+	recovers()
+}

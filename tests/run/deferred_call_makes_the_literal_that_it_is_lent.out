@@ -1,0 +1,16 @@
+a window is read, and the literal writes later
+  see 1 1
+  freed f 4
+the function goes on
+  now 10 lastfirst
+  then 20 lastfirst
+  then 21 lastfirst
+through a borrow
+  now 3
+  see 3 7
+in turns
+  now 2
+  total 12
+  total 22
+a panic
+  recovered true 7

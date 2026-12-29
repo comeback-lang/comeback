@@ -1,0 +1,2 @@
+panic: late
+  at deferred_call_makes_the_literal_that_it_is_lent.cb:75:2, in main.recovers

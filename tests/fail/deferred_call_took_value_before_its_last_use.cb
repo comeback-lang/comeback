@@ -13,6 +13,15 @@ func end(f sink File) { println("ended", f.name) }
 
 func put(f sink File, n int) { println("put", f.name, n) }
 
+func with(f sink File, rows []int) { println("with", f.name, len(rows)) }
+
+func show(f File) { println("show", f.name) }
+
+func twice(f func()) {
+	f()
+	f()
+}
+
 type Pair struct {
 	a File
 	b File
@@ -81,6 +90,52 @@ func beside(n int) {
 	println(f.name)
 }
 
+func lentLater() {
+	f := open("lentLater")
+	defer f.Close()
+	defer show(f)
+}
+
+func lentToLiteral() {
+	f := open("lentToLiteral")
+	defer f.Close()
+	defer twice(func() { println(f.name) })
+}
+
+func readLater() {
+	f := open("readLater")
+	defer f.Close()
+	defer func() { println(f.name) }()
+}
+
+func result() (f File) {
+	f = open("result")
+	defer f.Close()
+	println(f.name)
+	return open("another")
+}
+
+func givenAnother(n int) {
+	f := open("givenAnother")
+	defer f.Close()
+	if n > 0 {
+		f = open("the other")
+	}
+	println(f.name)
+}
+
+func argument() {
+	f := open("argument")
+	defer with(f, f.rows)
+}
+
+func argumentInTurn(names []string) {
+	for i := range names {
+		f := open(names[i])
+		defer with(f, f.rows)
+	}
+}
+
 func main() {
 	usual()
 	parameter(open("parameter"), false)
@@ -90,4 +145,11 @@ func main() {
 	branch(1)
 	turns([]string{"x", "y"})
 	beside(2)
+	lentLater()
+	lentToLiteral()
+	readLater()
+	show(result())
+	givenAnother(0)
+	argument()
+	argumentInTurn([]string{"x", "y"})
 }

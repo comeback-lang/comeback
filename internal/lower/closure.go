@@ -560,12 +560,13 @@ func (l *lowerer) literalAs(node int32, t types.Type) mir.Operand {
 	owning := l.info.Funcs[fi].Escapes
 	span := l.span(node)
 	held, sources := l.capturedWith(fi, owning, span)
-	if !owning && l.heldBack(node) && l.givesAway(fi) {
-		// An argument of a deferred call, which owns what the literal took over: it is given
-		// all that the literal holds, and makes the literal when it runs.
+	if !owning && l.heldBack(node) {
+		// An argument of a deferred call: it is given all that the literal holds, and makes the
+		// literal when it runs. It then owns what the literal took over, and what the literal
+		// reaches is reached where it is by then, as by a literal that the statement calls.
 		at := l.temp(t, span)
 		l.f.Locals[at].Dependent = true
-		l.lends[at] = lentFunc{fn: l.funcAt[fi], held: held, typ: t}
+		l.lends[at] = lentFunc{fn: l.funcAt[fi], held: held, typ: t, span: span}
 		return mir.Copy(mir.LocalPlace(at), t)
 	}
 	o := l.closure(t, l.funcAt[fi], held, owning, span)
@@ -832,7 +833,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		held.Value.Place = mir.LocalPlace(l.stand(place, recvType, recvPass == mir.PassInout, v.Span))
 	}
 	o := l.closure(l.typeOf(node), fn, []mir.Arg{held}, false, span)
-	l.lends[o.Place.Root] = lentFunc{fn: fn, held: []mir.Arg{held}, typ: o.Type, whole: sel.Kind == types.MethodSel && l.obj(callee.Recv).Whole}
+	l.lends[o.Place.Root] = lentFunc{fn: fn, held: []mir.Arg{held}, typ: o.Type, span: span, whole: sel.Kind == types.MethodSel && l.obj(callee.Recv).Whole}
 	return o
 }
 
@@ -1351,7 +1352,7 @@ func (l *lowerer) deferStmt(node int32) {
 					p := ps[starts[i]+k]
 					lent = append(lent, mir.Arg{Value: mir.Copy(mir.LocalPlace(p), l.f.Locals[p].Type), Pass: c.Pass})
 				}
-				o = l.closure(binds[i].typ, binds[i].fn, lent, false, span)
+				o = l.closure(binds[i].typ, binds[i].fn, lent, false, binds[i].span)
 			case i == 0 && held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Extern == mir.ThroughPointer:
 				// A pointer to a function of C, also under a type with a cleanup method.
 				o.Type = T.Underlying(o.Type)

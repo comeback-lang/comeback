@@ -228,9 +228,10 @@ The features themselves are described, with programs, in the pages of the
   changed in between. The deferred calls run the last one first, each to its end, and the
   checker follows that order. A deferred function literal reaches the variables, the
   borrows and the windows it names where they are, so the function goes on using them, as
-  in Go; so does a literal that a variable held, and an argument written with `&`. A
-  method value that only reads its receiver has a copy of it in Go: here the receiver
-  stays as it was where the method value was made, until the deferred call has run.
+  in Go; so does a literal that a variable held, one that the call is given, as in
+  `defer run(func() { n++ })`, and an argument written with `&`. A method value that only
+  reads its receiver has a copy of it in Go: here the receiver stays as it was where the
+  method value was made, until the deferred call has run.
 * A deferred function literal runs once, so it may give away a variable of the function, as
   in `defer func() { f.Close() or { log(err.Error()) } }()` for a `Close` that takes `f`
   over. The function has the variable until it returns, and does not give it away itself.

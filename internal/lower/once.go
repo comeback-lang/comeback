@@ -214,16 +214,6 @@ func (l *lowerer) spend(obj int32, span source.Span) {
 	l.use(mir.LocalPlace(l.temp(t, span)), call, span)
 }
 
-// givesAway reports whether a literal takes over what it captured, or a part of it.
-func (l *lowerer) givesAway(fi int32) bool {
-	for _, c := range l.lits[fi] {
-		if c.given {
-			return true
-		}
-	}
-	return false
-}
-
 // takesNow reports whether a literal takes over what it gives away where it is called, and not when
 // the function returns, as one does that a `defer` statement calls (see late.go).
 func (l *lowerer) takesNow(call int32, fi int32) bool {

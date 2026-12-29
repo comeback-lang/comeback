@@ -1,0 +1,97 @@
+package main
+
+// A window is read by a function literal that a deferred call calls: directly, through a parameter
+// that the literal is lent to, or through a variable that holds it. The deferred call reads the
+// window when the function returns, so what it borrows from stays as it is until then.
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() { println("freed", f.name) }
+
+func (f sink File) Close() { println("closed", f.name) }
+
+func (f inout File) Add(n int) { f.rows = append(f.rows, n) }
+
+func open(name string) File { return File{name: name, rows: []int{1}} }
+
+func see(w []int) { println(len(w)) }
+
+func run(f once func()) { f() }
+
+func twice(f func()) { f(); f() }
+
+func grown() {
+	f := open("f")
+	w := f.rows[:1]
+	defer twice(func() { see(w) })
+	f.Add(1)
+}
+
+func onceGrown() {
+	f := open("f")
+	w := f.rows[:1]
+	defer run(func() { see(w) })
+	f.rows = append(f.rows, 5)
+}
+
+func byAnother() {
+	f := open("f")
+	w := f.rows[:1]
+	defer run(func() { see(w) })
+	defer run(func() { f.rows = []int{5} })
+}
+
+func byLiteral() {
+	xs := []int{1, 2}
+	w := xs[:1]
+	defer twice(func() { see(w) })
+	defer func() { xs = append(xs, 5) }()
+}
+
+func held() {
+	f := open("f")
+	w := f.rows[:1]
+	h := func() { see(w) }
+	defer h()
+	f.Add(1)
+}
+
+func heldInside() {
+	f := open("f")
+	w := f.rows[:1]
+	h := func() { see(w) }
+	defer func() { h() }()
+	f.Add(1)
+}
+
+func heldBesideGift() {
+	f := open("f")
+	w := f.rows[:1]
+	h := func() { see(w) }
+	g := open("g")
+	defer run(func() { h(); g.Close() })
+	f.Add(1)
+}
+
+func heldThenByAnother() {
+	f := open("f")
+	w := f.rows[:1]
+	h := func() { see(w) }
+	g := open("g")
+	defer func() { h(); g.Close() }()
+	defer run(func() { f.Add(1) })
+}
+
+func main() {
+	grown()
+	onceGrown()
+	byAnother()
+	byLiteral()
+	held()
+	heldInside()
+	heldBesideGift()
+	heldThenByAnother()
+}

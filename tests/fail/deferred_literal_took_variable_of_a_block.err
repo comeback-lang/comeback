@@ -179,7 +179,7 @@ error[E0703]: `f.rows` is used after `f` was moved
 note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
 note: a deferred call runs when the function returns, and the block that declares `f` may end before that: the call then owns what its literal gives away, from the `defer` statement on
 help: name `f.rows` in the function literal, before it gives `f` away, in place of passing it
-help: or read `f.rows` into a variable before the `defer` statement, and pass that: a copy, or a `clone` where its type is a move type
+help: or pass a copy of it: `clone(f.rows)`
 
 error[E0703]: `f.name` is used after `f` was moved
   at fail/deferred_literal_took_variable_of_a_block.cb:149:37
@@ -190,6 +190,6 @@ error[E0703]: `f.name` is used after `f` was moved
     |
 note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
 note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
-help: read `f.name` into a variable before the `defer` statement, and pass that: a copy, or a `clone` where its type is a move type
+help: read `f.name` into a variable before the `defer` statement, and pass that
 
 cb: found 15 errors; run `cb explain E0703` to read more about the first

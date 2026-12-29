@@ -186,6 +186,7 @@ type lentFunc struct {
 	fn    int32
 	held  []mir.Arg
 	typ   types.Type
+	span  source.Span // where the program writes the value
 	whole bool
 }
 

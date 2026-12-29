@@ -2763,7 +2763,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, th
 			if still && r.view > 0 && c.keptIn(c.st[src], r.view-1) {
 				continue // the deferred call finds in the view what it borrows by then
 			}
-			if still && c.staysFor(r) {
+			if still && r.led == 0 && c.staysFor(r) {
 				r.keep = true
 			}
 			// What the other local keeps in one reach is one reach of this one.

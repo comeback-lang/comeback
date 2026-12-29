@@ -30,20 +30,28 @@ func (c *checker) afterDefer(d *diag.Diagnostic, pr problem, move site, waits de
 	if strings.Contains(call, "\n") || len(call) > 40 {
 		literal = "`defer func() { ... }()`"
 	}
+	stays, given := c.untilReturn(move)
+	block := "what the block does"
+	if c.comesRound(move.block) {
+		block = "what one turn of the loop does"
+	}
 	switch {
 	case covers(waits.by.Span, pr.span):
-		read := "read `" + c.p.File.Slice(pr.span) + "` into a variable before the `defer` statement, and pass that: a copy, or a `clone` where its type is a move type"
-		if itself {
-			d.Help = append(d.Help, "name `"+c.p.File.Slice(pr.span)+"` in the function literal, before it gives `"+gone+"` away, in place of passing it")
-			read = "or " + read
-		}
-		d.Help = append(d.Help, read)
-	case wraps && c.staysUntilReturn(move) && !strings.Contains(call, "\n"):
+		c.besideArgument(d, pr, stays, itself, gone, block)
+	case wraps && stays && c.lentToDefer(pr):
+		// A literal that takes the variable over would find it lent to the other call.
+		d.Help = []string{"defer a function literal for each of the two calls, " + literal + " for the one that takes `" + gone + "` over: `" + gone + "` goes to both when the function returns, and the one that is deferred last runs first"}
+	case wraps && stays && c.isResult(move.place.Root):
+		// What the results hold when the deferred calls have run is what the function returns.
+		d.Help = []string{"hold the value in a variable of its own, in place of the result `" + c.f.Locals[move.place.Root].Name + "`, and defer a function literal that makes the call: it takes a variable over when the function returns, and no result"}
+	case wraps && stays && given:
+		d.Help = []string{"defer a function literal that makes the call, " + literal + ": it takes over what `" + gone + "` holds when the function returns, which is another value where `" + gone + "` was given one"}
+	case wraps && stays && !strings.Contains(call, "\n"):
 		d.Help = []string{}
 		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "func() { " + call + " }()", Text: "defer a function literal that makes the call: it takes `" + gone + "` over when the function returns, and `" + used + "` can be used until then"})
-	case wraps && c.staysUntilReturn(move):
+	case wraps && stays:
 		d.Help = []string{"defer a function literal that makes the call, " + literal + ": it takes `" + gone + "` over when the function returns, and `" + used + "` can be used until then"}
-	case !itself && c.staysUntilReturn(move):
+	case !itself && stays:
 		d.Help = append(d.Help, "a deferred call that takes a value over takes it where the `defer` statement stands, and runs when the function returns: make the call where `"+used+"` is last used, without `defer`, or use `"+used+"` before the `defer` statement")
 	default:
 		or := ""
@@ -52,16 +60,57 @@ func (c *checker) afterDefer(d *diag.Diagnostic, pr problem, move site, waits de
 			or = "or "
 			d.Help = append(d.Help, "write the `defer` statement after the last use of `"+used+"`: the deferred call takes `"+gone+"` over where the statement stands")
 		}
-		block := "what the block does"
-		if c.comesRound(move.block) {
-			block = "what one turn of the loop does"
-		}
 		more := ": `" + used + "` can be used there until that function returns"
 		if wraps {
 			more = ", and defer a function literal there, " + literal + ": it takes `" + gone + "` over when that function returns"
 		}
 		d.Help = append(d.Help, or+"put "+block+" into a function of its own"+more)
 	}
+}
+
+// besideArgument writes what helps where the statement that defers a call names, in an argument, a part
+// of what the call takes over. stays and block say how long the variable lives, as in afterDefer.
+func (c *checker) besideArgument(d *diag.Diagnostic, pr problem, stays bool, itself bool, gone string, block string) {
+	T := c.p.Types
+	part, t := c.p.File.Slice(pr.span), mir.PlaceType(c.p, c.f, pr.place)
+	if itself {
+		d.Help = append(d.Help, "name `"+part+"` in the function literal, before it gives `"+gone+"` away, in place of passing it")
+		if T.Cloneable(t) && !T.IsCopy(t) {
+			d.Help = append(d.Help, "or pass a copy of it: `clone("+part+")`")
+		}
+		return
+	}
+	if T.IsCopy(t) {
+		d.Help = append(d.Help, "read `"+part+"` into a variable before the `defer` statement, and pass that")
+		return
+	}
+	first := "make a copy before the `defer` statement, `v := clone(" + part + ")`, and pass that"
+	if !T.Cloneable(t) {
+		first = "read what the call needs of `" + part + "` before the `defer` statement, and pass that"
+	}
+	if !stays {
+		first = "put " + block + " into a function of its own: there, " + first
+	}
+	d.Help = append(d.Help, first)
+}
+
+// lentToDefer reports whether a use lends a variable to a deferred call until that has run. A function
+// literal that the statement calls itself is no such call: it takes the variable over with the others
+// when the function returns.
+func (c *checker) lentToDefer(pr problem) bool {
+	for _, s := range c.f.Blocks[pr.block].Stmts {
+		if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || !covers(s.Span, pr.span) {
+			continue
+		}
+		captured, lent := capturedBy(c.p, s)
+		for i, arg := range s.Passed() {
+			own := captured[i] && lent[i].End == lent[i].Start
+			if arg.Pass != mir.PassCopy && !own && arg.Value.Reads() && !arg.Value.Place.Global && arg.Value.Place.Root == pr.place.Root {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // givesOnly reports whether a deferred call is given nothing but what it takes over and what function
@@ -75,7 +124,7 @@ func (c *checker) givesOnly(waits deferral) bool {
 	if waits.plain {
 		return len(s.Args) == 1
 	}
-	captured := capturedBy(c.p, s)
+	captured, _ := capturedBy(c.p, s)
 	for i, arg := range s.Args {
 		if local := whole(arg); !captured[i] && (local < 0 || !c.f.Locals[local].Slot) {
 			return false
@@ -94,10 +143,11 @@ func (c *checker) inDefer(pr problem) bool {
 	return false
 }
 
-// staysUntilReturn reports whether the block that declares what a deferred call took over ends no
-// earlier than the function does, on every way from there: a deferred function literal that gives it
-// away takes it over when the function returns.
-func (c *checker) staysUntilReturn(from site) bool {
+// untilReturn follows every way from where a deferred call took a value over. stays says that the block
+// of the variable ends no earlier than the function does: a deferred function literal that gives it away
+// takes it over when the function returns. given says that the variable is given a value on one of them.
+func (c *checker) untilReturn(from site) (bool, bool) {
+	given := false
 	seen := make([]bool, len(c.f.Blocks))
 	work := []int32{from.block}
 	for next := 0; next < len(work); next++ {
@@ -109,12 +159,16 @@ func (c *checker) staysUntilReturn(from site) bool {
 		runs := false
 		for j := first; j < len(b.Stmts) && !runs; j++ {
 			if b.Stmts[j].Kind == mir.StmtEnd && ends(b.Stmts[j], from.place.Root) {
-				return false
+				return false, given
 			}
+			given = given || assigned(b.Stmts[j]) == from.place.Root
 			runs = b.Stmts[j].Kind == mir.StmtAssign && b.Stmts[j].Rv == mir.RvRunDefers
 		}
 		if runs {
 			continue
+		}
+		for _, dest := range b.Term.Dests {
+			given = given || !dest.Global && dest.Root == from.place.Root && len(dest.Proj) == 0
 		}
 		for _, to := range succs(b.Term) {
 			if !seen[to] {
@@ -123,5 +177,5 @@ func (c *checker) staysUntilReturn(from site) bool {
 			}
 		}
 	}
-	return true
+	return true, given
 }

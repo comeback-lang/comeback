@@ -491,6 +491,20 @@ func TestSecondNetStopsWhatItDid(t *testing.T) {
 	}
 }
 
+// TestSecondNetSeesWhatDeferredCallsRead takes a program each of whose functions changes a slice that a
+// window borrows, while a deferred call reaches the window through a function value. The verifier has
+// to find the mistake in every one of them.
+func TestSecondNetSeesWhatDeferredCallsRead(t *testing.T) {
+	t.Parallel()
+	p := drop.Elaborate(lowered(t, "window_read_by_function_lent_to_deferred_call"))
+	found := strings.Join(mir.VerifyBorrows(p), "\n")
+	for _, name := range []string{"grown", "onceGrown", "byAnother", "byLiteral", "held", "heldInside", "heldBesideGift", "heldThenByAnother"} {
+		if !strings.Contains(found, "main."+name+", ") {
+			t.Errorf("without the ownership checker, the verifier of borrows accepts %s; it found: %s", name, found)
+		}
+	}
+}
+
 // TestSecondNetAcceptsBorrowsThatNeverGoTogether takes correct programs in which the
 // verifier of borrows has to tell apart what happens on one way through a function from
 // what happens on another: borrows that exchange their places under a condition, cursors

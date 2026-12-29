@@ -80,14 +80,16 @@ note: what a call is lent for writing, nothing else in it reaches until it has r
 help: give the call `xs` once, and let it do both through that
 help: or give it a value of its own for what is only read: a copy or a `clone`
 
-error[E0814]: `xs` is borrowed for writing and borrowed by one statement
-  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:69:21
+error[E0814]: calling the function literal changes `xs`, and it is borrowed by the same statement
+  at fail/deferred_call_lent_a_literal_beside_what_changes.cb:69:12
    |
 69 |     defer two(func() { xs = append(xs, 3); f.Close() }, func() { println(len(xs)) })
-   |                        ^^ `xs` is borrowed for writing here
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the function literal is held here, to be called
+   |                        ~~ the function literal borrows `xs` here, to write through it
    |                                                                              ~~ and `xs` is borrowed here
    |
-note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
-help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+note: what a call is lent for writing has to be the only way it reaches that value, and a function value that changes a value is such a way: the call could change the value through the one while it reads it through the other
+help: give the call a value of its own in place of `xs`: a copy or a `clone`
+help: or let the function work on what the call hands it, gather in a variable of its own what is to be done, and do that to `xs` after the call
 
 cb: found 7 errors; run `cb explain E0810` to read more about the first
