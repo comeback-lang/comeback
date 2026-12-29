@@ -1,0 +1,64 @@
+package main
+
+// A typedef for void, such as `typedef void Easy;`, is a type of its own that stands behind a raw pointer only. So a
+// pointer to one is not taken for a pointer to another. One that has void in its name means anything.
+
+import (
+	"c"
+	"unsafe"
+
+	q "easy.h"
+	m "multi.h"
+)
+
+type Handle unsafe.Ptr[q.Easy]
+
+func (h inout Handle) cleanup() {
+	println("  freed", h.number())
+	unsafe { q.easy_free(unsafe.Ptr[q.Easy](h)) }
+}
+
+func (h Handle) number() int {
+	unsafe { return int(q.easy_number(unsafe.Ptr[q.Easy](h))) }
+}
+
+extern func counts(e unsafe.Ptr[q.Easy], data unsafe.Pointer) c.int {
+	unsafe {
+		into := unsafe.Ptr[int](data)
+		*into += int(q.easy_number(e))
+		return q.easy_number(e) * 2
+	}
+}
+
+func main() {
+	unsafe {
+		h := Handle(q.easy_new(7))
+		println(h.number())
+
+		var again unsafe.Ptr[q.Easy]
+		println(int(q.easy_open(unsafe.Addr(&again), 8)), int(q.easy_number(again)))
+		// Another name in C for the same type is one here too.
+		var s unsafe.Ptr[q.Simple] = again
+		println(int(q.simple_number(s)))
+
+		// The other header has the type from the first one.
+		both := m.multi_new()
+		println(int(m.multi_add(both, again)), int(m.multi_add(both, unsafe.Ptr[q.Easy](h))))
+		m.multi_free(both)
+
+		sum := 0
+		println(int(q.easy_each(counts, unsafe.Addr(&sum))), sum)
+
+		j := q.easy_job(again)
+		println(j.easy == again, j.again == again)
+		q.easy_free(again)
+		println(int(q.easy_signs(unsafe.Null, unsafe.Null)))
+
+		text := []byte("anything")
+		println(string(unsafe.Slice(unsafe.Ptr[byte](q.easy_bytes(unsafe.SliceData(&text), 3)), 5)))
+
+		// Any pointer is given where C asks for an address of anything, also one of these.
+		var p unsafe.Pointer = both
+		println(p == unsafe.Null)
+	}
+}

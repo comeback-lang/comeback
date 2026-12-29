@@ -1,0 +1,69 @@
+error[E1124]: only C makes a value of type `q.Easy`
+  at fail/header_types_that_stand_for_void_misused/main.cb:11:13
+   |
+11 | func size(e q.Easy) int { return 0 }
+   |             ^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C has it as another name for `void`, and does not say what is in it
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[q.Easy]`
+
+error[E0402]: `e` is of type `unsafe.Ptr[q.Easy]`, but parameter `m` of `q.multi_free` is `unsafe.Ptr[q.Multi]`
+  at fail/header_types_that_stand_for_void_misused/main.cb:16:16
+   |
+16 |         q.multi_free(e)
+   |                      ^ expected `unsafe.Ptr[q.Multi]`, found `unsafe.Ptr[q.Easy]`
+  at cb:example.com/x/easy.h:11:24
+   |
+11 | extern func multi_free(m unsafe.Ptr[Multi])
+   |                        ~ parameter `m` of `q.multi_free` is declared here
+   |
+note: a raw pointer that says what it points at can stand where an `unsafe.Pointer` is asked for; the other way round is a claim about what lies at the address, and the program writes it
+help: say that the address holds a `q.Multi`
+   |
+16 |         q.multi_free(unsafe.Ptr[q.Multi](e))
+   |                      ++++++++++++++++++++ +
+
+error[E0402]: `q.anything()` is of type `unsafe.Pointer`, but parameter `e` of `q.easy_free` is `unsafe.Ptr[q.Easy]`
+  at fail/header_types_that_stand_for_void_misused/main.cb:17:15
+   |
+17 |         q.easy_free(q.anything())
+   |                     ^^^^^^^^^^^^ expected `unsafe.Ptr[q.Easy]`, found `unsafe.Pointer`
+  at cb:example.com/x/easy.h:13:23
+   |
+13 | extern func easy_free(e unsafe.Ptr[Easy])
+   |                       ~ parameter `e` of `q.easy_free` is declared here
+   |
+note: a raw pointer that says what it points at can stand where an `unsafe.Pointer` is asked for; the other way round is a claim about what lies at the address, and the program writes it
+help: say that the address holds a `q.Easy`
+   |
+17 |         q.easy_free(unsafe.Ptr[q.Easy](q.anything()))
+   |                     +++++++++++++++++++            +
+
+error[E1124]: `*e` needs to know what a `q.Easy` is made of, and only C does
+  at fail/header_types_that_stand_for_void_misused/main.cb:18:12
+   |
+18 |         println(*e == *e)
+   |                  ^ this points to a value that only C makes
+   |
+note: C has it as another name for `void`, and does not say what is in it
+help: hand the pointer to a function of the library, which knows what is there
+
+error[E1124]: `*e` needs to know what a `q.Easy` is made of, and only C does
+  at fail/header_types_that_stand_for_void_misused/main.cb:18:18
+   |
+18 |         println(*e == *e)
+   |                        ^ this points to a value that only C makes
+   |
+note: C has it as another name for `void`, and does not say what is in it
+help: hand the pointer to a function of the library, which knows what is there
+
+error[E1124]: `*e` needs to know what a `q.Easy` is made of, and only C does
+  at fail/header_types_that_stand_for_void_misused/main.cb:19:30
+   |
+19 |         println(int(unsafe.Sizeof(*e)))
+   |                                    ^ this points to a value that only C makes
+   |
+note: C has it as another name for `void`, and does not say what is in it
+help: hand the pointer to a function of the library, which knows what is there
+
+cb: found 6 errors; run `cb explain E1124` to read more about the first

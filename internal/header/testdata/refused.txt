@@ -11,6 +11,7 @@ type many struct{}
 type struct_flex struct {
 	n c.int
 }
+type handle struct{}
 type enum_bigenum_ c.ulong
 type struct_opq struct{}
 type struct_late struct {
@@ -35,6 +36,7 @@ written in C: struct_has_level is struct has_level
 opaque fields: C places it at a multiple of 16 bytes, and comeback at one of 8
 opaque many: it ends in the array `data`, whose length C does not say
 opaque struct_flex: it ends in the array `data`, whose length C does not say
+opaque handle: C has it as another name for `void`, and does not say what is in it
 opaque struct_opq: C declares it and does not say what is in it
 opaque enum_level: C declares it without its members, and what clang tells of it leaves out the type of its numbers
 opaque enum_later: C declares it and does not say what is in it
@@ -94,9 +96,9 @@ refused atomic: `atomic` is an `_Atomic` type of C, for which comeback has no ty
 	label: no value of this type crosses
 	note: what the header has besides it can be used
 	help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
-refused handle: `handle` is another name for `void`, which is the type of no value
+refused GLvoid: `GLvoid` is another name for `void`, which is the type of no value
 	label: a program has a pointer to one, and no value
-	help: write `unsafe.Pointer` where C has `handle *`
+	help: write `unsafe.Pointer` where C has `GLvoid *`
 refused vector: `vector` is a vector of C, for which comeback has no type
 	label: no value of this type crosses
 	note: what the header has besides it can be used

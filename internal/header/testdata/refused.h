@@ -1,4 +1,4 @@
-// fields unions many volatile_int atomic handle vector ld i128 cx va fnt struct_opq arr_of_flex bigenum struct_late uses_late uses_late2 stdcall_like enum_level enum_later set_later enum_wide128 WIDE_ONE struct_has_level
+// fields unions many volatile_int atomic handle GLvoid vector ld i128 cx va fnt struct_opq arr_of_flex bigenum struct_late uses_late uses_late2 stdcall_like enum_level enum_later set_later enum_wide128 WIDE_ONE struct_has_level
 // Types and fields for which comeback has nothing.
 #include <stdarg.h>
 typedef struct { long double a; __int128 b; _Complex float c; volatile int d; _Atomic int e; int f[]; } fields;
@@ -8,6 +8,7 @@ typedef struct { struct flex last; } many;
 typedef volatile int volatile_int;
 typedef _Atomic int atomic;
 typedef void handle;
+typedef void GLvoid;
 typedef int vector __attribute__((vector_size(16)));
 typedef long double ld;
 typedef __int128 i128;

@@ -31,5 +31,5 @@ __int128 widest(void);
 _Complex double turned(double n);
 typedef long double exact;
 typedef int four __attribute__((vector_size(16)));
-typedef void handle;
+typedef void any_void;
 typedef volatile int waits;

@@ -1,7 +1,7 @@
 error[E1123]: `exact` is a `long double` of C, for which comeback has no type
   at fail/header_names_that_do_not_cross/main.cb:7:17
   |
-7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+7 | func take(n all.exact, v all.four, h all.any_void, w all.waits) {}
   |                 ^^^^^ no value of this type crosses
   |
 note: what the header has besides it can be used
@@ -10,25 +10,25 @@ help: write a function of C that takes and returns something else, in a `.c` fil
 error[E1123]: `four` is a vector of C, for which comeback has no type
   at fail/header_names_that_do_not_cross/main.cb:7:30
   |
-7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+7 | func take(n all.exact, v all.four, h all.any_void, w all.waits) {}
   |                              ^^^^ no value of this type crosses
   |
 note: what the header has besides it can be used
 help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`
 
-error[E1123]: `handle` is another name for `void`, which is the type of no value
+error[E1123]: `any_void` is another name for `void`, which is the type of no value
   at fail/header_names_that_do_not_cross/main.cb:7:42
   |
-7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
-  |                                          ^^^^^^ a program has a pointer to one, and no value
+7 | func take(n all.exact, v all.four, h all.any_void, w all.waits) {}
+  |                                          ^^^^^^^^ a program has a pointer to one, and no value
   |
-help: write `unsafe.Pointer` where C has `handle *`
+help: write `unsafe.Pointer` where C has `any_void *`
 
 error[E1123]: `waits` is a `volatile` type of C, for which comeback has no type
-  at fail/header_names_that_do_not_cross/main.cb:7:56
+  at fail/header_names_that_do_not_cross/main.cb:7:58
   |
-7 | func take(n all.exact, v all.four, h all.handle, w all.waits) {}
-  |                                                        ^^^^^ no value of this type crosses
+7 | func take(n all.exact, v all.four, h all.any_void, w all.waits) {}
+  |                                                          ^^^^^ no value of this type crosses
   |
 note: what the header has besides it can be used
 help: write a function of C that takes and returns something else, in a `.c` file of the package; a pointer to one is an `unsafe.Pointer`

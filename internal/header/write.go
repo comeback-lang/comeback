@@ -99,6 +99,8 @@ type writer struct {
 	whole   []int           // those with fields that the file declares
 	aligned map[string]int64
 	opaque  map[string]bool
+	handles map[string]string // what the file calls each typedef for `void` that has a type of its own, see handle
+	asksFor map[string]string // what the program calls each name of C that it takes
 	partial map[string]bool
 	own     map[int]int64 // the same for the type itself, where a typedef that names it asks for another place
 	least   map[int]int64 // see lent
@@ -121,7 +123,7 @@ func Write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 
 func write(names []Name, ir string, refused map[int]bool, s Scan, label string) writer {
 	w := writer{facts: readFacts(ir), scan: s, label: label, called: map[int]string{}, named: map[string]int{}, wanted: map[int]string{}, used: map[string]bool{}, asked: map[int]int64{}, whole: []int{},
-		aligned: map[string]int64{}, opaque: map[string]bool{}, partial: map[string]bool{}, own: map[int]int64{}, taken: map[string]string{}, ofC: "c", raw: "unsafe"}
+		aligned: map[string]int64{}, opaque: map[string]bool{}, handles: map[string]string{}, asksFor: map[string]string{}, partial: map[string]bool{}, own: map[int]int64{}, taken: map[string]string{}, ofC: "c", raw: "unsafe"}
 	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Spelled: []Spelled{}, Through: []Spelled{}, Given: []string{}, Scan: s}
 	for _, n := range w.facts.nodes {
 		if n.fields["tag"] == "DW_TAG_pointer_type" {
@@ -131,6 +133,9 @@ func write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 	w.answers()
 	for i, n := range names {
 		w.used[n.Written] = true
+		if !n.Tag && w.asksFor[n.C] == "" {
+			w.asksFor[n.C] = n.Written
+		}
 		if refused[lineOf(i, asType)] || n.Written == "_" || n.Given {
 			continue
 		}
@@ -391,6 +396,19 @@ func (w *writer) shown(name string) string {
 	return name
 }
 
+// inLetters returns a name of C without the signs that no name of comeback has, such as the `$` of `sys$handle`, and
+// nothing for one that has only these.
+func inLetters(name string) string {
+	name = strings.Join(strings.FieldsFunc(name, isNoLetter), "_")
+	if name != "" && !isName(name) {
+		name = "_" + name // a digit of another script stands at the start, or it is `_`
+	}
+	if isOurs(name) || isKeyword(name) {
+		name += "_of_c" // without the sign, `uint8$` is the name of another type
+	}
+	return name
+}
+
 // isOurs reports whether a name means something else in the file with the declarations.
 func isOurs(name string) bool {
 	switch name {
@@ -498,6 +516,9 @@ func (w *writer) typeOf(id int, owner string) (string, string) {
 		if to := w.ofName(n); to != "" {
 			return to, ""
 		}
+		if w.plain(n.ref("baseType"), false) == null && !strings.Contains(strings.ToLower(name), "void") {
+			return w.handle(name), ""
+		}
 		if under := w.facts.at(w.plain(n.ref("baseType"), false)); under.kind == "DICompositeType" && under.fields["name"] == "" && under.fields["tag"] != "DW_TAG_array_type" {
 			// It has no other name.
 			owner = Writable(name)
@@ -511,6 +532,31 @@ func (w *writer) typeOf(id int, owner string) (string, string) {
 		return "", "_Atomic"
 	}
 	return "", "type that comeback does not have"
+}
+
+// handle returns the type for a typedef such as `typedef void CURL;`, by which a header names something that it says
+// nothing of: it stands behind a raw pointer only, and a pointer to one is no pointer to another. A typedef that has
+// `void` in its own name, as `GLvoid`, means just that.
+func (w *writer) handle(name string) string {
+	if known, is := w.handles[name]; is {
+		return known
+	}
+	to := Writable(name)
+	if asked := w.asksFor[name]; asked != "" {
+		to = w.declare(asked)
+	} else {
+		if !isName(to) || isOurs(to) {
+			to = inLetters(name)
+		}
+		if to == "" {
+			to = "_void" // of signs alone
+		}
+		to = w.unused(to)
+	}
+	w.handles[name] = to
+	w.hide(to, "C has it as another name for `void`, and does not say what is in it")
+	w.made.Types = append(w.made.Types, Declared{Name: to, Text: "type " + to + " struct{}\n"})
+	return to
 }
 
 func (w *writer) basic(n node) (string, string) {
@@ -539,6 +585,9 @@ func (w *writer) pointerTo(to int, owner string) (string, string) {
 	n := w.facts.at(under)
 	switch {
 	case under == null:
+		if text, why := w.typeOf(to, owner); why == "" {
+			return w.raw + ".Ptr[" + text + "]", ""
+		}
 		return anything, ""
 	case n.kind == "DISubroutineType":
 		sig := w.signature(under, owner)
@@ -642,6 +691,9 @@ func (w *writer) signature(id int, owner string) signature {
 			}
 			continue
 		}
+		if i == 0 && w.plain(part, true) == null {
+			continue // `typedef void GLvoid; GLvoid clear(void);`
+		}
 		if at := w.facts.at(w.plain(part, false)); at.fields["tag"] == "DW_TAG_volatile_type" {
 			part = at.ref("baseType") // a value crosses as any other: the function may keep it so
 		}
@@ -710,15 +762,8 @@ func (w *writer) composite(id int, n node, owner string) (string, string) {
 		// The program asks for that name, and what it means is another type (see typeNamed).
 		name = w.unused(name + "_of_c")
 	default:
-		name = strings.Join(strings.FieldsFunc(name, isNoLetter), "_")
-		if name == "" {
+		if name = inLetters(name); name == "" {
 			return "", "type without a name"
-		}
-		if !isName(name) {
-			name = "_" + name // a digit of another script stands at the start, or it is `_`
-		}
-		if isOurs(name) || isKeyword(name) {
-			name += "_of_c" // without the sign, `uint8$` is the name of another type
 		}
 		name = w.unused(name)
 	}

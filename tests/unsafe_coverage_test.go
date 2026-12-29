@@ -406,6 +406,12 @@ var unsafeRules = []rule{
 	},
 	{
 		section: cHeaders,
+		rule:    "Milestone 11: another name that C has for `void` is a type of its own, which stands behind a raw pointer only, unless the name says `void` itself; a function that returns such a name returns nothing",
+		runs:    []use{{"header_types_that_stand_for_void", "type Handle unsafe.Ptr[q.Easy]"}, {"header_types_that_stand_for_void", "var s unsafe.Ptr[q.Simple] = again"}, {"header_types_that_stand_for_void", "var p unsafe.Pointer = both"}},
+		fails:   []string{"header_types_that_stand_for_void_misused"},
+	},
+	{
+		section: cHeaders,
 		rule:    "Milestone 11: what comeback does not see of a type of C is never passed over in silence; a type with such a part, and a union, has no `==` and is no key of a map, and a type that only C makes is no type argument, since a function that is written for every type may make a value of it",
 		runs:    []use{{"header_layouts", "bits.c, bits.d = 3, 4"}, {"header_layouts", "var number lay.union_u8"}},
 		fails:   []string{"header_types_without_equality", "header_type_argument_that_only_c_makes"},

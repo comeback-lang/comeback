@@ -7402,6 +7402,10 @@ C does not say.
 
     var db unsafe.Ptr[sqlite.struct_sqlite3]
 
+Another name for void is such a type too, as in "typedef void CURL;": what lies there is
+known to the library alone. A pointer to one is not taken for a pointer to another. A name
+with "void" in it, as GLvoid, means void itself.
+
 The library makes such a value, hands its address out, and takes the value back in the end.
 So a variable, a field, an element or a parameter of the type itself is a mistake, and so is
 reading one through the pointer, or a step from one to the next:

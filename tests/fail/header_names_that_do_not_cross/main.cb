@@ -4,7 +4,7 @@ import "unsafe"
 
 import all "all.h"
 
-func take(n all.exact, v all.four, h all.handle, w all.waits) {}
+func take(n all.exact, v all.four, h all.any_void, w all.waits) {}
 
 func fields(s unsafe.Ptr[all.state]) {
 	unsafe {

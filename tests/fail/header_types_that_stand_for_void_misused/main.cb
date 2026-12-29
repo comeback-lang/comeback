@@ -1,0 +1,21 @@
+package main
+
+// The pointers to two typedefs for void are of two types, and neither has a value.
+
+import (
+	"unsafe"
+
+	q "easy.h"
+)
+
+func size(e q.Easy) int { return 0 }
+
+func main() {
+	unsafe {
+		e := q.easy_new()
+		q.multi_free(e)
+		q.easy_free(q.anything())
+		println(*e == *e)
+		println(int(unsafe.Sizeof(*e)))
+	}
+}
