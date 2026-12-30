@@ -1360,6 +1360,13 @@ func (l *lowerer) deferStmt(node int32) {
 			}
 		}
 		showAs, binds = append(showAs, first), append(binds, bind)
+		if bind.fn < 0 && pass == mir.PassLend && first == 0 && l.staysFunc(v) && !l.onlyReads(held, i) {
+			// The deferred call finds the function value in its variable when it runs, as a deferred
+			// literal does that calls it, and what stands between the two may call it as well. One that
+			// goes to a parameter which only reads it is called by nobody there.
+			hand(v, mir.PassInout, false, false)
+			continue
+		}
 		if bind.fn < 0 {
 			// What the call that is held back takes as the variable that owns a slice is that
 			// variable here, and what it only reads, the function that holds it only reads: it
@@ -1496,6 +1503,51 @@ func (l *lowerer) deferStmt(node int32) {
 	}
 	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
 	l.deferring, l.wraps, l.asWritten = around, wraps, asWritten
+}
+
+// staysFunc reports whether an operand is a variable that holds a function value which was only lent to
+// it, and that has the same one for as long as it lives: a parameter in the default mode or one that is
+// declared `inout` without `var`, and a variable whose function value borrows. The rules on assignment
+// see to that. A variable that owns its function value may be given another one, and a `once func` is
+// called by whoever has its one call. A variable of an inner block ends before the deferred call runs:
+// what is lent there is the function value, and the messages on turns of a loop speak of that.
+//
+// It is asked for a `mutating func` alone. Any number of holders may call a function value that changes
+// nothing it captured, so that one is lent itself, and the ownership checker then sees what it uses as
+// it is when the call runs, and not as it was when the function value was made.
+func (l *lowerer) staysFunc(v mir.Operand) bool {
+	T := &l.info.Types
+	if !v.Reads() || v.Place.Global || len(v.Place.Proj) > 0 || !T.IsMutating(v.Type) || T.IsOnce(v.Type) {
+		return false
+	}
+	for i, c := range l.caps {
+		if l.f.Params[i] == v.Place.Root {
+			o := l.obj(c.obj)
+			return o.Param && (o.Mode == types.ModeDefault || o.Mode == types.ModeInout && !o.Whole) || o.Lit != 0 && !l.info.Funcs[o.Lit-1].Escapes || l.lendsReceiver(o) || l.carries(o)
+		}
+	}
+	at := l.f.Locals[v.Place.Root]
+	if at.Kind == mir.LocalParam {
+		return at.Dependent || at.Ref && !at.Whole
+	}
+	return at.Kind == mir.LocalVar && at.Dependent && !at.Ref && l.outermost(v.Place.Root)
+}
+
+// outermost reports whether a variable was declared in the outermost block of the function, and so
+// lives until it returns.
+func (l *lowerer) outermost(local int32) bool {
+	for _, s := range l.scopes {
+		if !s.block {
+			continue
+		}
+		for _, at := range s.locals {
+			if at == local {
+				return true
+			}
+		}
+		return false
+	}
+	return false
 }
 
 // onlyReads reports whether piece i of a call that is held back goes to a parameter

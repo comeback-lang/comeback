@@ -1,0 +1,99 @@
+package main
+
+// A function value that is only lent may be called after a `defer` statement that calls it: nothing
+// gives its variable another function in between, so the deferred call finds the same one there.
+
+type Gen mutating func() int
+
+func (g inout Gen) Twice() { println("twice", g()+g()) }
+
+func counter(n inout int) Gen from n {
+	return func() int { n++; return n }
+}
+
+func once(what string, g mutating func() int) { println(what, g()) }
+
+// A parameter in the default mode.
+func parameter(g func(), h mutating func() int) {
+	defer g()
+	g()
+	defer once("given on", h)
+	println("before", h())
+	defer h()
+	println("between", h())
+}
+
+// A receiver, and a parameter that may be changed.
+func (g inout Gen) around() {
+	defer g()
+	println("around", g())
+	g.Twice()
+}
+
+// Each turn of a loop defers one more call.
+func inLoop(h mutating func(string)) {
+	for i := range 3 {
+		defer h("deferred")
+		if i > 0 {
+			h("now")
+		}
+	}
+}
+
+// A literal that reads the variable of the function around it.
+func inLiteral(h mutating func() int) {
+	func() {
+		defer h()
+		println("in a literal", h())
+	}()
+	println("behind it", h())
+}
+
+type Lamp struct{ on, turns int }
+
+func (l inout Lamp) turn() {
+	l.on = 1 - l.on
+	l.turns++
+	println("lamp", l.on, l.turns)
+}
+
+// Variables whose function values borrow: a literal, a method value, and what a function returned.
+func literals() {
+	n := 0
+	next := func() int { n++; return n }
+	defer once("a literal, deferred", next)
+	println("a literal", next())
+	defer next()
+	println("a literal again", next())
+}
+
+func methods() {
+	lamp := Lamp{on: 0, turns: 0}
+	turn := lamp.turn
+	defer turn()
+	turn()
+	defer func() { turn() }()
+	turn()
+}
+
+func returned() {
+	m := 100
+	k := counter(&m)
+	defer once("returned, deferred", k)
+	k.around()
+	println("returned", k())
+	defer k()
+	k.Twice()
+}
+
+func main() {
+	n := 0
+	parameter(func() { println("called") }, func() int { n++; return n })
+	println(n)
+	literals()
+	methods()
+	returned()
+	inLoop(func(what string) { n++; println(what, n) })
+	inLiteral(func() int { n++; return n })
+	println("before the end", n)
+}

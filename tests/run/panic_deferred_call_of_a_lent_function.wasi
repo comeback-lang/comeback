@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [2] with length 2
+  at panic_deferred_call_of_a_lent_function.cb:13:13, in main.stopped
