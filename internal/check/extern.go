@@ -669,6 +669,15 @@ func passedInWords(words []string, result string) string {
 	return "takes " + list + " and returns " + result
 }
 
+// runtimeCalls returns the functions of C that the runtime calls, by name. They are put together once for a
+// check: the package `runtime` alone declares more than a hundred.
+func (c *checker) runtimeCalls() map[string]rtir.CFunction {
+	if len(c.ofRuntime) == 0 {
+		c.ofRuntime = rtir.CFunctions(c.on)
+	}
+	return c.ofRuntime
+}
+
 // externSymbol holds the declaration of an `extern` function to what the program
 // already says of its symbol. A symbol is one function for the linker: a second
 // declaration, in another package, passes the same values, and so does one of a
@@ -712,7 +721,7 @@ func (c *checker) externSymbol(fi int32) {
 			return
 		}
 	}
-	if own, known := rtir.CFunctions(c.on)[f.Symbol]; known {
+	if own, known := c.runtimeCalls()[f.Symbol]; known {
 		given := []string{}
 		given = append(given, own.Params...)
 		if own.Variadic {

@@ -1044,6 +1044,13 @@ const enumReach = 8
 
 // enumWithin is enumInside with the reach that it has.
 func (c *checker) enumWithin(t types.Type, depth int, reach int) types.Type {
+	return c.enumBehind(t, depth, reach, map[types.Type]int{})
+}
+
+// enumBehind is enumWithin for a type that was reached on the way. seen has the structs that were looked
+// into, and how deep each of them lay: from further away nothing more is in reach. The types of a library
+// lead to each other on many ways, and each of them is looked into once or twice so.
+func (c *checker) enumBehind(t types.Type, depth int, reach int, seen map[types.Type]int) types.Type {
 	T := &c.info.Types
 	if t == types.Invalid || depth > reach {
 		return types.Invalid
@@ -1053,18 +1060,22 @@ func (c *checker) enumWithin(t types.Type, depth int, reach int) types.Type {
 	case T.IsEnum(t):
 		return t
 	case T.IsRawTyped(t):
-		return c.enumWithin(T.Elem(T.Underlying(t)), depth+1, reach)
+		return c.enumBehind(T.Elem(T.Underlying(t)), depth+1, reach, seen)
 	case depth == 0:
 		return types.Invalid
 	case T.IsCell(t):
-		return c.enumWithin(T.CellElem(t), depth+1, reach)
+		return c.enumBehind(T.CellElem(t), depth+1, reach, seen)
 	}
 	switch T.Under(t) {
 	case types.KindArray, types.KindPointer, types.KindShared, types.KindSlice, types.KindOptional, types.KindChan:
-		return c.enumWithin(T.Elem(T.Underlying(t)), depth+1, reach)
+		return c.enumBehind(T.Elem(T.Underlying(t)), depth+1, reach, seen)
 	case types.KindStruct:
+		if at, looked := seen[t]; looked && at <= depth {
+			return types.Invalid
+		}
+		seen[t] = depth
 		for i := 0; i < T.NumFields(t); i++ {
-			if e := c.enumWithin(T.Field(t, i).Type, depth+1, reach); e != types.Invalid {
+			if e := c.enumBehind(T.Field(t, i).Type, depth+1, reach, seen); e != types.Invalid {
 				return e
 			}
 		}

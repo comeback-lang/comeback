@@ -244,7 +244,7 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Milestone 11: a struct crosses by value, as an argument and as a result, where C has the same struct: it is copied, and each of its fields is of a type of C. Of a type of a header C knows the rest, also what comeback does not see",
 		runs:    []use{{"extern_structs", "extern func grown(b Big, s Small, half float32) Big"}, {"extern_structs", "extern func each(n c.int, call c.Func[func(Shape, unsafe.Pointer) Shape], with unsafe.Pointer, from Shape) Shape"}, {"extern_structs", "extern func swap2(p Pair[int16]) Pair[int16]"}, {"header_structs", "println(shapes.read_odd(o, shapes.make_any(2.5)))"}, {"header_structs", "extern func of_pair(p Pair) Pair"}, {"header_structs_declared_over", "extern func next_entry(e Entry) Entry"}, {"header_structs_of_two_headers", "extern func drawn(p point.struct_point, c colour.colour, by c.double) Dot"}},
-		fails:   []string{"extern_struct_that_c_does_not_have", "header_structs_that_do_not_cross", "c_function_with_another_struct", "extern_struct_with_closed_enum", "extern_struct_that_is_written", "header_two_that_do_not_go_together", "extern_with_a_name_of_cb"},
+		fails:   []string{"extern_struct_that_c_does_not_have", "header_structs_that_do_not_cross", "c_function_with_another_struct", "extern_struct_with_closed_enum", "extern_enum_on_a_nearer_way", "extern_struct_that_is_written", "header_two_that_do_not_go_together", "extern_with_a_name_of_cb"},
 	},
 	{
 		section: cFunctions,

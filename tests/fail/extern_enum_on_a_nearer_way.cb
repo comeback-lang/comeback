@@ -1,0 +1,38 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Color enum int { Red; Green }
+
+type Last struct{ color Color }
+
+type Third struct{ p unsafe.Ptr[Last] }
+
+type Second struct{ p unsafe.Ptr[Third] }
+
+type Longer struct{ p unsafe.Ptr[Second] }
+
+type Long struct{ p unsafe.Ptr[Longer] }
+
+// The way through `far` meets `Second` where `Color` is too deep to be looked for, and `near` leads there
+// on a shorter one.
+type Start struct {
+	far  unsafe.Ptr[Long]
+	near unsafe.Ptr[Second]
+}
+
+type Node struct {
+	next  unsafe.Ptr[Node]
+	other unsafe.Ptr[Node]
+	n     c.int
+}
+
+extern func start(p unsafe.Ptr[Start]) c.int
+extern func walk(p unsafe.Ptr[Node]) c.int
+
+func main() {
+	unsafe { println(start(unsafe.Null), walk(unsafe.Null)) }
+}
