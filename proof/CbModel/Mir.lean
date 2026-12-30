@@ -83,11 +83,14 @@ structure EnumMember where
 
 /-- One thing that a clause names: a parameter, counted as `Borrowing.source` counts it, and
 the fields that lead from there to what is lent, which are none for the whole of it. `self` is
-set where the parameter holds what borrows, and the clause names the variable that has it. -/
+set where the parameter holds what borrows, and the clause names the variable that has it.
+`only` names the results that borrow from it, counted from `0`, and is empty where every
+result that borrows does. -/
 structure ClauseSource where
   param : Int
   self : Bool
   path : Array Int
+  only : Array Int
   deriving Repr, BEq, Inhabited
 
 /-- What a clause says that names several things or a field, or that stands on several
@@ -220,7 +223,9 @@ inductive AtomicOp
   | none | load | store | swap | compareAndSwap | add | and | or
   deriving Repr, BEq, Inhabited
 
-/-- One statement, with every field `cb` gives it, whatever its kind. -/
+/-- One statement, with every field `cb` gives it, whatever its kind. `part` is set for a
+statement `held` about one of several values that `dest` has together: the place of the value
+among them, from `1`. It is `0` everywhere else. -/
 structure Stmt where
   kind : StmtKind
   span : Span
@@ -240,6 +245,7 @@ structure Stmt where
   passes : Array PassKind
   drops : Bool
   fresh : Bool
+  part : Int
   deriving Repr, BEq, Inhabited
 
 /-- Which check of an assertion failed. `deferred` follows the running of the deferred calls,
@@ -292,7 +298,10 @@ inductive HolderKind
   | none | «open» | returned | full
   deriving Repr, BEq, Inhabited
 
-/-- A local of a function, with the marks lowering gives it. -/
+/-- A local of a function, with the marks lowering gives it. `drain` is set on the temporary in
+which a loop owns what it goes through, a slice, an array or a map whose elements it gives
+away: a `pop` with `flag` takes the first one that is left out of it on each turn, and what is
+left when the loop ends is freed with it. Nothing else names such a local. -/
 structure Local where
   kind : LocalKind
   name : String
@@ -307,6 +316,7 @@ structure Local where
   receiver : Bool
   holder : HolderKind
   given : String
+  drain : Bool
   span : Span
   deriving Repr, BEq, Inhabited
 

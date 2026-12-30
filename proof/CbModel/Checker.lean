@@ -849,6 +849,15 @@ def rvalue (c : Ctx) (s : Stmt) : AM AMade := do
   | .pop => do
     -- A cut of the slice itself, which only a slice that may grow allows and which a `range`
     -- loop over the slice does not go on past (Places and borrows, Slices).
+    --
+    -- With `flag` it is the turn of a loop that has taken over a slice, an array or a map:
+    -- "Each turn gives one element to `v`, which owns it; what is left when the loop is left
+    -- early is freed there" (Places and borrows, Slices, and Maps for a key with its value).
+    -- The rule is the same. What is left is one value, in a local that the loop owns: it is
+    -- changed, and never empty, so it is freed once where the local ends, by whichever way the
+    -- loop is left, and what was given away has one owner, the optional that is made here. That
+    -- nothing else looks at the local, which would find elements there that are gone, is seen
+    -- to by `drainOutside`.
     change c (← resolve c s.base)
     pure .value
   | .build =>
@@ -1391,10 +1400,61 @@ def termOutside (t : Term) : Option String :=
     | _ => if t.args.any (·.pass == .ref) then some "a capture" else none
   byKind <|> ([t.a.place, t.x.place, t.y.place] ++ t.args.toList.map (·.value.place) ++ t.dests.toList).findSome? placeOutside
 
+/-- Whether a place starts at a local in which a loop owns what it goes through, which MIR
+marks with `drain`. -/
+def drained (f : Func) (p : Place) : Bool :=
+  !p.global && 0 ≤ p.root && (f.locals[p.root.toNat]?).any (·.drain)
+
+/-- The places that operands read or move out of. -/
+def operandPlaces (os : List Operand) : List Place :=
+  (os.filter fun o => o.kind == .copy || o.kind == .move).map (·.place)
+
+/-- The places that a statement names. Every statement has every field, and a place that its
+kind has no use for starts at the local `0` and names nothing, so it is left out. -/
+def stmtPlaces (s : Stmt) : List Place :=
+  let dest := match s.kind with
+    | .print | .delete | .clear | .«end» | .drop => []
+    | _ => [s.dest]
+  let base := match s.kind, s.rv with
+    | .print, _ | .«end», _ => []
+    | .assign, .window | .assign, .mapEntry | .assign, .mapEnd | .assign, .mapNext
+    | .assign, .mapKey | .assign, .mapValue | .assign, .mapLookup | .assign, .mapTake
+    | .assign, .pop | .assign, .tag | .assign, .replace | .assign, .addr => [s.base]
+    | .assign, _ => []
+    | _, _ => [s.base]
+  dest ++ base ++ operandPlaces (s.a :: s.b :: s.args.toList)
+
+/-- The places that a terminator names. -/
+def termPlaces (t : Term) : List Place :=
+  t.dests.toList ++ operandPlaces (t.a :: t.x :: t.y :: t.args.toList.map (·.value))
+
+/-- Whether a function uses what a loop has taken over in a way that the model has no words
+for. How many elements the loop has given away is not known to the model. To it the local
+with the mark `drain` holds one value, what is left there, which is right for the loop: it takes
+the first element that is left, and frees the rest where the local ends (see `rvalue`, at
+`pop`). It is not right for anything else that names the local, since the elements that are
+gone would be found there still. So the local is an owner that the compiler made, is given its
+value by a move, and is named by nothing else than the `pop` with `flag` and the end of its
+scope, which is how MIR defines the mark; and no other place is given away in that way. A
+function that does not keep to it is left out. -/
+def drainOutside (f : Func) : Option String :=
+  let whole (p : Place) : Bool := drained f p && p.proj.isEmpty
+  let fits (s : Stmt) : Bool :=
+    if s.kind == .assign && s.rv == .pop && s.flag then whole s.base && !drained f s.dest
+    else if s.kind == .assign && s.rv == .use && s.a.kind == .move && whole s.dest then
+      !drained f s.a.place
+    else !(stmtPlaces s).any (drained f)
+  if (f.locals.all fun l => !l.drain || (l.kind == .temp && !borrows l)) &&
+      f.blocks.all fun b => b.stmts.all fits && !(termPlaces b.term).any (drained f)
+  then none
+  else some "what a loop has taken over, used by something else than the loop"
+
 /-- What a function uses that part 1 leaves out, anywhere in it (decision 3). -/
 def outsideOf (prog : Program) (f : Func) : Option String :=
-  outsideFunc prog f <|> f.blocks.toList.findSome? fun b =>
-    b.stmts.toList.findSome? stmtOutside <|> termOutside b.term
+  outsideFunc prog f <|>
+    (f.blocks.toList.findSome? fun b =>
+      b.stmts.toList.findSome? stmtOutside <|> termOutside b.term) <|>
+    drainOutside f
 
 /-! ## The two parts -/
 

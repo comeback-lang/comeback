@@ -53,6 +53,14 @@ What is not proven:
 * What is done with a channel is out of scope: a function that makes or closes one, sends on
   one, receives from one or selects among several. A function that only copies and passes on
   channels is in scope.
+* Two parts of one slice or array count as the same memory for the model, which computes no
+  index. A function that `cb` accepts because the brackets show that two parts share nothing,
+  as `xs[:i]` and `xs[i:]` do, is refused by the model's checker, and the comparison counts it
+  as out of scope.
+* What a loop takes over, the `s` of `range s` where the elements are of a move type, is in
+  scope as long as only the loop uses it. How many elements the loop has given away is not known
+  to the model, so a function that uses what is left there in any other way is out of scope. The
+  definition of MIR rules such a function out.
 * `cb`'s own code. The model is proven, and the compiler is tested against it.
 
 `Axioms.lean` checks that every declaration of the library rests on Lean's own three

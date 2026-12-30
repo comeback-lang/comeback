@@ -13,9 +13,12 @@ field the reader drops, misreads or invents shows there as a difference.
 
 The reader is strict. A record that lacks a field, a field of the wrong kind, a name that
 names nothing, a format other than `comeback-mir`, or a version other than the one the
-model knows, is refused with the path of what is wrong. Two fields may be missing, both of a
-function type: `cb` writes `lends` only where it is not `0`, and a `0` that is written is
-refused, and it writes `clause` only where `borrows` and `lends` do not say all of it.
+model knows, is refused with the path of what is wrong. Five fields may be missing, since `cb`
+writes them only where they say something, and one that is written and says nothing is refused:
+`lends` of a function type and `part` of a statement where they are `0`, `only` of a source of
+a clause where it names no result, and `drain` of a local where it is false. The fifth is
+`clause` of a function type, which is written only where `borrows` and `lends` do not say all
+of it.
 -/
 
 namespace CbModel.Codec
@@ -75,6 +78,13 @@ def readBool (j : Json) : Read Bool :=
   | .bool b => .ok b
   | _ => fail "true or false is expected"
 
+/-- Reads the mark `key` of an object, a field that `cb` writes only where it is set. -/
+def getOrFalse (j : Json) (key : String) : Read Bool :=
+  match j.getObjVal? key with
+  | .ok v => within key do
+    if ← readBool v then return true else fail "false is expected to be left out"
+  | .error _ => return false
+
 def readStr (j : Json) : Read String :=
   match j with
   | .str s => .ok s
@@ -91,6 +101,14 @@ def readArray (f : Json → Read α) (j : Json) : Read (Array α) :=
       i := i + 1
     return out
   | _ => fail "a list is expected"
+
+/-- Reads the numbers `key` of an object, a field that `cb` writes only where there are any. -/
+def getOrEmpty (j : Json) (key : String) : Read (Array Int) :=
+  match j.getObjVal? key with
+  | .ok v => within key do
+    let xs ← readArray readInt v
+    if xs.isEmpty then fail "an empty list is expected to be left out" else return xs
+  | .error _ => return #[]
 
 /-- Reads a name with `ofName?`; `what` says what the name should name. -/
 def readName (ofName? : String → Option α) (what : String) (j : Json) : Read α :=
@@ -378,10 +396,11 @@ def writeEnumMember (m : EnumMember) : Json :=
 
 def readClauseSource (j : Json) : Read ClauseSource := do
   return { param := ← get j "param" readInt, self := ← get j "self" readBool,
-           path := ← get j "path" (readArray readInt) }
+           path := ← get j "path" (readArray readInt), only := ← getOrEmpty j "only" }
 
 def writeClauseSource (s : ClauseSource) : Json :=
-  Json.mkObj [("param", int s.param), ("self", .bool s.self), ("path", ints s.path)]
+  Json.mkObj ([("param", int s.param), ("self", .bool s.self), ("path", ints s.path)] ++
+    (if s.only.isEmpty then [] else [("only", ints s.only)]))
 
 /-- Reads the clause of a function type, a field that `cb` leaves out where it adds nothing. -/
 def readClause (j : Json) : Read (Option Clause) :=
@@ -537,16 +556,18 @@ def readStmt (j : Json) : Read Stmt := do
     func := ← get j "func" readInt
     passes := ← get j "passes" (readArray (readName PassKind.ofName? "way to pass"))
     drops := ← get j "drops" readBool
-    fresh := ← get j "fresh" readBool }
+    fresh := ← get j "fresh" readBool
+    part := ← getOrZero j "part" }
 
 def writeStmt (s : Stmt) : Json :=
-  Json.mkObj [("kind", .str s.kind.name), ("span", span s.span), ("dest", writePlace s.dest),
+  Json.mkObj ([("kind", .str s.kind.name), ("span", span s.span), ("dest", writePlace s.dest),
     ("rv", .str s.rv.name), ("op", .str s.op.name), ("atomic", .str s.atomic.name),
     ("a", writeOperand s.a), ("b", writeOperand s.b), ("base", writePlace s.base),
     ("args", .arr (s.args.map writeOperand)), ("flag", .bool s.flag), ("alt", int s.alt),
     ("mut", .bool s.isMut), ("locals", ints s.locals), ("func", int s.func),
     ("passes", .arr (s.passes.map fun p => .str p.name)), ("drops", .bool s.drops),
-    ("fresh", .bool s.fresh)]
+    ("fresh", .bool s.fresh)] ++
+    (if s.part == 0 then [] else [("part", int s.part)]))
 
 def readArg (j : Json) : Read Arg := do
   return {
@@ -602,15 +623,17 @@ def readLocal (j : Json) : Read Local := do
     receiver := ← get j "receiver" readBool
     holder := ← get j "holder" (readName HolderKind.ofName? "kind of holder")
     given := ← get j "given" readStr
+    drain := ← getOrFalse j "drain"
     span := ← get j "span" readSpan }
 
 def writeLocal (l : Local) : Json :=
-  Json.mkObj [("kind", .str l.kind.name), ("name", .str l.name), ("type", int l.type),
+  Json.mkObj ([("kind", .str l.kind.name), ("name", .str l.name), ("type", int l.type),
     ("ref", .bool l.ref), ("dependent", .bool l.dependent), ("readOnly", .bool l.readOnly),
     ("pinned", .bool l.pinned), ("whole", .bool l.whole), ("lent", .bool l.lent),
     ("part", .bool l.part), ("receiver", .bool l.receiver),
     ("holder", .str l.holder.name), ("given", .str l.given),
-    ("span", span l.span)]
+    ("span", span l.span)] ++
+    (if l.drain then [("drain", .bool true)] else []))
 
 def readFlag (j : Json) : Read Flag := do
   return { loc := ← get j "local" readInt, place := ← get j "place" readPlace }
