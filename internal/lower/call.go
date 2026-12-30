@@ -255,11 +255,11 @@ func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first 
 				at.Span = l.f.Locals[at.Place.Root].Span // a window that the argument makes
 			}
 			write := args[from].Pass == mir.PassInout
-			stood := mir.Copy(mir.LocalPlace(l.stand(at.Place, at.Type, write, at.Span)), at.Type)
+			stood := mir.Copy(mir.LocalPlace(l.standFor(at.Place, at.Type, write, write, at.Span)), at.Type)
 			stood.Span = at.Span
 			args[from].Value = stood
 			if write && reads && foundAgain(at.Place) {
-				after, carries = append(after, lentPart{place: at.Place, typ: at.Type, span: at.Span}), true
+				after, carries = append(after, lentPart{place: at.Place, typ: at.Type, written: true, span: at.Span}), true
 				continue
 			}
 			source := mir.Arg{Value: stood, Pass: mir.PassRef}
@@ -318,12 +318,14 @@ func foundAgain(p mir.Place) bool {
 }
 
 // A lentPart is a field of an argument that the clause of the callee names, for a function
-// value that borrows from there.
+// value that borrows from there. written is set where the call is lent it for writing, and write
+// where the function value is lent it so.
 type lentPart struct {
-	place mir.Place
-	typ   types.Type
-	write bool
-	span  source.Span
+	place   mir.Place
+	typ     types.Type
+	write   bool
+	written bool
+	span    source.Span
 }
 
 // partLent returns the part of an argument that a path of fields leads to. The call is lent
@@ -331,7 +333,7 @@ type lentPart struct {
 // that is made right after the call. An argument that is reached through an index is not looked
 // for again there: a temporary stands for it from before the call.
 func (l *lowerer) partLent(arg *mir.Arg, path []int32, span source.Span) lentPart {
-	part := lentPart{typ: arg.Value.Type, write: arg.Pass == mir.PassInout, span: span}
+	part := lentPart{typ: arg.Value.Type, write: arg.Pass == mir.PassInout, written: arg.Pass == mir.PassInout, span: span}
 	indexed := false
 	for _, step := range arg.Value.Place.Proj {
 		indexed = indexed || step.Kind == mir.ProjIndex
@@ -351,7 +353,7 @@ func (l *lowerer) partLent(arg *mir.Arg, path []int32, span source.Span) lentPar
 // partHeld makes the temporary that stands for such a part, as the carrier of the function
 // value holds it.
 func (l *lowerer) partHeld(part lentPart) mir.Arg {
-	source := mir.Arg{Value: mir.Copy(mir.LocalPlace(l.stand(part.place, part.typ, part.write, part.span)), part.typ), Pass: mir.PassRef}
+	source := mir.Arg{Value: mir.Copy(mir.LocalPlace(l.standFor(part.place, part.typ, part.write, part.written, part.span)), part.typ), Pass: mir.PassRef}
 	source.Value.Span = part.span
 	if part.write {
 		source.Pass = mir.PassInout

@@ -133,7 +133,7 @@ func (v *verifier) borrowing() {
 	}
 	origins := map[int32][]origin{}
 	carriers := []carrierAt{}
-	// written has the sources that a carrier holds to write through: by their address.
+	// written has the sources that a carrier holds by their address: those that were lent for writing.
 	written := map[int32]bool{}
 	// lentParam reports whether a marked local is one that is used as it is: the
 	// parameter that an adapter takes over, here or in a function literal that
@@ -305,7 +305,7 @@ func (v *verifier) borrowing() {
 							continue
 						}
 						found.sources = append(found.sources, at)
-						if passed[k].Pass == PassInout {
+						if passed[k].Pass == PassInout || f.Locals[at].Borrow == BorrowWrite {
 							written[at] = true
 						}
 					}
@@ -480,9 +480,12 @@ func (v *verifier) borrowing() {
 							at, ok = other, true
 						}
 					}
-					if !ok {
+					switch {
+					case !ok:
 						v.fail("the argument that the result of " + callee.Name + " borrows from is no temporary that stands for a place")
-					} else {
+					case write && f.Locals[at].Borrow != BorrowWrite:
+						v.fail("_" + strconv.Itoa(int(at)) + " stands for a place that " + callee.Name + " is lent for writing, and does not say so")
+					default:
 						sources = append(sources, at)
 					}
 				}

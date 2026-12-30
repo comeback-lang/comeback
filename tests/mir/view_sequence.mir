@@ -65,7 +65,7 @@ func main.main() {
     _9 lent func() int
     _10 f lent func() int
     _11 int
-    _12 ref Leaf
+    _12 ref borrowed write Leaf
     _13 carried mutating func() int
     _14 lent mutating func() int
     _15 carried mutating func() int

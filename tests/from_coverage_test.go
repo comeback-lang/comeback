@@ -161,7 +161,7 @@ var fromRules = []bodyRule{
 			{"from_listed_places", "e := &s.At(1)"}, {"from_listed_places", "p := &c.Get()"}, {"from_listed_function_values", "for x := range"},
 			{"from_listed_in_unions", "e := &u.At(1)"}, {"from_listed_assertions", "p = &c.Get()"},
 		},
-		fails: []string{"from_listed_source_changed", "from_listed_small_value_changed", "from_listed_function_value_outlived"},
+		fails: []string{"from_listed_source_changed", "from_listed_small_value_changed", "from_listed_function_value_outlived", "from_listed_by_a_union_written"},
 	},
 	{
 		section: fromListed, rule: "The place is written where the method is listed as `inout`, and only read otherwise. A slice is lent as a window, whose elements are written and which cannot grow. Nothing is moved out of the place or returned beyond the function that has the interface value, and an interface value without a name lends for one statement",
@@ -214,7 +214,7 @@ var fromRules = []bodyRule{
 	{
 		section: fromInside, rule: "Within the function that makes a window, a value that borrows it for writing is used like any other. The window stays until its block ends, also one without a name, and is given no other start or length while the value is used",
 		accepts: []use{{"from_window_held_in_its_function", "f := Bump(&xs[1:])\n\tprintln(fill(1))"}, {"from_window_held_in_its_function", "defer f()"}, {"from_window_held_in_its_function", "g := Bump(&w)"}},
-		fails:   []string{"from_window_gone_or_changed"},
+		fails:   []string{"from_window_gone_or_changed", "from_window_a_reader_has_by_address"},
 	},
 	{
 		section: fromInside, rule: "What the function returns stays lent, with what it borrows from, up to the `return`. Before the value is made the function changes `p` as it likes; from there on `p` is read and not changed, moved or lent for writing, by the function and by its deferred calls, which run when the value is already made. Inside a loop over a function such a value is not returned yet",

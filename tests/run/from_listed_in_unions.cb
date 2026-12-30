@@ -152,6 +152,49 @@ func aUnionWithAnIteratorThatBorrows() {
 	for x := range it { println(x) }
 }
 
+type Steps []int
+
+func (s inout Set) Sum() (func() int) from s { s.xs[0] = 5; return func() int { return s.xs[0] + len(s.xs) } }
+
+func (s inout Steps) Sum() (func() int) from s { return func() int { return s[0] + len(s) } }
+
+func (s inout Set) Next() (mutating func() int) from s { return func() int { s.xs[0]++; return s.xs[0] } }
+
+func (s inout Steps) Next() (mutating func() int) from s { return func() int { s[1] += 2; return s[1] } }
+
+func (s inout Set) Each() iter.Seq[int] from s { s.xs[1] = 9; return s.All() }
+
+func (s inout Steps) Each() iter.Seq[int] from s { return func(yield func(int) bool) { yield(s[0]) } }
+
+type Named struct {
+	Set
+	name string
+}
+
+type U10 interface {
+	Set | Steps | Named
+	inout Sum() (func() int) from receiver
+	inout Next() (mutating func() int) from receiver
+	inout Each() iter.Seq[int] from receiver
+}
+
+// Methods of a union that change the member, and return a function value that borrows from it.
+func aUnionWhoseMethodsChangeTheMember() {
+	var u U10 = Set{xs: []int{1, 2}}
+	sum := u.Sum()
+	println(sum())
+	next := u.Next()
+	println(next(), next())
+	for x := range u.Each() { println(x) }
+	u = Steps([]int{3, 4, 5})
+	println(u.Sum()())
+	again := u.Next()
+	println(again(), again())
+	u = Named{Set: Set{xs: []int{6, 7}}, name: "n"}
+	println(u.Sum()(), u.Next()())
+	for x := range u.Each() { println(x) }
+}
+
 type U5 interface {
 	Buf | Raw
 	Row(i int) Row from receiver
@@ -266,6 +309,7 @@ func main() {
 	aConstraintThatListsSuchAMethod()
 	anInterfaceTypeAsTheTypeArgument()
 	aUnionWithAnIteratorThatBorrows()
+	aUnionWhoseMethodsChangeTheMember()
 	aUnionWithAView()
 	aUnionWhoseClauseNamesAParameter()
 	aDeferredCallOnAUnion()

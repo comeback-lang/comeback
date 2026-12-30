@@ -1,0 +1,55 @@
+package main
+
+import "iter"
+
+type Set struct{ xs []int }
+
+type Steps []int
+
+func (s inout Set) Next() (mutating func() int) from s { return func() int { s.xs[0]++; return s.xs[0] } }
+
+func (s inout Steps) Next() (mutating func() int) from s { return func() int { s[1] += 2; return s[1] } }
+
+func (s inout Set) Sum() (func() int) from s { return func() int { return s.xs[0] } }
+
+func (s inout Steps) Sum() (func() int) from s { return func() int { return s[0] } }
+
+func (s inout Set) Each() iter.Seq[int] from s { return func(yield func(int) bool) { yield(s.xs[0]) } }
+
+func (s inout Steps) Each() iter.Seq[int] from s { return func(yield func(int) bool) { yield(s[0]) } }
+
+type Stepper interface {
+	Set | Steps
+	inout Next() (mutating func() int) from receiver
+	inout Sum() (func() int) from receiver
+	inout Each() iter.Seq[int] from receiver
+}
+
+func anotherMember() int {
+	var u Stepper = Set{xs: []int{1, 2}}
+	next := u.Next()
+	u = Steps([]int{3, 4})
+	return next()
+}
+
+func calledAgain() int {
+	var u Stepper = Set{xs: []int{1, 2}}
+	next := u.Next()
+	sum := u.Sum()
+	return next() + sum()
+}
+
+func givenAway() Stepper {
+	var u Stepper = Set{xs: []int{1, 2}}
+	sum := u.Sum()
+	v := u
+	println(sum())
+	return v
+}
+
+func inTheLoop() {
+	var u Stepper = Set{xs: []int{1, 2}}
+	for x := range u.Each() { u = Steps([]int{x, x}) }
+}
+
+func main() { println(anotherMember(), calledAgain()); givenAway(); inTheLoop() }

@@ -468,7 +468,7 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		l.where = (arg.Pass == mir.PassRef || arg.Pass == mir.PassInout) && !o.Place.Global && len(o.Place.Proj) == 0 && ls.f.Locals[o.Place.Root].Dependent && !ls.f.Locals[o.Place.Root].Ref
 		switch arg.Pass {
 		case mir.PassRef:
-			l.bits = s.Rv == mir.RvClosure && mir.KeepsBits(ls.p, s.Func, arg)
+			l.bits = s.Rv == mir.RvClosure && mir.KeepsBits(ls.p, ls.f, s.Func, arg)
 		case mir.PassInout:
 			l.kind = loanExcl
 		case mir.PassLend:

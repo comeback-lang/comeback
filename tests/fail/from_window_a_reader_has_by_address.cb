@@ -1,0 +1,51 @@
+package main
+
+// A function value that only reads, made of a slice that was lent for writing, refers to the
+// variable that has the slice: a variable that holds a window is given no other window for as
+// long as the value is used.
+
+type Ints []int
+
+func (s inout Ints) total() (func() int) from s {
+	return func() int { return s[0] + len(s) }
+}
+
+func first(xs inout []int) (func() int) from xs {
+	xs[0] = 7
+	return func() int { return xs[0] }
+}
+
+func twice(g sink func() int) (func() int) from g {
+	return func() int { return 2 * g() }
+}
+
+func anotherWindow(xs, ys inout []int) {
+	w := &xs[1:]
+	k := first(&w)
+	w = &ys[:]
+	println(k())
+}
+
+func shorterEachTurn(xs, ys inout Ints) {
+	w := &xs[:]
+	k := w.total()
+	for i := range 2 {
+		println(k())
+		w = &ys[i:]
+	}
+}
+
+func throughAnother(xs, ys inout []int) {
+	w := &xs[1:]
+	k := twice(first(&w))
+	w = &ys[:]
+	println(k())
+}
+
+func main() {
+	xs, ys := []int{1, 2, 3}, []int{4, 5}
+	anotherWindow(&xs, &ys)
+	throughAnother(&xs, &ys)
+	as, bs := Ints{1, 2, 3}, Ints{4, 5}
+	shorterEachTurn(&as, &bs)
+}

@@ -242,6 +242,11 @@ const (
 // writing. The environment then holds the place as the function around the literal
 // has it, and never frees it (see the emitter).
 //
+// It is set too, as BorrowWrite, on the temporary that stands for a place which a call was lent
+// for writing, where the function value that the call returned borrows from the place: the
+// value may have the address of what is there, also where its type promises that it only reads
+// (see KeepsBits).
+//
 // Once is set on a temporary that stands for the one call of a parameter in the default
 // mode whose type is a `once func`, or of such a parameter that a literal captured: the
 // local of the parameter, plus one. The function that is lent the function value does not
@@ -1300,10 +1305,13 @@ func ViewsLent(p Program, f Func, block int, held Stmt) bool {
 
 // KeepsBits reports whether the function value that a carrier calls has the bits of the slice
 // that an argument of the carrier names: the elements have to stay for it, and the local that
-// has the slice does not. A slice that was lent for writing, and one with a cell in it, is
-// held by the address of the place that has it.
-func KeepsBits(p Program, carrier int32, arg Arg) bool {
+// has the slice does not. A slice that was lent for writing (Local.Borrow), and one with a cell in
+// it, is held by the address of the place that has it.
+func KeepsBits(p Program, f Func, carrier int32, arg Arg) bool {
 	if int(carrier) < 0 || int(carrier) >= len(p.Funcs) || !p.Funcs[carrier].Carrier || arg.Pass != PassRef || !arg.Value.Reads() {
+		return false
+	}
+	if at := arg.Value.Place; !at.Global && f.Locals[at.Root].Borrow == BorrowWrite {
 		return false
 	}
 	t := arg.Value.Type

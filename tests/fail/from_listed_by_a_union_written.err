@@ -1,0 +1,57 @@
+error[E0812]: `u` is changed while `next` borrows from it for writing
+  at fail/from_listed_by_a_union_written.cb:31:2
+   |
+30 |     next := u.Next()
+   |             ~ the result of `u.Next()` borrows `u` here, to write through it
+31 |     u = Steps([]int{3, 4})
+   |     ^^^^^^^^^^^^^^^^^^^^^^ `u` is changed here
+32 |     return next()
+   |            ~~~~~~ `next` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `next` for the last time before this, or reach the value through `next` until then
+
+error[E0812]: `u` is borrowed for writing while `next` borrows from it for writing
+  at fail/from_listed_by_a_union_written.cb:38:9
+   |
+37 |     next := u.Next()
+   |             ~ the result of `u.Next()` borrows `u` here, to write through it
+38 |     sum := u.Sum()
+   |            ^ `u` is borrowed for writing here
+39 |     return next() + sum()
+   |            ~~~~~~ `next` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `next` for the last time before this, or reach the value through `next` until then
+
+error[E0811]: `u` is moved while `sum` borrows from it
+  at fail/from_listed_by_a_union_written.cb:45:7
+   |
+44 |     sum := u.Sum()
+   |            ~ the result of `u.Sum()` borrows `u` here
+45 |     v := u
+   |          ^ `u` is moved here
+46 |     println(sum())
+   |             ~~~~~ `sum` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `sum` for the last time before `u` is moved: a borrow ends where it is last used
+
+error[E0812]: `u` is changed by the body of the loop while the result of `u.Each()` borrows from it for writing
+  at fail/from_listed_by_a_union_written.cb:52:28
+   |
+52 |     for x := range u.Each() { u = Steps([]int{x, x}) }
+   |                    ~ the result of `u.Each()` borrows `u` here, to write through it
+   |                    ~~~~~~~~ the loop uses the result of `u.Each()` here, and runs its body from inside that use
+   |                               ^ `u` is changed here, by the body of the loop
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `u.Each()` is no longer used
+help: gather in a variable of its own what is to be changed, and change `u` after the loop
+
+cb: found 4 errors; run `cb explain E0812` to read more about the first

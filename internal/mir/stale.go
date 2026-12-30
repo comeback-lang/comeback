@@ -3982,7 +3982,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 			captures := c.literalCaptures(s)
 			for i, arg := range s.Passed() {
-				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, s.Func, arg))
+				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, c.f, s.Func, arg))
 			}
 			return
 		}

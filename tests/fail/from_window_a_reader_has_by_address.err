@@ -1,0 +1,47 @@
+error[E0810]: `w` is given another value while `k` borrows from it
+  at fail/from_window_a_reader_has_by_address.cb:25:6
+   |
+24 |     k := first(&w)
+   |                ~~ the result of `first(&w)` borrows `w` here
+25 |     w = &ys[:]
+   |         ^^^^^^ `w` is given another value here
+26 |     println(k())
+   |             ~~~ `k` is used here, after that
+   |
+note: `w` is a window, with a start and a length of its own. A function value that borrows a slice for writing refers to the place that has the slice: here that is `w` itself and not the elements alone
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `k` for the last time before this
+help: or declare a second variable for the other value, and leave `w` as it is
+
+error[E0810]: `w` is given another value while `k` borrows from it
+  at fail/from_window_a_reader_has_by_address.cb:34:7
+   |
+31 |     k := w.total()
+   |          ~ the result of `w.total()` borrows `w` here
+32 |     for i := range 2 {
+33 |         println(k())
+   |                 ~~~ `k` is used here again, in the next turn of the loop
+34 |         w = &ys[i:]
+   |             ^^^^^^^ `w` is given another value here
+   |
+note: `w` is a window, with a start and a length of its own. A function value that borrows a slice for writing refers to the place that has the slice: here that is `w` itself and not the elements alone
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: do this after the loop, where `k` is no longer used
+help: or declare a second variable for the other value, and leave `w` as it is
+
+error[E0810]: `w` is given another value while `k` borrows from it
+  at fail/from_window_a_reader_has_by_address.cb:41:6
+   |
+40 |     k := twice(first(&w))
+   |                      ~~ the result of `first(&w)` borrows `w` here
+41 |     w = &ys[:]
+   |         ^^^^^^ `w` is given another value here
+42 |     println(k())
+   |             ~~~ `k` is used here, after that
+   |
+note: `w` is a window, with a start and a length of its own. A function value that borrows a slice for writing refers to the place that has the slice: here that is `w` itself and not the elements alone
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `k` for the last time before this
+help: or declare a second variable for the other value, and leave `w` as it is
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first

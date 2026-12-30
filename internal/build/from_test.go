@@ -993,3 +993,153 @@ func main() {
 		})
 	}
 }
+
+// byAddressText has functions that return a function value which only reads the slice that they were
+// lent for writing: the value has the address of what is there, and so that of the variable where
+// the caller lent a window that a variable has.
+const byAddressText = `package main
+
+type Ints []int
+
+func sum(xs inout []int) (func() int) from xs {
+	xs[0] = 7
+	return func() int { return xs[0] + len(xs) }
+}
+
+func look(xs []int) (func() int) from xs { return func() int { return xs[0] + len(xs) } }
+
+func (s inout Ints) total() (func() int) from s { return func() int { return s[0] + len(s) } }
+
+func twice(g sink func() int) (func() int) from g { return func() int { return 2 * g() } }
+
+func show(g func() int) { println(g()) }
+
+func main() {}
+`
+
+// TestNetsOnAWindowThatAReaderHasByAddress gives a variable that holds a window another one while
+// such a value is used, and asks both nets. The same with a value that the slice was lent to for
+// reading is right: that has the bytes of the window for itself.
+func TestNetsOnAWindowThatAReaderHasByAddress(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		wrong string
+		right string
+	}{
+		{"the window is given another start", `
+	w := &xs[1:]
+	k := sum(&w)
+	w = &xs[2:]
+	println(k())
+`, `
+	w := &xs[1:]
+	k := look(w)
+	w = &xs[2:]
+	println(k())
+`},
+		{"the window is one of another slice", `
+	w := &xs[1:]
+	k := sum(&w)
+	w = &ys[:]
+	println(k())
+`, `
+	w := &xs[1:]
+	k := sum(&w)
+	println(k())
+	w = &ys[:]
+	println(w[0])
+`},
+		{"a loop gives it another one", `
+	w := &xs[1:]
+	k := sum(&w)
+	for i := range 2 {
+		println(k())
+		w = &ys[i:]
+	}
+`, `
+	w := &xs[1:]
+	for i := range 2 {
+		k := sum(&w)
+		println(k())
+		w = &ys[i:]
+	}
+`},
+		{"a method has it", `
+	w := &zs[1:]
+	k := w.total()
+	w = &zs[2:]
+	println(k())
+`, `
+	w := &zs[1:]
+	k := w.total()
+	println(k())
+	w = &zs[2:]
+	println(w[0])
+`},
+		{"another value took the first one over", `
+	w := &xs[1:]
+	k := twice(sum(&w))
+	w = &ys[:]
+	println(k())
+`, `
+	w := &xs[1:]
+	k := twice(look(w))
+	w = &ys[:]
+	println(k())
+`},
+		{"the value was given to another variable", `
+	w := &xs[1:]
+	k := sum(&w)
+	g := k
+	w = &ys[:]
+	println(g())
+`, `
+	w := &xs[1:]
+	k := look(w)
+	g := k
+	w = &ys[:]
+	println(g())
+`},
+		{"a deferred call has it", `
+	w := &xs[1:]
+	defer show(sum(&w))
+	w = &ys[:]
+`, `
+	w := &xs[1:]
+	k := look(w)
+	defer show(k)
+	w = &ys[:]
+`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			const head = "\nfunc f(xs, ys inout []int, zs inout Ints) {"
+			netsOnView(t, c.name, byAddressText+head+c.wrong+"}\n", true)
+			netsOnView(t, c.name, byAddressText+head+c.right+"}\n", false)
+		})
+	}
+}
+
+// TestVerifierWantsToKnowWhatWasLentForWriting takes the mark off the temporary that stands for
+// such a slice: both nets would take the value for one that has the bytes.
+func TestVerifierWantsToKnowWhatWasLentForWriting(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{"\tk := sum(&xs)\n\tprintln(k())\n", "\tk := sum(&xs[1:])\n\tprintln(k())\n"} {
+		p := loweredText(t, byAddressText+"\nfunc f(xs inout []int) {\n"+body+"}\n")
+		f := &p.Funcs[funcNamed(t, p, "main.f")]
+		marks := 0
+		for i := range f.Locals {
+			if f.Locals[i].Borrow == mir.BorrowWrite {
+				f.Locals[i].Borrow = mir.BorrowNone
+				marks++
+			}
+		}
+		if marks == 0 {
+			t.Fatalf("no temporary of%s says that the slice was lent for writing", body)
+		}
+		if problems := strings.Join(mir.Verify(p), "\n"); !strings.Contains(problems, "stands for a place that main.sum is lent for writing, and does not say so") {
+			t.Errorf("without the mark the verifier says %q", problems)
+		}
+	}
+}

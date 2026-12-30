@@ -1299,6 +1299,18 @@ func (l *lowerer) stand(p mir.Place, t types.Type, write bool, span source.Span)
 	return local
 }
 
+// standFor is stand for what the function value that a call returns borrows from. written is set
+// where the call is lent the place for writing: the function value may have its address then.
+func (l *lowerer) standFor(p mir.Place, t types.Type, write bool, written bool, span source.Span) int32 {
+	local := l.stand(p, t, write, span)
+	if written {
+		at := l.f.Locals[local]
+		at.Borrow = mir.BorrowWrite
+		l.f.Locals[local] = at
+	}
+	return local
+}
+
 // windowOf returns the value a variable that holds a window is given: the bits of
 // another window as they are, and for a slice that is where it is (an owner, or a
 // parameter that the caller lent for writing) a window of it, to write through when the

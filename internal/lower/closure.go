@@ -637,7 +637,7 @@ func (l *lowerer) forwarded(ps []int32, i int, pass mir.PassKind, span source.Sp
 	if !l.f.NamesWhole(ps[i]) || pass == mir.PassCopy || pass == mir.PassMove || !l.f.Locals[l.f.Results[0]].Carried {
 		return arg
 	}
-	at := l.stand(arg.Value.Place, arg.Value.Type, pass == mir.PassInout, span)
+	at := l.standFor(arg.Value.Place, arg.Value.Type, pass == mir.PassInout, pass == mir.PassInout, span)
 	arg.Value = mir.Copy(mir.LocalPlace(at), arg.Value.Type)
 	return arg
 }
@@ -968,7 +968,7 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, co
 		if l.info.Names(method, method.Recv) {
 			// What the result borrows from: a temporary stands for the member, which is
 			// known here and not where the call has returned.
-			place = mir.LocalPlace(l.stand(place, l.obj(method.Recv).Type, pass == mir.PassInout, span))
+			place = mir.LocalPlace(l.standFor(place, l.obj(method.Recv).Type, pass == mir.PassInout, pass == mir.PassInout, span))
 		}
 		args := []mir.Arg{{Value: mir.Copy(place, l.obj(method.Recv).Type), Pass: pass}}
 		if pass == mir.PassMove {
