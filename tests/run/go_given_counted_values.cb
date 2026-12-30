@@ -1,0 +1,81 @@
+package main
+
+import "sync"
+
+// What a goroutine is given of a string, a shared value or a channel is its own, whatever whoever
+// started it does with the variable afterwards, and however little is counted for it.
+
+type Page struct {
+	title string
+	lines []string
+}
+
+type Name string
+
+func (n Name) send(out chan string, end string) { out <- string(n) + end }
+
+func text(n int) string { return "text " + string('0'+rune(n)) }
+
+func reads(s string, out chan int) { out <- len(s) }
+
+func keeps(s string, out chan string) { out <- s }
+
+func shows(p shared Page, at int, out chan string) { out <- p.title + " " + p.lines[at] }
+
+func plain(from int) {
+	out := make(chan string)
+	s := text(from)
+	go keeps(s, out)
+	s = "gone"
+	println(<-out or { "" }, s)
+	n := make(chan int)
+	go reads(text(from)+text(from), n)
+	println(<-n or { 0 })
+	go Name(text(from)).send(out, "!")
+	println(<-out or { "" })
+}
+
+func many() {
+	out := make(chan int, 4)
+	words := []string{}
+	for i := range 10 {
+		words = append(words, text(i))
+	}
+	for i := range 100 {
+		go reads(words[i%10], out)
+		words[i%10] = words[i%10] + "."
+	}
+	sum := 0
+	for range 100 {
+		sum += <-out or { 0 }
+	}
+	println(sum, words[3])
+}
+
+func owned() {
+	out := make(chan string)
+	p := shared(Page{title: text(1), lines: []string{text(2), text(3)}})
+	go shows(p, 1, out)
+	p = shared(Page{title: "other", lines: []string{}})
+	println(<-out or { "" }, p.title)
+	var group sync.WaitGroup
+	seen := make(chan string, 8)
+	for i := range 8 {
+		mine := text(i)
+		group.Go(func() { seen <- mine + mine })
+	}
+	group.Wait()
+	close(seen)
+	n := 0
+	for s := range seen {
+		n += len(s)
+	}
+	println(n)
+}
+
+func main() {
+	plain(1)
+	plain(2)
+	many()
+	owned()
+}

@@ -107,7 +107,7 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 	for _, part := range parts {
 		at := l.span(part.node)
 		for _, v := range part.values {
-			if l.staysHeld(v.Type, back) {
+			if l.keptAsIs(v.Type) {
 				held = append(held, mir.Arg{Value: v, Pass: mir.PassCopy})
 				params = append(params, paramFor("", v.Type, mir.PassInout))
 				continue
@@ -144,10 +144,14 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 			for _, v := range part.values {
 				at := l.span(part.node)
 				own := l.ownVar(v.Type, at)
-				if l.staysHeld(v.Type, back) {
-					l.use(mir.LocalPlace(own), mir.Copy(mir.LocalPlace(ps[next]), v.Type), at)
-				} else {
+				switch {
+				case !l.keptAsIs(v.Type):
 					l.emptied(ps[next], T.Optional(v.Type), own, "a goroutine was started twice", at)
+				case T.NeedsDrop(v.Type):
+					// The one owner goes on to the variable, and the zero value stays.
+					l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvReplace, Dest: mir.LocalPlace(own), Base: mir.LocalPlace(ps[next]), A: mir.Zero(v.Type), Span: at})
+				default:
+					l.use(mir.LocalPlace(own), mir.Copy(mir.LocalPlace(ps[next]), v.Type), at)
 				}
 				next++
 				names = append(names, mir.Copy(mir.LocalPlace(own), v.Type))
@@ -190,12 +194,14 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 	return l.closure(task, fn, held, true, span)
 }
 
-// staysHeld reports whether the function that a goroutine starts with may keep a value of type t
-// until it has returned: a copy of one that nobody sees the end of. A shared value and a channel
-// are counted, so whoever waits for the result, on the channel back, would find them held still.
-func (l *lowerer) staysHeld(t types.Type, back mir.Operand) bool {
+// keptAsIs reports whether the function that a goroutine starts with holds a value of type t as it
+// is, and not in a slot that is emptied when the goroutine begins: a copy type that owns nothing,
+// or that has a zero value to be left behind. So what is counted, such as a string or a channel, has
+// one owner in the goroutine, and it ends where the call that was started ends: whoever waits for
+// the result finds nothing held any more, and no owner is counted that nobody asks for.
+func (l *lowerer) keptAsIs(t types.Type) bool {
 	T := &l.info.Types
-	return T.IsCopy(t) && (!back.Reads() || !T.NeedsDrop(t) || T.IsString(t))
+	return T.IsCopy(t) && (!T.NeedsDrop(t) || T.HasZero(t))
 }
 
 // ownVar adds a variable to the function being lowered, which ends with the block that is open.

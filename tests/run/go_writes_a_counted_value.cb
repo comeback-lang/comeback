@@ -1,0 +1,37 @@
+package main
+
+import "unsafe"
+
+// A goroutine writes to a slice of another one through a raw pointer, each time it is asked to. The one
+// that asks waits until it is done, so nothing is written while it is read, and what was copied before
+// stays as it was.
+
+func digits(n int) string {
+	if n < 10 {
+		return string('0' + rune(n))
+	}
+	return digits(n/10) + string('0'+rune(n%10))
+}
+
+func fresh(n int) string { return "text " + digits(n) }
+
+func write(at unsafe.Ptr[string], ask chan int, done chan bool) {
+	for n := range ask {
+		unsafe { *at = fresh(n) }
+		done <- true
+	}
+}
+
+func main() {
+	rows := []string{fresh(1), fresh(2)}
+	ask, done := make(chan int), make(chan bool)
+	go write(unsafe.SliceData(&rows), ask, done)
+	for i := range 3 {
+		x := rows[0]
+		ask <- 10 + i
+		<-done
+		filler := fresh(777)
+		println(i, x, "and now", rows[0], len(filler))
+	}
+	close(ask)
+}
