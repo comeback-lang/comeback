@@ -1,0 +1,110 @@
+// A method with a `sink` receiver takes over a view that owns a part, as a method of a struct does.
+package main
+
+type Conn struct{ name string }
+
+func (c inout Conn) cleanup() { println("closed", c.name) }
+
+type Request view struct {
+	line []byte
+	rows sink []string
+	conn sink Conn?
+}
+
+func request(b []byte, name string) Request from b {
+	return Request{line: b, rows: []string{}, conn: Conn{name: name}}
+}
+
+func (r Request) size() int { return len(r.line) + len(r.rows) }
+
+func (r inout Request) add(s string) { r.rows = append(r.rows, s) }
+
+func (r sink Request) done() { println("done", len(r.line), len(r.rows)) }
+
+func (r sink Request) list() []string { return r.rows }
+
+// with gives the view on, and it stays lent what the receiver was lent.
+func (r sink Request) with(s string) Request from r {
+	r.rows = append(r.rows, s)
+	return r
+}
+
+func (r sink Request) split() ([]string, Conn?) { return r.rows, r.conn }
+
+type Empty struct{ line string }
+
+func (e Empty) Error() string { return "nothing in " + e.line }
+
+func (r sink Request) first() string ! Empty {
+	if len(r.rows) == 0 {
+		return Empty{line: string(r.line)}
+	}
+	return r.rows[0]
+}
+
+type Set[T any] view struct {
+	of   []T
+	seen sink []int
+}
+
+func (s sink Set[T]) end() int { return len(s.of) + len(s.seen) }
+
+type Kept view struct {
+	name []byte
+	run  sink func() int
+}
+
+func (k sink Kept) call() int { return k.run() + len(k.name) }
+
+func deferred(b []byte) {
+	r := request(b, "deferred")
+	defer r.done()
+	r.add("x")
+	println("size", r.size())
+}
+
+func many(b []byte) {
+	rs := []Request{request(b, "one"), request(b[1:], "two"), request(b[2:], "three")}
+	(pop(&rs) or { return }).done()
+	for r := pop(&rs) {
+		r.done()
+	}
+	var o Request? = request(b, "some")
+	if r := take(&o) {
+		r.done()
+	}
+	println("taken", o == none)
+}
+
+func main() {
+	b := []byte("abcdef")
+	r := request(b, "a")
+	r.add("one")
+	r.done()
+	println("after")
+	deferred(b)
+	list := request(b[1:], "b").with("two").with("three").list()
+	println(len(list), list[1])
+	rows, conn := request(b, "c").split()
+	println(len(rows), conn != none)
+	b[0] = 'z' // nothing is lent any more
+	for i := range 2 {
+		p := request(b, "turn")
+		if i == 0 {
+			p.done()
+			continue
+		}
+		println("kept", p.size())
+	}
+	println(request(b, "d").with("four").first() or { "none" })
+	println(request(b, "e").first() or err { err.Error() })
+	many(b)
+	println(Set[byte]{of: b, seen: []int{1}}.end())
+	n := 3
+	k := Kept{name: b[4:], run: func() int { return n }}
+	println(k.call())
+	late := request(b, "literal")
+	end := func() { late.done() }
+	println("not yet")
+	end()
+}

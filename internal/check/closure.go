@@ -1376,6 +1376,10 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		// An instance used as a value: its template is written under a function type.
 		c.asValue[of-1] = true
 	}
+	if gives && c.info.Types.HoldsBorrow(x.typ) {
+		c.viewTaken(node, x.typ, sig, use == useHeld)
+		return invalid()
+	}
 	if gives {
 		// The function value takes the receiver over where it is written, as a call of the
 		// method would, and gives it to the one call.
@@ -1526,18 +1530,7 @@ func (c *checker) fieldKept(node int32, t types.Type, sig types.Type, at int32) 
 	case !c.writtenPlace(n.A):
 		d.Help = []string{"hold the value in a variable first, and write a function literal that calls the method on it"}
 	case T.Kind(sig) == types.KindFunc && T.Count(sig) == 0:
-		text := "func() { " + c.text(node) + "() }"
-		if results := T.Results(sig); T.Count(results) > 0 {
-			gives := c.typeName(results)
-			if T.Count(results) == 1 {
-				gives = c.typeName(T.At(results, 0))
-				if gives[0] == '(' {
-					gives = "(" + gives + ")" // `(func() int)?`, which a list of results would begin like
-				}
-			}
-			text = "func() " + gives + " { return " + c.text(node) + "() }"
-		}
-		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: text, Text: whole}}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.callingLiteral(node, sig), Text: whole}}
 	default:
 		d.Help = []string{whole}
 	}
@@ -1549,6 +1542,46 @@ func (c *checker) fieldKept(node int32, t types.Type, sig types.Type, at int32) 
 	}
 	c.report(d)
 	return false
+}
+
+// callingLiteral returns the function literal that calls the method value written at node, whose type
+// sig has no parameters.
+func (c *checker) callingLiteral(node int32, sig types.Type) string {
+	T := &c.info.Types
+	results := T.Results(sig)
+	if T.Count(results) == 0 {
+		return "func() { " + c.text(node) + "() }"
+	}
+	gives := c.typeName(results)
+	if T.Count(results) == 1 {
+		gives = c.typeName(T.At(results, 0))
+		if gives[0] == '(' {
+			gives = "(" + gives + ")" // `(func() int)?`, which a list of results would begin like
+		}
+	}
+	return "func() " + gives + " { return " + c.text(node) + "() }"
+}
+
+// viewTaken reports the method value written at node, of the type sig, of a method that takes its
+// receiver over, which is a view of the type t or holds one. held is set where a new variable is to
+// hold the method value: there a literal uses the view where it is.
+func (c *checker) viewTaken(node int32, t types.Type, sig types.Type, held bool) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	text, of := "`"+c.text(node)+"`", "`"+c.text(n.A)+"`"
+	call := c.text(node) + pick(T.Count(sig) == 0, "()", "(...)")
+	d := diag.Diagnostic{
+		Code:    diag.CaptureEscapes,
+		Message: "the method value " + text + " cannot be made: it would own " + of + ", which is " + c.a(t),
+		Primary: diag.Label{Span: c.span(node), Text: "`" + c.tree.Name(n.B) + "` consumes its receiver, so the function value would hold it, and " + of + " refers to values that live elsewhere"},
+		Related: c.viewDeclared(c.viewIn(t)),
+		Notes:   []string{"a function value that owns what it holds may be called after the function that made it has returned; a view would then outlive what it borrows from"},
+		Help:    []string{"call the method where the view is given away: `" + call + "`, or `defer " + call + "` for the end of the function"},
+	}
+	if held && c.writtenPlace(n.A) && T.Count(sig) == 0 {
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.callingLiteral(node, sig), Text: "or hold a function literal that calls the method: it uses the view where it is, for as long as the variable is only called or lent"}}
+	}
+	c.report(d)
 }
 
 // viewBound reports the method value written at node, whose receiver is a view of the type t,

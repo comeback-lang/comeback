@@ -1,0 +1,50 @@
+package main
+
+// The method value of a method that consumes its receiver would own the view, and could be called
+// when what the view refers to is gone. A literal that a variable holds uses the view where it is.
+
+type Page view struct {
+	src  []byte
+	rows sink []int
+}
+
+func (p sink Page) done() { println(len(p.rows)) }
+
+func (p sink Page) more(n int) int { return len(p.rows) + n }
+
+type Pages []Page
+
+func (ps sink Pages) count() int { return len(ps) }
+
+func run(f sink once func()) { f() }
+
+func held(b []byte) {
+	p := Page{src: b, rows: []int{}}
+	end := p.done
+	end()
+}
+
+func given(b []byte) {
+	p := Page{src: b, rows: []int{}}
+	run(p.done)
+}
+
+func several(b []byte) {
+	ps := Pages{Page{src: b, rows: []int{}}}
+	count := ps.count
+	println(count())
+}
+
+func with(b []byte) {
+	p := Page{src: b, rows: []int{}}
+	more := p.more
+	println(more(1))
+}
+
+func main() {
+	b := []byte("abc")
+	held(b)
+	given(b)
+	several(b)
+	with(b)
+}

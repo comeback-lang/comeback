@@ -1,0 +1,57 @@
+error[E0807]: the method value `p.done` cannot be made: it would own `p`, which is a `Page`
+  at fail/view_given_to_a_method_value.cb:23:9
+   |
+ 6 | type Page view struct {
+   |      ~~~~ `Page` is declared here, as a `view struct`
+  ...
+23 |     end := p.done
+   |            ^^^^^^ `done` consumes its receiver, so the function value would hold it, and `p` refers to values that live elsewhere
+   |
+note: a function value that owns what it holds may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where the view is given away: `p.done()`, or `defer p.done()` for the end of the function
+help: or hold a function literal that calls the method: it uses the view where it is, for as long as the variable is only called or lent
+   |
+23 |     end := func() { p.done() }
+   |            ++++++++       ++++
+
+error[E0807]: the method value `p.done` cannot be made: it would own `p`, which is a `Page`
+  at fail/view_given_to_a_method_value.cb:29:6
+   |
+ 6 | type Page view struct {
+   |      ~~~~ `Page` is declared here, as a `view struct`
+  ...
+29 |     run(p.done)
+   |         ^^^^^^ `done` consumes its receiver, so the function value would hold it, and `p` refers to values that live elsewhere
+   |
+note: a function value that owns what it holds may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where the view is given away: `p.done()`, or `defer p.done()` for the end of the function
+
+error[E0807]: the method value `ps.count` cannot be made: it would own `ps`, which is a `Pages`
+  at fail/view_given_to_a_method_value.cb:34:11
+   |
+ 6 | type Page view struct {
+   |      ~~~~ `Page` is declared here, as a `view struct`
+  ...
+34 |     count := ps.count
+   |              ^^^^^^^^ `count` consumes its receiver, so the function value would hold it, and `ps` refers to values that live elsewhere
+   |
+note: a function value that owns what it holds may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where the view is given away: `ps.count()`, or `defer ps.count()` for the end of the function
+help: or hold a function literal that calls the method: it uses the view where it is, for as long as the variable is only called or lent
+   |
+34 |     count := func() int { return ps.count() }
+   |              +++++++++++++++++++         ++++
+
+error[E0807]: the method value `p.more` cannot be made: it would own `p`, which is a `Page`
+  at fail/view_given_to_a_method_value.cb:40:10
+   |
+ 6 | type Page view struct {
+   |      ~~~~ `Page` is declared here, as a `view struct`
+  ...
+40 |     more := p.more
+   |             ^^^^^^ `more` consumes its receiver, so the function value would hold it, and `p` refers to values that live elsewhere
+   |
+note: a function value that owns what it holds may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where the view is given away: `p.more(...)`, or `defer p.more(...)` for the end of the function
+
+cb: found 4 errors; run `cb explain E0807` to read more about the first

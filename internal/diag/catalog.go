@@ -8785,7 +8785,7 @@ likes, and nothing is released when a copy ends:
 So its declaration cannot have what needs one owner:
 
     func (l inout Line) cleanup() { ... }     it would run once for every copy
-    func (l sink Line) Close() { ... }        the methods of a view do not take it over
+    func (l sink Line) Close() { ... }        a method would be given nothing to keep
     nocopy                                    a field that says that a value exists once
 
 Put these in the struct that owns the resource, and let the view borrow that struct.
@@ -8795,14 +8795,14 @@ and not copied, and the part is released when the view ends, as the type of the 
 it. So the view itself needs no cleanup method, and has none. Neither has a declared slice,
 array or optional of views: the method would run where the value ends, and what its views
 refer to may be gone by then. A function takes such a view over with a parameter that is
-marked sink:
+marked sink, and so does a method with its receiver:
 
     type Request view struct {
         Path    []byte             lent
         Headers sink []Header      owned
     }
 
-    func answer(r sink Request) { ... }
+    func (r sink Request) Done() { ... }
 
 A field of a view has a name. An embedded field gives a struct the methods of its type,
 also those that change the value, and a view only reads what it borrows:

@@ -1,0 +1,27 @@
+// A deferred method that takes a view over runs while a panic is under way, and what the view owns
+// is released with it.
+package main
+
+type Conn struct{ name string }
+
+func (c inout Conn) cleanup() { println("closed", c.name) }
+
+type Request view struct {
+	line []byte
+	conn sink Conn
+}
+
+func (r sink Request) done(why string) { println("done", len(r.line), why) }
+
+func ends(b []byte) {
+	defer func() { println("recovered", recover() != none) }()
+	r := Request{line: b, conn: Conn{name: "a"}}
+	defer r.done("deferred")
+	println("size", len(r.line))
+	panic("no more")
+}
+
+func main() {
+	ends([]byte("abc"))
+	println("after")
+}

@@ -1,0 +1,50 @@
+error[E0703]: `p` is used after it was moved
+  at fail/view_used_after_its_method_took_it.cb:18:2
+   |
+17 |     p.done()
+   |     ~ `p` is moved here
+18 |     p.done()
+   |     ^ `p` holds no value here
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `p` with its caller
+
+error[E0703]: `p` is used after it was moved in an earlier turn of the loop
+  at fail/view_used_after_its_method_took_it.cb:24:3
+   |
+24 |         p.done()
+   |         ^ `p` is moved here, and a later turn of the loop comes here again
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: give `p` a new value before the turn ends, or move it once, outside the loop
+
+error[E0810]: `b` is changed while `q` borrows from it
+  at fail/view_used_after_its_method_took_it.cb:31:2
+   |
+29 |     p := Page{src: b, rows: []int{}}
+   |                    ~ `p` borrows `b` here
+30 |     q := p.same()
+31 |     b[0] = 1
+   |     ^^^^^^^^ `b` is changed here
+32 |     println(len(q.src))
+   |                 ~~~~~ `q` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `q` was made from `p`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `q` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `p` is moved while a deferred call still needs it
+  at fail/view_used_after_its_method_took_it.cb:38:2
+   |
+37 |     defer p.done()
+   |           ~ `p` goes to a deferred call here, which runs when the function returns
+38 |     p.done()
+   |     ^ `p` is moved here
+39 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that is given a variable takes it over when it runs, and that is when the function returns: until then the function uses the variable, and does not give it away itself
+help: where only some ways through the function give `p` away, declare it as an optional, `Page?`: `take(&p)` takes the value out and leaves none, and a deferred function literal takes what is left, `if v := take(&p) { ... }`
+
+cb: found 4 errors; run `cb explain E0703` to read more about the first

@@ -24,7 +24,7 @@ error[E0701]: `r.own` cannot be captured by a function literal that escapes: tha
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(r.own)`
-help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func nums(r sink Req) ...`
+help: to take the caller's value over, declare the receiver `sink`
 help: lend `r` itself as well: the caller then keeps it where it is for as long as it uses the result
    |
 78 | func (r Req) Nums() iter.Seq[int] from &r {

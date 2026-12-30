@@ -1,0 +1,2 @@
+panic: no more
+  at panic_view_taken_over_by_its_method.cb:21:2, in main.ends

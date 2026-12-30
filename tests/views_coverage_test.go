@@ -32,9 +32,15 @@ var viewRules = []bodyRule{
 		fails:   []string{"view_given_a_value_without_a_name"},
 	},
 	{
-		section: viewDeclared, rule: "A view has methods, in the default mode and with `inout`. It has no cleanup method, and neither has a declared slice, array or optional of views. It embeds nothing, and its methods do not take it over, also where a part of it is its own",
-		accepts: []use{{"view_tokenizer", "func (l inout Lexer) next() Token? {"}, {"view_tokenizer", "func (t Token) is(word string) bool {"}},
-		fails:   []string{"view_declared_with_what_it_cannot_have", "view_that_owns_cannot_have", "view_rows_with_a_cleanup_method", "view_given_away_by_its_method"},
+		section: viewDeclared, rule: "A view has methods, in the default mode and with `inout`. It has no cleanup method, and neither has a declared slice, array or optional of views. It embeds nothing. Where a part of it is its own, a method with a `sink` receiver takes it over",
+		accepts: []use{
+			{"view_tokenizer", "func (l inout Lexer) next() Token? {"}, {"view_tokenizer", "func (t Token) is(word string) bool {"},
+			{"view_method_takes_it_over", "func (r sink Request) done() {"}, {"view_method_takes_it_over", "defer r.done()"}, {"panic_view_taken_over_by_its_method", "defer r.done(\"deferred\")"}, {"view_method_takes_it_over", "func (r sink Request) with(s string) Request from r {"},
+		},
+		fails: []string{
+			"view_declared_with_what_it_cannot_have", "view_that_owns_cannot_have", "view_rows_with_a_cleanup_method", "view_given_away_by_its_method",
+			"view_used_after_its_method_took_it", "view_taken_over_where_it_is_lent", "view_given_to_a_method_value",
+		},
 	},
 	{
 		section: viewDeclared, rule: "A view is held by a variable of a function, a parameter, a result, another view, and an optional, a slice or an array of these. A struct that is no view, a map, a pointer, a package variable, an interface value, a type argument, a raw pointer and a cell could outlive what it refers to, and hold none. The message offers what the method `Own` returns, where the view has one",

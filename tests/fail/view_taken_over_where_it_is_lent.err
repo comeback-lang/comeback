@@ -1,0 +1,34 @@
+error[E0410]: `done` consumes its receiver, but the parameter `p` is read only
+  at fail/view_taken_over_where_it_is_lent.cb:12:21
+   |
+10 | func (p sink Page) done() { println(len(p.rows)) }
+   |              ~~~~ `done` takes its receiver by `sink`
+11 |
+12 | func lent(p Page) { p.done() }
+   |           ~ `p` is declared in the default mode, which borrows it for reading
+   |                     ^ this would take over what the caller only lent
+   |
+note: a `Page` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `p sink Page`; the caller then gives it away
+
+error[E0701]: `p` cannot be consumed by `done`: that would move it out of the parameter `p`, which the caller lent for writing
+  at fail/view_taken_over_where_it_is_lent.cb:14:30
+   |
+14 | func written(p inout Page) { p.done() }
+   |              ~ `p` is declared in the mode `inout`, which borrows it from the caller
+   |                              ^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `ps[0]` cannot be consumed by `done`: that would move it out of the slice `ps`
+  at fail/view_taken_over_where_it_is_lent.cb:16:32
+   |
+16 | func element(ps sink []Page) { ps[0].done() }
+   |              ~~ `ps` is declared here
+   |                                ^^^^^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&ps[0], ...)`
+
+cb: found 3 errors; run `cb explain E0410` to read more about the first

@@ -384,7 +384,7 @@ func (c *checker) viewsAtTop(last int32) {
 					d.Help = []string{"declare the cleanup method on a struct that owns the resource: a field of the view may hold such a struct, marked `sink`, and it is released when the view ends"}
 				}
 				c.report(d)
-			case m.Mode == types.ModeSink && T.IsView(o.Type):
+			case m.Mode == types.ModeSink && T.IsView(o.Type) && !owns:
 				mark := source.Span{Start: c.span(recv.A).End, End: c.span(recv.B).Start}
 				if recv.A == 0 {
 					mark.Start = c.span(decl.D).Start
@@ -392,9 +392,9 @@ func (c *checker) viewsAtTop(last int32) {
 				c.report(diag.Diagnostic{
 					Code:    diag.ViewDeclared,
 					Message: "a method of the view `" + o.Name + "` cannot take its receiver over",
-					Primary: diag.Label{Span: c.span(decl.D), Text: pick(owns, "`sink` would take the view from the variable that holds it", "`sink` would give the method a value to keep")},
+					Primary: diag.Label{Span: c.span(decl.D), Text: "`sink` would give the method a value to keep"},
 					Related: c.viewDeclared(o.Type),
-					Notes:   []string{pick(owns, "a method reads a view, or changes it, where it is: what takes a view over is a function with a parameter that is marked `sink`", "a view keeps nothing that a method could be given: it refers to what other values own")},
+					Notes:   []string{"a view without a field that is marked `sink` keeps nothing that a method could be given: it refers to what other values own"},
 					Fixes:   []diag.Fix{{Span: mark, Replacement: pick(recv.A == 0, "", " "), Text: "take the receiver in the default mode"}},
 				})
 			}

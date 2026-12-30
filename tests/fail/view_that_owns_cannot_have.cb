@@ -1,7 +1,7 @@
 package main
 
-// A view that owns a part is still a view: it has no cleanup method, embeds nothing, and its
-// methods do not take it over.
+// A view that owns a part is still a view: it has no cleanup method and embeds nothing. A view that
+// owns nothing has no method that takes it over.
 
 type Request view struct {
 	Path    []byte
@@ -10,7 +10,12 @@ type Request view struct {
 
 func (r inout Request) cleanup() {}
 
-func (r sink Request) Done() {}
+type Line view struct {
+	Text   []byte
+	Number int
+}
+
+func (l sink Line) Done() {}
 
 type Embeds view struct {
 	Request

@@ -3500,9 +3500,6 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	case lent && c.info.Funcs[o.Func].Lit:
 		// The type of a function literal is mostly given by what it is passed or
 		// assigned to: a `sink` parameter would make it another type.
-	case lent && T.IsView(o.Type) && c.info.Funcs[o.Func].Recv == x.root:
-		// The methods of a view do not take it over: a function does.
-		help = append(help, "to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func "+lowered(c.info.Funcs[o.Func].Name)+"("+o.Name+" sink "+c.typeName(o.Type)+") ...`")
 	case lent && c.info.Funcs[o.Func].Recv == x.root && c.info.Funcs[o.Func].Name == "cleanup" && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:
 		help = append(help, c.endsItself(x.root)...)
 	case lent && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:

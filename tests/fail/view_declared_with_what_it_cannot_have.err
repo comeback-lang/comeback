@@ -31,7 +31,7 @@ error[E1504]: a method of the view `Given` cannot take its receiver over
 23 | func (g sink Given) Close() {}
    |      ^^^^^^^^^^^^^^ `sink` would give the method a value to keep
    |
-note: a view keeps nothing that a method could be given: it refers to what other values own
+note: a view without a field that is marked `sink` keeps nothing that a method could be given: it refers to what other values own
 help: take the receiver in the default mode
    |
 23 | func (g sink Given) Close() {}

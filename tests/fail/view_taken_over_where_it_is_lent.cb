@@ -1,0 +1,18 @@
+package main
+
+// What is lent is not the function's to give away, and neither is one element of a slice.
+
+type Page view struct {
+	src  []byte
+	rows sink []int
+}
+
+func (p sink Page) done() { println(len(p.rows)) }
+
+func lent(p Page) { p.done() }
+
+func written(p inout Page) { p.done() }
+
+func element(ps sink []Page) { ps[0].done() }
+
+func main() {}

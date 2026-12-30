@@ -38,7 +38,7 @@ error[E0701]: `p.rows` cannot be returned: that would move it out of the receive
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(p.rows)`
-help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func all(p sink Page) ...`
+help: to take the caller's value over, declare the receiver `sink`
 help: to lend the caller the elements where they are, say so in the signature with `&`
    |
 21 | func (p Page) all() []Row from &p { return p.rows }

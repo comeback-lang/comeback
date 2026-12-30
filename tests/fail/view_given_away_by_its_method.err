@@ -6,7 +6,7 @@ error[E0701]: `p` cannot be returned: that would move it out of the receiver `p`
    |                                    ^ a `Page` is moved, not copied
    |
 note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func same(p sink Page) ...`
+help: to take the caller's value over, declare the receiver `sink`
 
 error[E0701]: `q` cannot be passed to parameter `p` of `eat`, which is `sink`: that would move it out of the receiver `q`, which the caller lent
   at fail/view_given_away_by_its_method.cb:14:28
@@ -16,6 +16,6 @@ error[E0701]: `q` cannot be passed to parameter `p` of `eat`, which is `sink`: t
    |                            ^ a `Page` is moved, not copied
    |
 note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func gone(q sink Page) ...`
+help: to take the caller's value over, declare the receiver `sink`
 
 cb: found 2 errors; run `cb explain E0701` to read more about the first

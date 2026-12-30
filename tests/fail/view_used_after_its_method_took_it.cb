@@ -1,0 +1,47 @@
+package main
+
+// A method with a `sink` receiver takes a view that owns a part over, as a function with a `sink`
+// parameter does.
+
+type Page view struct {
+	src  []byte
+	rows sink []int
+}
+
+func (p sink Page) done() { println(len(p.rows)) }
+
+func (p sink Page) same() Page from p { return p }
+
+func twice(b []byte) {
+	p := Page{src: b, rows: []int{}}
+	p.done()
+	p.done()
+}
+
+func turns(b []byte) {
+	p := Page{src: b, rows: []int{}}
+	for range 2 {
+		p.done()
+	}
+}
+
+func passed(b sink []byte) {
+	p := Page{src: b, rows: []int{}}
+	q := p.same()
+	b[0] = 1
+	println(len(q.src))
+}
+
+func waits(b []byte) {
+	p := Page{src: b, rows: []int{}}
+	defer p.done()
+	p.done()
+}
+
+func main() {
+	b := []byte("abc")
+	twice(b)
+	turns(b)
+	waits(b)
+	passed(b)
+}
