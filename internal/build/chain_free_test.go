@@ -36,9 +36,8 @@ func main() {
 // TestAChainIsFreedInALoop reads the functions that free a pointer to the node of a
 // list and of a tree. The one for a list calls itself nowhere, not by way of the
 // functions for what lies around the field it follows either: a list of any length is
-// freed in the room of one call. The one for a tree follows the last of its two
-// fields in the same way, and the other field is freed by a call, as any field that
-// may hold a node is, in the function for what lies before the field that is followed.
+// freed in the room of one call. The one for a tree does the same along both of its
+// fields, so a tree of any height is freed so as well.
 func TestAChainIsFreedInALoop(t *testing.T) {
 	for name, on := range everyTarget() {
 		ir := irFor(t, chainProgram, on)
@@ -58,7 +57,7 @@ func TestAChainIsFreedInALoop(t *testing.T) {
 		_, listAfter := function("frees what a Node owns after its field next")
 		tree, treeBody := function("frees what a *Tree owns")
 		maybeTree, _ := function("frees what a *Tree? owns")
-		_, treeBefore := function("frees what a Tree owns before its field right")
+		_, treeBetween := function("frees what a Tree owns between its fields left and right")
 		for _, tc := range []struct {
 			what string
 			in   string
@@ -73,12 +72,71 @@ func TestAChainIsFreedInALoop(t *testing.T) {
 			{"the function for a list walks down and back", listBody, "\ndown:\n", 1},
 			{"and gives up each node on the way back", listBody, "call void @free(ptr ", 1},
 			{"the function for a tree does not call itself", treeBody, "@" + tree[1:] + "(ptr", 1},
-			{"the other field of a tree is freed by a call", treeBefore, "call void " + maybeTree + "(", 1},
+			{"nor the one for a node that may be absent", treeBody, "call void " + maybeTree + "(", 0},
+			{"what lies between the fields of a tree frees no node", treeBetween, "call void " + tree + "(", 0},
+			{"nor a node that may be absent", treeBetween, "call void " + maybeTree + "(", 0},
+			{"the function for a tree walks down along the first field", treeBody, "\ndown0:\n", 1},
+			{"and along the second", treeBody, "\ndown1:\n", 1},
+			{"and gives up a node on the way back from each, and the first at the end", treeBody, "call void @free(ptr ", 3},
 		} {
 			if got := strings.Count(tc.in, tc.part); got != tc.want {
 				t.Errorf("%s: %s: %q stands %d times, want %d, in:\n%s", name, tc.what, tc.part, got, tc.want, tc.in)
 			}
 		}
+	}
+}
+
+// TestAWalkKeepsNoValueFromBlockToBlock reads the function that frees a node with several links, of both
+// kinds. A build without -O gives each value that is used in another block than the one which
+// makes it a place of its own in the frame, so with one such value for each link the frame grew with the links: a
+// syntax tree, whose nodes are reached through slices too, then ran out of stack at a third of the height.
+func TestAWalkKeepsNoValueFromBlockToBlock(t *testing.T) {
+	ir := irFor(t, `package main
+
+type Wide struct {
+	a, b *Wide?
+	name string
+	c    shared Wide?
+	d    *Wide?
+	kids []*Wide
+}
+
+func main() {
+	var w *Wide? = new(Wide{name: "a"})
+	if x := &w { println(x.name) }
+}
+`, everyTarget()["linux amd64"])
+	at := strings.Index(ir, "; frees what a *Wide owns\n")
+	if at < 0 {
+		t.Fatalf("the module has no function that frees a *Wide")
+	}
+	body := ir[at:]
+	body = body[:strings.Index(body, "\n}\n")]
+	block, made, slots, links := "", map[string]string{}, map[string]bool{}, 0
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasSuffix(line, ":") {
+			block = line
+			if strings.HasPrefix(line, "link") {
+				links++
+			}
+			continue
+		}
+		name, value, defines := strings.Cut(line, " = ")
+		if !defines {
+			name, value = "", line
+		}
+		for _, word := range strings.FieldsFunc(value, func(r rune) bool { return strings.ContainsRune(" ,()", r) }) {
+			if from, known := made[word]; known && from != block && !slots[word] {
+				t.Errorf("%s is made below %q and used below %q, in %q", word, from, block, line)
+			}
+		}
+		if defines {
+			made[name], slots[name] = block, strings.HasPrefix(value, "alloca ")
+		}
+	}
+	if links != 4 || len(made) < 20 {
+		t.Errorf("the walk goes down %d links and makes %d values, want 4 and more than 20:\n%s", links, len(made), body)
 	}
 }
 

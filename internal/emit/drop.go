@@ -303,8 +303,7 @@ func (e *emitter) dropping(t types.Type) string {
 	case types.KindPointer:
 		// Null is the none of an optional pointer, and a place that was set to zero.
 		q := e.def("load ptr, ptr %p")
-		if link := e.link(u); link >= 0 {
-			e.chain(q, u, link, name)
+		if e.walks(q, u, name) {
 			break
 		}
 		e.line("br i1 " + e.def("icmp eq ptr "+q+", null") + ", label %nothing, label %owned")
@@ -316,8 +315,7 @@ func (e *emitter) dropping(t types.Type) string {
 	case types.KindShared:
 		// One owner less. The last one frees what is shared, as the owner of a pointer does.
 		q := e.def("load ptr, ptr %p")
-		if link := e.link(u); link >= 0 {
-			e.chain(q, u, link, name)
+		if e.walks(q, u, name) {
 			break
 		}
 		e.line("br i1 " + e.lastOwner(q) + ", label %owned, label %nothing")
@@ -362,35 +360,106 @@ func (e *emitter) dropping(t types.Type) string {
 	return name
 }
 
-// link returns, for a pointer to a struct that holds a pointer to a value of its own
-// type, the field that does: the last one whose type is the pointer type itself or the
-// optional of it, which is one word that is the pointer or null. The same holds for a
-// shared value and a struct that holds one of its own type. It returns -1 for every other
-// type. Such a struct is the node of a chain, a list or a tree, and the function that frees
-// it follows that field in a loop (see chain).
-func (e *emitter) link(u types.Type) int {
+// links returns, for a pointer to a struct or for a shared one, the fields of the struct that lead
+// to a value of its own type: those whose type is a pointer to it, or the shared one, or the
+// optional of either, which is one word that is the pointer or null. Such a struct is the node of a
+// list or of a tree, and the function that frees it follows those fields without calling itself
+// (see chain and tree). A field whose own type has a cleanup method is freed as any other field is,
+// for the method runs on the field.
+func (e *emitter) links(u types.Type) []int {
 	T := e.p.Types
 	node := T.Elem(u)
 	s := T.Stored(node)
+	out := []int{}
 	if T.Kind(s) != types.KindStruct || T.IsCell(node) {
-		return -1
+		return out
 	}
-	for i := T.NumFields(s) - 1; i >= 0; i-- {
-		ft := T.Stored(T.Field(s, i).Type)
-		if e.dense(ft) {
-			ft = T.Stored(T.Elem(ft))
-		}
-		if T.Kind(ft) == T.Kind(T.Stored(u)) && T.Elem(ft) == node {
-			return i
+	for i := 0; i < T.NumFields(s); i++ {
+		if to := e.leadsTo(T.Field(s, i).Type); to != types.Invalid && T.Elem(to) == node {
+			out = append(out, i)
 		}
 	}
-	return -1
+	return out
 }
 
-// chain emits the body of the function that frees a pointer to a node: a struct that
-// holds a pointer to another node in the field link (see link). A function that freed
-// the node and, with it, the node its field points at would call itself once for each
-// node of a list, and a long list would not fit the stack. This one walks the chain
+// leadsTo returns the pointer or the shared value that a field of a type is, in one word, or
+// types.Invalid for a field of another type and for one that has a cleanup method to run.
+func (e *emitter) leadsTo(t types.Type) types.Type {
+	T := e.p.Types
+	if T.HasCleanup(t) {
+		return types.Invalid
+	}
+	if e.dense(T.Stored(t)) {
+		t = T.Elem(T.Stored(t))
+		if T.HasCleanup(t) {
+			return types.Invalid
+		}
+	}
+	if k := T.Kind(T.Stored(t)); k != types.KindPointer && k != types.KindShared {
+		return types.Invalid
+	}
+	return T.Stored(t)
+}
+
+// link returns the last of the links of a pointer to a node that are pointers themselves, or -1.
+// It is the one that a clone follows in a loop (see cloneChain).
+func (e *emitter) link(u types.Type) int {
+	T := e.p.Types
+	found := -1
+	for _, i := range e.links(u) {
+		if T.Kind(e.leadsTo(T.Field(T.Stored(T.Elem(u)), i).Type)) == types.KindPointer {
+			found = i
+		}
+	}
+	return found
+}
+
+// walks emits the body of the function that frees a pointer or a shared value which leads to a
+// node, and reports whether it does: what q leads to is no node where nothing in it leads to
+// another one in the same way. u is the type of the pointer or of the shared value, and name the
+// name of the function being written.
+func (e *emitter) walks(q string, u types.Type, name string) bool {
+	T := e.p.Types
+	links, own := e.links(u), false
+	for _, i := range links {
+		own = own || T.Kind(e.leadsTo(T.Field(T.Stored(T.Elem(u)), i).Type)) == T.Kind(u)
+	}
+	switch {
+	case !own:
+		// A field of the other kind has a function of its own, which walks from there on.
+		return false
+	case len(links) == 1:
+		e.chain(q, u, links[0], name)
+	default:
+		e.tree(q, u, links, name)
+	}
+	return true
+}
+
+// dying emits the test of whether the last owner of the node at an address goes, and so the node
+// with it, and leaves for one of two blocks. A pointer owns its node alone. A node that is shared
+// has an owner less then, and stays where that was not the last one, with all that follows it. The
+// null pointer has no node.
+func (e *emitter) dying(at string, shared bool, node string, none string) {
+	if shared {
+		e.line("br i1 " + e.lastOwner(at) + ", label %" + node + ", label %" + none)
+		return
+	}
+	e.line("br i1 " + e.def("icmp eq ptr "+at+", null") + ", label %" + none + ", label %" + node)
+}
+
+// giveBack emits the free of the storage of a node.
+func (e *emitter) giveBack(at string, node types.Type, shared bool) {
+	if shared {
+		e.unshare(at, node)
+		return
+	}
+	e.line("call void @free(ptr " + at + ")")
+}
+
+// chain emits the body of the function that frees a pointer to a node with one link: the node of a
+// list. A function that freed the node and, with it, the node its field points at would call itself
+// once for each node of a list, and a long list would not fit the stack. This one walks the chain
 // twice, and needs no room that grows with its length.
 //
 // On the way down it runs for each node what comes before the field: the cleanup
@@ -401,19 +470,14 @@ func (e *emitter) link(u types.Type) int {
 // order in which a function that calls itself does the same work, so no program can
 // tell the two apart.
 //
-// A node with two such fields, as that of a tree, is walked along the last of them:
-// the other is freed as any field is, by a call, to a depth of the height of the tree.
-// A node that is shared may have other owners. On the way down an owner is taken off each node,
-// and the walk ends where that was not the last one: the node stays, with all that follows.
-//
 // q is the pointer to the first node, u the type of the pointer or of the shared value, and
 // name the name of the function being written.
 func (e *emitter) chain(q string, u types.Type, link int, name string) {
 	T := e.p.Types
 	node := T.Elem(u)
 	ty := e.ty(T.Stored(node))
-	before := e.around(node, link, true, name+".before")
-	after := e.around(node, link, false, name+".after")
+	before := e.around(node, -1, link, name+".before")
+	after := e.around(node, link, T.NumFields(T.Stored(node)), name+".after")
 	field := strconv.Itoa(link)
 	cur, prev := e.slot("ptr"), e.slot("ptr")
 	e.takes(2 * e.layout.Pointer)
@@ -422,12 +486,8 @@ func (e *emitter) chain(q string, u types.Type, link int, name string) {
 	e.line("br label %down")
 	e.mark("down")
 	at := e.def("load ptr, ptr " + cur)
-	counted := T.Kind(T.Stored(u)) == types.KindShared
-	if counted {
-		e.line("br i1 " + e.lastOwner(at) + ", label %node, label %up")
-	} else {
-		e.line("br i1 " + e.def("icmp eq ptr "+at+", null") + ", label %up, label %node")
-	}
+	shared := T.Kind(u) == types.KindShared
+	e.dying(at, shared, "node", "up")
 	e.mark("node")
 	if before != "" {
 		e.freeing(node, "", "void "+before+"(ptr "+at+")")
@@ -448,35 +508,120 @@ func (e *emitter) chain(q string, u types.Type, link int, name string) {
 	if after != "" {
 		e.freeing(node, "", "void "+after+"(ptr "+last+")")
 	}
-	if counted {
-		e.unshare(last, node)
-	} else {
-		e.line("call void @free(ptr " + last + ")")
-	}
+	e.giveBack(last, node, shared)
 	e.line("br label %up")
 	e.mark("freed")
 }
 
-// around writes the function that does, for the node of a chain at an address, the
-// part of its free that comes before the field link or the part that comes after it,
-// and returns its name: "" where that part is nothing. The cleanup method of the node
-// belongs to the part before, and the field itself to neither.
-func (e *emitter) around(node types.Type, link int, before bool, name string) string {
+// tree is chain for a node with several links, as that of a tree. It goes down along each of them
+// in turn, in the order of the fields, and comes back to the node in between.
+//
+// The pointer to the node it came from stands in the link that it went down along, and the links
+// before that one, whose nodes are gone, are null. So the first link of a node that is not null
+// says along which one the walk left it, and that is all it has to know where it comes back: no
+// room is needed that grows with the height of the tree. The first node came from no other. It
+// stands for the node that it came from itself, for a null there would say nothing.
+//
+// What a block needs of another one stands in a slot, and never in a value: a build without -O gives
+// each value that is used in a second block a place of its own in the frame, and the frame would grow with every
+// link. A chain that no loop frees, as one through a slice, has this function on the stack once
+// for each node.
+func (e *emitter) tree(q string, u types.Type, links []int, name string) {
+	T := e.p.Types
+	node := T.Elem(u)
+	s := T.Stored(node)
+	ty := e.ty(s)
+	// Between is what is freed before the first link, between two of them, and after the last.
+	between, from := []string{}, -1
+	for i, link := range links {
+		between = append(between, e.around(node, from, link, name+".part"+strconv.Itoa(i)))
+		from = link
+	}
+	between = append(between, e.around(node, from, T.NumFields(s), name+".part"+strconv.Itoa(len(links))))
+	part := func(i int, at string) {
+		if between[i] != "" {
+			e.freeing(node, "", "void "+between[i]+"(ptr "+at+")")
+		}
+	}
+	shared := func(i int) bool {
+		return T.Kind(e.leadsTo(T.Field(s, links[i]).Type)) == types.KindShared
+	}
+	cur, up, follows := e.slot("ptr"), e.slot("ptr"), e.slot("ptr")
+	e.takes(3 * e.layout.Pointer)
+	in := func(slot string) string { return e.def("load ptr, ptr " + slot) }
+	link := func(slot string, i int) string {
+		return e.def("getelementptr inbounds " + ty + ", ptr " + in(slot) + ", i32 0, i32 " + strconv.Itoa(links[i]))
+	}
+	e.line("store ptr " + q + ", ptr " + cur)
+	e.line("store ptr " + q + ", ptr " + up)
+	e.dying(q, T.Kind(u) == types.KindShared, "node", "freed")
+	e.mark("node")
+	part(0, in(cur))
+	e.line("br label %link0")
+	for i := range links {
+		n := strconv.Itoa(i)
+		// The cleanup method of the node may have changed the field: it is read after that ran.
+		e.mark("link" + n)
+		next := in(link(cur, i))
+		e.line("store ptr " + next + ", ptr " + follows)
+		e.dying(next, shared(i), "down"+n, "stays"+n)
+		e.mark("down" + n)
+		e.line("store ptr " + in(up) + ", ptr " + link(cur, i))
+		e.line("store ptr " + in(cur) + ", ptr " + up)
+		e.line("store ptr " + in(follows) + ", ptr " + cur)
+		e.line("br label %node")
+		e.mark("stays" + n)
+		if shared(i) {
+			e.line("store ptr null, ptr " + link(cur, i)) // other owners have the node that follows
+		}
+		e.line("br label %after" + n)
+		e.mark("after" + n)
+		part(i+1, in(cur))
+		if i+1 < len(links) {
+			e.line("br label %link" + strconv.Itoa(i+1))
+		} else {
+			e.line("br label %done")
+		}
+	}
+	// The node is empty. The one that it was reached from says of which kind its owner was.
+	e.mark("done")
+	e.line("br i1 " + e.def("icmp eq ptr "+in(cur)+", "+in(up)) + ", label %last, label %look0")
+	for i := range links {
+		n := strconv.Itoa(i)
+		e.mark("look" + n)
+		if i+1 < len(links) {
+			e.line("br i1 " + e.def("icmp eq ptr "+in(link(up, i))+", null") + ", label %look" + strconv.Itoa(i+1) + ", label %back" + n)
+			e.mark("back" + n)
+		}
+		e.giveBack(in(cur), node, shared(i))
+		e.line("store ptr " + in(up) + ", ptr " + cur)
+		held := link(cur, i)
+		e.line("store ptr " + in(held) + ", ptr " + up)
+		e.line("store ptr null, ptr " + held)
+		e.line("br label %after" + n)
+	}
+	e.mark("last")
+	e.giveBack(in(cur), node, T.Kind(u) == types.KindShared)
+	e.line("br label %freed")
+	e.mark("freed")
+}
+
+// around writes the function that does, for a node at an address, the part of its free that lies
+// between two of its fields, and returns its name: "" where that part is nothing. The cleanup method
+// of the node belongs to the part before the first field, which begins at -1. The fields themselves
+// belong to no part, and there is none behind the last one.
+func (e *emitter) around(node types.Type, from int, to int, name string) string {
 	T := e.p.Types
 	s := T.Stored(node)
-	from, to := link+1, T.NumFields(s)
-	if before {
-		from, to = 0, link
-	}
-	work := before && T.HasCleanup(node)
-	for i := from; i < to; i++ {
+	work := from < 0 && T.HasCleanup(node)
+	for i := from + 1; i < to; i++ {
 		work = work || T.NeedsDrop(T.Field(s, i).Type)
 	}
 	if !work {
 		return ""
 	}
 	state := e.aside()
-	if before && T.HasCleanup(node) {
+	if from < 0 && T.HasCleanup(node) {
 		sel := T.Lookup(node, types.Cleanup)
 		if sel.Kind != types.MethodSel {
 			broken("a cleanup method of " + T.String(node) + " that is no method")
@@ -487,16 +632,21 @@ func (e *emitter) around(node types.Type, link int, before bool, name string) st
 		e.cleaning(sel.Method.Func, node)
 	}
 	ty := e.ty(s)
-	for i := from; i < to; i++ {
+	for i := from + 1; i < to; i++ {
 		if ft := T.Field(s, i).Type; T.NeedsDrop(ft) {
 			e.dropAt(e.def("getelementptr inbounds "+ty+", ptr %p, i32 0, i32 "+strconv.Itoa(i)), ft)
 		}
 	}
-	part := "after"
-	if before {
-		part = "before"
+	part := " between its fields "
+	switch {
+	case from < 0:
+		part = " before its field " + T.Field(s, to).Name
+	case to == T.NumFields(s):
+		part = " after its field " + T.Field(s, from).Name
+	default:
+		part += T.Field(s, from).Name + " and " + T.Field(s, to).Name
 	}
-	e.finish(state, definition{comment: "; frees what " + article(T.String(node)) + " owns " + part + " its field " + T.Field(s, link).Name, name: name, needs: e.doing("freeing", node) + " needs", says: e.frees(name, node)})
+	e.finish(state, definition{comment: "; frees what " + article(T.String(node)) + " owns" + part, name: name, needs: e.doing("freeing", node) + " needs", says: e.frees(name, node)})
 	return name
 }
 

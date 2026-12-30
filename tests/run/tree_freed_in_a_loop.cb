@@ -1,0 +1,151 @@
+package main
+
+// A handle says when it is freed.
+type Handle struct {
+	name string
+	_    nocopy
+}
+
+func (h inout Handle) cleanup() { println("  free", h.name) }
+
+// A node with three links, and with something to free before, between and after them.
+type Node struct {
+	first  Handle
+	left   *Node?
+	second Handle
+	middle *Node?
+	right  *Node?
+	third  Handle
+}
+
+func (n inout Node) cleanup() { println("node", n.first.name) }
+
+func node(name string, left, middle, right sink *Node?) *Node? {
+	return new(Node{first: Handle{name: name + ".1"}, left: left, second: Handle{name: name + ".2"}, middle: middle, right: right, third: Handle{name: name + ".3"}})
+}
+
+func leaf(name string) *Node? { return node(name, none, none, none) }
+
+// A node that has some of the nodes below it alone, and shares others.
+type Mixed struct {
+	id    int
+	own   *Mixed?
+	among shared Mixed?
+	last  *Mixed?
+}
+
+func (m inout Mixed) cleanup() { println("mixed", m.id) }
+
+func mixed(id int, own sink *Mixed?, among shared Mixed?, last sink *Mixed?) Mixed {
+	return Mixed{id: id, own: own, among: among, last: last}
+}
+
+// A node that is owned here and shared there: its link only shares the next one.
+type Line struct {
+	id   int
+	next shared Line?
+}
+
+func (l inout Line) cleanup() { println("line", l.id) }
+
+// A node whose cleanup method takes one of its links out.
+type Cut struct {
+	name        string
+	left, right *Cut?
+}
+
+func (c inout Cut) cleanup() {
+	println("cut", c.name)
+	if c.name == "b" {
+		rest := take(&c.right)
+		println("  b lets go of the right side")
+		if _ := &rest {
+			println("  it holds some")
+		}
+	}
+}
+
+func cut(name string, left, right sink *Cut?) *Cut? {
+	return new(Cut{name: name, left: left, right: right})
+}
+
+// Plain nodes, for trees that no stack could hold a call for each node of.
+type Plain struct {
+	value       int
+	left, right *Plain?
+}
+
+func deep(n int) *Plain? {
+	var top *Plain? = none
+	for i := range n {
+		if i%3 == 0 {
+			top = new(Plain{value: i, left: top, right: new(Plain{value: -i, left: none, right: none})})
+		} else {
+			top = new(Plain{value: i, left: none, right: top})
+		}
+	}
+	return top
+}
+
+type Leaned struct {
+	value       int
+	left, right shared Leaned?
+}
+
+func leaned(n int) shared Leaned? {
+	var top shared Leaned? = none
+	for i := range n {
+		if i%2 == 0 {
+			top = shared(Leaned{value: i, left: top, right: none})
+		} else {
+			top = shared(Leaned{value: i, left: none, right: top})
+		}
+	}
+	return top
+}
+
+func main() {
+	println("three links")
+	{
+		t := node("a", node("b", leaf("c"), none, leaf("d")), leaf("e"), node("f", none, leaf("g"), none))
+		if _ := &t {
+			println("made")
+		}
+	}
+	println("owned and shared")
+	{
+		s := shared(mixed(1, new(mixed(2, none, none, none)), none, none))
+		{
+			top := new(mixed(3, new(mixed(4, none, s, none)), shared(mixed(5, none, s, none)), new(mixed(6, none, s, new(mixed(7, none, none, none))))))
+			println("made", top.id)
+		}
+		println("still there", s.id)
+	}
+	{
+		s := shared(Line{id: 3, next: none})
+		{
+			head := new(Line{id: 1, next: shared(Line{id: 2, next: s})})
+			println("made", head.id)
+		}
+		println("still there", s.id)
+	}
+	println("a tree that is cut")
+	{
+		c := cut("a", cut("b", cut("c", none, none), cut("d", cut("e", none, none), none)), cut("f", none, none))
+		if _ := &c {
+			println("made")
+		}
+	}
+	println("deep trees")
+	{
+		p := deep(400000)
+		top := &p or { return }
+		println(top.value)
+	}
+	{
+		l := leaned(400000)
+		half := (l or { return }).right
+		println((l or { return }).value, (half or { return }).value)
+	}
+	println("done")
+}

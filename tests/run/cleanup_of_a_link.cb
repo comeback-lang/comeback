@@ -1,0 +1,39 @@
+package main
+
+// The field that leads from one node to the next is of a type with a cleanup method of its own,
+// which runs where the field is freed, also where there is no next node.
+type Next *Node?
+
+func (n inout Next) cleanup() { println("  a link") }
+
+type Node struct {
+	id   int
+	next Next
+}
+
+func (n inout Node) cleanup() { println("node", n.id) }
+
+// Of the two links of this one only the first has such a type.
+type Pair struct {
+	id    int
+	left  Side
+	right *Pair?
+}
+
+type Side *Pair?
+
+func (s inout Side) cleanup() { println("  a side") }
+
+func (p inout Pair) cleanup() { println("pair", p.id) }
+
+func main() {
+	{
+		n := new(Node{id: 1, next: Next(new(Node{id: 2, next: Next(none)}))})
+		println("made", n.id)
+	}
+	{
+		p := new(Pair{id: 1, left: Side(new(Pair{id: 2, left: Side(none), right: none})), right: new(Pair{id: 3, left: Side(none), right: none})})
+		println("made", p.id)
+	}
+	println("done")
+}

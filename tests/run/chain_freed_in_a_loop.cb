@@ -29,7 +29,7 @@ func chain(names []string) *Node? {
 	return head
 }
 
-// The node of a tree: the last link is walked, the first is freed by a call.
+// The node of a tree has two links, which are walked one after the other.
 type Tree struct {
 	left  *Tree?
 	name  Handle

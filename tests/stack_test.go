@@ -268,17 +268,19 @@ func main() {
   (calls)
   called from inside main.main, which starts at generic.cb:7:1
 ` + endless},
-	{name: "freed", also: []string{"`*Tree`", "`*Tree?`"}, source: `type Tree struct {
-	left, right *Tree?
+	// A chain that goes through an array is freed by calls. One through the fields is not (the
+	// run case tree_freed_in_a_loop).
+	{name: "freed", also: []string{"`*Tree`", "`*Tree?`", "`[2](*Tree?)`"}, source: `type Tree struct {
+	sides [2](*Tree?)
 }
 
 func main() {
-	t := Tree{left: none, right: none}
+	t := Tree{sides: [2](*Tree?){none, none}}
 	for i := range 100000 {
 		if i%2 == 0 {
-			t = Tree{left: new(t), right: none}
+			t = Tree{sides: [2](*Tree?){new(t), none}}
 		} else {
-			t = Tree{left: none, right: new(t)}
+			t = Tree{sides: [2](*Tree?){none, new(t)}}
 		}
 	}
 	println("made")
