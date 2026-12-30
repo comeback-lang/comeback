@@ -27,13 +27,13 @@ note: a borrow that is written through has its value to itself, from where it is
 note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
 help: use `grow` for the last time before this, or reach the value through `grow` until then
 
-error[E0812]: `b.names` is read while `first` borrows from it for writing
+error[E0812]: `b.names` is lent for reading while `first` borrows from it for writing
   at fail/method_value_of_an_element_that_changes.cb:31:2
    |
 30 |     first := b.at(0).Grow
    |              ~ the result of `b.at(0)` borrows `b.names` here, to write through it
 31 |     b.names[1].Say()
-   |     ^^^^^^^^^^ `b.names` is read here
+   |     ^^^^^^^^^^ `b.names` is lent for reading here
 32 |     first()
    |     ~~~~~~~ `first` is used here, after that
    |

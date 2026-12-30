@@ -15,6 +15,7 @@ import (
 // borrowed reports every use of a place that a borrow in use forbids.
 func (c *checker) borrowed() {
 	ls := borrows(c.p, c.f)
+	ls.asOne = c.asOne
 	found := ls.check(c.names)
 	// One statement of the program is several of MIR: the check of an index reads the
 	// length before the element is written. One message for a line that breaks one
@@ -514,7 +515,7 @@ func (c *checker) breaks(ls loans, x clash) {
 	if holder == "" && x.acc.how != accMove && x.acc.how != accFree && (l.via == viaBorrow || l.via == viaResult) && c.operands(l.span, x.acc.span) {
 		// Two operands of one call, which borrows that nobody named: neither of them comes
 		// after the other for who wrote the call.
-		other := access{place: l.place, span: l.span, how: accLend}
+		other := access{place: l.place, cut: l.cut, span: l.span, how: accLend}
 		if l.kind == loanExcl {
 			other.how = accLendMut
 		}
@@ -884,7 +885,10 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Notes = []string{againNote}
 		d.Help = []string{"use " + whose + " for the last time before this", "or declare a second variable for the other place, and leave " + what + " as it is"}
 	}
-	if x.use.End > x.use.Start && x.use != d.Primary.Span {
+	// A declaration of several borrows, as `a, b := &p, &q`, gives them to their variables at its
+	// end: where the message shows a write through one of them, that is the use to tell of.
+	declaring := len(d.Related) > 1 && l.span != x.acc.span && around(x.use, l.span) && around(x.use, x.acc.span)
+	if x.use.End > x.use.Start && x.use != d.Primary.Span && !declaring {
 		d.Related = append(d.Related, used)
 	}
 	if c.offered(l) {
@@ -1002,8 +1006,11 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Primary.Text = what + " is lent to the caller here, at the same time"
 		d.Related = []diag.Label{{Span: l.span, Text: lent + " is lent to the caller here"}}
 		x.use = source.Span{}
-		d.Notes = []string{"the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are"}
+		d.Notes = []string{"the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do"}
 		d.Help = []string{"where the caller only reads the results, take the parameter in the default mode", "or return one place for each call, and let the caller use them one after the other"}
+	}
+	if d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed {
+		c.meets(&d, ls, x.acc.place, x.acc.cut, x.acc.span, l.place, l.cut, l.span)
 	}
 	if at := ls.wrote[x.loan]; at.returned && l.kind == loanExcl && holder != "" && !deferred && d.Code == diag.UsedWhileLent {
 		d.Help = []string{"do this before " + whose + " is bound to the place: what is returned stays lent up to the `return`"}
@@ -2428,9 +2435,9 @@ func (c *checker) overlap(ls loans, x clash) {
 			d.Help = []string{"unwrap `" + of + "` once, before the call, `v := &" + unwraps + "`, and give the call parts of `v`: two fields of one value do not overlap"}
 		}
 		if x.beside && c.cut(p.span) && c.cut(q.span) {
-			d.Notes = append(d.Notes, "two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs")
 			d.Help = []string{"lend the slice once, with the index where its parts meet, and let the function work on one part after the other", "or give the call a value of its own for one of them, made with `clone` before the call"}
 		}
+		c.meets(&d, ls, q.place, q.cut, q.span, p.place, p.cut, p.span)
 		if p.called || q.called {
 			// A function value that the call is lent in order to call it.
 			d.Notes = []string{"a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other"}

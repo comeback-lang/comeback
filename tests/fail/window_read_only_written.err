@@ -6,7 +6,7 @@ error[E0410]: `w[0]` is assigned, but `w` is a read only window
 6 |     w[0] = 9
   |     ^^^^ this would change what `w` only reads
   |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: make the window with `&`
   |
 5 |     w := &all[1:]

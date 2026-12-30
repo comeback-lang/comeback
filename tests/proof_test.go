@@ -299,12 +299,46 @@ func modelVerdicts(t *testing.T, model string, programs []loweredCase) map[strin
 // cbVerdict returns the codes that cb's ownership checker reports for the function f of
 // a program, with every other function left out, and none when it accepts the function.
 func cbVerdict(p mir.Program, f int) []string {
+	return codesOf(own.CheckBut, p, f)
+}
+
+// refusedAsOne reports whether cb refuses the function f of a program for what the model names, where cb
+// does not tell the parts of a slice or array apart. detail is what the model prints: the use of a loan
+// that is gone, and the statement or the terminator that makes it, as in "stale loan at b7.3". One of the
+// messages of cb has to point into that statement: a mistake of cb elsewhere in the function shows so.
+func refusedAsOne(p mir.Program, f int, detail string) bool {
+	block, stmt := 0, 0
+	if n, err := fmt.Sscanf(detail, "stale loan at b%d.%d", &block, &stmt); err != nil || n != 2 || block >= len(p.Funcs[f].Blocks) {
+		return false
+	}
+	b := p.Funcs[f].Blocks[block]
+	at := b.Term.Span
+	if stmt < len(b.Stmts) {
+		at = b.Stmts[stmt].Span
+	}
+	for _, d := range reported(own.CheckAsOne, p, f) {
+		for _, label := range append([]diag.Label{d.Primary}, d.Related...) {
+			if label.Span.Start < at.End && at.Start < label.Span.End {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reported returns what a form of the ownership checker reports for one function.
+func reported(check func(p mir.Program, skip []bool) []diag.Diagnostic, p mir.Program, f int) []diag.Diagnostic {
 	skip := make([]bool, len(p.Funcs))
 	for i := range skip {
 		skip[i] = i != f
 	}
+	return check(p, skip)
+}
+
+// codesOf returns the codes that a form of the ownership checker reports for one function.
+func codesOf(check func(p mir.Program, skip []bool) []diag.Diagnostic, p mir.Program, f int) []string {
 	codes := []string{}
-	for _, d := range own.CheckBut(p, skip) {
+	for _, d := range reported(check, p, f) {
 		if !containsString(codes, d.Code) {
 			codes = append(codes, d.Code)
 		}
@@ -417,6 +451,12 @@ func judge(name string, p mir.Program, mv []modelVerdict) judgement {
 				o.bothAccept++
 			}
 		case "reject":
+			if len(codes) == 0 && refusedAsOne(p, i, m.detail) {
+				// To the model two parts of a slice are one slice. Without that rule cb refuses
+				// the statement that the model does.
+				o.outside["two parts of a slice or array that share nothing"]++
+				continue
+			}
 			o.inScope++
 			if len(codes) == 0 {
 				o.disagreements = append(o.disagreements, fmt.Sprintf("%s: %s: cb accepts, the model rejects: %s", name, f.Name, m.detail))

@@ -5,7 +5,7 @@ error[E0410]: `&lists[0:1][0] or { return }` lends `lists[0:1][0] or { return }`
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the window only reads
    |          ~~~~~~~~~~ `lists[0:1]` is a window made without `&`
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: give the window a name and write through that: `w := &lists[0:1]`
 
 error[E0410]: `list[0]` is assigned, but `list` is a read only window
@@ -16,7 +16,7 @@ error[E0410]: `list[0]` is assigned, but `list` is a read only window
 34 |     list[0] = 8
    |     ^^^^^^^ this would change what `list` only reads
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: give the window a name and make `list` through that: `w := &lists[0:1]`
 
 error[E0410]: `&shapes[0:1][0].(Square) or { return }` lends `shapes[0:1][0].(Square) or { return }` for writing, but `shapes[0:1]` is a read only window
@@ -26,7 +26,7 @@ error[E0410]: `&shapes[0:1][0].(Square) or { return }` lends `shapes[0:1][0].(Sq
    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the window only reads
    |           ~~~~~~~~~~~ `shapes[0:1]` is a window made without `&`
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: give the window a name and write through that: `w := &shapes[0:1]`
 
 error[E0410]: `s.side` is assigned, but `s` is a borrow that cannot be written through
@@ -37,7 +37,7 @@ error[E0410]: `s.side` is assigned, but `s` is a borrow that cannot be written t
 38 |         s.side = 9
    |         ^^^^^^ this would change what `s` only reads
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: give the window a name and make `s` through that: `w := &shapes[0:1]`
 
 error[E0410]: `s.side` is assigned, but `s` is a borrow that cannot be written through
@@ -49,7 +49,7 @@ error[E0410]: `s.side` is assigned, but `s` is a borrow that cannot be written t
 42 |         s.side = 10
    |         ^^^^^^ this would change what `s` only reads
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: give the window a name and make `s` through that: `w := &shapes[0:1]`
 
 error[E0410]: `m[0]` is assigned, but `m` is a read only window
@@ -60,7 +60,7 @@ error[E0410]: `m[0]` is assigned, but `m` is a read only window
 45 |         m[0] = 11
    |         ^^^^ this would change what `m` only reads
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: give the window a name and make `m` through that: `w := &maps[0:1]`
 
 error[E0410]: `n` is assigned, but `n` is a borrow that cannot be written through
@@ -71,7 +71,7 @@ error[E0410]: `n` is assigned, but `n` is a borrow that cannot be written throug
 48 |         n = 12
    |         ^ this would change what `n` only reads
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: to make `n` borrow another place from here on, lend it that place: `n = &...`. Without `&` an assignment writes to the place that `n` borrows
 help: give the window a name and make `n` through that: `w := &lists[0:1]`
 

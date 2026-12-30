@@ -3,6 +3,7 @@ error[E0810]: `buf` is borrowed for writing while `req` borrows from it
    |
 28 |         got := parse(buf[:end]) or return
    |                      ~~~~~~~~~ `req` borrows `buf` here
+   |                                    ~~~~~~ `end` is changed here
   ...
 35 |             n := conn.Read(&buf[end:]) or return
    |                             ^^^^^^^^^ `buf` is borrowed for writing here
@@ -11,6 +12,8 @@ error[E0810]: `buf` is borrowed for writing while `req` borrows from it
    |                        ~~~~~~~~~~ `req` is used here, after that
    |
 note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `buf[:end]` and `buf[end:]` are known to share nothing for as long as `end` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := end` before the first, and `at` in the brackets of both
 help: use `req` for the last time before this: a borrow ends where it is last used
 help: or borrow again after the change
 

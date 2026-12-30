@@ -623,9 +623,9 @@ func (l *lowerer) assignment(node int32) {
 						values = append(values, v)
 					} else if place, t := l.commit(l.pathFor(rhs, o.Written)); windows(o) {
 						// The window that a call lends: the variable takes its bits.
-						values = append(values, l.bitsOf(place, t, o.Written, span))
+						values = append(values, l.bitsOf(place, t, o.Written, l.span(rhs)))
 					} else {
-						values = append(values, mir.Copy(mir.LocalPlace(l.stand(place, t, o.Written, span)), t))
+						values = append(values, mir.Copy(mir.LocalPlace(l.stand(place, t, o.Written, l.span(rhs))), t))
 					}
 					grows = append(grows, false)
 					added = append(added, []mir.Operand{})

@@ -5,7 +5,8 @@ error[E0812]: two of the places that are returned here may overlap, and the call
    |                                                              ~~~~~~ `xs` is lent to the caller here
    |                                                                      ^^^^^^ `xs` is lent to the caller here, at the same time
    |
-note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do
+note: `xs[:2]` and `xs[1:]` both have the element 1
 help: where the caller only reads the results, take the parameter in the default mode
 help: or return one place for each call, and let the caller use them one after the other
 
@@ -16,7 +17,7 @@ error[E0812]: two of the places that are returned here may overlap, and the call
    |                                                             ~~~~~~ `t.left` is lent to the caller here
    |                                                                     ^^^^^^^^^^^^^^ `t.left.kids` is lent to the caller here, at the same time
    |
-note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do
 help: where the caller only reads the results, take the parameter in the default mode
 help: or return one place for each call, and let the caller use them one after the other
 

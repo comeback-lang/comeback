@@ -1,31 +1,56 @@
 error[E0814]: `xs` is lent for writing twice by one call
-  at fail/overlapping_windows_in_one_call.cb:31:8
+  at fail/overlapping_windows_in_one_call.cb:32:8
    |
-31 |     both(&xs[:1], &xs[1:])
+32 |     both(&xs[:2], &xs[1:])
    |           ^^^^^^ `xs` is lent for writing here
    |                    ~~~~~~ and `xs` is lent for writing here
    |
 note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
-note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+note: `xs[:2]` and `xs[1:]` both have the element 1
+help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
+help: or give the call a value of its own for one of them, made with `clone` before the call
+
+error[E0814]: `xs` is lent for writing twice by one call
+  at fail/overlapping_windows_in_one_call.cb:33:8
+   |
+33 |     both(&xs[:i], &xs[j:])
+   |           ^^^^^^ `xs` is lent for writing here
+   |                    ~~~~~~ and `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+note: the brackets do not show that `xs[:i]` and `xs[j:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
+help: or give the call a value of its own for one of them, made with `clone` before the call
+
+error[E0814]: `xs` is lent for writing twice by one call
+  at fail/overlapping_windows_in_one_call.cb:34:8
+   |
+34 |     both(&xs[i+1:], &xs[:i+1])
+   |           ^^^^^^^^ `xs` is lent for writing here
+   |                      ~~~~~~~~ and `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+note: the brackets do not show that `xs[i+1:]` and `xs[:i+1]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do; nothing is computed for that
+help: give the bound a name before the first of the two, `at := i+1`, and cut both there: `xs[:at]` and `xs[at:]`
 help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
 help: or give the call a value of its own for one of them, made with `clone` before the call
 
 error[E0814]: `xs` is lent for writing and for reading by one call
-  at fail/overlapping_windows_in_one_call.cb:32:8
+  at fail/overlapping_windows_in_one_call.cb:35:8
    |
-32 |     fill(&xs[:1], xs[1:])
+35 |     fill(&xs[:i], xs[:1])
    |           ^^^^^^ `xs` is lent for writing here
    |                   ~~~~~~ and `xs` is lent for reading here
    |
 note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
-note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+note: the brackets do not show that `xs[:i]` and `xs[:1]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
 help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
 help: or give the call a value of its own for one of them, made with `clone` before the call
 
 error[E0814]: `xs` is lent for writing and for reading by one call
-  at fail/overlapping_windows_in_one_call.cb:33:7
+  at fail/overlapping_windows_in_one_call.cb:36:7
    |
-33 |     fill(&xs, xs[1:])
+36 |     fill(&xs, xs[1:])
    |          ^^^ `xs` is lent for writing here
    |               ~~~~~~ and `xs` is lent for reading here
    |
@@ -33,33 +58,33 @@ note: what a call is lent for writing, or takes over, has to be the only way it 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0814]: `xs` is lent for writing twice by one call
-  at fail/overlapping_windows_in_one_call.cb:34:20
+  at fail/overlapping_windows_in_one_call.cb:37:20
    |
-34 |     println(len(pick(&xs[:1], &xs[1:])))
+37 |     println(len(pick(&xs[:2], &xs[1:])))
    |                       ^^^^^^ `xs` is lent for writing here
    |                                ~~~~~~ and `xs` is lent for writing here
    |
 note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
-note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+note: `xs[:2]` and `xs[1:]` both have the element 1
 help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
 help: or give the call a value of its own for one of them, made with `clone` before the call
 
 error[E0814]: `xs` is lent for writing twice by one call
-  at fail/overlapping_windows_in_one_call.cb:35:8
+  at fail/overlapping_windows_in_one_call.cb:38:8
    |
-35 |     each(&xs[:1], &xs[1:])()
+38 |     each(&xs[:1], &xs[j:])()
    |           ^^^^^^ `xs` is lent for writing here
    |                    ~~~~~~ and `xs` is lent for writing here
    |
 note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
-note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+note: the brackets do not show that `xs[:1]` and `xs[j:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
 help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
 help: or give the call a value of its own for one of them, made with `clone` before the call
 
 error[E0814]: `xs` is lent for writing twice by one call
-  at fail/overlapping_windows_in_one_call.cb:36:12
+  at fail/overlapping_windows_in_one_call.cb:39:12
    |
-36 |     f := each(&xs, &xs)
+39 |     f := each(&xs, &xs)
    |               ^^^ `xs` is lent for writing here
    |                    ~~~ and `xs` is lent for writing here
    |
@@ -67,13 +92,13 @@ note: what a call is lent for writing, or takes over, has to be the only way it 
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
 error[E0814]: `t` is lent for writing and `t.rows` is lent for reading by one call, and they overlap
-  at fail/overlapping_windows_in_one_call.cb:39:2
+  at fail/overlapping_windows_in_one_call.cb:42:2
    |
-39 |     t.take(t.rows[:1])
+42 |     t.take(t.rows[:1])
    |     ^ `t` is lent for writing here
    |            ~~~~~~~~~~ and `t.rows` is lent for reading here
    |
 note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
-cb: found 7 errors; run `cb explain E0814` to read more about the first
+cb: found 9 errors; run `cb explain E0814` to read more about the first

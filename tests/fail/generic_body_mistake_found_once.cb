@@ -12,7 +12,7 @@ func (r inout Res) cleanup() {
 
 func Swp[T any](xs inout []T) {
 	a := &xs[0]
-	swap(&a, &xs[1])
+	swap(&a, &xs[len(xs)-1])
 }
 
 func zero[T any]() int {

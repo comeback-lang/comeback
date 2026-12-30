@@ -1,0 +1,174 @@
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:21:11
+   |
+19 |     head := &xs[:i]
+   |              ~~~~~~ `head` borrows `xs` here, to write through it
+20 |     i++
+21 |     tail := &xs[i-1:]
+   |              ^^^^^^^^ `xs` is borrowed for writing here
+  ...
+24 |     head[0], tail[0], rest[0] = 1, 2, 3
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `xs[:i]` and `xs[i-1:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do; nothing is computed for that
+help: give the bound a name before the first of the two, `at := i-1`, and cut both there: `xs[:at]` and `xs[at:]`
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:23:11
+   |
+19 |     head := &xs[:i]
+   |              ~~~~~~ `head` borrows `xs` here, to write through it
+20 |     i++
+   |     ~~~ `i` is changed here
+  ...
+23 |     rest := &xs[i:]
+   |              ^^^^^^ `xs` is borrowed for writing here
+24 |     head[0], tail[0], rest[0] = 1, 2, 3
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `here := i` before the first, and `here` in the brackets of both
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:30:11
+   |
+28 |     head := &xs[:i]
+   |              ~~~~~~ `head` borrows `xs` here, to write through it
+29 |     i = 0
+   |     ~~~~~ `i` is changed here
+30 |     tail := &xs[i:]
+   |              ^^^^^^ `xs` is borrowed for writing here
+31 |     head[0], tail[0] = 1, 2
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := i` before the first, and `at` in the brackets of both
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:38:11
+   |
+36 |     head := &xs[:i]
+   |              ~~~~~~ `head` borrows `xs` here, to write through it
+37 |     println(next(&i))
+   |             ~~~~~~~~ `i` is changed here
+38 |     tail := &xs[i:]
+   |              ^^^^^^ `xs` is borrowed for writing here
+39 |     head[0], tail[0] = 1, 2
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := i` before the first, and `at` in the brackets of both
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:47:11
+   |
+44 |     head := &xs[:i]
+   |              ~~~~~~ `head` borrows `xs` here, to write through it
+45 |     p := &i
+   |          ~~ `i` is changed here
+46 |     p = 0
+47 |     tail := &xs[i:]
+   |              ^^^^^^ `xs` is borrowed for writing here
+48 |     head[0], tail[0] = 1, 2
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := i` before the first, and `at` in the brackets of both
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:55:11
+   |
+53 |     head := &xs[:i]
+   |              ~~~~~~ `head` borrows `xs` here, to write through it
+54 |     func() { i = 0 }()
+   |     ~~~~~~~~~~~~~~~~~~ `i` is changed here
+55 |     tail := &xs[i:]
+   |              ^^^^^^ `xs` is borrowed for writing here
+56 |     head[0], tail[0] = 1, 2
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := i` before the first, and `at` in the brackets of both
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:61:26
+   |
+61 |     head, tail := &xs[:i], &xs[i:]
+   |                    ~~~~~~ `head` borrows `xs` here, to write through it
+   |                             ^^^^^^ `xs` is borrowed for writing here
+62 |     i = 0
+   |     ~~~~~ `i` is changed here
+63 |     println(i)
+64 |     head[0], tail[0] = 1, 2
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := i` before the first, and `at` in the brackets of both
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `last` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:70:12
+   |
+68 |     last := &xs[:0]
+   |              ~~~~~~ `last` borrows `xs` here, to write through it
+69 |     for i := 1; i < 3; i++ {
+70 |         tail := &xs[i:]
+   |                  ^^^^^^ `xs` is borrowed for writing here
+71 |         fill(&tail, i)
+72 |         fill(&last, 0)
+   |              ~~~~~ `last` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `xs[:0]` and `xs[i:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `last` for the last time before this, or reach the value through `last` until then
+
+error[E0812]: `xs` is borrowed for writing while it is borrowed for writing
+  at fail/parts_whose_bound_changes.cb:81:8
+   |
+79 |     defer fill(&xs[:i], 0)
+   |                 ~~~~~~ `xs` is borrowed here, to write through it
+80 |     i = 0
+   |     ~~~~~ `i` is changed here
+81 |     fill(&xs[i:], 1)
+   |           ^^^^^^ `xs` is borrowed for writing here
+82 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := i` before the first, and `at` in the brackets of both
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0812]: `xs` is borrowed for writing while `x` borrows from it for writing
+  at fail/parts_whose_bound_changes.cb:88:11
+   |
+86 |     x := &xs[i]
+   |          ~~~~~~ `x` borrows `xs` here, to write through it
+87 |     i++
+   |     ~~~ `i` is changed here
+88 |     head := &xs[:i]
+   |              ^^^^^^ `xs` is borrowed for writing here
+89 |     head[0] = 1
+90 |     x = 2
+   |     ~~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[i]` and `xs[:i]` are known to share nothing for as long as `i` keeps its value, from where the first of them is made to where the two are last used
+help: cut both at a variable that is not changed meanwhile: `at := i` before the first, and `at` in the brackets of both
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+cb: found 10 errors; run `cb explain E0812` to read more about the first

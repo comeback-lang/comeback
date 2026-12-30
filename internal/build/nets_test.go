@@ -420,7 +420,6 @@ func TestSecondNetStopsWhatItDid(t *testing.T) {
 		"mutating_function_through_borrow_lent_to_itself",
 		"owner_ends_while_deferred_call_has_local_lent_as_interface",
 		"owning_borrow_given_place_that_dies_first",
-		"owning_borrow_given_place_while_literal_uses_it",
 		"owning_borrow_grown_by_literal_beside_window_of_it",
 		"owning_borrow_grown_by_method_beside_window_of_it",
 		"owning_borrow_lent_whole_after_owner_changed",

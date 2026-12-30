@@ -1,5 +1,5 @@
 error[E0812]: `w` is read while `u` borrows from it for writing
-  at fail/window_variable_of_move_type_written_through_before_given_another_window.cb:10:11
+  at fail/window_variable_of_move_type_written_through_before_given_another_window.cb:10:10
    |
  6 |     v := w
    |          ~ `v` borrows `w` here, to write through it
@@ -7,7 +7,7 @@ error[E0812]: `w` is read while `u` borrows from it for writing
    |     ~~~~~~~~~~~~~ `v` is written through here, while it borrows `w`
   ...
 10 |     println(*w[0], *xs[0])
-   |              ^^^^ `w` is read here
+   |             ^^^^^ `w` is read here
 11 |     println(*u[0])
    |              ~~~~ `u` is used here, after that
    |

@@ -16,7 +16,8 @@ What it brought:
 * Borrows and windows: `u := &users[3]` and `w := s[2:4]` refer to a value where it is,
   and `for i, v := range &s` lends each element in place of copying it. A borrow lasts as
   long as it is used, and while it is, what it borrows from cannot be changed, moved or
-  freed.
+  freed. Two parts of one slice whose brackets show that they share nothing, as `s[:i]` and
+  `s[i:]` do, are borrowed and changed beside each other.
 * Frees, inserted by the compiler where each owner dies, with drop flags where that depends
   on the path the program took.
 * Cleanup methods: `func (f inout File) cleanup()` runs where the owner of a value dies,

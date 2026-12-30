@@ -3815,7 +3815,7 @@ func (c *checker) cutWritten(node int32, cut int32, action string) {
 		Message: action + ", but " + window + " is a read only window",
 		Primary: diag.Label{Span: c.span(node), Text: "this would change what the window only reads"},
 		Related: []diag.Label{{Span: c.span(cut), Text: window + " is a window made without `&`"}},
-		Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"},
+		Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive"},
 		Help:    []string{c.windowNamed(cut)},
 	})
 }
@@ -4385,7 +4385,7 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 				d.Help = []string{"to change what the caller lent, declare the " + c.what(base) + " `" + b.Name + "` in the mode `inout`, and make `" + w.Name + "` with `&`"}
 			} else if !c.locked(base) {
 				d.Related = append(d.Related, diag.Label{Span: c.span(w.From), Text: "`" + w.Name + "` is a window made without `&`, to read through"})
-				d.Notes = append(d.Notes, "`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive")
+				d.Notes = append(d.Notes, "`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive")
 				at := c.span(w.From).Start
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "make the window with `&`"}}
 			}
@@ -4397,7 +4397,7 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		}
 		window := "`" + c.text(cut) + "`"
 		d.Related = []diag.Label{{Span: c.span(cut), Text: "`" + o.Name + "` is made through " + window + ", a window made without `&`"}}
-		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"}
+		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive"}
 		d.Help = []string{"give the window a name and make `" + o.Name + "` through that: `" + pick(o.Name == "w", "part", "w") + " := &" + c.text(cut) + "`"}
 	case o.From != 0 && !o.Window && c.foundOn(o.From) != 0:
 		or := c.foundOn(o.From)
@@ -4407,7 +4407,7 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		d.Help = []string{"borrow the value first, `" + v + " := &" + held + " or { ... }`, and make `" + o.Name + "` through `" + v + "`"}
 	case o.Window && o.From != 0:
 		d.Related = []diag.Label{{Span: c.span(o.From), Text: "`" + o.Name + "` is a window made without `&`"}}
-		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"}
+		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive"}
 		if inner := c.bare(o.From); c.tree.Node(inner).Kind == syntax.NodeSlice {
 			at := c.span(o.From).Start
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "make the window with `&`"}}
@@ -5356,7 +5356,7 @@ func (c *checker) readOnlyWindow(obj int32, r int32, root int32) {
 		Message: name + " is a window to write through, and `" + c.text(r) + "` is a read only window",
 		Primary: diag.Label{Span: c.span(r), Text: "nothing can be written through this"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: name + " holds a window that is made with `&`, to write through"}},
-		Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"},
+		Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive"},
 	}
 	switch {
 	case c.locked(root):
@@ -5434,7 +5434,7 @@ func (c *checker) decide(obj int32, kind local, from int32, root int32) {
 			Message: name + " is written through, and `" + c.text(from) + "` is a read only window",
 			Primary: diag.Label{Span: c.span(from), Text: "nothing can be written through this"},
 			Related: []diag.Label{{Span: c.span(o.writtenAt), Text: name + " is written through here"}},
-			Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"},
+			Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive"},
 		}
 		if c.tree.Node(c.bare(from)).Kind == syntax.NodeSlice && !c.locked(root) {
 			at := c.span(from).Start

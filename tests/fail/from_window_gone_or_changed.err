@@ -40,6 +40,7 @@ error[E0812]: `xs` is borrowed while `f` borrows from it for writing
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: `f` was made from `ys`: a borrow that is made from another keeps in use what the first one borrowed
+note: `xs[1:]` and `xs[2:]` both have the element 2
 help: use `f` for the last time before this, or reach the value through `f` until then
 
 cb: found 3 errors; run `cb explain E0813` to read more about the first

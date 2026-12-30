@@ -104,6 +104,8 @@ type loan struct {
 	// part is set where a call that can fail lends several values, which stand together in the
 	// one result that holds the loan: the number of the value that the loan is of, from 1.
 	part int32
+	// cut has the bounds of a window, where the place is that of the elements of the window.
+	cut cut
 }
 
 // written is the write that makes a loan one for writing: where the function writes
@@ -188,6 +190,10 @@ type access struct {
 	// window is set for the end of a variable that has a window: the elements are another
 	// value's, and stay.
 	window bool
+	// cut has the bounds of a window, where the place is that of the elements of the window.
+	cut cut
+	// length is set where only the length of the place is read, to compare a bound with it.
+	length bool
 }
 
 // loans is what the analysis of borrows knows of one function.
@@ -213,6 +219,9 @@ type loans struct {
 	written []bool     // by local: the function writes through it
 	wrote   []written  // by loan: the write that makes it a loan for writing
 	parted  []int32    // the loans of one of several values that a call lends (loan.part)
+	lengths []bool     // by local: a length that only bounds are compared with
+	bounds  bounds     // what the bounds of windows and the indices of elements name
+	asOne   bool       // the parts of a slice or array are not told apart
 }
 
 // resultOf returns the call whose result borrows what a temporary stands for: a call
@@ -261,11 +270,11 @@ func (ls *loans) receives(local int32) bool {
 }
 
 // elems returns the place of the elements of a slice or an array, or of the entries of
-// a map: any of them, since the checker cannot tell one index from another.
+// a map: any of them. Which ones a window has stands beside its place (cut).
 func elems(p mir.Place) mir.Place {
 	proj := []mir.Proj{}
 	proj = append(proj, p.Proj...)
-	proj = append(proj, mir.Proj{Kind: mir.ProjIndex, Local: -1})
+	proj = append(proj, mir.Proj{Kind: mir.ProjIndex, Local: anyElement})
 	return mir.Place{Global: p.Global, Root: p.Root, Proj: proj}
 }
 
@@ -294,8 +303,9 @@ const (
 )
 
 // relate compares two places as they are written. Two fields of one struct are apart;
-// two elements of one slice are not, whatever their indices. What a borrow leads to is no
-// part of the local that holds the borrow.
+// two elements of one slice are not, whatever their indices: whether those show that the two are
+// apart is asked where it matters (clearOf). What a borrow leads to is no part of the local that
+// holds the borrow.
 func relate(a mir.Place, b mir.Place) int {
 	if a.Global != b.Global || a.Root != b.Root || leads(a) != leads(b) {
 		return apart
@@ -329,7 +339,7 @@ func leads(p mir.Place) bool {
 // conflicts reports whether an access breaks a loan.
 func conflicts(a access, l loan) bool {
 	rel := relate(a.place, l.place)
-	if rel == apart || a.window && len(l.place.Proj) != 0 {
+	if rel == apart || a.window && len(l.place.Proj) != 0 || a.length && rel == contains {
 		return false
 	}
 	switch l.kind {
@@ -864,7 +874,7 @@ func (ls *loans) begins(b int, j int) []loan {
 		}
 		return out
 	case mir.RvWindow:
-		out = append(out, loan{kind: kindOf(s.Mut), place: elems(s.Base), holder: dest, span: s.Span, byUse: true})
+		out = append(out, loan{kind: kindOf(s.Mut), place: elems(s.Base), cut: cutBy(s.A, s.B), holder: dest, span: s.Span, byUse: true})
 		out = append(out, ls.alsoLent(dest, s.Base, s.Span)...)
 		return out
 	case mir.RvMapLookup, mir.RvMapKey, mir.RvMapValue:
@@ -1310,7 +1320,8 @@ func (ls *loans) accesses(b int, j int) []access {
 			// The slice goes on to hold what its views borrowed: this uses it.
 			out = append(out, access{place: mir.Lent(s.Base), how: accRead, span: s.Span})
 		}
-		out = append(out, access{place: elems(mir.Filled(ls.f, s.Base)), how: accWrite, span: s.Span})
+		into, low, high := mir.FilledFrom(ls.f, s.Base)
+		out = append(out, access{place: elems(into), cut: cutBy(low, high), how: accWrite, span: s.Span})
 		return out
 	case mir.StmtSwap:
 		if ls.viewed(s.Dest) || ls.viewed(s.Base) {
@@ -1404,7 +1415,7 @@ func (ls *loans) accesses(b int, j int) []access {
 			case l.kind == loanExcl:
 				how = accBorrowMut
 			}
-			out = append(out, access{place: l.place, how: how, span: l.span})
+			out = append(out, access{place: l.place, cut: l.cut, how: how, span: l.span})
 		}
 		if s.Kind == mir.StmtAssign && s.Rv != mir.RvUse {
 			// The operands that are not borrowed are read: the bounds of a window,
@@ -1425,11 +1436,12 @@ func (ls *loans) accesses(b int, j int) []access {
 		// The elements of the first slice are written: those of the slice behind it,
 		// where it is a window that was made for the call.
 		if s.A.Reads() {
-			into, span := mir.Filled(ls.f, s.A.Place), pick(s.A, s.Span)
+			into, low, high := mir.FilledFrom(ls.f, s.A.Place)
+			span := pick(s.A, s.Span)
 			if ls.viewed(s.A.Place) {
 				out = append(out, access{place: mir.Lent(s.A.Place), how: accRead, span: span})
 			}
-			out = append(out, access{place: elems(into), how: accWrite, span: span})
+			out = append(out, access{place: elems(into), cut: cutBy(low, high), how: accWrite, span: span})
 			if relate(into, s.A.Place) != same {
 				// The window itself is used here too: what it borrows stays lent
 				// while the second slice is computed, as in `copy(xs[1:], grow(&xs))`.
@@ -1444,6 +1456,9 @@ func (ls *loans) accesses(b int, j int) []access {
 		}
 	default:
 		read(s.A)
+		if s.Rv == mir.RvLen && s.A.Reads() && !s.Dest.Global && ls.lengths[s.Dest.Root] {
+			out[len(out)-1].length = true
+		}
 	}
 	read(s.B)
 	for _, arg := range s.Args {
@@ -2013,7 +2028,7 @@ func (ls *loans) back(live []bool, b int, j int) {
 
 // borrows follows the borrows of one function.
 func borrows(p mir.Program, f mir.Func) loans {
-	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}, parted: []int32{}}
+	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}, parted: []int32{}, lengths: lengthsForBounds(f), bounds: bounds{copies: []copyAt{}, changes: [][][]int32{}, before: [][]int32{}, cuts: [][]cut{}}}
 	ls.written = mir.Written(p, f)
 	for i, local := range f.Locals {
 		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam || p.Types.HoldsBorrow(local.Type) {
@@ -2337,7 +2352,7 @@ func (ls *loans) check(names naming) []clash {
 					bit := uint64(1) << (uint(id) % 64)
 					held := across[id/64]&bit != 0
 					used := !a.late && (during[id/64]&bit != 0 || (a.how == accMove && into[id/64]&bit != 0))
-					if (!held && !used) || !conflicts(a, l) {
+					if (!held && !used) || !conflicts(a, l) || ls.clearOfLoan(a, int32(id), b, j) {
 						continue
 					}
 					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && (ls.passes(b, j, l.holder) || ls.passesInside(b, j, l.holder)) {
@@ -2528,7 +2543,7 @@ func (ls *loans) twoArguments(b int, j int, a access, l loan) (access, access, b
 			return access{}, access{}, false
 		}
 	}
-	first := access{place: l.place, how: accLend, span: l.span, called: l.called}
+	first := access{place: l.place, cut: l.cut, how: accLend, span: l.span, called: l.called}
 	if l.kind == loanExcl {
 		first.how = accLendMut
 	}
@@ -2558,7 +2573,7 @@ func (ls *loans) pairwise(found []clash, b int, j int, accs []access) []clash {
 	for x := 0; x < len(accs); x++ {
 		for y := x + 1; y < len(accs); y++ {
 			p, q := accs[x], accs[y]
-			if p.late || q.late || (!p.how.changes() && !q.how.changes()) || relate(p.place, q.place) == apart {
+			if p.late || q.late || (!p.how.changes() && !q.how.changes()) || relate(p.place, q.place) == apart || ls.clearOfOther(p, q, b, j) {
 				continue
 			}
 			if elements && twoElements(p.place, q.place) {

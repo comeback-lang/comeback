@@ -3,8 +3,8 @@ error[E0812]: `xs` is changed while `a` borrows from it for writing
    |
 14 |     a := &xs[0]
    |          ~~~~~~ `a` borrows `xs` here, to write through it
-15 |     swap(&a, &xs[1])
-   |     ^^^^^^^^^^^^^^^^ `xs` is changed here
+15 |     swap(&a, &xs[len(xs)-1])
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ `xs` is changed here
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `a` for the last time before this, or reach the value through `a` until then

@@ -11,6 +11,7 @@ error[E0810]: `nums` is changed while `v` borrows from it
   |
 note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
 note: `v` was made from `w`: a borrow that is made from another keeps in use what the first one borrowed
+note: `nums[0:4]` and `nums[0]` both have the element 0
 help: use `v` for the last time before this: a borrow ends where it is last used
 help: or borrow again after the change
 

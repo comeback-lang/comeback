@@ -800,7 +800,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 			Message: "`" + name + "` " + does + ", and `" + c.text(n.A) + "` is a read only window",
 			Primary: diag.Label{Span: c.span(n.A), Text: "nothing can be written through this"},
 			Related: []diag.Label{declared},
-			Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"},
+			Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive"},
 			Help:    []string{"make a window to write through, and call the method on it: `w := &" + c.text(n.A) + "`, then `w." + name + "(...)`"},
 		})
 		return false

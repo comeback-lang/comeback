@@ -28,11 +28,14 @@ func (t inout Table) take(xs []int) { t.size = len(xs) }
 
 func main() {
 	xs := []int{1, 2, 3}
-	both(&xs[:1], &xs[1:])
-	fill(&xs[:1], xs[1:])
+	i, j := 1, 1
+	both(&xs[:2], &xs[1:])
+	both(&xs[:i], &xs[j:])
+	both(&xs[i+1:], &xs[:i+1])
+	fill(&xs[:i], xs[:1])
 	fill(&xs, xs[1:])
-	println(len(pick(&xs[:1], &xs[1:])))
-	each(&xs[:1], &xs[1:])()
+	println(len(pick(&xs[:2], &xs[1:])))
+	each(&xs[:1], &xs[j:])()
 	f := each(&xs, &xs)
 	f()
 	t := Table{rows: []int{1}}

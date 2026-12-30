@@ -41,7 +41,7 @@ error[E0410]: `&(part[0] or { return }).n` lends `(part[0] or { return }).n` for
 19 |     one(&(part[0] or { return }).n, 1)
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `part` only reads
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: make the window with `&`
    |
 18 |     part := &all[1:]

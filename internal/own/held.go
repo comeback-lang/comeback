@@ -54,39 +54,11 @@ func (ls *loans) asks() {
 	for changed := true; changed; {
 		changed = false
 		for b := len(ls.f.Blocks) - 1; b >= 0; b-- {
-			later := make([]bool, len(ls.holders))
-			for _, to := range succs(ls.f.Blocks[b].Term) {
-				for h := range later {
-					later[h] = later[h] || ls.asked[to][h]
-				}
-			}
+			later := ls.askedAfter(b)
 			for j := len(ls.f.Blocks[b].Stmts); j >= 0; j-- {
-				ls.back(later, b, j)
-				if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
-					// What the views borrow that the deferred calls reach where they are.
-					for _, l := range ls.list {
-						if ls.keepsView(l) {
-							later[ls.number[l.place.Root]] = true
-						}
-					}
-				}
-				for _, id := range ls.made[b][j] {
-					if h := ls.holder(ls.list[id].place); h >= 0 {
-						later[h] = true
-					}
-				}
-				for _, w := range ls.writes(b, j) {
-					if h := ls.holder(w.place); h >= 0 {
-						later[h] = true
-					}
-				}
+				ls.askedBefore(later, b, j)
 			}
-			for h := range views {
-				for _, view := range views[h] {
-					// What a view borrows is asked for with a borrow of it.
-					later[view] = later[view] || later[h]
-				}
-			}
+			ls.askedAlso(later, views)
 			for h, is := range later {
 				if is && !ls.asked[b][h] {
 					ls.asked[b][h] = true
@@ -96,6 +68,51 @@ func (ls *loans) asks() {
 					}
 				}
 			}
+		}
+	}
+}
+
+// askedAfter returns the holders whose loans are asked for where a block has ended.
+func (ls *loans) askedAfter(b int) []bool {
+	later := make([]bool, len(ls.holders))
+	for _, to := range succs(ls.f.Blocks[b].Term) {
+		for h := range later {
+			later[h] = later[h] || ls.asked[to][h]
+		}
+	}
+	return later
+}
+
+// askedBefore goes from the holders whose loans are asked for behind a position of a block to
+// those whose loans are asked for in front of it.
+func (ls *loans) askedBefore(later []bool, b int, j int) {
+	ls.back(later, b, j)
+	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
+		// What the views borrow that the deferred calls reach where they are.
+		for _, l := range ls.list {
+			if ls.keepsView(l) {
+				later[ls.number[l.place.Root]] = true
+			}
+		}
+	}
+	for _, id := range ls.made[b][j] {
+		if h := ls.holder(ls.list[id].place); h >= 0 {
+			later[h] = true
+		}
+	}
+	for _, w := range ls.writes(b, j) {
+		if h := ls.holder(w.place); h >= 0 {
+			later[h] = true
+		}
+	}
+}
+
+// askedAlso adds the views that the holders among some refer to: what a view borrows is asked for
+// with a borrow of it.
+func (ls *loans) askedAlso(later []bool, views [][]int32) {
+	for h := range views {
+		for _, view := range views[h] {
+			later[view] = later[view] || later[h]
 		}
 	}
 }

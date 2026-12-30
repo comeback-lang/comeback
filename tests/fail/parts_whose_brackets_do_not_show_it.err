@@ -1,0 +1,209 @@
+error[E0812]: `xs` is borrowed for writing while `x` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:23:11
+   |
+22 |     x := &xs[i]
+   |          ~~~~~~ `x` borrows `xs` here, to write through it
+23 |     rest := &xs[i+1:]
+   |              ^^^^^^^^ `xs` is borrowed for writing here
+24 |     x, rest[0] = 1, 2
+   |     ~~~~~~~~~~~~~~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `xs[i]` and `xs[i+1:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do; nothing is computed for that
+help: give the bound a name before the first of the two, `at := i+1`, and cut both there: `xs[:at]` and `xs[at:]`
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0812]: `r.cells` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:28:33
+   |
+28 |     head, tail := &r.cells[:r.n], &r.cells[r.n:]
+   |                    ~~~~~~~~~~~~~ `head` borrows `r.cells` here, to write through it
+   |                                    ^^^^^^^^^^^^^ `r.cells` is borrowed for writing here
+29 |     two(&head, &tail)
+   |         ~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `r.cells[:r.n]` and `r.cells[r.n:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do; nothing is computed for that
+help: give the bound a name before the first of the two, `at := r.n`, and cut both there: `r.cells[:at]` and `r.cells[at:]`
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:34:31
+   |
+34 |     head, tail := &xs[:middle], &xs[middle:]
+   |                    ~~~~~~~~~~~ `head` borrows `xs` here, to write through it
+   |                                  ^^^^^^^^^^^ `xs` is borrowed for writing here
+35 |     two(&head, &tail)
+   |         ~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:middle]` and `xs[middle:]` would share nothing if `middle` kept its value, but more than the statements of this function may change it
+help: give the bound a name before the first of the two, `at := middle`, and cut both there: `xs[:at]` and `xs[at:]`
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:44:11
+   |
+42 |     head := &xs[:i]
+   |              ~~~~~~ `head` borrows `xs` here, to write through it
+43 |     unsafe { *p = 0 }
+44 |     tail := &xs[i:]
+   |              ^^^^^^ `xs` is borrowed for writing here
+45 |     head[0], tail[0] = 1, 2
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` would share nothing if `i` kept its value, but more than the statements of this function may change it
+help: give the bound a name before the first of the two, `at := i`, and cut both there: `xs[:at]` and `xs[at:]`
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `xs` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:51:26
+   |
+51 |     head, tail := &xs[:i], &xs[i:]
+   |                    ~~~~~~ `head` borrows `xs` here, to write through it
+   |                             ^^^^^^ `xs` is borrowed for writing here
+52 |     head[0], tail[0] = 1, 2
+   |     ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:i]` and `xs[i:]` would share nothing if `i` kept its value, but more than the statements of this function may change it
+help: give the bound a name before the first of the two, `at := i`, and cut both there: `xs[:at]` and `xs[at:]`
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+error[E0812]: `rows` is borrowed for writing while `a` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:56:25
+   |
+56 |     a, b := &rows[i].name, &rows[j].name
+   |             ~~~~~~~~~~~~~ `a` borrows `rows` here, to write through it
+   |                            ^^^^^^^^^^^^^ `rows` is borrowed for writing here
+57 |     a, b = "a", "b"
+   |     ~~~~~~~~~~~~~~~ `a` is written through here, while it borrows `rows`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `rows[i].name` and `rows[j].name` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+error[E0812]: `rows` is borrowed for writing while `c` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:58:29
+   |
+58 |     c, d := &rows[i].cells[0], &rows[j].cells[0]
+   |             ~~~~~~~~~~~~~~~~~ `c` borrows `rows` here, to write through it
+   |                                ^^^^^^^^^^^^^^^^^ `rows` is borrowed for writing here
+59 |     c, d = 1, 2
+   |     ~~~~~~~~~~~ `c` is written through here, while it borrows `rows`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `rows[i].cells[0]` and `rows[j].cells[0]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `c` for the last time before this, or reach the value through `c` until then
+
+error[E0812]: `xs` is borrowed for writing while `a` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:63:24
+   |
+63 |     a, b := &xs[:third], &xs[1:]
+   |              ~~~~~~~~~~ `a` borrows `xs` here, to write through it
+   |                           ^^^^^^ `xs` is borrowed for writing here
+64 |     a[0], b[0] = 1, 2
+   |     ~~~~ `a` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[:third]` and `xs[1:]` both have the element 1
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+error[E0812]: `xs` is borrowed for writing while `c` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:65:23
+   |
+65 |     c, d := &xs[third], &xs[i:]
+   |             ~~~~~~~~~~ `c` borrows `xs` here, to write through it
+   |                          ^^^^^^ `xs` is borrowed for writing here
+66 |     c, d[0] = 1, 2
+   |     ~~~~~~~~~~~~~~ `c` is written through here, while it borrows `xs`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `xs[third]` and `xs[i:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `c` for the last time before this, or reach the value through `c` until then
+
+error[E0812]: `xs` is borrowed for writing while `e` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:67:19
+   |
+67 |     e, f := &xs[i], &xs[i:]
+   |             ~~~~~~ `e` borrows `xs` here, to write through it
+   |                      ^^^^^^ `xs` is borrowed for writing here
+68 |     e, f[0] = 1, 2
+   |     ~~~~~~~~~~~~~~ `e` is written through here, while it borrows `xs`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `xs[i]` and `xs[i:]` both begin at `i`
+help: use `e` for the last time before this, or reach the value through `e` until then
+
+error[E0810]: `xs` is changed while `h` borrows from it
+  at fail/parts_whose_brackets_do_not_show_it.cb:73:2
+   |
+72 |     h := Head{cells: xs[:third]}
+   |                      ~~~~~~~~~~ `h` borrows `xs` here
+73 |     xs[1] = 5
+   |     ^^^^^^^^^ `xs` is changed here
+74 |     println(h.cells[0])
+   |             ~~~~~~~ `h` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `xs[:third]` and `xs[1]` both have the element 1
+help: use `h` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is changed while `w` borrows from it
+  at fail/parts_whose_brackets_do_not_show_it.cb:76:2
+   |
+75 |     w := xs[1:]
+   |          ~~~~~~ `w` borrows `xs` here
+76 |     clear(xs[:i])
+   |     ^^^^^^^^^^^^^ `xs` is changed here
+77 |     println(w[0])
+   |             ~~~~ `w` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the brackets do not show that `xs[1:]` and `xs[:i]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `w` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/parts_whose_brackets_do_not_show_it.cb:80:85
+   |
+80 | func (r inout Row) halves(i int, j int) ([]int, []int) from r { return r.cells[:i], r.cells[j:] }
+   |                                                                        ~~~~~~~~~~~ `r.cells` is lent to the caller here
+   |                                                                                     ^^^^^^^^^^^ `r.cells` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do
+note: the brackets do not show that `r.cells[:i]` and `r.cells[j:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/parts_whose_brackets_do_not_show_it.cb:83:22
+   |
+83 |     return r.cells[:i], r.cells[i-1:]
+   |            ~~~~~~~~~~~ `r.cells` is lent to the caller here
+   |                         ^^^^^^^^^^^^^ `r.cells` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do
+note: the brackets do not show that `r.cells[:i]` and `r.cells[i-1:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do; nothing is computed for that
+help: give the bound a name before the first of the two, `at := i-1`, and cut both there: `r.cells[:at]` and `r.cells[at:]`
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+error[E0812]: `rest` is borrowed for writing while `head` borrows from it for writing
+  at fail/parts_whose_brackets_do_not_show_it.cb:90:11
+   |
+89 |         head := &rest[:n]
+   |                  ~~~~~~~~ `head` borrows `rest` here, to write through it
+90 |         rest = &rest[n-1:]
+   |                 ^^^^^^^^^^ `rest` is borrowed for writing here
+91 |         head[0], rest[0] = 1, 2
+   |         ~~~~~~~ `head` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `rest[:n]` and `rest[n-1:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do; nothing is computed for that
+help: give the bound a name before the first of the two, `at := n-1`, and cut both there: `rest[:at]` and `rest[at:]`
+help: use `head` for the last time before this, or reach the value through `head` until then
+
+cb: found 15 errors; run `cb explain E0812` to read more about the first

@@ -1,0 +1,107 @@
+package main
+
+import "unsafe"
+
+type Row struct {
+	name  string
+	cells []int
+	n     int
+}
+
+type Head view struct{ cells []int }
+
+const third = 2
+
+var middle = 2
+
+func two(a inout []int, b inout []int) { a[0], b[0] = 1, 2 }
+
+func ones(a inout int, b inout int) { a, b = 1, 2 }
+
+func computed(xs inout []int, i int) {
+	x := &xs[i]
+	rest := &xs[i+1:]
+	x, rest[0] = 1, 2
+}
+
+func field(r inout Row) {
+	head, tail := &r.cells[:r.n], &r.cells[r.n:]
+	two(&head, &tail)
+	head[0] = 1
+}
+
+func ofPackage(xs inout []int) {
+	head, tail := &xs[:middle], &xs[middle:]
+	two(&head, &tail)
+	head[0] = 1
+}
+
+func addressed(xs inout []int, n int) {
+	i := n
+	p := unsafe.Addr(&i)
+	head := &xs[:i]
+	unsafe { *p = 0 }
+	tail := &xs[i:]
+	head[0], tail[0] = 1, 2
+}
+
+func deferredWrite(xs inout []int, n int) {
+	i := n
+	defer func() { i = 0 }()
+	head, tail := &xs[:i], &xs[i:]
+	head[0], tail[0] = 1, 2
+}
+
+func indices(rows inout []Row, i int, j int) {
+	a, b := &rows[i].name, &rows[j].name
+	a, b = "a", "b"
+	c, d := &rows[i].cells[0], &rows[j].cells[0]
+	c, d = 1, 2
+}
+
+func numbers(xs inout []int, i int) {
+	a, b := &xs[:third], &xs[1:]
+	a[0], b[0] = 1, 2
+	c, d := &xs[third], &xs[i:]
+	c, d[0] = 1, 2
+	e, f := &xs[i], &xs[i:]
+	e, f[0] = 1, 2
+}
+
+func read(xs inout []int, i int) {
+	h := Head{cells: xs[:third]}
+	xs[1] = 5
+	println(h.cells[0])
+	w := xs[1:]
+	clear(xs[:i])
+	println(w[0])
+}
+
+func (r inout Row) halves(i int, j int) ([]int, []int) from r { return r.cells[:i], r.cells[j:] }
+
+func (r inout Row) meet(i int) ([]int, []int) from r {
+	return r.cells[:i], r.cells[i-1:]
+}
+
+func chunks(xs inout []int, n int) {
+	rest := &xs[:]
+	for len(rest) > n {
+		head := &rest[:n]
+		rest = &rest[n-1:]
+		head[0], rest[0] = 1, 2
+	}
+}
+
+func main() {
+	rows := []Row{Row{"a", []int{1, 2, 3}, 1}, Row{"b", []int{1, 2, 3}, 1}}
+	computed(&rows[0].cells, 1)
+	field(&rows[0])
+	ofPackage(&rows[0].cells)
+	addressed(&rows[0].cells, 1)
+	deferredWrite(&rows[0].cells, 1)
+	indices(&rows, 0, 1)
+	numbers(&rows[0].cells, 2)
+	read(&rows[0].cells, 1)
+	chunks(&rows[0].cells, 2)
+	ones(&rows[0].n, &rows[1].n)
+}

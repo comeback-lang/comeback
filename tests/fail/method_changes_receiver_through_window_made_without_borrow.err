@@ -9,7 +9,7 @@ error[E0410]: `Set` changes its receiver, but `a` is a borrow that cannot be wri
    |     ^ this would change what `a` only reads
    |
 note: what can be done through a borrow or a window is what can be done to the place it was made from
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: to make `a` borrow another place from here on, lend it that place: `a = &...`. Without `&` an assignment writes to the place that `a` borrows
 help: make the window with `&`
    |

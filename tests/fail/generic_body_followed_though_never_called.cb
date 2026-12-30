@@ -42,7 +42,7 @@ func later[T any]() func() {
 // A type parameter whose constraint lists a term is followed as that term.
 func turn[S ~[]int](xs inout S) {
 	a := &xs[0]
-	swap(&a, &xs[1])
+	swap(&a, &xs[len(xs)-1])
 }
 
 func main() {

@@ -12,6 +12,7 @@ func counter(f inout File) (func() int) from f {
 
 func main() {
 	files := []File{File{name: "a", lines: []string{}}, File{name: "b", lines: []string{}}}
-	c := counter(&files[1])
+	i := len(files) - 1
+	c := counter(&files[i])
 	println(files[0].name, c())
 }

@@ -26,18 +26,6 @@ func steps(fields ...int) []Proj {
 	return fieldsOf(0, fields...).Proj
 }
 
-func sameNumbers(a []int32, b []int32) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // fact returns a fact about a borrow as the tests write it: the fewest and the most
 // places it was given, and where it was given the last. The row of statements is not
 // known, and the count is one from the first place of the borrow.

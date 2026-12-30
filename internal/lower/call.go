@@ -1502,7 +1502,11 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 	case check.BuiltinPrint, check.BuiltinPrintln:
 		args := []mir.Operand{}
 		for i := 0; i < count; i++ {
-			args = append(args, l.shown(n.B, i, types.Invalid))
+			shown := l.shown(n.B, i, types.Invalid)
+			if shown.Span.End == 0 {
+				shown.Span = l.span(arg(i))
+			}
+			args = append(args, shown)
 		}
 		l.emit(mir.Stmt{Kind: mir.StmtPrint, Args: args, Flag: b == check.BuiltinPrintln, Span: span})
 		return none

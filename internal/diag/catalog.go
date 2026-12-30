@@ -4612,8 +4612,9 @@ or borrow again after the change:
     println(first)
 
 Two fields of one struct are different places: a borrow of p.name does not stop a
-change to p.age. Two elements of one slice are not told apart, since the compiler
-cannot know that two indices differ: a borrow of xs[i] stops a change to xs[j].
+change to p.age. Two parts of one slice are told apart by what stands in the brackets
+alone: a borrow of xs[0] does not stop a change to xs[1], and a borrow of xs[i] stops a
+change to xs[j], since i and j may be equal. cb explain E0812 says more about it.
 
 A borrow made from a borrow keeps the first one in use: with v := &u.name, the value u
 was made from stays unchanged until v is last used.
@@ -4859,23 +4860,26 @@ Example of the mistake:
 
     type user struct{ score int }
 
-    func main() {
-        users := []user{{score: 1}, {score: 2}}
-        u := &users[0]
-        u.score = users[1].score + 1
+    func pass(users inout []user, i int, j int) {
+        u := &users[i]
+        u.score = users[j].score + 1
         println(u.score)
     }
 
-The compiler cannot tell users[1] from users[0], so it cannot know that the read does
-not see the element that u is about to change. Two borrows for writing of the same
-slice are rejected for the same reason.
+    func main() {
+        users := []user{{score: 1}, {score: 2}}
+        pass(&users, 0, 1)
+    }
+
+i and j may be equal, so the compiler cannot know that the read does not see the
+element that u is about to change. Two borrows for writing of users[i] and users[j]
+are rejected for the same reason.
 
 Read what is needed before the borrow is made:
 
-    func main() {
-        users := []user{{score: 1}, {score: 2}}
-        other := users[1].score
-        u := &users[0]
+    func pass(users inout []user, i int, j int) {
+        other := users[j].score
+        u := &users[i]
         u.score = other + 1
         println(u.score)
     }
@@ -4883,11 +4887,28 @@ Read what is needed before the borrow is made:
 or reach the value through the borrow until its last use. For two elements of one
 slice, the builtin swap exchanges them, as swap(&xs[i], &xs[j]).
 
-The places that one return lends for writing are held together by the caller, so no two of
-them may be the same or lie in one slice, where the compiler cannot tell them apart:
+Two parts of one slice or array share nothing where the brackets show it: one of them ends
+at the number or at the variable at which the other begins.
+
+    func fill(xs inout []int, n int) {
+        first, second := &xs[0], &xs[1]
+        first, second = 1, 2
+        head, tail := &xs[:n], &xs[n:]
+        head[0], tail[0] = 3, 4
+    }
+
+Nothing is computed for that. xs[:n+1] and xs[n+1:] count as overlapping, and xs[:at] and
+xs[at:] do not, after at := n+1. The variable has to keep its value for as long as the two
+parts are used, and it has to be one of the function that nothing else can change: a field
+and a package variable do not count, nor does a variable that a deferred call writes or
+that unsafe.Addr was given. Copy such a value to a variable first.
+
+The places that one return lends for writing are held together by the caller, so they have
+to share nothing either: return xs[:n], xs[n:] is right, and this is refused, since i and j
+may be equal:
 
     func (t inout Table) Pair(i int, j int) (Row, Row) from t {
-        return t.rows[i], t.rows[j]        refused: i and j may be equal
+        return t.rows[i], t.rows[j]
     }
 
 Two fields of one struct are different places, and can be borrowed for writing at the
@@ -5038,13 +5059,16 @@ Give the call two values that do not overlap. Read or clone one of them first:
 Arguments that are only read may overlap freely, and so may two different fields of
 one struct: f(&p.x, p.y) is accepted.
 
-Two windows of one slice count as overlapping, whatever the numbers in the brackets are:
-where a window starts and ends is known when the program runs. So this is refused:
+Two parts of one slice overlap unless the brackets show that they share nothing, which they
+do where one ends at the number or the variable at which the other begins. So the first two
+of these calls are accepted, and the third is not, since i and j may be equal:
 
-    fill(&nums[:n], nums[n:])
+    fill(&nums[:i], nums[i:])
+    exchange(&nums[0], &nums[1])
+    fill(&nums[:i], nums[j:])
 
-Lend the slice once, with the index where its parts meet, and let the function work on
-one part after the other.
+cb explain E0812 says more about it. A function may also be lent the slice once, with the
+index where its parts meet, and work on one part after the other.
 
 An argument of a copy type, for a parameter that has no mode or is declared sink, is a
 value and not a way to anything: the function gets its bytes, which are read before

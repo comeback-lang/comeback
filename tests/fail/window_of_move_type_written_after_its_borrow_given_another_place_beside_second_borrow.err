@@ -10,6 +10,7 @@ error[E0812]: `x` is borrowed while `y` borrows from it for writing
    |     ~~~~ `y` is written through here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `x[0:1]` and `x[0]` both have the element 0
 help: use `y` for the last time before this, or reach the value through `y` until then
 
 cb: found 1 error; run `cb explain E0812` to read more about it

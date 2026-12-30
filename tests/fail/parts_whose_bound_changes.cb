@@ -1,0 +1,105 @@
+package main
+
+// Two windows that meet at a variable share nothing while the variable keeps its value, from where
+// the first of them is made to where the two are last used.
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func next(n inout int) int {
+	n++
+	return n
+}
+
+func counted(xs inout []int, n int) {
+	i := n
+	head := &xs[:i]
+	i++
+	tail := &xs[i-1:]
+	i--
+	rest := &xs[i:]
+	head[0], tail[0], rest[0] = 1, 2, 3
+}
+
+func given(xs inout []int, i inout int) {
+	head := &xs[:i]
+	i = 0
+	tail := &xs[i:]
+	head[0], tail[0] = 1, 2
+}
+
+func lent(xs inout []int, n int) {
+	i := n
+	head := &xs[:i]
+	println(next(&i))
+	tail := &xs[i:]
+	head[0], tail[0] = 1, 2
+}
+
+func borrowed(xs inout []int, n int) {
+	i := n
+	head := &xs[:i]
+	p := &i
+	p = 0
+	tail := &xs[i:]
+	head[0], tail[0] = 1, 2
+}
+
+func literal(xs inout []int, n int) {
+	i := n
+	head := &xs[:i]
+	func() { i = 0 }()
+	tail := &xs[i:]
+	head[0], tail[0] = 1, 2
+}
+
+func later(xs inout []int, n int) {
+	i := n
+	head, tail := &xs[:i], &xs[i:]
+	i = 0
+	println(i)
+	head[0], tail[0] = 1, 2
+}
+
+func turned(xs inout []int) {
+	last := &xs[:0]
+	for i := 1; i < 3; i++ {
+		tail := &xs[i:]
+		fill(&tail, i)
+		fill(&last, 0)
+		last = &xs[:i]
+	}
+}
+
+func deferred(xs inout []int, n int) {
+	i := n
+	defer fill(&xs[:i], 0)
+	i = 0
+	fill(&xs[i:], 1)
+}
+
+func one(xs inout []int, n int) {
+	i := n
+	x := &xs[i]
+	i++
+	head := &xs[:i]
+	head[0] = 1
+	x = 2
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	i := 2
+	counted(&xs, 2)
+	given(&xs, &i)
+	lent(&xs, 2)
+	borrowed(&xs, 2)
+	literal(&xs, 2)
+	later(&xs, 2)
+	turned(&xs)
+	deferred(&xs, 2)
+	one(&xs, 2)
+}

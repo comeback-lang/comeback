@@ -4,7 +4,7 @@ error[E0812]: `sts` is read while `a` borrows from it for writing
 28 |     var a Setter = &sts[0]
    |                    ~~~~~~~ `a` borrows `sts` here, to write through it
 29 |     println(sts[0].n)
-   |             ^^^^^^ `sts` is read here
+   |             ^^^^^^^^ `sts` is read here
 30 |     a.Set(3)
    |     ~ `a` is used here, after that
    |

@@ -22,12 +22,19 @@ func Check(p mir.Program) []diag.Diagnostic {
 // in one function does not hide the mistakes of the program in the rest. A finding
 // that would be a mistake of cb is left out too: the verifier has reported one.
 func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
-	return shown(p, followed(p, skip, len(skip) == 0))
+	return shown(p, followed(p, skip, len(skip) == 0, false))
+}
+
+// CheckAsOne is CheckBut where two parts of one slice or array count as one, whatever their
+// brackets show. The model in which the rules of ownership are proved knows of no brackets, and
+// this is what it is compared with.
+func CheckAsOne(p mir.Program, skip []bool) []diag.Diagnostic {
+	return shown(p, followed(p, skip, len(skip) == 0, true))
 }
 
 // CheckNew is Check without the functions that are known to pass, see mir.Program.Known.
 func CheckNew(p mir.Program, known []bool) []diag.Diagnostic {
-	return shown(p, followed(p, known, true))
+	return shown(p, followed(p, known, true, false))
 }
 
 // shown adds to each message what the program hides where it stands.
@@ -68,8 +75,9 @@ func hiddenAt(hides []diag.Hidden, at int) []diag.Hidden {
 }
 
 // followed follows every function that is not left out, and returns what is wrong. ours says that a
-// finding which would be a mistake of cb is reported as well.
-func followed(p mir.Program, skip []bool, ours bool) []diag.Diagnostic {
+// finding which would be a mistake of cb is reported as well, and asOne that the parts of a slice
+// or array are not told apart.
+func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnostic {
 	diags := []diag.Diagnostic{}
 	made := map[string]int{}
 	found := []inInstances{}
@@ -80,7 +88,7 @@ func followed(p mir.Program, skip []bool, ours bool) []diag.Diagnostic {
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
+		c := &checker{p: p, f: p.Funcs[i], names: names, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -182,6 +190,8 @@ type checker struct {
 	f     mir.Func
 	names naming
 	diags []diag.Diagnostic
+	// asOne is set where the parts of a slice or array are not told apart (CheckAsOne).
+	asOne bool
 	// said has the mistakes that were reported: one message for a value that is used
 	// several times after one move.
 	said map[string]bool

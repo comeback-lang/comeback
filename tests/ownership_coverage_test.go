@@ -239,9 +239,9 @@ var ownershipRules = []rule{
 		fails: []string{"defer_argument_lent_while_written"},
 	},
 	{
-		section: liveness, rule: "Borrows of different fields of one struct do not conflict; borrows of two elements of one slice or map do, and `swap` exchanges two elements",
-		runs:  []use{{"inout_forms", "move(&l.from, 1)\n\tmove(&l.to, 1)"}, {"tree", "left := take(&gone.left)\n\tright := take(&gone.right)"}, {"callbacks", "swap(&xs[i], &xs[store])"}},
-		fails: []string{"two_elements_for_writing", "argument_part_of_another"},
+		section: liveness, rule: "Borrows of different fields of one struct do not conflict, nor do borrows of two parts of one slice or array where one ends at the number or the variable at which the other begins, for as long as the variable keeps its value; every other two parts do, and `swap` exchanges two elements",
+		runs:  []use{{"parts_that_share_nothing", "a, b := &xs[0], &xs[1]"}, {"parts_that_share_nothing", "head, tail := &xs[:i], &xs[i:]"}, {"parts_sorted_in_place", "rest = &rest[size:]"}, {"inout_forms", "move(&l.from, 1)\n\tmove(&l.to, 1)"}, {"tree", "left := take(&gone.left)\n\tright := take(&gone.right)"}, {"callbacks", "swap(&xs[i], &xs[store])"}},
+		fails: []string{"two_elements_for_writing", "argument_part_of_another", "parts_whose_bound_changes", "parts_whose_brackets_do_not_show_it"},
 	},
 
 	// ---- Chaining.

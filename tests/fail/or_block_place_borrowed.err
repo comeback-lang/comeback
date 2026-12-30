@@ -31,7 +31,6 @@ error[E0812]: `spare.a` is borrowed for writing while `x` borrows from it for wr
   at fail/or_block_place_borrowed.cb:40:40
    |
 40 |     x, y := &both(&t, true) or { spare.a, spare.a }
-   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `x` is used here, after that
    |                                  ~~~~~~~ `x` borrows `spare.a` here, to write through it
    |                                           ^^^^^^^ `spare.a` is borrowed for writing here
 41 |     x[0], y[0] = 1, 2

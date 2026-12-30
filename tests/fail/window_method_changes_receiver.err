@@ -7,7 +7,7 @@ error[E0410]: `setTop` changes its receiver, but `w` is a read only window
 17 |     w.setTop(1)
    |     ^ this would change what `w` only reads
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: make the window with `&`
    |
 15 |     w := &stack(cells[:2])
@@ -22,7 +22,7 @@ error[E0410]: `setTop` changes its receiver, and `stack(cells[:])` is a read onl
 18 |     stack(cells[:]).setTop(2)
    |     ^^^^^^^^^^^^^^^ nothing can be written through this
    |
-note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use that part of the slice while it is alive
 help: make a window to write through, and call the method on it: `w := &stack(cells[:])`, then `w.setTop(...)`
 
 cb: found 2 errors; run `cb explain E0410` to read more about the first

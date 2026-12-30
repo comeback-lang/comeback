@@ -66,6 +66,10 @@ The features themselves are described, with programs, in the pages of the
   unwraps in place: `inc(&(o or { return }).x)` changes what `o` holds. What is only read is
   looked at where it is, without the `&`: `println((o or { return }).name)` moves nothing out
   of `o`, and neither does `look(o or { return })`.
+* Two parts of one slice or array are two values where the brackets show that they share no
+  element, by numbers, or by a variable at which one of them ends and the other begins:
+  `sort(&xs[:mid], &xs[mid:])` lends both halves to be changed, and `return s[:i], s[i:]`
+  splits a slice in two. `xs[i]` and `xs[j]` count as one place, since they may be one.
 * `for _, b := range &xs` lends the loop each element where it is, and `range xs` copies
   each one. Where the elements are of a type that is moved, `for _, b := range xs` takes `xs`
   over: each turn owns its `b`, what a `break` leaves is freed with the loop, and `xs` is

@@ -30,7 +30,7 @@ error[E0812]: `counts` is read while `n` borrows from it for writing
 20 |     if n := &counts[0] or { return } {
    |              ~~~~~~~~~~~~~~~~~~~~~~~ `n` borrows `counts` here, to write through it
 21 |         println(counts[0] == none)
-   |                 ^^^^^^^^^ `counts` is read here
+   |                 ^^^^^^^^^^^^^^^^^ `counts` is read here
 22 |         n++
    |         ~~~ `n` is written through here, after that
    |

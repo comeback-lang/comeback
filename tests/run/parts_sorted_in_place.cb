@@ -1,0 +1,85 @@
+package main
+
+// Three sorts that hand two windows of one slice on, with no copy and no `unsafe`.
+
+func quick(xs inout []int) {
+	if len(xs) < 2 {
+		return
+	}
+	pivot, at := xs[0], 0
+	for i := 1; i < len(xs); i++ {
+		if xs[i] < pivot {
+			at++
+			swap(&xs[i], &xs[at])
+		}
+	}
+	swap(&xs[0], &xs[at])
+	low, high := &xs[:at], &xs[at:]
+	quick(&low)
+	quick(&high[1:])
+}
+
+func merge(xs inout []int, room inout []int) {
+	if len(xs) < 2 {
+		return
+	}
+	mid := len(xs) / 2
+	low, high := &xs[:mid], &xs[mid:]
+	roomLow, roomHigh := &room[:mid], &room[mid:]
+	merge(&low, &roomLow)
+	merge(&high, &roomHigh)
+	i, k := 0, 0
+	for n := range room {
+		if k == len(high) || i < len(low) && low[i] <= high[k] {
+			room[n] = low[i]
+			i++
+		} else {
+			room[n] = high[k]
+			k++
+		}
+	}
+	copy(xs, room)
+}
+
+// rotate brings what lies behind the first n elements to the front, by exchanging blocks.
+func rotate(xs inout []int, n int) {
+	rest, at := &xs[:], n
+	for at > 0 && at < len(rest) {
+		head, tail := &rest[:at], &rest[at:]
+		size := min(len(head), len(tail))
+		for i := range size {
+			head[i], tail[i] = tail[i], head[i]
+		}
+		rest = &rest[size:]
+		if size < at {
+			at -= size
+		}
+	}
+}
+
+func show(xs []int) {
+	for _, x := range xs {
+		print(x, " ")
+	}
+	println()
+}
+
+func main() {
+	xs := []int{}
+	x := 7
+	for range 20 {
+		x = (x*31 + 11) % 97
+		xs = append(xs, x)
+	}
+	ys := clone(xs)
+	show(xs)
+	quick(&xs)
+	show(xs)
+	room := clone(ys)
+	merge(&ys, &room)
+	show(ys)
+	rotate(&ys, 7)
+	show(ys)
+	rotate(&ys, 13)
+	show(ys)
+}

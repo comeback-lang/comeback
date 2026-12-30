@@ -189,22 +189,30 @@ func lentWhole(p Program, t Term, k int) bool {
 // slice, so whoever asks what the statement writes asks for the place behind it: `xs`. For
 // every other place the answer is the place itself.
 func Filled(f Func, given Place) Place {
+	place, _, _ := FilledFrom(f, given)
+	return place
+}
+
+// FilledFrom is Filled with the bounds of the window that was made of that place, or two operands
+// of no kind where none was. What is written lies between the two.
+func FilledFrom(f Func, given Place) (Place, Operand, Operand) {
+	low, high := Operand{}, Operand{}
 	for range f.Locals {
-		from, found := windowOf(f, given)
+		from, a, b, found := windowOf(f, given)
 		if !found {
 			break
 		}
-		given = from
+		given, low, high = from, a, b
 	}
-	return given
+	return given, low, high
 }
 
-// windowOf returns the place that a window was made of, where a local that the compiler
-// made holds the window and nothing else.
-func windowOf(f Func, held Place) (Place, bool) {
-	from, times := Place{}, 0
+// windowOf returns the place that a window was made of and its bounds, where a local that the
+// compiler made holds the window and nothing else.
+func windowOf(f Func, held Place) (Place, Operand, Operand, bool) {
+	from, low, high, times := Place{}, Operand{}, Operand{}, 0
 	if held.Global || len(held.Proj) != 0 || f.Locals[held.Root].Kind != LocalTemp {
-		return from, false
+		return from, low, high, false
 	}
 	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
@@ -213,18 +221,20 @@ func windowOf(f Func, held Place) (Place, bool) {
 			}
 			switch {
 			case len(s.Dest.Proj) != 0:
-				return from, false
-			case s.Kind == StmtBorrow, s.Rv == RvWindow:
+				return from, low, high, false
+			case s.Kind == StmtBorrow:
 				from = s.Base
+			case s.Rv == RvWindow:
+				from, low, high = s.Base, s.A, s.B
 			case s.Rv == RvUse && s.A.Kind == OperandCopy:
 				from = s.A.Place
 			default:
-				return from, false
+				return from, low, high, false
 			}
 			times++
 		}
 	}
-	return from, times == 1
+	return from, low, high, times == 1
 }
 
 // OnlyRead reports whether argument k of a call goes to a parameter that only reads

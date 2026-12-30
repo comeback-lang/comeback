@@ -78,7 +78,7 @@ error[E0812]: two of the places that are returned here may overlap, and the call
    |                                                                  ~~~ `t.a` is lent to the caller here
    |                                                                       ^^^ `t.a` is lent to the caller here, at the same time
    |
-note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do
 help: where the caller only reads the results, take the parameter in the default mode
 help: or return one place for each call, and let the caller use them one after the other
 
@@ -89,7 +89,7 @@ error[E0812]: two of the places that are returned here may overlap, and the call
    |            ~ `x` is lent to the caller here
    |               ^ `x` is lent to the caller here, at the same time
    |
-note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do
 help: where the caller only reads the results, take the parameter in the default mode
 help: or return one place for each call, and let the caller use them one after the other
 

@@ -1,0 +1,196 @@
+package main
+
+// Two parts of one slice or array may be used at once where the brackets show that they share
+// nothing: their numbers lie apart, or one ends at the variable at which the other begins.
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+type Head view struct{ cells []int }
+
+type Broken struct{ at int }
+
+func (b Broken) Error() string { return "broken" }
+
+const half = 2
+
+func show(xs []int) {
+	for i, x := range xs {
+		if i > 0 {
+			print(" ")
+		}
+		print(x)
+	}
+	println()
+}
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func exchange(a inout int, b inout int) { a, b = b, a }
+
+func add(to inout []int, from []int) {
+	for i := range min(len(to), len(from)) {
+		to[i] += from[i]
+	}
+}
+
+func split(xs inout []int, at int) ([]int, []int) from xs { return xs[:at], xs[at:] }
+
+func checked(xs inout []int, at int) ([]int, []int) ! Broken from xs {
+	if at > len(xs) {
+		return Broken{at}
+	}
+	return xs[:at], xs[at:]
+}
+
+func ends(rows inout []Row) (Row, Row) from rows { return rows[0], rows[1] }
+
+func turn[T copyable](xs inout []T, n int) {
+	a, b := &xs[:n], &xs[n:]
+	for i := range min(len(a), len(b)) {
+		a[i], b[i] = b[i], a[i]
+	}
+}
+
+func numbers() {
+	xs := []int{1, 2, 3, 4, 5, 6}
+	a, b := &xs[0], &xs[1]
+	a, b = b*10, a*10
+	exchange(&xs[2], &xs[3])
+	show(xs)
+	head, tail := &xs[:half], &xs[half:]
+	fill(&head, 7)
+	tail[0], head[1] = head[0], tail[1]
+	add(&xs[4:], xs[:half])
+	show(xs)
+	last := &xs[5]
+	fill(&xs[:5], 1)
+	last++
+	show(xs)
+}
+
+func variables(n int) {
+	xs := []int{1, 2, 3, 4, 5, 6}
+	i := n
+	head, tail := &xs[:i], &xs[i:]
+	head[0], tail[0] = tail[0], head[0]
+	fill(&tail[1:], 9)
+	head[1]++
+	show(xs)
+	x := &xs[i]
+	for _, v := range &xs[:i] {
+		v += x
+	}
+	x = 0
+	show(xs)
+	i++
+	copy(xs[:i], xs[i:])
+	add(&xs[i:], xs[:i])
+	show(xs)
+	var small uint8 = 2
+	low, high := &xs[:small], &xs[small:]
+	add(&low, high)
+	add(&high, low)
+	show(xs)
+}
+
+func deeper(i int, k int) {
+	rows := []Row{Row{"a", []int{1, 2, 3}}, Row{"b", []int{4, 5, 6}}}
+	first, second := &rows[0], &rows[1]
+	swap(&first.name, &second.name)
+	add(&first.cells, second.cells)
+	x, y := &rows[i].cells[0], &rows[k].cells[1]
+	x, y = y, x
+	println(rows[0].name, rows[1].name)
+	show(rows[0].cells)
+	show(rows[1].cells)
+	rows[1] = Row{"c", clone(rows[0].cells[1:])}
+	kept := &rows[0].cells[i:]
+	rows[1].cells = append(rows[1].cells, kept[0])
+	kept[0] = 0
+	show(rows[0].cells)
+	show(rows[1].cells)
+	grid := [2][3]int{[3]int{1, 2, 3}, [3]int{4, 5, 6}}
+	p, q := &grid[0], &grid[1]
+	p[i], q[k] = q[k], p[i]
+	fill(&grid[0][1:], 8)
+	show(grid[0][:])
+	show(grid[1][:])
+}
+
+func windowsOfWindows(n int) {
+	xs := []int{1, 2, 3, 4, 5, 6, 7}
+	w := &xs[1:]
+	a, b := &w[:n], &w[n:]
+	c, d := &b[:n], &b[n:]
+	a[0], c[0], d[0] = c[0], d[0], a[0]
+	xs[0] = 5
+	d[0]++
+	show(xs)
+	rest, turns := &xs[:], 0
+	for len(rest) > n {
+		part := &rest[:n]
+		rest = &rest[n:]
+		turns++
+		fill(&part, turns)
+		rest[0] += part[0]
+	}
+	show(xs)
+}
+
+func deferred(n int) {
+	xs := []int{1, 2, 3, 4}
+	defer show(xs[:n])
+	defer fill(&xs[n:], 9)
+	println(xs[:n][0])
+}
+
+func others(n int) {
+	xs := []int{1, 2, 3, 4, 5, 6}
+	left, right := &split(&xs, n)
+	left[0], right[0] = right[0], left[0]
+	show(xs)
+	rows := []Row{Row{"x", []int{1}}, Row{"y", []int{2}}}
+	first, second := &ends(&rows)
+	swap(&first.name, &second.name)
+	first.cells = append(first.cells, second.cells[0])
+	println(rows[0].name, rows[1].name, len(rows[0].cells))
+	a, b := &checked(&xs, n) or {
+		println("not reached")
+		return
+	}
+	swap(&a[0], &b[0])
+	b[1] = 0
+	show(xs)
+	h := Head{cells: xs[:n]}
+	xs[n] = 30
+	fill(&xs[n:], 3)
+	println(h.cells[0], len(h.cells))
+	xs[n]++
+	fillLast := func() { fill(&xs[n+1:], 4) }
+	fillLast()
+	turn(&xs, 3)
+	words := []string{"a", "b", "c", "d"}
+	turn(&words, 2)
+	println(words[0], words[1], words[2], words[3])
+	pairs := func(i int) {
+		x, y := &xs[:i], &xs[i:]
+		x[0], y[0] = y[0]+1, x[0]+1
+	}
+	pairs(2)
+}
+
+func main() {
+	numbers()
+	variables(2)
+	deeper(1, 1)
+	windowsOfWindows(2)
+	deferred(2)
+	others(2)
+}
