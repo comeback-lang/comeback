@@ -836,9 +836,9 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Notes = []string{heldNote}
 		d.Help = []string{"compute the later argument in a statement before the call, and pass the variable that holds the result"}
 		if c.f.Locals[s.Dest.Root].Receiver {
-			d.Message = what + " may be changed through " + whose + " while the same call has it as its receiver"
+			d.Message = what + " may be changed through " + whose + " while the same call has " + c.receiving(x.acc.span, what) + " as its receiver"
 			d.Related[0].Text = "the method is called on " + c.argument(x.acc.span) + " here, as it is at this point"
-			d.Notes = []string{heldReceiverNote}
+			d.Notes = []string{c.receiverNote(s.Dest.Root, false)}
 			d.Help = []string{"compute the argument in a statement before the call, and pass the variable that holds the result"}
 		}
 	}
@@ -1552,14 +1552,11 @@ func (c *checker) heldForCall(x clash, l loan, what string) {
 	}
 	if c.f.Locals[l.holder].Receiver {
 		// What is held is what the method is called on.
-		d.Message = what + " " + does + " while the same call has it as its receiver"
-		if own := c.quoted(l.place, l.span); own != what {
-			d.Message = what + " " + does + " while the same call has " + own + " as its receiver"
-		}
+		d.Message = what + " " + does + " while the same call has " + c.receiving(l.span, what) + " as its receiver"
 		d.Related[0].Text = "the method is called on " + arg + " here, as it is at this point"
-		d.Notes = []string{heldReceiverNote}
+		d.Notes = []string{c.receiverNote(l.holder, l.kind != loanHold)}
 		d.Help = []string{"compute the argument in a statement before the call, and pass the variable that holds the result"}
-		if text := c.text(l.span); text != "" && c.p.Types.Cloneable(c.f.Locals[l.holder].Type) {
+		if text := c.text(l.span); text != "" && !c.changesReceiver(l.holder) && c.p.Types.Cloneable(c.f.Locals[l.holder].Type) {
 			d.Help = append(d.Help, "or call the method on a value of its own: a `clone` of "+arg+", made before the call, which does not have what the call changes")
 		}
 	}
@@ -1572,7 +1569,60 @@ func (c *checker) heldForCall(x clash, l loan, what string) {
 // heldNote is the rule on the arguments of one call, as the messages give it.
 const heldNote = "what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it"
 
-const heldReceiverNote = "a receiver that is lent for reading stays lent while the arguments of the call are computed, as an argument does: the method sees the value as it is where the call is written, so an argument may read it, and may not change or move it"
+// receiving returns the words for what a method is called on, where what names the value that
+// an argument changes: "it" for the same value.
+func (c *checker) receiving(span source.Span, what string) string {
+	if text := c.argument(span); text != what && c.text(span) != "" {
+		return text
+	}
+	return "it"
+}
+
+// receiverNote returns the rule by which holder holds what a method is called on while the
+// arguments of the call are computed. deep is set where the receiver is a part that lies
+// behind more than one slice or pointer.
+func (c *checker) receiverNote(holder int32, deep bool) string {
+	switch {
+	case c.f.Locals[holder].Part && deep:
+		return "a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slices and the pointers it lives in, and this one lies behind more than one of them, so nothing that is reached through the first of them may change while the arguments of the call are computed"
+	case c.f.Locals[holder].Part:
+		return "a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through"
+	case c.changesReceiver(holder):
+		return "a slice receiver declared `inout` without `var` is a window of the caller's slice, which is cut where the call is written: the method changes the elements that the slice has there, so an argument may read the slice, and may not change or move it"
+	}
+	return "a receiver that is lent for reading stays lent while the arguments of the call are computed, as an argument does: the method sees the value as it is where the call is written, so an argument may read it, and may not change or move it"
+}
+
+// changesReceiver reports whether the method whose receiver holder holds is lent it for
+// writing. The holder is used once more when every argument is computed, and the call follows.
+func (c *checker) changesReceiver(holder int32) bool {
+	for _, b := range c.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind != mir.StmtBorrow || s.Base.Global || s.Base.Root != holder {
+				continue
+			}
+			t := b.Term
+			for range c.f.Blocks {
+				switch t.Kind {
+				case mir.TermCall, mir.TermCallMethod:
+					return len(t.Args) > 0 && t.Args[0].Pass == mir.PassInout
+				case mir.TermSwitch, mir.TermIs:
+					// A call through a union goes to the method of the member it holds.
+					if len(t.Targets) == 0 {
+						return false
+					}
+					t = c.f.Blocks[t.Targets[0]].Term
+				default:
+					if t.Then == 0 {
+						return false
+					}
+					t = c.f.Blocks[t.Then].Term
+				}
+			}
+		}
+	}
+	return false
+}
 
 // argument returns the words for an argument of a call, by its text in the program.
 func (c *checker) argument(span source.Span) string {

@@ -1,0 +1,120 @@
+package main
+
+type Row struct {
+	xs []int
+	n  int
+}
+
+func (r inout Row) Push(v int) int {
+	r.xs = append(r.xs, v)
+	r.n++
+	return r.n
+}
+
+type Table struct {
+	rows []Row
+	at   *Row
+	n    int
+}
+
+func (t inout Table) Next() int {
+	t.n++
+	return t.n
+}
+
+func grow(rows inout var []Row) int {
+	rows = append(rows, Row{[]int{}, 0})
+	return len(rows)
+}
+
+func other(p inout *Row) int {
+	p = new(Row{[]int{7}, 1})
+	return 3
+}
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) int {
+	s = append(s, v)
+	return len(s)
+}
+
+func (s inout Stack) Set(i int, v int) {
+	s[i] = v
+}
+
+type Pusher interface {
+	inout Push(v int) int
+}
+
+type Count struct {
+	all []int
+}
+
+func (c inout Count) Push(v int) int {
+	c.all[0] += v
+	return c.all[0]
+}
+
+type Either interface {
+	Row | Count
+	inout Push(v int) int
+}
+
+type Shelf struct {
+	open   []Pusher
+	closed []Either
+}
+
+func (s inout Shelf) More() int {
+	s.open = append(s.open, Row{[]int{}, 0})
+	s.closed = append(s.closed, Row{[]int{}, 0})
+	return len(s.open)
+}
+
+func through[T Pusher](xs inout var []T, x sink T) {
+	xs[0].Push(add(&xs, x))
+}
+
+func add[T any](xs inout var []T, x sink T) int {
+	xs = append(xs, x)
+	return len(xs)
+}
+
+func main() {
+	rows := []Row{Row{[]int{}, 0}}
+	// Go finds the element before grow runs, and its method changes that one.
+	rows[0].Push(grow(&rows))
+	late := []Row{Row{[]int{}, 0}}
+	defer late[0].Push(grow(&late))
+
+	// What the part is reached through, by a method and by a pointer.
+	t := Table{[]Row{Row{[]int{}, 0}}, new(Row{[]int{}, 0}), 0}
+	t.rows[0].Push(t.Next())
+	t.at.Push(other(&t.at))
+	p := new(Row{[]int{}, 0})
+	p.Push(other(&p))
+
+	// A part behind two slices.
+	grid := [][]Row{[]Row{Row{[]int{}, 0}}}
+	grid[0][0].Push(grow(&grid[0]))
+
+	// A window of a slice, and of an element of one.
+	st := Stack{1, 2}
+	st.Set(0, st.Push(3))
+	stacks := []Stack{Stack{1}}
+	stacks[0].Set(0, stacks[0].Push(3))
+
+	// Through an interface value and a union.
+	s := Shelf{[]Pusher{Row{[]int{}, 0}}, []Either{Row{[]int{}, 0}}}
+	s.open[0].Push(s.More())
+	s.closed[0].Push(s.More())
+
+	// By a literal that the argument calls.
+	next := func() int {
+		rows = append(rows, Row{[]int{}, 0})
+		return len(rows)
+	}
+	rows[0].Push(next())
+	through(&rows, Row{[]int{}, 0})
+}

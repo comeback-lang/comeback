@@ -219,6 +219,11 @@ var ownershipRules = []rule{
 		fails: []string{"receiver_changed_by_argument_of_same_call", "receiver_changed_by_method_call_in_argument", "receiver_part_changed_by_argument_of_same_call", "interface_receiver_changed_by_argument_of_same_call", "union_receiver_changed_by_argument_of_same_call"},
 	},
 	{
+		section: liveness, rule: "A receiver that is a part lent for writing is the part that the call names where it is written: what it is reached through stays as it is while the arguments are computed. A slice receiver declared `inout` without `var` is a window",
+		runs:  []use{{"receiver_part_stays_while_arguments_run", "rows[0].Push(rows[1].Push(rows[0].Push(1)))"}, {"receiver_part_stays_while_arguments_run", "h.stack.Push(h.stack.Pop())"}, {"evaluation_order", "s.items[last].Set(s.items[0].Add(2) * 10)"}},
+		fails: []string{"receiver_part_changed_while_arguments_run"},
+	},
+	{
 		section: liveness, rule: "What an argument lends stays lent while the arguments after it are computed",
 		runs:  []use{{"lent_arguments_beside_later_arguments", "two(st[1:], len(st))"}, {"lent_arguments_beside_later_arguments", "two(t.head, push(&t.rows))"}, {"lent_arguments_beside_later_arguments", "whole(&st, push(&st))"}, {"lent_arguments_beside_later_arguments", "two(clone(st), push(&st))"}, {"lent_part_beside_later_arguments", "two(p.a, push(&p.b))"}, {"lent_part_beside_later_arguments", "two(Other(t).a, push(&t.b))"}, {"lent_part_beside_later_arguments", "run(g, g())"}, {"parts_lent_for_writing_beside_later_arguments", "add(&grid[0], push(&grid[1]))"}, {"parts_lent_for_writing_beside_later_arguments", "add(&p.a, push(&p.b))"}, {"parts_lent_for_writing_beside_later_arguments", "set(&t.arr[i], reset(&t.arr))"}, {"parts_lent_for_writing_beside_later_arguments", "add(&st, push(&st))"}},
 		fails: []string{"lent_argument_changed_by_later_argument", "copy_destination_changed_by_source", "lent_argument_changed_by_method_in_later_argument", "window_lent_for_writing_changed_by_later_argument", "lent_argument_of_deferred_call_changed_by_later_argument", "lent_interface_value_changed_by_later_argument", "lent_field_changed_through_struct_by_later_argument", "whole_slice_lent_to_window_parameter_changed_by_later_argument", "function_value_in_lent_struct_called_by_later_argument", "lent_argument_changed_through_closure_by_later_argument", "lent_argument_moved_by_later_argument", "lent_part_of_pointer_changed_by_later_argument", "element_lent_for_writing_while_later_argument_grows_slice", "field_lent_for_writing_while_later_argument_replaces_pointer", "element_lent_for_writing_through_two_slices_changed_by_later_argument", "field_lent_for_writing_while_later_argument_replaces_pointer_in_struct"},
@@ -754,13 +759,12 @@ func TestEveryRuleOfMilestone5HasItsCases(t *testing.T) {
 
 	// The counts follow the specification. The place table has 8 rows; three of them
 	// differ between a copy type and a move type and are two rules each, and the two
-	// paragraphs under the table are one rule each: 14. Liveness and freezing has 7
-	// bullets, the last three since the rulings of 2026-12-12 on the arguments of one
-	// call, of 2026-12-13 on its receiver and of 2026-12-14 on an argument that is a
-	// value. What a dependent value may not do lists
-	// 7 things.
+	// paragraphs under the table are one rule each: 14. Liveness and freezing has 9
+	// rules, among them those on the arguments of one call, on its receiver, on a
+	// receiver that is a part and on an argument that is a value. What a dependent
+	// value may not do lists 7 things.
 	// Variables that hold dependent values has 5 rules.
-	want := map[string]int{yields: 14, liveness: 8, chaining: 1, mayNot: 7, dependents: 5}
+	want := map[string]int{yields: 14, liveness: 9, chaining: 1, mayNot: 7, dependents: 5}
 	for section, n := range want {
 		if counts[section] != n {
 			t.Errorf("%s: %d rules, want %d", section, counts[section], n)

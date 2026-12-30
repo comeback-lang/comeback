@@ -1,0 +1,116 @@
+package main
+
+type Row struct {
+	xs []int
+	n  int
+}
+
+func (r inout Row) Push(v int) int {
+	r.xs = append(r.xs, v)
+	r.n++
+	return r.n
+}
+
+func (r inout Row) Twice() int {
+	// The receiver is lent whole: the outer call goes on from what the inner one left.
+	return r.Push(r.Push(2))
+}
+
+func empty() Row { return Row{[]int{}, 0} }
+
+type Table struct {
+	rows []Row
+	at   *Row
+	four [4]Row
+}
+
+type Stack []int
+
+func (s inout var Stack) Push(v int) int {
+	s = append(s, v)
+	return len(s)
+}
+
+func (s inout var Stack) Pop() int {
+	return pop(&s) or { 0 }
+}
+
+func (s inout Stack) Set(i int, v int) {
+	s[i] = v
+}
+
+type Heap struct {
+	stack Stack
+	n     int
+}
+
+func (h inout Heap) Turn() {
+	h.stack.Push(h.stack.Pop())
+	h.stack.Push(h.stack.Push(4))
+}
+
+type Pusher interface {
+	inout Push(v int) int
+}
+
+type Count struct {
+	all []int
+}
+
+func (c inout Count) Push(v int) int {
+	c.all[0] += v
+	return c.all[0]
+}
+
+type Either interface {
+	Row | Count
+	inout Push(v int) int
+}
+
+func run(p inout Pusher) int {
+	return p.Push(p.Push(5))
+}
+
+func pushed[T Pusher](xs inout []T) int {
+	return xs[0].Push(xs[1].Push(xs[0].Push(6)))
+}
+
+func main() {
+	// Another element, and the same one: the slice stays as it is.
+	rows := []Row{empty(), empty()}
+	rows[0].Push(rows[1].Push(rows[0].Push(1)))
+	rows[0].Push(len(rows))
+	rows[1].Push(rows[1].Twice())
+	println(rows[0].n, rows[0].xs[1], rows[0].xs[2], rows[1].n, rows[1].xs[3])
+	println(pushed(&rows), run(&rows[1]))
+
+	// What a pointer owns, and an element of an array.
+	t := Table{[]Row{empty()}, new(empty()), [4]Row{empty(), empty(), empty(), empty()}}
+	t.rows[0].Push(t.at.Push(t.rows[0].Push(3)))
+	t.at.Push(t.at.Push(8))
+	i := 1
+	t.four[i].Push(t.four[2].Push(t.four[i].Push(1)))
+	println(t.rows[0].n, t.at.n, t.at.xs[2], t.four[1].n, t.four[2].n)
+
+	// A variable that is lent whole, also behind a pointer that stays.
+	st := Stack{1, 2}
+	st.Push(st.Push(3))
+	st.Set(0, st[1]+len(st))
+	println(len(st), st[0], st[3])
+	h := new(Heap{Stack{9, 8}, 0})
+	h.Turn()
+	h.stack.Push(h.stack.Pop() + h.n)
+	println(len(h.stack), h.stack[2], h.stack[3])
+
+	// An interface value and a union, each beside another element.
+	open := []Pusher{empty(), Count{[]int{1}}}
+	open[0].Push(open[1].Push(2))
+	closed := []Either{empty(), Count{[]int{1}}}
+	closed[0].Push(closed[1].Push(2))
+	println(open[0].Push(0), open[1].Push(0), closed[0].Push(0), closed[1].Push(0))
+
+	// The place is held until the arguments are computed, and no longer.
+	rows[0].Push(rows[1].n)
+	rows = append(rows, empty())
+	println(len(rows), rows[0].n)
+}

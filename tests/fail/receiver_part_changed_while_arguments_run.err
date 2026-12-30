@@ -1,0 +1,125 @@
+error[E0810]: `xs` is lent for writing while the same call has `xs[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:76:17
+   |
+76 |     xs[0].Push(add(&xs, x))
+   |     ~~~~~ the method is called on `xs[0]` here, as it is at this point
+   |                    ^^^ `xs` is lent for writing here, before the call is made
+   |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `rows` is lent for writing while the same call has `rows[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:87:20
+   |
+87 |     rows[0].Push(grow(&rows))
+   |     ~~~~~~~ the method is called on `rows[0]` here, as it is at this point
+   |                       ^^^^^ `rows` is lent for writing here, before the call is made
+   |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `late` is lent for writing while the same call has `late[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:89:26
+   |
+89 |     defer late[0].Push(grow(&late))
+   |           ~~~~~~~ the method is called on `late[0]` here, as it is at this point
+   |                             ^^^^^ `late` is lent for writing here, before the call is made
+   |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `t` is lent for writing while the same call has `t.rows[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:93:17
+   |
+93 |     t.rows[0].Push(t.Next())
+   |     ~~~~~~~~~ the method is called on `t.rows[0]` here, as it is at this point
+   |                    ^ `t` is lent for writing here, before the call is made
+   |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `t.at` is lent for writing while the same call has it as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:94:18
+   |
+94 |     t.at.Push(other(&t.at))
+   |     ~~~~ the method is called on `t.at` here, as it is at this point
+   |                     ^^^^^ `t.at` is lent for writing here, before the call is made
+   |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `p` is lent for writing while the same call has it as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:96:15
+   |
+96 |     p.Push(other(&p))
+   |     ~ the method is called on `p` here, as it is at this point
+   |                  ^^ `p` is lent for writing here, before the call is made
+   |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `grid` is lent for writing while the same call has `grid[0][0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:100:23
+    |
+100 |     grid[0][0].Push(grow(&grid[0]))
+    |     ~~~~~~~~~~ the method is called on `grid[0][0]` here, as it is at this point
+    |                          ^^^^^^^^ `grid` is lent for writing here, before the call is made
+    |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slices and the pointers it lives in, and this one lies behind more than one of them, so nothing that is reached through the first of them may change while the arguments of the call are computed
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `st` is lent for writing while the same call has it as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:104:12
+    |
+104 |     st.Set(0, st.Push(3))
+    |     ~~ the method is called on `st` here, as it is at this point
+    |               ^^ `st` is lent for writing here, before the call is made
+    |
+note: a slice receiver declared `inout` without `var` is a window of the caller's slice, which is cut where the call is written: the method changes the elements that the slice has there, so an argument may read the slice, and may not change or move it
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `stacks` is lent for writing while the same call has `stacks[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:106:19
+    |
+106 |     stacks[0].Set(0, stacks[0].Push(3))
+    |     ~~~~~~~~~ the method is called on `stacks[0]` here, as it is at this point
+    |                      ^^^^^^^^^ `stacks` is lent for writing here, before the call is made
+    |
+note: a slice receiver declared `inout` without `var` is a window of the caller's slice, which is cut where the call is written: the method changes the elements that the slice has there, so an argument may read the slice, and may not change or move it
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `s` is lent for writing while the same call has `s.open[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:110:17
+    |
+110 |     s.open[0].Push(s.More())
+    |     ~~~~~~~~~ the method is called on `s.open[0]` here, as it is at this point
+    |                    ^ `s` is lent for writing here, before the call is made
+    |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `s` is lent for writing while the same call has `s.closed[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:111:19
+    |
+111 |     s.closed[0].Push(s.More())
+    |     ~~~~~~~~~~~ the method is called on `s.closed[0]` here, as it is at this point
+    |                      ^ `s` is lent for writing here, before the call is made
+    |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `rows` may be changed through `next` while the same call has `rows[0]` as its receiver
+  at fail/receiver_part_changed_while_arguments_run.cb:118:15
+    |
+115 |         rows = append(rows, Row{[]int{}, 0})
+    |         ~~~~ the function literal writes `rows` here
+   ...
+118 |     rows[0].Push(next())
+    |     ~~~~~~~ the method is called on `rows[0]` here, as it is at this point
+    |                  ^^^^^^ `next` is used here, before the call is made
+    |
+note: a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+cb: found 12 errors; run `cb explain E0810` to read more about the first

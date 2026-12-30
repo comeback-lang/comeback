@@ -151,8 +151,12 @@ func (l *lowerer) call(node int32) []mir.Operand {
 			// are computed: computing them may have changed what its indices are
 			// compared with.
 			recv.late, recv.path = true, receiver
-			if looks(recv.pass) && l.rest(n.B) {
-				held, holding = l.heldReceiver(recv)
+			if l.rest(n.B) {
+				// A slice receiver declared `inout` without `var` is lent a window, as such
+				// a parameter is. What a type parameter stands for is lent as the constraint
+				// lists the method.
+				window := recv.pass == mir.PassInout && l.info.Types.Under(recv.typ) == types.KindSlice && !l.obj(callee.Recv).Whole && !l.throughParam(node)
+				held, holding = l.heldReceiver(recv, window)
 			}
 		} else {
 			p, _ := l.commit(receiver)
@@ -657,15 +661,15 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 	return local, true
 }
 
-// heldReceiver holds what the receiver of a method call lends for reading while the
-// arguments of the call are computed (ruling of 2026-12-13), as reserve does for an
+// heldReceiver holds what the receiver of a method call lends while the arguments of
+// the call are computed (rulings of 2026-12-13 and 2026-12-29), as reserve does for an
 // argument: in `st.Show(push(&st))` the method is to see `st` as it is where the call
-// is written. A receiver that is lent for writing is lent the variable itself, like an
-// argument that is lent whole, and is not held: a part that is lent for writing is
-// found when every argument is computed, as `s.items[0].Set(s.Grow())` has been since
-// milestone 4, and holding it like an argument part is a proposal under Design gaps.
-func (l *lowerer) heldReceiver(recv pending) (int32, bool) {
-	local, ok := l.reserve(recv, false)
+// is written, and in `rows[0].Push(grow(&rows))` it is to change the element that the
+// call names there. A variable that is lent whole for writing is not held, as among the
+// arguments: `st.Push(push(&st))` pushes onto what `push` left. window is set for a
+// slice receiver declared `inout` without `var`, which is lent a window.
+func (l *lowerer) heldReceiver(recv pending, window bool) (int32, bool) {
+	local, ok := l.reserve(recv, window)
 	if ok {
 		l.f.Locals[local].Receiver = true
 	}
@@ -978,20 +982,19 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 	if sel.Asked.Mode == types.ModeSink && !T.IsCopy(xt) {
 		return l.callConsuming(node, sel, receiver, xt)
 	}
-	// What the method is called on is held while the arguments are computed, where it
-	// is lent for reading.
+	// What the method is called on is held while the arguments are computed.
 	lends := pending{pass: mir.PassLend, typ: xt, late: true, path: receiver, span: l.span(from)}
+	if changes {
+		lends.pass = mir.PassInout
+	}
 	if !T.IsUnion(xt) {
 		kept, keeping := int32(0), false
-		if !changes && l.rest(n.B) {
-			kept, keeping = l.heldReceiver(lends)
+		if l.rest(n.B) {
+			kept, keeping = l.heldReceiver(lends, false)
 		}
 		rest := l.arguments(node, callee)
 		if keeping {
 			l.stand(mir.LocalPlace(kept), l.f.Locals[kept].Type, false, span)
-		}
-		if changes {
-			lends.pass = mir.PassInout
 		}
 		list := []pending{lends}
 		list = append(list, rest...)
@@ -1009,8 +1012,9 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 		if pass == mir.PassCopy {
 			place, _ := l.commit(receiver)
 			list[0] = pending{pass: pass, typ: ut, value: mir.Copy(l.hold(mir.Copy(place, ut), span), ut)}
-		} else if looks(pass) && l.rest(n.B) {
-			kept, keeping = l.heldReceiver(lends)
+		} else if l.rest(n.B) {
+			lends.pass = pass
+			kept, keeping = l.heldReceiver(lends, false)
 		}
 		list = append(list, l.arguments(node, callee)...)
 		if keeping {
@@ -1030,8 +1034,8 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 		first = mir.Arg{Value: mir.Copy(mir.LocalPlace(held), ut), Pass: mir.PassCopy}
 	} else {
 		kept, keeping := int32(0), false
-		if !changes && l.rest(n.B) {
-			kept, keeping = l.heldReceiver(lends)
+		if l.rest(n.B) {
+			kept, keeping = l.heldReceiver(lends, false)
 		}
 		rest = l.arguments(node, callee)
 		if keeping {

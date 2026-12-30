@@ -1,2 +1,2 @@
-panic: runtime error: index out of range [1] with length 0
-  at panic_receiver_after_call.cb:25:10, in main.main
+panic: runtime error: index out of range [2] with length 2
+  at panic_receiver_after_call.cb:24:10, in main.main

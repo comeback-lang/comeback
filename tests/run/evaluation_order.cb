@@ -31,6 +31,11 @@ func (i inout Item) Set(v int) {
 	i.v = v
 }
 
+func (i inout Item) Add(v int) int {
+	i.v += v
+	return i.v
+}
+
 type Shelf struct {
 	items []Item
 }
@@ -70,13 +75,15 @@ func main() {
 	b.items[0] <<= b.Take(0) - 23
 	println(b.items[0])
 
-	// The receiver of an inout method is reached after the arguments are computed.
+	// The receiver of an inout method stays where it is while the arguments are
+	// computed: they may read what it is reached through, and change another part.
 	s := Shelf{items: []Item{{1}}}
-	s.items[0].Set(s.Grow())
+	s.Grow()
+	s.items[0].Set(len(s.items))
 	println(len(s.items), s.items[0].v)
-	last := len(s.items) + 1
-	s.items[last].Set(s.Grow() * 10)
-	println(len(s.items), s.items[last].v)
+	last := len(s.items) - 1
+	s.items[last].Set(s.items[0].Add(2) * 10)
+	println(s.items[0].v, s.items[last].v)
 
 	// The bounds of a window are computed before the length they are held to.
 	b = Box{items: []int{1, 2, 3}}

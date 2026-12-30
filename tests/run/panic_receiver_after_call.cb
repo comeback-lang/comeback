@@ -12,16 +12,15 @@ type Shelf struct {
 	items []Item
 }
 
-func (s inout Shelf) Empty() int {
-	s.items = []Item{}
-	return 1
+func (s Shelf) Count() int {
+	println("counted", len(s.items))
+	return len(s.items)
 }
 
 func main() {
 	s := Shelf{items: []Item{{1}, {2}}}
-	i := 1
-	// The element is there when the call starts and gone when its argument has
-	// been computed.
-	s.items[i].Set(s.Empty())
+	i := 2
+	// The index is checked when the argument has been computed.
+	s.items[i].Set(s.Count())
 	println(len(s.items))
 }
