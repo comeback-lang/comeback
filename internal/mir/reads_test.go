@@ -153,6 +153,57 @@ func TestReadingMarkWidens(t *testing.T) {
 	}
 }
 
+// TestMethodOfACopiedTypeStands holds the rule on a method that is listed with `from receiver`: a type
+// that is copied has it without the clause where it returns a function value, and no other type has. The
+// rule of the checker is asked beside that of the third pass, and says the same.
+func TestMethodOfACopiedTypeStands(t *testing.T) {
+	table := types.New()
+	ints := table.Slice(types.Int)
+	act := table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, table.Tuple([]types.Type{types.Int}))
+	gives := func(results ...types.Type) types.Type {
+		return table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{false}, false, table.Tuple(results))
+	}
+	whole := table.Func([]types.Type{ints}, []types.Mode{types.ModeInout}, []bool{true}, false, table.Tuple([]types.Type{act}))
+	from := func(x types.Type, how types.Lending, sources ...types.Source) types.Type {
+		return table.Borrowing(x, types.Clause{Sources: sources, Lends: []types.Lending{how, how}})
+	}
+	receiver := types.Source{At: -1}
+	kind := func(name string, fields []types.Field) types.Type {
+		n := table.NewNamed(name, 0)
+		table.SetUnderlying(n, table.Struct(fields))
+		return n
+	}
+	copied, moved := kind("Copied", []types.Field{{Name: "n", Type: types.Int}}), kind("Moved", []types.Field{{Name: "xs", Type: ints}})
+	for _, c := range []struct {
+		name        string
+		on          types.Type
+		have, asked types.Type
+		want        bool
+	}{
+		{"a copied type", copied, gives(act), from(gives(act), 0, receiver), true},
+		{"with a parameter that is listed as `inout var`", copied, gives(act), from(whole, 0, receiver), true},
+		{"with one that is listed as `inout`", copied, whole, from(gives(act), 0, receiver), false},
+		{"a type that is moved", moved, gives(act), from(gives(act), 0, receiver), false},
+		{"a type that is moved, with the clause", moved, from(gives(act), 0, receiver), from(gives(act), 0, receiver), true},
+		{"a clause that names a parameter", copied, gives(act), from(gives(act), 0, types.Source{At: 0}), false},
+		{"one that names a parameter beside the receiver", copied, gives(act), from(gives(act), 0, receiver, types.Source{At: 0}), false},
+		{"one that names the variable of a view", copied, gives(act), from(gives(act), 0, types.Source{At: -1, Self: true}), false},
+		{"a clause of the method that names a parameter", copied, from(gives(act), 0, types.Source{At: 0}), from(gives(act), 0, receiver), false},
+		{"another result", copied, gives(types.Int), from(gives(act), 0, receiver), false},
+		{"a result that is a place", copied, gives(types.Int), from(gives(types.Int), 0, receiver), false},
+		{"the place of a function value", copied, gives(act), from(gives(act), types.LendsWhole, receiver), false},
+		{"two results", copied, gives(act, act), from(gives(act, act), 0, receiver), false},
+	} {
+		sel := types.Selection{Kind: types.MethodSel, Recv: c.on, Method: types.Method{Name: "Do", Sig: c.have}}
+		if got := StandsOn(table, sel, c.asked); got != c.want {
+			t.Errorf("%s: the third pass says %v, want %v", c.name, got, c.want)
+		}
+		if got := c.have == c.asked || table.WidensWhole(c.have, c.asked) || table.StandsUnborrowed(c.on, c.have, c.asked); got != c.want {
+			t.Errorf("%s: the checker says %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // TestMethodStandsForListedOne holds the third pass's own rule on which method is the
 // one an interface lists: the same signature, or one that takes by `inout` a parameter
 // that is listed as `inout var`, and never the other way round. A type that has the

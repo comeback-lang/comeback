@@ -321,6 +321,27 @@ func (t Table) SameLending(x Type, y Type) bool {
 	return a == b || a != 0 && b != 0 && t.clauses[a-1].key() == t.clauses[b-1].key()
 }
 
+// StandsUnborrowed reports whether a method that the type recv declares with the signature have
+// stands for one that an interface lists with asked, where asked says that the result borrows
+// from the receiver and have says nothing of it.
+//
+// That is so for a type that is copied, and for a function value, which is what an iterator is.
+// Such a method cannot name its receiver in a clause, since the copy it is called on ends with
+// the call, and what it returns refers to nothing there. Who calls through the interface keeps
+// the value unchanged for longer than it has to, and frees the function value in both cases. A
+// type that is moved writes the clause.
+func (t Table) StandsUnborrowed(recv Type, have Type, asked Type) bool {
+	if recv == Invalid || !t.IsCopy(recv) || t.Borrows(have) || !t.OfReceiver(asked) || t.SelfNamed(asked) || t.Lends(asked, 0) != 0 {
+		return false
+	}
+	results := t.Results(asked)
+	if t.Count(results) != 1 || t.Under(t.At(results, 0)) != KindFunc {
+		return false
+	}
+	plain := t.Owning(asked)
+	return have == plain || t.WidensWhole(have, plain)
+}
+
 // SameSources reports whether two function types name the same parameters in their clauses, in
 // the same way.
 func (t Table) SameSources(x Type, y Type) bool {

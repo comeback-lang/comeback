@@ -1,0 +1,49 @@
+// A copied type may implement a method that is listed with `from receiver` by one without
+// the clause. What an interface lists is no such type: behind it may be one that is moved.
+package main
+
+import "iter"
+
+type Lender interface {
+	All() iter.Seq[int] from receiver
+}
+
+type Lister interface {
+	All() iter.Seq[int]
+}
+
+type Range struct{ lo, hi int }
+
+func (r Range) All() iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := r.lo; i < r.hi; i++ {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// It is moved, and says nothing of what it lends.
+type Bag struct{ xs []int }
+
+func (b Bag) All() iter.Seq[int] { return func(yield func(int) bool) {} }
+
+func sum(l Lender) int {
+	n := 0
+	for x := range l.All() {
+		n += x
+	}
+	return n
+}
+
+func total[L Lender](l L) int { return sum(l) }
+
+func listed(l Lister) int { return sum(l) }
+
+func generic[L Lister](l L) int { return total[L](l) }
+
+func main() {
+	println(sum(Range{lo: 1, hi: 4}), listed(Range{lo: 1, hi: 4}), generic(Range{lo: 1, hi: 4}))
+	println(sum(Bag{xs: []int{1}}))
+}

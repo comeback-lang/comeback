@@ -147,7 +147,7 @@ func (e *emitter) itabAt(c types.Type, iface types.Type, address bool) string {
 	for i := 0; i < n; i++ {
 		// The thunk is made for the signature of the method, and is called by one who goes
 		// by the listed one. An assertion makes the table where no other pass sees the pair.
-		if sel := T.MethodOf(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg); sel.Kind == types.MethodSel && !mir.Stands(T, sel.Method.Sig, T.IMethod(u, i).Sig) {
+		if sel := T.MethodOf(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg); sel.Kind == types.MethodSel && !mir.StandsOn(T, sel, T.IMethod(u, i).Sig) {
 			broken("a method table for " + T.String(c) + " as " + T.String(iface) + ", whose method " + T.IMethod(u, i).Name + " has another signature than the one that is listed")
 		}
 		entries = append(entries, "ptr "+e.thunk(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg, T.IMethod(u, i).Mode == types.ModeSink))

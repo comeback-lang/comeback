@@ -1,0 +1,69 @@
+error[E0606]: `Lister` does not implement `Lender`: it has the method `All` without the `from` clause that the interface lists
+  at fail/from_listed_by_an_interface.cb:42:40
+   |
+ 8 |     All() iter.Seq[int] from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `All() iter.Seq[int] from receiver`
+  ...
+12 |     All() iter.Seq[int]
+   |     ~~~~~~~~~~~~~~~~~~~ `Lister` lists `All() iter.Seq[int]`
+  ...
+32 | func sum(l Lender) int {
+   |          ~ parameter `l` of `sum` is declared here
+  ...
+42 | func listed(l Lister) int { return sum(l) }
+   |                                        ^ this is of type `Lister`, and parameter `l` of `sum` is a `Lender`
+   |
+note: by the interface, what `All` returns borrows from the value that it is called on: the function value refers to what is there. A method without the clause returns a function value that borrows from nothing
+note: a type that is copied implements `All` without the clause, since what the method returns can refer to nothing in a copy. The type behind `Lister` may be one that is moved
+help: to give callers a function value that owns what it needs instead, list the method as `All() iter.Seq[int]` in `Lender`
+help: to accept both kinds of types, list the clause here too
+   |
+12 |     All() iter.Seq[int] from receiver
+   |                         +++++++++++++
+
+error[E1403]: `L` does not satisfy `Lender`: it has the method `All` without the `from` clause that the interface lists
+  at fail/from_listed_by_an_interface.cb:44:48
+   |
+ 8 |     All() iter.Seq[int] from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `All() iter.Seq[int] from receiver`
+  ...
+12 |     All() iter.Seq[int]
+   |     ~~~~~~~~~~~~~~~~~~~ `Lister` lists `All() iter.Seq[int]`
+  ...
+40 | func total[L Lender](l L) int { return sum(l) }
+   |            ~ `L` is declared here, with the constraint `Lender`
+  ...
+44 | func generic[L Lister](l L) int { return total[L](l) }
+   |                                                ^ the type argument for `L`
+   |
+note: by the interface, what `All` returns borrows from the value that it is called on: the function value refers to what is there. A method without the clause returns a function value that borrows from nothing
+note: a type that is copied implements `All` without the clause, since what the method returns can refer to nothing in a copy. The type behind `Lister` may be one that is moved
+help: to give callers a function value that owns what it needs instead, list the method as `All() iter.Seq[int]` in `Lender`
+help: to accept both kinds of types, list the clause here too
+   |
+12 |     All() iter.Seq[int] from receiver
+   |                         +++++++++++++
+
+error[E0606]: `Bag` does not implement `Lender`: it has the method `All` without the `from` clause that the interface lists
+  at fail/from_listed_by_an_interface.cb:48:14
+   |
+ 8 |     All() iter.Seq[int] from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `All() iter.Seq[int] from receiver`
+  ...
+30 | func (b Bag) All() iter.Seq[int] { return func(yield func(int) bool) {} }
+   |              ~~~~~~~~~~~~~~~~~~~ `Bag` has `All() iter.Seq[int]`
+31 |
+32 | func sum(l Lender) int {
+   |          ~ parameter `l` of `sum` is declared here
+  ...
+48 |     println(sum(Bag{xs: []int{1}}))
+   |                 ^^^^^^^^^^^^^^^^^ this is of type `Bag`, and parameter `l` of `sum` is a `Lender`
+   |
+note: by the interface, what `All` returns borrows from the value that it is called on: the function value refers to what is there. A method without the clause returns a function value that borrows from nothing
+help: to give callers a function value that owns what it needs instead, list the method as `All() iter.Seq[int]` in `Lender`
+help: to return what the interface lists, say so in the signature
+   |
+30 | func (b Bag) All() iter.Seq[int] from b { return func(yield func(int) bool) {} }
+   |                                  ++++++
+
+cb: found 3 errors; run `cb explain E0606` to read more about the first

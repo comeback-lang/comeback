@@ -217,9 +217,10 @@ func (t *Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	case sel.Method.Sig == Invalid:
 		// The signature of the method has a mistake that was reported.
-	case sel.Method.Sig != asked.Sig && !t.WidensWhole(sel.Method.Sig, asked.Sig):
+	case sel.Method.Sig != asked.Sig && !t.WidensWhole(sel.Method.Sig, asked.Sig) && !t.StandsUnborrowed(sel.Recv, sel.Method.Sig, asked.Sig):
 		// A method that takes a parameter by `inout` stands for one that is listed
-		// with `inout var` there: see WidensWhole.
+		// with `inout var` there: see WidensWhole. One of a copied type may return a
+		// function value that borrows nothing: see StandsUnborrowed.
 		return Flaw{Kind: MethodDiffers, Asked: asked, Found: sel, Have: sel.Method.Sig}
 	}
 	return Flaw{}

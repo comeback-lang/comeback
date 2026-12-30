@@ -1079,6 +1079,13 @@ func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Fl
 				l.fixes = append(l.fixes, c.clauseAdded(decl, inList(names), "to return what the interface lists, say so in the signature"))
 			}
 		}
+		if function && !declared && T.OfReceiver(asked) && !T.SelfNamed(asked) {
+			// A type that is copied has the method without a clause: see StandsUnborrowed.
+			l.notes = append(l.notes, "a type that is copied implements "+name+" without the clause, since what the method returns can refer to nothing in a copy. The type behind `"+c.typeName(v)+"` may be one that is moved")
+			if decl != 0 && c.ownFunc(fi) {
+				l.fixes = append(l.fixes, c.clauseAdded(decl, receiverName, "to accept both kinds of types, list the clause here too"))
+			}
+		}
 		l.help = append(l.help, "to give callers "+pick(function, "a function value that owns what it needs", "a value of their own")+" instead, list the method as `"+c.asked(want)+in)
 	case lends && !wanted:
 		l.reason = "has the method " + name + " with a `from` clause, and the interface lists " + name + " without one"

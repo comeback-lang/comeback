@@ -108,6 +108,14 @@ var fromRules = []bodyRule{
 		fails: []string{"from_method_does_not_implement", "from_method_does_not_satisfy", "clause_of_a_listed_function_type"},
 	},
 	{
+		section: fromListed, rule: "A type that is copied has nothing to lend from its receiver. It implements a method that is listed with `from receiver`, and whose result is a function value, by one that returns a function value of its own. An interface or a constraint that lists the method without the clause does not, since the type behind it may be moved, nor does a type that is moved",
+		accepts: []use{
+			{"from_listed_by_copied_types", "func (d Named) All() iter.Seq[string] {"}, {"from_listed_by_copied_types", "join(Pair[string]{a: \"1\", b: \"2\"})"},
+			{"from_listed_by_copied_types", "through(shared(Named"}, {"from_listed_by_copied_types", "either(d)"}, {"from_listed_by_copied_types", "if l := a.(Lister) {"},
+		},
+		fails: []string{"from_listed_by_an_interface"},
+	},
+	{
 		section: fromListed, rule: "What the method lends is a place of what the interface value holds, or a function value that borrows from it, and the interface value stays lent for as long as that is used. A small value stands in the interface value itself, and is lent there. What an assertion shows is a value of its own, which the next one in the same place replaces",
 		accepts: []use{
 			{"from_listed_places", "e := &s.At(1)"}, {"from_listed_places", "p := &c.Get()"}, {"from_listed_function_values", "for x := range"},

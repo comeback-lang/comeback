@@ -1166,7 +1166,7 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 		for m := 0; m < count && fits; m++ {
 			asked := T.IMethod(u, m)
 			sel := T.LookupFrom(x, asked.Name, asked.Pkg)
-			if sel.Kind != types.MethodSel || !Stands(T, sel.Method.Sig, asked.Sig) || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
+			if sel.Kind != types.MethodSel || !StandsOn(T, sel, asked.Sig) || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
 				fits = false
 			}
 			if sel.Kind == types.MethodSel && (sel.Method.Unsafe || sel.Method.Own > 0) {
@@ -1226,6 +1226,34 @@ func Stands(T types.Table, have types.Type, asked types.Type) bool {
 	return true
 }
 
+// StandsOn reports whether the method that was found on a type is the one that an interface
+// type lists with the signature asked: one whose signature stands for it, or one of a type
+// that is copied which returns a function value of its own, where asked has one that borrows
+// from the receiver. The caller frees the function value in both cases, and holds the
+// receiver for no reason. A type that is moved is held to its clause: whoever reads the
+// method then knows what its result needs.
+func StandsOn(T types.Table, sel types.Selection, asked types.Type) bool {
+	if sel.Kind != types.MethodSel {
+		return false
+	}
+	have := sel.Method.Sig
+	if Stands(T, have, asked) {
+		return true
+	}
+	if !T.IsCopy(sel.Recv) || T.Borrows(have) {
+		return false
+	}
+	from := T.Sources(asked)
+	if len(from) != 1 || from[0].At != -1 || from[0].Self || len(from[0].Path) > 0 {
+		return false
+	}
+	gives := T.Results(have)
+	if T.Count(gives) != 1 || T.Kind(T.Underlying(T.At(gives, 0))) != types.KindFunc || T.Lends(asked, 0) != 0 {
+		return false // a place, or a view, which its caller reads where it lies
+	}
+	return Stands(T, have, T.Owning(asked))
+}
+
 // takenAs reports whether every method that an interface type asks for, and that the
 // type x has as a method of its own, is one whose signature stands for the listed one.
 // A method that takes a parameter by `inout var` where the interface lists `inout`
@@ -1235,7 +1263,7 @@ func takenAs(T types.Table, x types.Type, iface types.Type) bool {
 	u := T.Underlying(iface)
 	for m := 0; m < T.NumIMethods(u); m++ {
 		asked := T.IMethod(u, m)
-		if sel := T.MethodOf(x, asked.Name, asked.Pkg); sel.Kind == types.MethodSel && !Stands(T, sel.Method.Sig, asked.Sig) {
+		if sel := T.MethodOf(x, asked.Name, asked.Pkg); sel.Kind == types.MethodSel && !StandsOn(T, sel, asked.Sig) {
 			return false
 		}
 	}

@@ -1,0 +1,152 @@
+// An interface lists a method whose result borrows from the value it is called on. A type that
+// is copied has nothing to lend, and implements it by a method that returns a function value
+// of its own.
+package main
+
+import "iter"
+
+type Lister interface {
+	All() iter.Seq[string] from receiver
+}
+
+// A copied type with a count in it, which the function value takes a share of.
+type Named struct {
+	name string
+	n    int
+}
+
+func (d Named) All() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for i := range d.n {
+			if !yield(d.name + string(rune('a'+i))) {
+				return
+			}
+		}
+	}
+}
+
+// One that is moved lends its elements, and says so.
+type List struct{ xs []string }
+
+func (l List) All() iter.Seq[string] from l {
+	return func(yield func(string) bool) {
+		for _, x := range l.xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+// The method of a copied type is promoted into one that is moved.
+type Box struct {
+	Named
+	extra []int
+}
+
+// An instance whose type argument is copied.
+type Pair[T copyable] struct{ a, b T }
+
+func (p Pair[T]) All() iter.Seq[T] {
+	return func(yield func(T) bool) {
+		if yield(p.a) {
+			yield(p.b)
+		}
+	}
+}
+
+func through(l Lister) string {
+	s := ""
+	for x := range l.All() {
+		if x == "stop" {
+			break
+		}
+		s += x + ","
+	}
+	return s
+}
+
+func join[L Lister](l L) string {
+	s := ""
+	for x := range l.All() {
+		s += x + ";"
+	}
+	return s
+}
+
+func held(l Lister) int {
+	all := l.All()
+	n := 0
+	for x := range all {
+		n += len(x)
+	}
+	for x := range all {
+		n += 100 * len(x)
+	}
+	return n
+}
+
+// Each member has the method in its own way.
+type Either interface {
+	Named | List
+	All() iter.Seq[string] from receiver
+}
+
+func either(e Either) string {
+	s := ""
+	for x := range e.All() {
+		s += x + "/"
+	}
+	return s
+}
+
+func asked(a sink any) string {
+	if l := a.(Lister) {
+		return through(l)
+	}
+	return "none"
+}
+
+func kinds(a sink any) string {
+	switch l := a.(type) {
+	case Lister:
+		return "lister " + through(l)
+	default:
+		return "other"
+	}
+}
+
+type Maker interface {
+	Make(n int) (func(int) int) from receiver
+}
+
+type Adder struct {
+	name string
+	by   int
+}
+
+func (a Adder) Make(n int) (func(int) int) {
+	return func(x int) int { return x + a.by + n*len(a.name) }
+}
+
+func use(m Maker) int {
+	f := m.Make(10)
+	return f(1) + m.Make(100)(2)
+}
+
+func main() {
+	d := Named{name: "x" + string(rune('0'+1)), n: 3}
+	println(through(d), through(List{xs: []string{"p", "stop", "q"}}))
+	println(through(Box{Named: d, extra: []int{1}}), through(Pair[string]{a: "l" + d.name, b: "r"}))
+	println(held(d), held(List{xs: []string{"four", "x"}}))
+	println(join(d), join(List{xs: []string{"g"}}), join(Pair[string]{a: "1", b: "2"}))
+	println(either(d), either(List{xs: []string{"e", "f"}}))
+	println(asked(d), asked(3), asked(Box{Named: d}))
+	println(kinds(d), kinds("s"), kinds(List{xs: []string{"k"}}))
+	ls := []Lister{d, List{xs: []string{"z"}}, Named{name: "w", n: 1}}
+	for _, l := range &ls {
+		println(through(l), join(l))
+	}
+	println(through(shared(Named{name: "sh" + d.name, n: 2})))
+	println(use(Adder{name: "ab" + d.name, by: 3}))
+}
