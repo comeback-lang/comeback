@@ -42,7 +42,7 @@ entry:
 func routineGroup(on target.Target) Group {
 	g := Group{
 		Name:     "routine",
-		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.keepsto", "cb.go.waitslong", "cb.go.hasc", "cb.go.useserrno", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.inorder", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after", "cb.go.ready"},
+		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.keepsto", "cb.go.waitslong", "cb.go.hasc", "cb.go.useserrno", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.soon", "cb.go.inorder", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after", "cb.go.ready"},
 		Declares: []string{"ptr @llvm.frameaddress.p0(i32)", ErrnoFunction(on)},
 
 		Unwatched: true,
@@ -267,6 +267,14 @@ entry:
   ret void
 }
 
+; Has the processor bring what lies at an address, which this thread is about to change soon. Nothing happens
+; where the address leads nowhere.
+define internal void @cb.go.soon(ptr %p) alwaysinline {
+entry:
+  call void asm sideeffect "` + switchingOn(on).soon + `", "r"(ptr %p)
+  ret void
+}
+
 ; For a thread that looks again and again at what another one is about to change.
 define internal void @cb.go.pause() alwaysinline {
 entry:
@@ -391,7 +399,7 @@ func goGroup(on target.Target) Group {
 	}
 	g := Group{
 		Name:     "go",
-		Routines: []string{"cb.go.first", "cb.go.switch", "cb.go.land", "cb.go.lift", "cb.go.thread", "cb.go.over"},
+		Routines: []string{"cb.go.anew", "cb.go.first", "cb.go.switch", "cb.go.land", "cb.go.lift", "cb.go.thread", "cb.go.over"},
 		Needs:    []string{"routine", "stack"},
 		Declares: []string{"i32 @pthread_create(ptr, ptr, ptr, ptr)", handle + " @pthread_self()", "i32 @pthread_detach(" + handle + ")"},
 
@@ -505,6 +513,7 @@ type switching struct {
 	back   int      // where in these the address is that the switch returns to
 	call   int      // and where the register is that begin calls
 	pause  string   // the instruction for a thread that waits for another one for a moment
+	soon   string   // the one that asks for memory which is changed soon. An older processor does nothing at it
 	futex  string   // the call of the Linux kernel that has a thread sleep or wakes one
 }
 
@@ -525,7 +534,7 @@ var onX86 = switching{
 	},
 	// The stack pointer is a multiple of sixteen before a call.
 	begin: []string{".cfi_undefined rip", "call *%rbx", "ud2"},
-	frame: 72, back: 48, call: 32, pause: "pause",
+	frame: 72, back: 48, call: 32, pause: "pause", soon: "prefetchw ($0)",
 	futex: `asm sideeffect "syscall", "={rax},{rax},{rdi},{rsi},{rdx},{r10},~{rcx},~{r11},~{memory},~{dirflag},~{fpsr},~{flags}"(i64 202, `,
 }
 
@@ -540,16 +549,23 @@ var onArm64 = switching{
 		"add sp, sp, #160", ".cfi_adjust_cfa_offset -160", "ret",
 	},
 	begin: []string{".cfi_undefined x30", "blr x19", "brk #1"},
-	frame: 160, back: 88, call: 0, pause: "isb",
+	frame: 160, back: 88, call: 0, pause: "isb", soon: "prfm pstl1keep, [$0]",
 	futex: `asm sideeffect "svc #0", "={x0},{x8},{x0},{x1},{x2},{x3},~{memory},~{cc}"(i64 98, `,
 }
 
 // goText is what is alike on every system.
-const goText = `; Gives a new goroutine its first frame, given its record, and returns its stack pointer: a
+const goText = `; What is done for a sanitizer before a goroutine begins on a stack, given its record, by the one that
+; starts it.
+define internal void @cb.go.anew(ptr %record) {
+entry:
+$clean  ret void
+}
+
+; Gives a new goroutine its first frame, given its record, and returns its stack pointer: a
 ; switch to it comes to the function that begins it. Every other register it finds is 0.
 define internal ptr @cb.go.first(ptr %record) {
 entry:
-$clean  %sp = getelementptr inbounds i8, ptr %record, i64 -$frame
+  %sp = getelementptr inbounds i8, ptr %record, i64 -$frame
   store [$frame x i8] zeroinitializer, ptr %sp, align 8
   %back = getelementptr inbounds i8, ptr %sp, i64 $back
   store ptr @cb.go.begin, ptr %back
