@@ -6,7 +6,7 @@ error[E1110]: `//go:build` is a directive of Go, and says nothing to cb
 2 | //cb:build unix || wasm
   | ~~~~~~~~~~~~~~~~~~~~~~~ the line that cb reads
   |
-note: the line that says for which targets a file is built begins with `//cb:build` in comeback, and has the same conditions
+note: the line that says for which targets a file is built begins with `//cb:build` in comeback, and calls systems and processors by the names that Go has for them
 help: remove the line of Go
   |
 1 | //go:build !windows

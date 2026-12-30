@@ -1,0 +1,42 @@
+error[E0101]: a `from` clause stands behind the type of its result, and not in front of it
+  at fail/clause_in_front_of_its_type.cb:7:27
+  |
+7 | func halves(a, b []byte) (from a []byte, []byte from b) {
+  |                           ^^^^^^ the type of the result stands first
+  |
+help: write the type first
+  |
+7 | func halves(a, b []byte) ([]byte from a, []byte from b) {
+  |                           ~~~~~~~~~~~~~
+
+error[E0101]: a `from` clause stands behind the type of its result, and not in front of it
+  at fail/clause_in_front_of_its_type.cb:11:31
+   |
+11 | func first(a, b []byte) (int, from (a, b) []byte) {
+   |                               ^^^^^^^^^^^ the type of the result stands first
+   |
+help: write the type first
+   |
+11 | func first(a, b []byte) (int, []byte from (a, b)) {
+   |                               ~~~~~~~~~~~~~~~~~~
+
+error[E0101]: a `from` clause stands behind the type of its result, and not in front of it
+  at fail/clause_in_front_of_its_type.cb:15:34
+   |
+15 | func block(a [2][4]byte, n int) (from a [2][4]byte, int) {
+   |                                  ^^^^^^ the type of the result stands first
+   |
+help: write the type first
+   |
+15 | func block(a [2][4]byte, n int) ([2][4]byte from a, int) {
+   |                                  ~~~~~~~~~~~~~~~~~
+
+error[E0101]: a `from` clause stands behind the type of its result, and not in front of it
+  at fail/clause_in_front_of_its_type.cb:19:35
+   |
+19 | func shared(a, b []byte) (from a, from b []byte) {
+   |                                   ^^^^^^ the type of the result stands first
+   |
+help: write the type of each result, with its clause behind it, as in `([]byte from a, []byte from b)`
+
+cb: found 4 errors; run `cb explain E0101` to read more about the first

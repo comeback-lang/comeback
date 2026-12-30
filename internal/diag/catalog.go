@@ -4407,7 +4407,8 @@ borrows from the parameter that the clause names:
 A method value holds its receiver as a literal holds what it captures. The method of a
 view is passed to a call, or held in a variable that is only called or passed on, and
 then uses the view where it is. It is not kept, and not returned either: return a
-literal that calls the method.
+literal that calls the method. No method value is made of a method that takes the view
+over, one with a sink receiver: a literal calls that as well.
 
     size := row.Size
     println(size(), measure(row.Size))
@@ -4701,6 +4702,13 @@ where they are, and are not held. A slice parameter declared inout without var t
 window, however the argument is written: fill(&st, push(&st)) is rejected like the call
 above. A function value is lent to be called and to nothing else, so run(f, f()) is
 accepted.
+
+What a method is called on follows these rules like an argument that stands in front of
+the others. st.fill(st.push(9)) and grid[0].grow(pushRow(&grid)) are rejected for a
+method that changes its receiver; compute the argument first:
+
+    n := pushRow(&grid)
+    grid[0].grow(n)
 
 A function literal that is only called borrows what it uses where the literal is
 written. For a borrow that means the place the borrow refers to then:
@@ -7123,11 +7131,16 @@ would be built for every target without a word:
 
     package net
 
-It has the same conditions in comeback, and another name:
+It has another name in comeback, and calls the systems and the processors by the names that
+Go has for them:
 
     //cb:build linux
 
     package net
+
+It asks about the target alone. comeback has no tags of a user's own, no cgo and no go1.21
+in it, and a file that no build is to have, which Go marks with ignore, gets a name that
+begins with an underscore.
 `},
 	{MisplacedDirective, "a directive that does not stand where it applies", `
 A //cb:build line is about the whole file, so it stands above the package clause, with

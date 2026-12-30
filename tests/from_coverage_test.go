@@ -88,7 +88,7 @@ var fromRules = []bodyRule{
 			{"from_reader_over_source_lent_for_writing", "h := twice(named(&f))"},
 		},
 		fails: []string{
-			"from_names_copied_value", "from_names_string", "from_names_given_value", "function_value_borrows_from_receiver_with_type_parameter", "from_names_lent_function",
+			"from_names_copied_value", "clause_of_one_result_names_a_number", "from_names_string", "from_names_given_value", "function_value_borrows_from_receiver_with_type_parameter", "from_names_lent_function",
 			"from_names_function_lent_for_writing", "from_names_open_type_parameter", "from_adapter_written_as_method",
 		},
 	},
@@ -126,7 +126,7 @@ var fromRules = []bodyRule{
 			{"from_listed_places", "Find(name string) Entry? from receiver"}, {"from_listed_places", "Seek(name string) Entry ! error from receiver"},
 			{"from_listed_places_of_every_kind", "Map(m map[string]Entry) Entry? from m"}, {"from_listed_places_of_every_kind", "of := p.Whole"},
 		},
-		fails: []string{"from_on_interface_method", "clause_names_a_parameter_without_a_name"},
+		fails: []string{"from_on_interface_method", "clause_of_a_listed_method_names_the_receiver", "clause_names_a_parameter_without_a_name"},
 	},
 	{
 		section: fromListed, rule: "The clause is part of what is listed: a type has the method where its own names the receiver for `receiver`, and the same parameter for a parameter. What a method lends that is listed as `inout` can be written through, so the method that implements it has an `inout` receiver. A constraint asks a type argument for the same, a union each member, and an assertion the value that it finds",

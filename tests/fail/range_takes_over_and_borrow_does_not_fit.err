@@ -1,0 +1,55 @@
+error[E0703]: `files` is used after it was moved
+  at fail/range_takes_over_and_borrow_does_not_fit.cb:18:14
+   |
+15 |     for _, f := range files {
+   |                       ~~~~~ this loop takes `files` over: each turn takes an element out of it
+  ...
+18 |     println(len(files), len(later))
+   |                 ^^^^^ `files` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=`, gives none of them away, and leaves `files` as it is
+
+error[E0703]: `files` is used after it was moved
+  at fail/range_takes_over_and_borrow_does_not_fit.cb:24:3
+   |
+23 |     for _, f := range files {
+   |                       ~~~~~ this loop takes `files` over: each turn takes an element out of it
+24 |         files = append(files, File{name: f.name + "2", lines: []int{}})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `files` may hold no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=`, gives none of them away, and leaves `files` as it is
+
+error[E0703]: `files` is used after it was moved
+  at fail/range_takes_over_and_borrow_does_not_fit.cb:34:14
+   |
+31 |     for _, f := range files {
+   |                       ~~~~~ this loop takes `files` over: each turn takes an element out of it
+  ...
+34 |     println(len(files))
+   |                 ^^^^^ `files` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `files`, borrow each element where it is
+   |
+31 |     for _, f := range &files {
+   |                       +
+
+error[E0703]: `found` is used after it was moved
+  at fail/range_takes_over_and_borrow_does_not_fit.cb:44:10
+   |
+41 |     for _, f := range found or { return } {
+   |                       ~~~~~ this loop takes over what `found` holds: each turn takes an element out of that
+  ...
+44 |     println(found == none)
+   |             ^^^^^^^^^^^^^ `found` holds no value here
+   |
+note: a `[]File?` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `found`, borrow each element where it is
+   |
+41 |     for _, f := range &found or { return } {
+   |                       +
+
+cb: found 4 errors; run `cb explain E0703` to read more about the first

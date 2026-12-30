@@ -4,7 +4,7 @@ error[E1110]: `//go:build` is a directive of Go, and says nothing to cb
 3 | //go:build linux && amd64
   | ^^^^^^^^^^^^^^^^^^^^^^^^^ the file would be built for every target
   |
-note: the line that says for which targets a file is built begins with `//cb:build` in comeback, and has the same conditions
+note: the line that says for which targets a file is built begins with `//cb:build` in comeback, and calls systems and processors by the names that Go has for them
 help: write `//cb:build`
   |
 3 | //cb:build linux && amd64

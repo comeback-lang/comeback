@@ -1,0 +1,11 @@
+error[E1110]: `//go:build` is a directive of Go, and says nothing to cb
+  at fail/build_line_of_go_with_a_tag.cb:1:1
+  |
+1 | //go:build linux && go1.21
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ the file would be built for every target
+  |                     ~~~~~~ this names no system and no processor, and comeback has no such condition
+  |
+note: the line that says for which targets a file is built begins with `//cb:build` in comeback, and calls systems and processors by the names that Go has for them
+help: say with systems and processors what the file is for, as in `//cb:build linux && amd64`; or remove the line where the file is for every target
+
+cb: found 1 error; run `cb explain E1110` to read more about it

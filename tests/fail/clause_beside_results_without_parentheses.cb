@@ -1,0 +1,19 @@
+package main
+
+// Several results stand in parentheses, also where each has a clause.
+
+func halves(a, b []byte) []byte from a, []byte from b {
+	return a, b
+}
+
+func pair(n int) int, string {
+	return n, "n"
+}
+
+func open(n int) []int, {
+	return []int{n}
+}
+
+func main() {
+	println(pair(1))
+}

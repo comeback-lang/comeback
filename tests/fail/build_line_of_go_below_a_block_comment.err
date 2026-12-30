@@ -1,0 +1,17 @@
+error[E1110]: `//go:build` is a directive of Go, and says nothing to cb
+  at fail/build_line_of_go_below_a_block_comment.cb:4:1
+  |
+4 | //go:build linux && amd64
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^ the file would be built for every target
+  |
+note: the line that says for which targets a file is built begins with `//cb:build` in comeback, and calls systems and processors by the names that Go has for them
+help: write `//cb:build`, and above the block comment, where only blank lines and line comments may stand in front of it
+  |
+1 | //cb:build linux && amd64
+  |  ~~~~~~~~~~~~~~~~~~~~~~~~
+3 | /* Copyright of somebody.
+  | ~~~~~~~~~~~~~~~~~~~~~~~~~
+4 |    All rights kept. */ // and a line
+  |    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E1110` to read more about it

@@ -1,0 +1,17 @@
+package main
+
+// A type that implements an interface has a name for its receiver. The interface calls it
+// `receiver`.
+
+type Source interface {
+	split(b []byte) ([]int from r, []byte from b)
+	rows() []int from s
+	near(buffer []byte) []byte from bufer
+}
+
+// A name of one letter is like no other one.
+func pick(a, b []byte) []byte from c {
+	return a
+}
+
+func main() {}

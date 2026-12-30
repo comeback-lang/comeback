@@ -1,0 +1,52 @@
+package main
+
+// A loop that takes over is given `&` to leave its operand in place. That is offered as a help
+// alone where the loop could not go on with a borrow.
+
+type File struct {
+	name  string
+	lines []int
+}
+
+func all() []File { return []File{File{name: "a", lines: []int{1}}, File{name: "b", lines: []int{}}} }
+
+func keeps() {
+	files, later := all(), []func(){}
+	for _, f := range files {
+		later = append(later, func() { println(f.name) })
+	}
+	println(len(files), len(later))
+}
+
+func grows() {
+	files := all()
+	for _, f := range files {
+		files = append(files, File{name: f.name + "2", lines: []int{}})
+	}
+	println(len(files))
+}
+
+func growsLater() {
+	files := all()
+	for _, f := range files {
+		println(f.name)
+	}
+	println(len(files))
+	files = all()
+	println(len(files))
+}
+
+func behindAnOr() {
+	var found []File? = all()
+	for _, f := range found or { return } {
+		println(f.name)
+	}
+	println(found == none)
+}
+
+func main() {
+	keeps()
+	grows()
+	growsLater()
+	behindAnOr()
+}

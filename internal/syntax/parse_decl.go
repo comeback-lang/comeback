@@ -1161,6 +1161,8 @@ func (p *parser) funcDecl(start int, flag uint32) (int32, bool) {
 			}
 			sig := p.tree.Nodes[signature]
 			switch {
+			case tok.Kind == Comma && p.tree.ListLen(sig.B) == 1 && sig.C == 0 && p.toks[p.pos-1].Kind != RightParen:
+				d = p.severalResults(sig)
 			case sig.E != 0 && p.isWord(tok, "from"):
 				d.Help = []string{"one clause names everything that the result may borrow from, in parentheses: `from (a, b)`"}
 				if named := p.tree.Nodes[sig.E]; p.peek().Kind == Ident && p.peekAt(2).Kind == LeftBrace && p.tree.ListLen(named.A) == 1 {
@@ -1387,6 +1389,80 @@ func (p *parser) clausesMixed(results []int32, from int32) bool {
 		return true
 	}
 	return false
+}
+
+// severalResults words what is wrong with a list of results that has no parentheses, where the parser
+// stands at the comma behind the first one.
+func (p *parser) severalResults(sig Node) diag.Diagnostic {
+	first := p.tree.Nodes[p.tree.ListAt(sig.B, 0)].Span
+	end := p.pos
+	for depth := 0; p.kindAt(end) != EOF && p.kindAt(end) != Semicolon && (depth > 0 || p.kindAt(end) != LeftBrace); end++ {
+		switch p.kindAt(end) {
+		case LeftParen, LeftBracket:
+			depth++
+		case RightParen, RightBracket:
+			depth--
+		}
+	}
+	all := source.Span{Start: first.Start, End: p.toks[end-1].Span.End}
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "several results stand in parentheses",
+		Primary: diag.Label{Span: all, Text: "a list without parentheses"},
+		Notes:   []string{"without parentheses a signature ends behind its first result, and the body follows"},
+	}
+	if p.toks[end-1].Kind != Comma && p.kindAt(end) == LeftBrace {
+		d.Fixes = []diag.Fix{{Span: all, Replacement: "(" + p.file.Slice(all) + ")", Text: "put the results in parentheses"}}
+	}
+	return d
+}
+
+// clauseInFront reports a `from` clause that stands in front of the type of its result, as in
+// `(from a []byte)`, and returns whether there is one. A result may be named `from`, and its type
+// follows then: nothing that begins a type stands behind that.
+func (p *parser) clauseInFront(entries []paramEntry) bool {
+	if !p.isWord(p.tok(), "from") || p.peek().Kind != Ident && p.peek().Kind != LeftParen || p.isWord(p.peek(), "from") {
+		return false // in `(from from t)` the first word is a type
+	}
+	at := p.pos + 2 // behind the name, or the names in parentheses
+	if p.peek().Kind == LeftParen {
+		at = p.closing(p.pos+1) + 1
+	} else if p.kindAt(at) == LeftBracket && p.kindAt(at+1) != RightBracket {
+		// `from Table[int]` is a name and its type, `from a [4]int` a clause and the type.
+		end := p.closing(at)
+		if end < 0 || !p.startsType(p.toks[end+1]) {
+			return false
+		}
+	}
+	if at <= p.pos || at >= len(p.toks) || p.kindAt(at) == LeftParen || !p.startsType(p.toks[at]) {
+		return false
+	}
+	clause := source.Span{Start: p.tok().Span.Start, End: p.toks[at-1].Span.End}
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a `from` clause stands behind the type of its result, and not in front of it",
+		Primary: diag.Label{Span: clause, Text: "the type of the result stands first"},
+	}
+	for p.pos < at {
+		p.advance()
+	}
+	typ, ok := p.parseType()
+	if !ok {
+		return true
+	}
+	named := false
+	for _, e := range entries {
+		named = named || e.name != 0 && p.tree.Name(e.name) == "from"
+	}
+	whole := source.Span{Start: clause.Start, End: p.tree.Nodes[typ].Span.End}
+	if named {
+		// `(from a, from b []byte)`: the type is written once, for both.
+		d.Help = []string{"write the type of each result, with its clause behind it, as in `([]byte from a, []byte from b)`"}
+	} else {
+		d.Fixes = []diag.Fix{{Span: whole, Replacement: p.file.Slice(p.tree.Nodes[typ].Span) + " " + p.file.Slice(clause), Text: "write the type first"}}
+	}
+	p.fail(d)
+	return true
 }
 
 // clauseOfParameter reports a `from` clause that stands behind the parameter e.
@@ -1660,6 +1736,9 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			return []int32{}, false
 		}
 		if what == "parameter" && (p.modeFirst(p.pos, 1) || p.sharedFirst() || p.sharedMode()) {
+			return []int32{}, false
+		}
+		if what == "result" && p.clauseInFront(entries) {
 			return []int32{}, false
 		}
 		// `mutating func(...)` and `once func(...)` are types: the word in front of `func`
@@ -2698,24 +2777,48 @@ func (p *parser) goBuildLine(span source.Span) {
 	text := p.file.Text
 	part := p.file.Part(span.Start)
 	from, to := part.Start, part.Start+len(part.Text)
-	first := false
-	for i, line := range headLines(text, from, to, goBuildPrefix) {
+	first, plain := false, false
+	for i, line := range headLines(text, from, to, goBuildPrefix, true) {
 		first = first || i == 0 && line.Start == span.Start
 	}
 	if !first {
 		return
 	}
+	for _, line := range headLines(text, from, to, goBuildPrefix, false) {
+		plain = plain || line.Start == span.Start
+	}
 	d := diag.Diagnostic{
 		Code:    diag.UnknownDirective,
 		Message: "`//go:build` is a directive of Go, and says nothing to cb",
 		Primary: diag.Label{Span: span, Text: "the file would be built for every target"},
-		Notes:   []string{"the line that says for which targets a file is built begins with `//cb:build` in comeback, and has the same conditions"},
+		Notes:   []string{"the line that says for which targets a file is built begins with `//cb:build` in comeback, and calls systems and processors by the names that Go has for them"},
 	}
 	word := source.Span{Start: span.Start, End: span.Start + len(goBuildPrefix)}
+	_, wrong := ParseBuildLine(text, span) // the two prefixes have one length
 	if ours := BuildLines(text, from, to); len(ours) > 0 {
 		d.Primary.Text = "the file has a `//cb:build` line, which is the one that counts"
 		d.Related = []diag.Label{{Span: ours[0], Text: "the line that cb reads"}}
 		d.Fixes = p.withoutLine(span, "remove the line of Go")
+	} else if len(wrong) > 0 {
+		// A tag of a user's own, a version of Go: the line would be refused under its other name.
+		if wrong[0].Code == diag.BuildLineName {
+			d.Related = []diag.Label{{Span: wrong[0].Primary.Span, Text: "this names no system and no processor, and comeback has no such condition"}}
+		}
+		d.Help = wrong[0].Help
+		if len(d.Help) == 0 {
+			d.Help = []string{"say with systems and processors what the file is for, as in `//cb:build linux && amd64`; or remove the line where the file is for every target"}
+		}
+	} else if !plain {
+		// Above ours nothing may stand but blank lines and line comments.
+		end := span.End
+		for end > span.Start && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r') {
+			end--
+		}
+		cut := span.Start
+		for cut > from && (text[cut-1] == ' ' || text[cut-1] == '\t' || text[cut-1] == '\r' || text[cut-1] == '\n') {
+			cut--
+		}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: from, End: end}, Replacement: buildPrefix + text[word.End:end] + "\n\n" + text[from:cut], Text: "write `//cb:build`, and above the block comment, where only blank lines and line comments may stand in front of it"}}
 	} else {
 		d.Fixes = []diag.Fix{{Span: word, Replacement: buildPrefix, Text: "write `//cb:build`"}}
 	}

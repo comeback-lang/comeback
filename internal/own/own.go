@@ -417,6 +417,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	drained := c.drainedBy(move)
 	if drained >= 0 {
 		label.Text = "this loop takes `" + goneName + "` over: each turn takes " + c.eachOf(drained) + " out of it"
+		if T.Under(t) != T.Under(c.f.Locals[drained].Type) {
+			label.Text = "this loop takes over what `" + goneName + "` holds: each turn takes " + c.eachOf(drained) + " out of that"
+		}
 	}
 	slot, value, by := false, "", ""
 	itself := false     // a deferred literal takes it over, whose variable may end before the function does
@@ -540,7 +543,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	case again && (started || ships):
 		d.Help = c.forGoroutine(goneName, t, as, changes, c.isParam(pr.place))
 	case again && drained >= 0:
-		c.leftInPlace(&d, drained, move.span, goneName)
+		c.leftInPlace(&d, drained, move.span, goneName, gone)
 		d.Help = append(d.Help, "give `"+goneName+"` a new value before the turn ends")
 	case again && waits.is && !waits.plain:
 		d.Help = []string{"defer the call once, outside of the loop"}
@@ -597,7 +600,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			break
 		}
 		if drained >= 0 {
-			c.leftInPlace(&d, drained, move.span, goneName)
+			c.leftInPlace(&d, drained, move.span, goneName, gone)
 			break
 		}
 		if T.Cloneable(t) {

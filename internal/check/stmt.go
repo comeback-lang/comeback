@@ -2108,8 +2108,13 @@ func (c *checker) rangeStmt(node int32, label string) {
 			if o := c.info.Objects[x.root]; n.Op == syntax.Define && x.root != 0 && o.Param && !o.Loop && o.Mode == types.ModeDefault && c.tree.Node(c.bare(n.B)).Kind == syntax.NodeIdent && !c.captured(x.root) && !c.mayBeCleaned(x.typ) {
 				kept := map[types.Kind]string{types.KindMap: "map", types.KindArray: "array", types.KindSlice: "slice"}[T.Under(x.typ)]
 				or = pick(len(d.Help) > 0, "or ", "")
-				d.Help = append(d.Help, or+"to take the "+part+"s over, declare the parameter `"+o.Name+" sink "+c.typeName(o.Type)+"`: the loop then owns the "+kept+", and each turn takes one of them out of it")
+				typ := c.typeName(o.Type)
+				if c.takesRest(x.root) {
+					typ = "..." + c.typeName(T.Elem(T.Underlying(o.Type)))
+				}
+				d.Help = append(d.Help, or+"to take the "+part+"s over, declare the parameter `"+o.Name+" sink "+typ+"`: the loop then owns the "+kept+", and each turn takes one of them out of it")
 			}
+			c.staysWhole(&d, n, x, part)
 			if c.mayBeCleaned(x.typ) && c.givesAway(x) {
 				d.Notes = append(d.Notes, "the cleanup method of `"+c.typeName(x.typ)+"` finds every "+part+" in place, so the loop takes none of them out")
 			}
@@ -2239,6 +2244,24 @@ func (c *checker) loopTakes(node int32, x operand) bool {
 		break
 	}
 	return !c.mayBeCleaned(x.typ) && c.givesAway(x)
+}
+
+// staysWhole says of a loop that would take over a part of a variable which the function owns why it
+// cannot: the variable keeps the part, as a value with a cleanup method does.
+func (c *checker) staysWhole(d *diag.Diagnostic, n syntax.Node, x operand, part string) {
+	T := &c.info.Types
+	o := c.info.Objects[x.root]
+	owned := x.root != 0 && o.Func == c.fn && !o.Borrow && !o.Window && !o.Loop && o.call == 0 && o.field == 0 && (!o.Param || o.Mode == types.ModeSink)
+	if !owned || n.Op != syntax.Define || c.tree.Node(c.bare(n.B)).Kind != syntax.NodeSelector || c.mayBeCleaned(x.typ) {
+		return
+	}
+	if ok, from := c.movable(x); !ok && c.sharedOn(x.node) == 0 {
+		d.Notes = append(d.Notes, "the loop cannot take `"+c.text(n.B)+"` over: that would move it out of "+from)
+		if k := T.Under(x.typ); k == types.KindSlice || k == types.KindMap {
+			or := pick(len(d.Help) > 0, "or ", "")
+			d.Help = append(d.Help, or+"to take the "+part+"s over, leave an empty "+pick(k == types.KindMap, "map", "slice")+" in their place: `range replace(&"+c.text(n.B)+", "+c.typeName(x.typ)+"{})`")
+		}
+	}
 }
 
 // ranged is a slice or a map that a `range` loop around the statement being checked

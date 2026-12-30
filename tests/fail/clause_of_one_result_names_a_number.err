@@ -1,0 +1,40 @@
+error[E0826]: the result of `numbers` has nothing to borrow from `n`, which is copied
+  at fail/clause_of_one_result_names_a_number.cb:6:58
+  |
+6 | func numbers(a []byte, n int) ([]byte from a, []int from n) {
+  |                        ~~~~~ the function gets a copy of its own here
+  |                                                          ^ `n` has the type `int`, which has no parts
+  |
+note: a number, a boolean, a string, a value of an enum and a raw pointer have no part that could be lent: the function returns a copy, and the caller's variable stays free
+help: remove the clause
+  |
+6 | func numbers(a []byte, n int) ([]byte from a, []int from n) {
+  |                                                     ------
+
+error[E0826]: the result of `bytes` has nothing to borrow from `n`, which is copied
+  at fail/clause_of_one_result_names_a_number.cb:10:49
+   |
+10 | func bytes(a []byte, n int) ([]int, []byte from n) {
+   |                      ~~~~~ the function gets a copy of its own here
+   |                                                 ^ `n` has the type `int`, which has no parts
+   |
+note: a number, a boolean, a string, a value of an enum and a raw pointer have no part that could be lent: the function returns a copy, and the caller's variable stays free
+help: to lend the caller a place of `a`, name that
+   |
+10 | func bytes(a []byte, n int) ([]int, []byte from a) {
+   |                                                 ~
+
+error[E0826]: the result of `counted` has nothing to borrow from `n`, which is copied
+  at fail/clause_of_one_result_names_a_number.cb:14:43
+   |
+14 | func counted(a [4]byte, n int) []int from n {
+   |                         ~~~~~ the function gets a copy of its own here
+   |                                           ^ `n` has the type `int`, which has no parts
+   |
+note: a number, a boolean, a string, a value of an enum and a raw pointer have no part that could be lent: the function returns a copy, and the caller's variable stays free
+help: remove the clause
+   |
+14 | func counted(a [4]byte, n int) []int from n {
+   |                                      ------
+
+cb: found 3 errors; run `cb explain E0826` to read more about the first

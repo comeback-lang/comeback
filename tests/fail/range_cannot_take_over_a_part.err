@@ -1,0 +1,60 @@
+error[E0431]: this loop would copy each element of `b.files`, and a `File` is never copied silently
+  at fail/range_cannot_take_over_a_part.cb:25:9
+   |
+25 |     for _, f := range b.files {
+   |            ^ `f` would be a copy of an element
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a copy has to be asked for
+note: the loop cannot take `b.files` over: that would move it out of `b`, whose type `Box` has a cleanup method
+help: to use the indices alone, loop over them: `for i := range b.files`
+help: or to take the elements over, leave an empty slice in their place: `range replace(&b.files, []File{})`
+help: to use each element in place, borrow them
+   |
+25 |     for _, f := range &b.files {
+   |                       +
+
+error[E0431]: this loop would copy each element of `p.files`, and a `File` is never copied silently
+  at fail/range_cannot_take_over_a_part.cb:31:9
+   |
+31 |     for _, f := range p.files {
+   |            ^ `f` would be a copy of an element
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a copy has to be asked for
+note: the loop cannot take `p.files` over: that would move it out of what `p` points at
+help: to use the indices alone, loop over them: `for i := range p.files`
+help: or to take the elements over, leave an empty slice in their place: `range replace(&p.files, []File{})`
+help: to use each element in place, borrow them
+   |
+31 |     for _, f := range &p.files {
+   |                       +
+
+error[E0431]: this loop would copy each value of `p.named`, and a `File` is never copied silently
+  at fail/range_cannot_take_over_a_part.cb:34:9
+   |
+34 |     for _, f := range p.named {
+   |            ^ `f` would be a copy of a value
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a copy has to be asked for
+note: the loop cannot take `p.named` over: that would move it out of what `p` points at
+help: to use the keys alone, loop over them: `for k := range p.named`
+help: or to take the values over, leave an empty map in their place: `range replace(&p.named, map[string]File{})`
+help: to use each value in place, borrow them
+   |
+34 |     for _, f := range &p.named {
+   |                       +
+
+error[E0431]: this loop would copy each element of `files`, and a `File` is never copied silently
+  at fail/range_cannot_take_over_a_part.cb:40:9
+   |
+40 |     for _, f := range files {
+   |            ^ `f` would be a copy of an element
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a copy has to be asked for
+help: to use the indices alone, loop over them: `for i := range files`
+help: or to take the elements over, declare the parameter `files sink ...File`: the loop then owns the slice, and each turn takes one of them out of it
+help: to use each element in place, borrow them
+   |
+40 |     for _, f := range &files {
+   |                       +
+
+cb: found 4 errors; run `cb explain E0431` to read more about the first

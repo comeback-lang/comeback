@@ -23,7 +23,7 @@ error[E0703]: `files` is used after it was moved
    |                 ^^^^^ `files` holds no value here
    |
 note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
-help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=` and gives none of them away
+help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=`, gives none of them away, and leaves `files` as it is
 
 error[E0703]: `files` is used after it was moved
   at fail/range_takes_over_and_is_used.cb:33:14
@@ -35,7 +35,7 @@ error[E0703]: `files` is used after it was moved
    |                 ^^^^^ `files` holds no value here
    |
 note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
-help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=` and gives none of them away
+help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=`, gives none of them away, and leaves `files` as it is
 
 error[E0703]: `files` is used after it was moved in an earlier turn of the loop
   at fail/range_takes_over_and_is_used.cb:38:21

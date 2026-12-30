@@ -1,0 +1,51 @@
+error[E0822]: `from` names `r`, which is no parameter of `split`
+  at fail/clause_of_a_listed_method_names_the_receiver.cb:7:30
+  |
+7 |     split(b []byte) ([]int from r, []byte from b)
+  |                                 ^ no parameter of `split` has this name
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+note: a method of an interface has no name for the value that it is called on, and the clause calls that value `receiver`
+help: `split` has `receiver` and `b`
+help: to lend a place of the value that the method is called on, name `receiver`
+  |
+7 |     split(b []byte) ([]int from receiver, []byte from b)
+  |                                  +++++++
+
+error[E0822]: `from` names `s`, which is no parameter of `rows`
+  at fail/clause_of_a_listed_method_names_the_receiver.cb:8:20
+  |
+8 |     rows() []int from s
+  |                       ^ no parameter of `rows` has this name
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+note: a method of an interface has no name for the value that it is called on, and the clause calls that value `receiver`
+help: name `receiver`
+  |
+8 |     rows() []int from receiver
+  |                       ~~~~~~~~
+
+error[E0822]: `from` names `bufer`, which is no parameter of `near`
+  at fail/clause_of_a_listed_method_names_the_receiver.cb:9:34
+  |
+9 |     near(buffer []byte) []byte from bufer
+  |                                     ^^^^^ no parameter of `near` has this name
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+note: a method of an interface has no name for the value that it is called on, and the clause calls that value `receiver`
+help: `near` has `receiver` and `buffer`
+help: name `buffer`
+  |
+9 |     near(buffer []byte) []byte from buffer
+  |                                        +
+
+error[E0822]: `from` names `c`, which is no parameter of `pick`
+  at fail/clause_of_a_listed_method_names_the_receiver.cb:13:36
+   |
+13 | func pick(a, b []byte) []byte from c {
+   |                                    ^ no parameter and no receiver of `pick` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: `pick` has `a` and `b`
+
+cb: found 4 errors; run `cb explain E0822` to read more about the first

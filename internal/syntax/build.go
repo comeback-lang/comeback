@@ -143,11 +143,12 @@ func atHead(text string, from int, end int) int {
 // first is the line of the file, and a second one is a mistake. A line of this name
 // further down in the file is not returned: it is in the wrong place.
 func BuildLines(text string, from int, to int) []source.Span {
-	return headLines(text, from, to, buildPrefix)
+	return headLines(text, from, to, buildPrefix, false)
 }
 
-// headLines returns the lines at the head of a file that begin with a directive.
-func headLines(text string, from int, to int, directive string) []source.Span {
+// headLines returns the lines at the head of a file that begin with a directive. blocks says
+// that block comments may stand above them as well, as they may in Go.
+func headLines(text string, from int, to int, directive string, blocks bool) []source.Span {
 	lines := []source.Span{}
 	i := from
 	for i < to {
@@ -160,6 +161,23 @@ func headLines(text string, from int, to int, directive string) []source.Span {
 		}
 		if text[j] == '\n' {
 			i = j + 1
+			continue
+		}
+		if blocks && hasPrefix(text[j:to], "/*") {
+			// A line that begins behind the comment, on the one where that ends, is no
+			// directive.
+			for i = j + 2; i < to && !hasPrefix(text[i:to], "*/"); {
+				i++
+			}
+			i += 2
+			for i < to && (text[i] == ' ' || text[i] == '\t') {
+				i++
+			}
+			for i < to && hasPrefix(text[i:to], "//") {
+				for i < to && text[i] != '\n' {
+					i++
+				}
+			}
 			continue
 		}
 		if !hasPrefix(text[j:to], "//") {

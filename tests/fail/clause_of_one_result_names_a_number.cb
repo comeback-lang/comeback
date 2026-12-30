@@ -1,0 +1,21 @@
+package main
+
+// Nothing borrows from a number. What is offered instead has a place of the type that the result
+// has, or is no clause at all.
+
+func numbers(a []byte, n int) ([]byte from a, []int from n) {
+	return a, []int{n}
+}
+
+func bytes(a []byte, n int) ([]int, []byte from n) {
+	return []int{n}, a
+}
+
+func counted(a [4]byte, n int) []int from n {
+	return []int{n, len(a)}
+}
+
+func main() {
+	x, y := numbers([]byte("ab"), 1)
+	println(len(x), len(y))
+}

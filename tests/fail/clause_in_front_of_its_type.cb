@@ -1,0 +1,28 @@
+package main
+
+// The type of a result stands first, and its clause behind it.
+
+type Table[T any] struct{ rows []T }
+
+func halves(a, b []byte) (from a []byte, []byte from b) {
+	return a, b
+}
+
+func first(a, b []byte) (int, from (a, b) []byte) {
+	return 1, a
+}
+
+func block(a [2][4]byte, n int) (from a [2][4]byte, int) {
+	return a, n
+}
+
+func shared(a, b []byte) (from a, from b []byte) {
+	return a, b
+}
+
+// A result may be named so, and is no clause.
+func named(t Table[int]) (from Table[int], n int) {
+	return t, len(t.rows)
+}
+
+func main() {}

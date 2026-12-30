@@ -1,0 +1,33 @@
+error[E0101]: several results stand in parentheses
+  at fail/clause_beside_results_without_parentheses.cb:5:26
+  |
+5 | func halves(a, b []byte) []byte from a, []byte from b {
+  |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a list without parentheses
+  |
+note: without parentheses a signature ends behind its first result, and the body follows
+help: put the results in parentheses
+  |
+5 | func halves(a, b []byte) ([]byte from a, []byte from b) {
+  |                          +                            +
+
+error[E0101]: several results stand in parentheses
+  at fail/clause_beside_results_without_parentheses.cb:9:18
+  |
+9 | func pair(n int) int, string {
+  |                  ^^^^^^^^^^^ a list without parentheses
+  |
+note: without parentheses a signature ends behind its first result, and the body follows
+help: put the results in parentheses
+  |
+9 | func pair(n int) (int, string) {
+  |                  +           +
+
+error[E0101]: several results stand in parentheses
+  at fail/clause_beside_results_without_parentheses.cb:13:18
+   |
+13 | func open(n int) []int, {
+   |                  ^^^^^^ a list without parentheses
+   |
+note: without parentheses a signature ends behind its first result, and the body follows
+
+cb: found 3 errors; run `cb explain E0101` to read more about the first

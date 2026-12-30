@@ -418,7 +418,7 @@ var ownershipRules = []rule{
 	{
 		section: containers, rule: "A loop that names the elements of a move type, or the keys or the values of a map, takes its operand over where `y := x` could: each turn gives one of them away, and what is left when the loop is left early is cleaned up there",
 		runs:  []use{{"range_takes_over", "for i, f := range files {"}, {"range_takes_over", "for k := range m {"}, {"range_takes_over", "for _, f := range o or { return } {"}, {"range_takes_over", "for _, f := range found(false) or { return } {"}, {"range_takes_over_and_panics", "for k, f := range m {"}, {"go_range_takes_over", "for _, j := range jobs(8) {"}},
-		fails: []string{"range_takes_over_and_is_used", "range_gives_an_owner_to_a_window", "range_copies_elements_of_unwrapped_call", "range_copies_move_type", "range_copies_move_type_assigned", "range_copies_map_keys", "range_copies_map_values"},
+		fails: []string{"range_takes_over_and_is_used", "range_takes_over_and_borrow_does_not_fit", "range_cannot_take_over_a_part", "range_gives_an_owner_to_a_window", "range_copies_elements_of_unwrapped_call", "range_copies_move_type", "range_copies_move_type_assigned", "range_copies_map_keys", "range_copies_map_values"},
 	},
 	{
 		section: containers, rule: "`*T` is a unique owning pointer: `v := *p` moves the value out of an owning local, and a pointee that is lent stays where it is",

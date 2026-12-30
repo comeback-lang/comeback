@@ -1,0 +1,49 @@
+package main
+
+// The owner keeps the part that a loop would take over, and the message says why.
+
+type File struct {
+	name  string
+	lines []int
+}
+
+func eat(f sink File) { println(f.name) }
+
+type Box struct {
+	files []File
+	open  bool
+}
+
+func (b inout Box) cleanup() { println("closed") }
+
+type Plain struct {
+	files []File
+	named map[string]File
+}
+
+func cleaned(b sink Box) {
+	for _, f := range b.files {
+		eat(f)
+	}
+}
+
+func pointed(p sink *Plain) {
+	for _, f := range p.files {
+		eat(f)
+	}
+	for _, f := range p.named {
+		eat(f)
+	}
+}
+
+func gathered(files ...File) {
+	for _, f := range files {
+		println(f.name)
+	}
+}
+
+func main() {
+	cleaned(Box{files: []File{}, open: true})
+	pointed(new(Plain{files: []File{}, named: map[string]File{}}))
+	gathered(File{name: "a", lines: []int{}})
+}

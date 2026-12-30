@@ -901,14 +901,19 @@ func (c *checker) clauseNamed(fi int32, f Func, results []types.Type, before []c
 					best, bestDistance = k, dist
 				}
 			}
+			// A name of one letter is like every other one of one letter.
+			near := bestDistance <= min(len(want)/3+1, 3) && bestDistance < len(want)
 			switch {
 			case result && len(known) == 1:
 				// No edit is offered: a clause beside a result that has a name is
 				// one that this version of cb does not compile yet.
 				d.Help = []string{"name the parameter that the result borrows from, as in `from " + best + "`"}
 			case result:
-			case len(known) == 1 || bestDistance <= min(len(want)/3+1, 3):
+			case len(known) == 1 || near:
 				d.Fixes = []diag.Fix{{Span: c.span(first), Replacement: best, Text: "name `" + best + "`"}}
+			case listed && known[0] == receiverName:
+				// The name that the receiver has in a type which implements the interface.
+				d.Fixes = []diag.Fix{{Span: c.span(first), Replacement: receiverName, Text: "to lend a place of the value that the method is called on, name `" + receiverName + "`"}}
 			}
 			if len(known) > 1 {
 				d.Help = []string{name + " has `" + strings.Join(known[:len(known)-1], "`, `") + "` and `" + known[len(known)-1] + "`"}
@@ -1566,7 +1571,7 @@ func (c *checker) clauseInstead(f Func, names []clauseName, at source.Span, remo
 	}
 	all = append(all, f.Params...)
 	for _, p := range all {
-		if namedIn(names, p) || !c.canLend(p) {
+		if namedIn(names, p) || !c.canLend(p) || c.noPartOf(p, result) {
 			continue
 		}
 		if found != 0 {
@@ -1586,6 +1591,18 @@ func (c *checker) clauseInstead(f Func, names []clauseName, at source.Span, remo
 		fixes = append(fixes, remove)
 	}
 	return fixes
+}
+
+// noPartOf reports whether a parameter plainly has no place of the type of a result: a slice or an
+// array of numbers has its elements, and windows of them.
+func (c *checker) noPartOf(obj int32, result types.Type) bool {
+	T := &c.info.Types
+	t := c.info.Objects[obj].Type
+	if k := T.Under(t); k != types.KindSlice && k != types.KindArray || T.Under(result) != types.KindSlice {
+		return false
+	}
+	elem := T.Elem(T.Underlying(t))
+	return c.plainValue(elem) && T.Elem(T.Underlying(result)) != elem
 }
 
 // plainValue reports whether a value of a type has no part that could be lent: a number, a
