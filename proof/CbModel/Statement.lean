@@ -25,8 +25,9 @@ The machine runs the MIR that lowering gives the ownership checker, before drop
 elaboration. It does not compute values: a branch goes either way, a switch to any of its
 targets, a call returns or unwinds, so the runs of the machine cover every path of the
 function, and some that no real run takes. An index is not computed either: two elements of
-one slice are taken to be the same element, as the specification takes them (Places and
-borrows, Liveness and freezing).
+one slice are taken to be the same element. The specification tells two parts apart where the
+brackets show that they share nothing (Places and borrows); the machine does not, so a
+function that needs that rule is outside of the model.
 
 It keeps two things.
 
@@ -677,9 +678,10 @@ def rvalue (prog : Program) (f : Func) (s : Stmt) : M Made := do
     change prog f (← resolve f s.base).elem
     pure .value
   | .pop => do
-    -- The last element is moved out and the slice is cut short by one, in one step (Design
-    -- gaps, a value moved out of the end of a slice). The slice itself is changed, as by the
-    -- cut `s = s[:n]` (Places and borrows, Slices), and no element of it is left empty.
+    -- The last element, or in a loop that takes the slice over the first one that is left, is
+    -- moved out and the slice is cut short by one, in one step (Design gaps, a value moved
+    -- out of the end of a slice). The slice itself is changed, as by the cut `s = s[:n]`
+    -- (Places and borrows, Slices), and no element of it is left empty.
     change prog f (← resolve f s.base)
     pure .value
   | .build =>
