@@ -1,0 +1,29 @@
+package main
+
+func lent(p inout []byte, xs sink [][]byte) {
+	for _, p = range xs {
+	}
+}
+
+func received(p inout []byte, ch chan []byte) {
+	for p = range ch {
+	}
+}
+
+func window(xs sink [][]byte) int {
+	data := []byte("abc")
+	w := &data
+	for _, w = range xs {
+	}
+	return len(w)
+}
+
+func from(ch chan []byte) int {
+	data := []byte("abc")
+	w := &data
+	for w = range ch {
+	}
+	return len(w)
+}
+
+func main() {}

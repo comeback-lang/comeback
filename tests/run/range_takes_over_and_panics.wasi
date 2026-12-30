@@ -1,0 +1,2 @@
+panic: runtime error: integer divide by zero
+  at range_takes_over_and_panics.cb:23:17, in main.stops

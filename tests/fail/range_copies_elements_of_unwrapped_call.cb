@@ -1,28 +1,46 @@
 package main
 
-func rows(n int) [][]int? {
-	if n == 0 {
-		return none
-	}
-	return [][]int{{n}, {n, n}}
+type Page struct {
+	rows  [][]int?
+	lines map[string][]int?
 }
 
-func lines() map[string][]int ! Bad { return Bad{} }
+type Files []File
 
-type Bad struct{}
+type File struct{ name string }
 
-func (b Bad) Error() string { return "bad" }
+func (f inout File) cleanup() { println("closed", f.name) }
 
-func main() {
-	for _, r := range rows(1) or { return } {
+func (fs inout Files) cleanup() { println("closes", len(fs)) }
+
+// What an `or` finds in a place stays there, and so does what a borrow leads to.
+func show(p Page) {
+	for _, r := range p.rows or { return } {
 		println(len(r))
 	}
-	for k, r := range lines() or { return } {
+	for k, r := range p.lines or { return } {
 		println(k, len(r))
 	}
+}
 
-	// The elements of a value that no variable holds are lent, also those that an `or` gives.
-	for _, r := range &(rows(2) or { return }) {
+func main() {
+	pages := []Page{Page{rows: none, lines: none}}
+	page := &pages[0]
+	for _, r := range page.rows or { return } {
+		println(len(r))
+	}
+
+	// The cleanup method of the slice finds every element in place.
+	files := Files{File{name: "a"}}
+	for _, f := range files {
+		println(f.name)
+	}
+	for _, f := range (Files{File{name: "b"}}) {
+		println(f.name)
+	}
+
+	// The elements are lent, also those of a value that no variable holds.
+	for _, r := range &(page.rows or { return }) {
 		println(len(r))
 	}
 	for _, r := range &[][]int{{1}} {

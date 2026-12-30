@@ -747,6 +747,12 @@ func (c *checker) wantedVars() {
 // of a call: such a value owns what it holds, so a variable that holds a window cannot
 // take it. value is the call, and at says which of its values it is.
 func (c *checker) takesOwner(l int32, x operand, value int32, at int) bool {
+	return c.takesOwned(l, x, value, "result "+strconv.Itoa(at+1)+" of `"+c.text(value)+"`")
+}
+
+// takesOwned is takesOwner for any value that no variable holds yet: what a loop takes out of what it
+// ranges over, say. what names it, and value is the node that a message about it points at.
+func (c *checker) takesOwned(l int32, x operand, value int32, what string) bool {
 	inner := c.strip(l)
 	if c.wholeWindow(l, x, 0) {
 		return true
@@ -766,7 +772,7 @@ func (c *checker) takesOwner(l int32, x operand, value int32, at int) bool {
 		c.stood = append(c.stood, stoodUse{obj: x.root, node: inner})
 		return false
 	}
-	c.kindMismatch(l, x.root, operand{mode: modeValue, typ: o.Type, node: value}, value, "result "+strconv.Itoa(at+1)+" of `"+c.text(value)+"`")
+	c.kindMismatch(l, x.root, operand{mode: modeValue, typ: o.Type, node: value}, value, what)
 	return true
 }
 
@@ -1887,9 +1893,17 @@ func (c *checker) rangeStmt(node int32, label string) {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	count := c.tree.ListLen(n.A)
+	named := func(i int) bool {
+		if i >= count {
+			return false
+		}
+		v := c.tree.ListAt(n.A, i)
+		return c.tree.Node(v).Kind != syntax.NodeIdent || c.tree.Name(v) != "_"
+	}
 	c.open()
 	x := invalid()
-	// `range &x` lends each element in place; `range x` copies each one.
+	// `range &x` lends each element in place. `range x` copies each one, or takes x over and gives
+	// each one away.
 	borrowing := c.isBorrow(n.B)
 	over := n.B
 	if borrowing {
@@ -1918,7 +1932,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 		c.expect(n.B, useCalled)
 		lendable := c.lendable
 		c.lendable = c.strip(n.B)
-		x = c.readPart(n.B)
+		x = c.readPartFor(n.B, partUse{keys: named(0), values: named(1)})
 		if c.opensFor(x, c.rangedOver) {
 			over = c.starOf(n.B, x)
 			c.tree.Nodes[node].B = over
@@ -2043,16 +2057,11 @@ func (c *checker) rangeStmt(node int32, label string) {
 			Primary: diag.Label{Span: c.span(c.tree.ListAt(n.A, 2)), Text: "there is nothing for this variable"},
 		})
 	}
-	named := func(i int) bool {
-		if i >= count {
-			return false
-		}
-		v := c.tree.ListAt(n.A, i)
-		return c.tree.Node(v).Kind != syntax.NodeIdent || c.tree.Name(v) != "_"
-	}
-	refused := -1 // the variable of the loop that was reported
+	refused := -1  // the variable of the loop that was reported
+	takes := false // whether the loop owns what it ranges over, and gives an element away on each turn
 	if !borrowing && lends {
-		// A loop that copies cannot make its variables from values of a move type.
+		// A loop that copies cannot make its variables from values of a move type. It is given the
+		// value as a variable would be, `y := x`, where that can be left without it.
 		at, t, part := 1, value, "element"
 		if T.Under(x.typ) == types.KindMap {
 			part = "value"
@@ -2065,6 +2074,9 @@ func (c *checker) rangeStmt(node int32, label string) {
 		case x.dropped:
 			// The `&` that lends the elements is written, where it cannot stand: that has
 			// been said.
+		case c.loopTakes(n.B, x):
+			takes = c.consume(&x, "taken over by this loop")
+			c.info.Drained[node] = takes
 		default:
 			v := c.tree.ListAt(n.A, at)
 			d := diag.Diagnostic{
@@ -2091,9 +2103,17 @@ func (c *checker) rangeStmt(node int32, label string) {
 			case T.Under(x.typ) != types.KindMap:
 				d.Help = append(d.Help, or+"to use the indices alone, loop over them: `for i := range "+c.text(over)+"`")
 			}
+			if o := c.info.Objects[x.root]; n.Op == syntax.Define && x.root != 0 && o.Param && !o.Loop && o.Mode == types.ModeDefault && c.tree.Node(c.bare(n.B)).Kind == syntax.NodeIdent && !c.captured(x.root) && !c.mayBeCleaned(x.typ) {
+				kept := map[types.Kind]string{types.KindMap: "map", types.KindArray: "array", types.KindSlice: "slice"}[T.Under(x.typ)]
+				or = pick(len(d.Help) > 0, "or ", "")
+				d.Help = append(d.Help, or+"to take the "+part+"s over, declare the parameter `"+o.Name+" sink "+c.typeName(o.Type)+"`: the loop then owns the "+kept+", and each turn takes one of them out of it")
+			}
+			if c.mayBeCleaned(x.typ) && c.givesAway(x) {
+				d.Notes = append(d.Notes, "the cleanup method of `"+c.typeName(x.typ)+"` finds every "+part+" in place, so the loop takes none of them out")
+			}
 			c.report(d)
 		}
-		if named(at) && t != types.Invalid && !T.IsCopy(t) {
+		if !takes && named(at) && t != types.Invalid && !T.IsCopy(t) {
 			refused = at
 			if at == 0 {
 				key = types.Invalid
@@ -2171,11 +2191,14 @@ func (c *checker) rangeStmt(node int32, label string) {
 		if blank || lhs.mode == modeInvalid || t == types.Invalid {
 			continue
 		}
+		if owned := takes || x.mode != modeInvalid && T.IsChan(x.typ); owned && !T.IsCopy(t) && (T.Under(t) == types.KindSlice && c.takesOwned(v, lhs, v, what) || c.lentInterface(v, lhs, "given another value")) {
+			continue
+		}
 		context, decl := c.contextOf(v)
 		c.assignable(t, lhs.typ, v, 0, what, context, decl)
 	}
 	held := len(c.ranging)
-	if x.mode != modeInvalid && x.root != 0 && (T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap) {
+	if !takes && x.mode != modeInvalid && x.root != 0 && (T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap) {
 		r := ranged{root: x.root, over: over, fn: c.fn, isMap: T.Under(x.typ) == types.KindMap}
 		if count > 0 {
 			r.key = c.tree.ListAt(n.A, 0)
@@ -2197,6 +2220,23 @@ func (c *checker) rangeStmt(node int32, label string) {
 	}
 	c.ranging = kept
 	c.closeScope()
+}
+
+// loopTakes reports whether a loop over the value of an operand takes it over, as `y := x` does: a whole
+// variable, a `sink` parameter, a value that nothing holds yet. What an `or` only looks into stays where it is.
+// So does a value whose type has a cleanup method, which finds every element in place.
+func (c *checker) loopTakes(node int32, x operand) bool {
+	for at := c.bare(node); at != 0; at = c.bare(c.tree.Node(at).A) {
+		if c.info.InPlace[at] {
+			return false
+		}
+		switch c.tree.Node(at).Kind {
+		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeUnary, syntax.NodeOr, syntax.NodeTypeAssert:
+			continue
+		}
+		break
+	}
+	return !c.mayBeCleaned(x.typ) && c.givesAway(x)
 }
 
 // ranged is a slice or a map that a `range` loop around the statement being checked

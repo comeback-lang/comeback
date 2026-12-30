@@ -1,9 +1,13 @@
 package main
 
-func main() {
-	groups := map[string][]int{}
+func show(groups inout map[string][]int) {
 	groups["even"] = append(groups["even"], 2, 4)
 	for name, members := range groups {
 		println(name, len(members))
 	}
+}
+
+func main() {
+	groups := map[string][]int{}
+	show(&groups)
 }

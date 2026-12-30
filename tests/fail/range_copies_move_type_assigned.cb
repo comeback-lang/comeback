@@ -1,9 +1,12 @@
 package main
 
-func main() {
-	rows := [][]int{{1}, {2}}
+func show(rows [][]int) {
 	row := []int{}
 	for _, row = range rows {
 		println(len(row))
 	}
+}
+
+func main() {
+	show([][]int{{1}, {2}})
 }

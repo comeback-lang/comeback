@@ -1,0 +1,65 @@
+package main
+
+type File struct {
+	name string
+	data []int
+}
+
+type Box struct {
+	name  string
+	files []File
+}
+
+func eat(f sink File) { println(f.name) }
+
+func reads(files sink []File) {
+	for _, f := range files {
+		println(f.name)
+	}
+	println(len(files))
+}
+
+func gives(files sink []File) {
+	for _, f := range files {
+		eat(f)
+	}
+	println(len(files))
+}
+
+func assigns(files sink []File) {
+	f := File{name: "a", data: []int{}}
+	for _, f = range files {
+	}
+	println(len(files), f.name)
+}
+
+func again(files sink []File) {
+	for i := range 2 {
+		for _, f := range files {
+			println(i, f.name)
+		}
+	}
+}
+
+func inside(files sink []File) {
+	for i, f := range files {
+		println(f.name, files[i].name)
+	}
+}
+
+func table(m sink map[string]File) {
+	for name, f := range m {
+		println(name, f.name)
+	}
+	println(len(m))
+}
+
+func part(b sink Box) {
+	for _, f := range b.files {
+		println(f.name)
+	}
+	c := b
+	println(c.name)
+}
+
+func main() {}

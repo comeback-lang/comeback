@@ -1,0 +1,94 @@
+error[E0703]: `files` is used after it was moved
+  at fail/range_takes_over_and_is_used.cb:19:14
+   |
+16 |     for _, f := range files {
+   |                       ~~~~~ this loop takes `files` over: each turn takes an element out of it
+  ...
+19 |     println(len(files))
+   |                 ^^^^^ `files` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `files`, borrow each element where it is
+   |
+16 |     for _, f := range &files {
+   |                       +
+
+error[E0703]: `files` is used after it was moved
+  at fail/range_takes_over_and_is_used.cb:26:14
+   |
+23 |     for _, f := range files {
+   |                       ~~~~~ this loop takes `files` over: each turn takes an element out of it
+  ...
+26 |     println(len(files))
+   |                 ^^^^^ `files` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=` and gives none of them away
+
+error[E0703]: `files` is used after it was moved
+  at fail/range_takes_over_and_is_used.cb:33:14
+   |
+31 |     for _, f = range files {
+   |                      ~~~~~ this loop takes `files` over: each turn takes an element out of it
+32 |     }
+33 |     println(len(files), f.name)
+   |                 ^^^^^ `files` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `files`, borrow each element where it is: `range &files`; the loop then declares its variables with `:=` and gives none of them away
+
+error[E0703]: `files` is used after it was moved in an earlier turn of the loop
+  at fail/range_takes_over_and_is_used.cb:38:21
+   |
+38 |         for _, f := range files {
+   |                           ^^^^^ `files` is moved here, and a later turn of the loop comes here again
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: give `files` a new value before the turn ends
+help: to keep `files`, borrow each element where it is
+   |
+38 |         for _, f := range &files {
+   |                           +
+
+error[E0703]: `files` is used after it was moved
+  at fail/range_takes_over_and_is_used.cb:46:19
+   |
+45 |     for i, f := range files {
+   |                       ~~~~~ this loop takes `files` over: each turn takes an element out of it
+46 |         println(f.name, files[i].name)
+   |                         ^^^^^^^^ `files` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `files`, borrow each element where it is
+   |
+45 |     for i, f := range &files {
+   |                       +
+
+error[E0703]: `m` is used after it was moved
+  at fail/range_takes_over_and_is_used.cb:54:14
+   |
+51 |     for name, f := range m {
+   |                          ~ this loop takes `m` over: each turn takes an entry out of it
+  ...
+54 |     println(len(m))
+   |                 ^ `m` holds no value here
+   |
+note: a map is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `m`, borrow each entry where it is
+   |
+51 |     for name, f := range &m {
+   |                          +
+
+error[E0703]: `b` is used after a part of it, `b.files`, was moved
+  at fail/range_takes_over_and_is_used.cb:61:7
+   |
+58 |     for _, f := range b.files {
+   |                       ~~~~~~~ this loop takes `b.files` over: each turn takes an element out of it
+  ...
+61 |     c := b
+   |          ^ `b` is not whole here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: the parts of `b` that were not moved can still be used by name, and `b` is whole again once `b.files` is given a value
+
+cb: found 7 errors; run `cb explain E0703` to read more about the first

@@ -62,10 +62,12 @@ func (c *checker) readPart(node int32) operand {
 
 // partUse says what is done with what an `or` finds where only a part of it is read, for what
 // takes the whole of it all the same: a call of a `once func`, and of a method with a `sink`
-// receiver.
+// receiver, and a loop that names what its elements are.
 type partUse struct {
 	called bool       // it is called, or lent to a function that may call it
 	method string     // the method of this name is called on it
+	keys   bool       // a loop over it has a variable for its keys
+	values bool       // a loop over it has a variable for its elements, or for the values of its entries
 	as     types.Type // the type that a conversion around it gives, or the invalid type
 }
 
@@ -79,10 +81,27 @@ func (c *checker) usesUpWhole(t types.Type, use partUse) bool {
 		sel := T.LookupFrom(t, use.method, c.at)
 		return sel.Kind == types.MethodSel && len(sel.Path) == 0 && sel.Method.Mode == types.ModeSink
 	}
+	if use.keys || use.values {
+		return c.loopEmpties(t, use)
+	}
 	return use.called && T.IsOnce(t)
 }
 
-// readPartFor is readPart where the part is a method that is called.
+// loopEmpties reports whether a loop that owns a value of the type t gives an element, a key or the
+// value of an entry away on each turn: one of a move type that it names. A value that has a cleanup
+// method keeps every element.
+func (c *checker) loopEmpties(t types.Type, use partUse) bool {
+	T := &c.info.Types
+	switch T.Under(t) {
+	case types.KindArray, types.KindSlice:
+		return use.values && !T.IsCopy(T.Elem(t)) && !c.mayBeCleaned(t)
+	case types.KindMap:
+		return (use.values && !T.IsCopy(T.Elem(t)) || use.keys && !T.IsCopy(T.Key(t))) && !c.mayBeCleaned(t)
+	}
+	return false
+}
+
+// readPartFor is readPart where more is known of what is done with the part.
 func (c *checker) readPartFor(node int32, use partUse) operand {
 	c.onlyLooks(node)
 	use.as = c.partUse.as

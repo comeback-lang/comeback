@@ -401,6 +401,10 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is sent here, and belongs to the goroutine that receives it"
 		}
 	}
+	drained := c.drainedBy(move)
+	if drained >= 0 {
+		label.Text = "this loop takes `" + goneName + "` over: each turn takes " + c.eachOf(drained) + " out of it"
+	}
 	slot, value, by := false, "", ""
 	itself := false     // a deferred literal takes it over, whose variable may end before the function does
 	waits := deferral{} // the deferred call that took it over
@@ -522,6 +526,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or `none` to end the loop"}
 	case again && (started || ships):
 		d.Help = c.forGoroutine(goneName, t, as, changes, c.isParam(pr.place))
+	case again && drained >= 0:
+		c.leftInPlace(&d, drained, move.span, goneName)
+		d.Help = append(d.Help, "give `"+goneName+"` a new value before the turn ends")
 	case again && waits.is && !waits.plain:
 		d.Help = []string{"defer the call once, outside of the loop"}
 	case again:
@@ -574,6 +581,10 @@ func (c *checker) noValue(facts Facts, pr problem) {
 				from += ".(" + T.String(asked) + ")"
 			}
 			d.Help = []string{"to change what `" + goneName + "` holds, borrow it first, `v := &" + from + " or { ... }`, and " + call}
+			break
+		}
+		if drained >= 0 {
+			c.leftInPlace(&d, drained, move.span, goneName)
 			break
 		}
 		if T.Cloneable(t) {

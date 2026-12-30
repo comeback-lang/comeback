@@ -672,6 +672,9 @@ type Info struct {
 	// assertion before such an `or`. The `or` that stands under the `&` itself is not one of
 	// them.
 	InPlace map[int32]bool
+	// Drained has the loops that take over what they range over, as `y := x` does: the elements are of a
+	// move type, and each turn gives one of them to the variable of the loop.
+	Drained map[int32]bool
 	// Goes has, for each `go`, the parts of its call that are computed where the
 	// statement stands, in the order they are written: see Checker.goStmt.
 	Goes map[int32][]int32
@@ -1683,6 +1686,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		Opened:     map[int32]bool{},
 		Within:     map[int32]bool{},
 		InPlace:    map[int32]bool{},
+		Drained:    map[int32]bool{},
 		Goes:       map[int32][]int32{},
 		GoesRead:   map[int32]bool{},
 		Held:       map[int32]bool{},

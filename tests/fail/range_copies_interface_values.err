@@ -6,6 +6,7 @@ error[E0431]: this loop would copy each element of `shapes`, and a `Shape` is ne
   |
 note: an interface value owns what it holds, so `Shape` is a move type: each value has one owner, and a copy has to be asked for
 help: to use the indices alone, loop over them: `for i := range shapes`
+help: or to take the elements over, declare the parameter `shapes sink []Shape`: the loop then owns the slice, and each turn takes one of them out of it
 help: to use each element in place, borrow them
   |
 9 |     for _, s := range &shapes {

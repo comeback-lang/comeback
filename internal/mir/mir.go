@@ -263,6 +263,11 @@ const (
 // the variable of the next turn, which begins with what this turn left. Only the ownership checker
 // uses it, for what a function literal took over in the turn before.
 //
+// Drain is set on the temporary in which a loop owns what it ranges over: a slice, an array or a map
+// whose elements it gives away, the first one that is left on each turn. It is given its value once, by a
+// move, then only an RvPop with Flag takes something out of it, and what is left there when the loop ends is
+// freed with it. How many elements have gone is known to the emitter, and nothing else names the local.
+//
 // Carried is set on an owner that holds a function value which borrows: the result of
 // a call of a function with From, a function value that owns its environment and
 // borrows a place in it, the parameter that an adapter takes over, and the result of a
@@ -288,6 +293,7 @@ type Local struct {
 	Slot      bool
 	Gives     []Given
 	Turn      int32
+	Drain     bool
 	Span      source.Span
 }
 
@@ -710,6 +716,9 @@ const (
 	// that slice shorter by one: an optional, nothing when the slice is empty. The place
 	// is written through, as a borrow for writing would be, and the room of the slice stays
 	// as it is.
+	//
+	// With Flag it is the first element that is left in a local with Drain set, which holds a slice, an
+	// array or a map. Of a map the optional holds two values, the key and what the map has under it.
 	RvPop
 	// RvBuild is a value with alternatives: the alternative Alt, holding Args. With Flag the
 	// destination is a holder, Alt is the alternative that is there, and the one argument

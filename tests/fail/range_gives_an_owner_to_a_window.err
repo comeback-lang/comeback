@@ -1,0 +1,53 @@
+error[E0806]: `p` is a window of the caller's slice, and cannot be given another value
+  at fail/range_gives_an_owner_to_a_window.cb:4:9
+  |
+3 | func lent(p inout []byte, xs sink [][]byte) {
+  |           ~ `p` is an `inout` slice: its elements can be written, its length cannot change
+4 |     for _, p = range xs {
+  |            ^ this would change the length of the caller's slice
+  |
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: to do without `var`, the function takes the slice over and returns the new one, as `append` does: `func ...(p sink []byte) []byte`; the caller writes `x = f(x)`
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+  |
+3 | func lent(p inout var []byte, xs sink [][]byte) {
+  |                   +++
+
+error[E0806]: `p` is a window of the caller's slice, and cannot be given another value
+  at fail/range_gives_an_owner_to_a_window.cb:9:6
+  |
+8 | func received(p inout []byte, ch chan []byte) {
+  |               ~ `p` is an `inout` slice: its elements can be written, its length cannot change
+9 |     for p = range ch {
+  |         ^ this would change the length of the caller's slice
+  |
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: to do without `var`, the function takes the slice over and returns the new one, as `append` does: `func ...(p sink []byte) []byte`; the caller writes `x = f(x)`
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+  |
+8 | func received(p inout var []byte, ch chan []byte) {
+  |                       +++
+
+error[E0805]: `w` holds a window, and the element of this loop is a slice that owns its elements
+  at fail/range_gives_an_owner_to_a_window.cb:16:9
+   |
+15 |     w := &data
+   |     ~ `w` holds a window
+16 |     for _, w = range xs {
+   |            ^ nothing would own this slice
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: store the slice in a variable of its own, and take a window of that
+
+error[E0805]: `w` holds a window, and what this loop receives is a slice that owns its elements
+  at fail/range_gives_an_owner_to_a_window.cb:24:6
+   |
+23 |     w := &data
+   |     ~ `w` holds a window
+24 |     for w = range ch {
+   |         ^ nothing would own this slice
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: store the slice in a variable of its own, and take a window of that
+
+cb: found 4 errors; run `cb explain E0806` to read more about the first

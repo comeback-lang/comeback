@@ -179,6 +179,9 @@ func (e *emitter) assign(s mir.Stmt) {
 		if owns {
 			e.kept(s.A, at)
 		}
+		if e.drains(s.Dest) && e.kind(dt) != types.KindMap {
+			e.line("store i64 0, ptr " + e.gone(s.Dest.Root))
+		}
 	case mir.RvUnary:
 		x := e.value(s.A)
 		ty := e.ty(dt)
@@ -312,7 +315,11 @@ func (e *emitter) assign(s mir.Stmt) {
 	case mir.RvMapLookup, mir.RvMapTake:
 		e.mapLookup(s, owns)
 	case mir.RvPop:
-		e.pop(s)
+		if s.Flag {
+			e.takeFirst(s)
+		} else {
+			e.pop(s)
+		}
 	case mir.RvBuild:
 		e.build(s, owns)
 	case mir.RvTag:

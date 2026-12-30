@@ -2443,18 +2443,20 @@ Look at the rest through a new variable, which is a window into the slice:
 Or keep an index that says where the part still needed starts.
 `},
 	{RangeCopiesMove, "a range loop that would copy values of a move type", `
-The second variable of a range loop is a copy of each element. A type that holds a
-slice or a map is a move type: each value has one owner, and comeback never copies one
-silently.
+The second variable of a range loop is given each element, as y := x gives y the value
+of x. A type that holds a slice or a map is a move type: each value has one owner, and
+comeback never copies one silently.
 
 Example of the mistake:
 
-    func main() {
-        rows := [][]int{{1, 2}, {3}}
+    func show(rows [][]int) {
         for _, row := range rows {
             println(len(row))
         }
     }
+
+The caller only lent rows to show, so the loop could not move an element out of it, and
+would have to copy each one.
 
 Borrow the elements: range &rows lends each one in place, and row is then a borrow of
 the element, not a copy.
@@ -2472,6 +2474,19 @@ Or loop over the indices and use each element where it is:
     for i := range rows {
         println(len(rows[i]))
     }
+
+Where rows could be moved, as a variable of the function or a sink parameter can, the
+loop takes it over: each turn moves one element out of it into row, and what is left
+when the loop ends early is cleaned up there. After the loop rows holds no value.
+
+    func eat(rows sink [][]int) {
+        for _, row := range rows {
+            keep(row)
+        }
+    }
+
+A type with a cleanup method of its own finds every element in place when that method
+runs, so no loop takes the elements out of such a value.
 
 For a map the same holds for the keys and the values: range &m lends each entry, the
 key for reading and the value as the map allows. What a call returns is lent as well, and
@@ -3680,6 +3695,11 @@ move a copy of it:
 A call of a method with a sink receiver moves the value it is called on, and so does a
 call of a method that an interface lists as sink: after c.Close() the variable c holds
 no value, whatever the type inside the interface value does with it.
+
+A range loop that names the elements of a slice, an array or a map takes that value over
+where the elements are of a move type: for _, f := range files moves files into the
+loop, and each turn takes one element out. With range &files the loop borrows each
+element, and files is as it was afterwards.
 
 To let a function look at the value without taking it, declare the parameter without
 sink: it then borrows the value for the call, and the caller keeps it. To use the

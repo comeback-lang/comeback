@@ -603,7 +603,9 @@ func TestSecondCheckStopsWhatLoweringMissed(t *testing.T) {
 // leaves to the block of the second check. The one other form is a loop the emitter
 // writes itself, over the elements of a slice it frees or copies: there the index is
 // the loop's own, compared with the end of the stretch before every element. And `pop`
-// computes its index itself, as the length less one, behind a branch on a length of 0.
+// computes its index itself, as the length less one, behind a branch on a length of 0. A loop that
+// takes its operand over computes the next one as the number of the elements that have left, behind a
+// comparison with the length.
 func secondCheckIsAtEveryUse(t *testing.T, p made) int {
 	checked := 0
 	element := regexp.MustCompile(`^element\d+:$`)
@@ -629,7 +631,7 @@ func secondCheckIsAtEveryUse(t *testing.T, p made) int {
 		if i >= 2 && element.MatchString(lines[i-1]) && strings.Contains(lines[i-2], "br i1 ") && strings.Contains(lines[i-3], " = icmp ult i64 ") {
 			guarded = true
 		}
-		guarded = guarded || popped(lines, i)
+		guarded = guarded || popped(lines, i) || nextTaken(lines, i)
 		if !guarded {
 			t.Errorf("%s: an address is computed from an index without the second check before it:\n%s", p.path, line)
 		}
@@ -651,6 +653,22 @@ func popped(lines []string, at int) bool {
 		block := strings.TrimSuffix(lines[i-1], ":")
 		left := regexp.MustCompile(`^  br i1 (%t\d+), label %none\d+, label %(have\d+)$`).FindStringSubmatch(lines[i-2])
 		return left != nil && left[2] == block && strings.Contains(lines[i-3], left[1]+" = icmp eq i64 "+length[2]+", 0")
+	}
+	return false
+}
+
+// nextTaken reports whether the address at a line of the IR is that of the element which a loop moves
+// out of what it has taken over: the block starts where a branch has found that the index, a number
+// that was kept beside the elements, is less than their number.
+func nextTaken(lines []string, at int) bool {
+	index := regexp.MustCompile(`, i64 (%t\d+)$`).FindStringSubmatch(lines[at])
+	for i := at - 1; i >= 3 && i >= at-8 && index != nil; i-- {
+		if !strings.HasSuffix(lines[i], ":") {
+			continue
+		}
+		have := regexp.MustCompile(`^  br i1 (%t\d+), label %(have\d+), label %none\d+$`).FindStringSubmatch(lines[i-1])
+		return have != nil && have[2]+":" == lines[i] && strings.HasPrefix(lines[i-2], "  "+have[1]+" = icmp ult i64 "+index[1]+", ") &&
+			strings.HasPrefix(lines[i-3], "  "+index[1]+" = load i64, ptr %gone")
 	}
 	return false
 }

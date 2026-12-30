@@ -564,7 +564,8 @@ func TestRejects(t *testing.T) {
 		{"key in a struct literal that is not a name", program("type P struct{ X int }\nfunc main() { _ = P{1 + 2: 3} }"), "E0420@4:21"},
 
 		{"range over a function", program("func f() {}\nfunc main() {\n\tfor range f {\n\t}\n}"), "E0421@5:12"},
-		{"range value of a map of slices", inMain("m := map[string][]int{}\nfor k, v := range m {\n\tprintln(k, len(v))\n}"), "E0431@5:8 fix=&"},
+		{"range value of a map of slices", inMain("m := map[string][]int{}\nfor k, v := range m {\n\tprintln(k, len(v))\n}"), ""},
+		{"range value of a lent map of slices", program("func f(m map[string][]int) {\n\tfor k, v := range m {\n\t\tprintln(k, len(v))\n\t}\n}\nfunc main() { f(map[string][]int{}) }"), "E0431@4:9 fix=&"},
 		{"range over a map of slices by key", inMain("m := map[string][]int{}\nfor k := range m {\n\tprintln(k)\n}"), ""},
 
 		{"cap of a map", inMain("m := map[int]int{}\nprintln(cap(m))"), "E0422@5:13"},

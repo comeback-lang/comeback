@@ -1,0 +1,350 @@
+// A loop over a value whose elements are moved takes it over, as `y := x` does: each turn gives one
+// element to the variable of the loop, and what is left when the loop is left early is freed there.
+package main
+
+type File struct {
+	name string
+	data []int
+}
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func open(name string) File { return File{name: name, data: []int{len(name)}} }
+
+func eat(f sink File) { println("eats", f.name) }
+
+func all(p string) []File { return []File{open(p + "1"), open(p + "22"), open(p + "333")} }
+
+func whole() {
+	xs := all("a")
+	for _, f := range xs {
+		println("has", f.name, f.data[0])
+	}
+	println("after")
+}
+
+func gives() {
+	for i, f := range all("a") {
+		println(i)
+		eat(f)
+	}
+	println("after")
+}
+
+func early(n int) int {
+	xs := all("a")
+	for i, f := range xs {
+		if i == n {
+			println("leaves at", f.name)
+			break
+		}
+		if i > n {
+			return i
+		}
+	}
+	println("after")
+	return -1
+}
+
+type None struct{}
+
+func (n None) Error() string { return "none" }
+
+func back() File ! None {
+	for _, f := range all("a") {
+		if len(f.name) == 3 {
+			return f
+		}
+	}
+	return None{}
+}
+
+func table() {
+	m := map[string]File{"x": open("x"), "y": open("yy"), "z": open("zzz")}
+	delete(m, "y")
+	n := 0
+	for k, f := range m {
+		println(k, f.name)
+		n++
+		if n == 2 {
+			eat(f)
+		}
+	}
+	println("after")
+}
+
+func tableEarly() {
+	m := map[int]File{1: open("x"), 2: open("yy"), 3: open("zzz")}
+	for k, f := range m {
+		println(k, f.name)
+		break
+	}
+	println("after")
+}
+
+func array() {
+	xs := [3]File{open("a"), open("bb"), open("ccc")}
+	for i, f := range xs {
+		println(i, f.name)
+		if i == 1 {
+			continue
+		}
+		eat(f)
+	}
+	println("after")
+}
+
+func keep(xs sink []File) []File {
+	out := []File{}
+	for _, f := range xs {
+		if len(f.name) != 3 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+type Part view struct {
+	Items []int
+	Name  string
+}
+
+type Group struct {
+	name  string
+	files []File
+}
+
+func each[T any](xs sink []T, do func(_ sink T)) {
+	for _, x := range xs {
+		do(x)
+	}
+}
+
+func arr[T any](xs sink [3]T, do func(_ sink T)) {
+	for _, x := range xs {
+		do(x)
+	}
+}
+
+func entries[K comparable, V any](m sink map[K]V, do func(_ sink K, _ sink V)) {
+	for k, v := range m {
+		do(k, v)
+	}
+}
+
+func count[V any](m sink map[int]V) int {
+	n := 0
+	for k := range m {
+		println(k)
+		n++
+	}
+	return n
+}
+
+func nested() {
+	groups := []Group{Group{name: "g1", files: all("a")}, Group{name: "g2", files: all("b")}}
+outer:
+	for _, g := range groups {
+		println(g.name)
+		for i, f := range g.files {
+			if i == 1 && g.name == "g1" {
+				continue outer
+			}
+			println(f.name)
+		}
+		println("end of", g.name)
+	}
+}
+
+func views() {
+	data := []int{1, 2, 3, 4}
+	parts := []Part{Part{Items: data[:2], Name: "low"}, Part{Items: data[2:], Name: "high"}}
+	for _, p := range parts {
+		println(p.Name, p.Items[0])
+	}
+	data[0] = 5
+	println(data[0])
+}
+
+func assigned() {
+	f := open("first")
+	i := 0
+	for i, f = range all("c") {
+		println("now", i, f.name)
+	}
+	println("last", i, f.name)
+}
+
+func outOf() {
+	type Box struct {
+		name  string
+		files []File
+	}
+	b := Box{name: "box", files: all("d")}
+	for _, f := range b.files {
+		println(f.name)
+	}
+	println(b.name)
+}
+
+func again() {
+	xs := all("e")
+	for _, f := range xs {
+		xs = []File{open("new " + f.name)}
+		println(len(xs))
+	}
+	xs = all("g")
+	println(len(xs), xs[0].name)
+}
+
+func pointers() {
+	xs := []*File{new(open("p1")), new(open("p2"))}
+	for _, p := range xs {
+		println(p.name)
+	}
+	ys := new(all("q"))
+	for _, p := range *ys {
+		println(p.name)
+	}
+}
+
+func texts() {
+	xs := [][]string{[]string{"a" + string('b'), "c"}, []string{}, []string{"d"}}
+	for _, row := range xs {
+		for _, s := range row {
+			println(s)
+		}
+	}
+}
+
+type Key struct{ id int }
+
+func (k inout Key) cleanup() { println("key gone", k.id) }
+
+// A map gives its keys away as well. One that the loop has no name for ends with its turn.
+func keys() {
+	m := map[Key]File{Key{id: 1}: open("k1"), Key{id: 2}: open("k2"), Key{id: 3}: open("k3")}
+	for k := range m {
+		println("key", k.id)
+		if k.id == 2 {
+			break
+		}
+	}
+	println("after")
+	n := map[Key]File{Key{id: 4}: open("k4")}
+	for _, f := range n {
+		println("value", f.name)
+	}
+}
+
+// What an `or` takes out of a variable goes to the loop, and so does what a call returned.
+func found(have bool) []File? {
+	if have {
+		return all("o")
+	}
+	return none
+}
+
+func unwrapped() {
+	o := found(true)
+	for _, f := range o or { return } {
+		println(f.name)
+	}
+	for _, f := range found(false) or { return } {
+		println(f.name)
+	}
+	println("not reached")
+}
+
+type Files []File
+
+func named() {
+	files := Files(all("n"))
+	for i, f := range files {
+		if i > 0 {
+			eat(f)
+		}
+	}
+}
+
+// The function literal that takes a loop's variable over owns the element.
+func kept() []func() {
+	out := []func(){}
+	for _, f := range all("l") {
+		out = append(out, func() { println("holds", f.name) })
+	}
+	return out
+}
+
+func deferred() {
+	for _, f := range all("d") {
+		defer println("deferred", f.name)
+	}
+	println("leaves")
+}
+
+func large() {
+	type Page struct {
+		words [40]int
+		name  string
+		rest  []int
+	}
+	pages := [2]Page{Page{name: "p1", rest: []int{1}}, Page{name: "p2", rest: []int{2, 3}}}
+	pages[1].words[39] = 7
+	for _, p := range pages {
+		println(p.name, p.words[39], len(p.rest))
+	}
+}
+
+func nothing() {
+	var zero []File
+	for _, f := range zero {
+		println(f.name)
+	}
+	empty := map[int]File{}
+	for _, f := range empty {
+		println(f.name)
+	}
+	for _, f := range [0]File{} {
+		println(f.name)
+	}
+	println("nothing")
+}
+
+func main() {
+	whole()
+	gives()
+	println(early(0), early(1))
+	f := back() or { return }
+	println("back", f.name)
+	table()
+	tableEarly()
+	array()
+	println(len(keep(all("a"))))
+	each(all("f"), func(f sink File) { println("does", f.name) })
+	each([]int{1, 2}, func(n sink int) { println(n) })
+	each([]string{"x" + string('y'), "z"}, func(s sink string) { println(s) })
+	arr([3]string{"x" + string('y'), "z", "w"}, func(s sink string) { println(s) })
+	arr([3]File{open("m"), open("n"), open("o")}, func(f sink File) { println("does", f.name) })
+	entries(map[string]File{"k": open("k")}, func(k sink string, f sink File) { println(k, f.name) })
+	entries(map[string]int{"k": 7, "l" + string('m'): 8}, func(k sink string, n sink int) { println(k, n) })
+	println(count(map[int]File{1: open("u"), 2: open("v")}))
+	nested()
+	views()
+	assigned()
+	outOf()
+	again()
+	pointers()
+	texts()
+	keys()
+	unwrapped()
+	named()
+	for i, hold := range kept() {
+		if i < 2 {
+			hold()
+		}
+	}
+	deferred()
+	large()
+	nothing()
+}

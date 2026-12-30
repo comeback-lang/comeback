@@ -1,8 +1,12 @@
 package main
 
-func main() {
-	rows := [][]int{{1, 2}, {3}}
+// The caller only lent the slice, so the loop cannot take the elements out of it.
+func show(rows [][]int) {
 	for _, row := range rows {
 		println(len(row))
 	}
+}
+
+func main() {
+	show([][]int{{1, 2}, {3}})
 }

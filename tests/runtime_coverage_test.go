@@ -41,7 +41,7 @@ var runtimeRules = []bodyRule{
 	},
 	{
 		section: goGiven, rule: "A pointer that owns a value goes to the goroutine with it. What lies behind a raw pointer stays there: the goroutine gets a copy of the pointer, or of the value where the method only reads a value that is copied",
-		accepts: []use{{"go_method_through_a_pointer", "go own.add(1)"}, {"go_method_through_a_pointer", "go (*p).add(2)"}, {"go_method_through_a_pointer", "go q.each[i].add(4)"}, {"go_method_through_a_pointer", "go unsafe.Slice(first, len(cs))[i].add(6)"}, {"go_method_through_a_pointer", "go p.show(\"before the others ran\")"}},
+		accepts: []use{{"go_range_takes_over", "wg.Go(func() { work(j, out) })"}, {"go_method_through_a_pointer", "go own.add(1)"}, {"go_method_through_a_pointer", "go (*p).add(2)"}, {"go_method_through_a_pointer", "go q.each[i].add(4)"}, {"go_method_through_a_pointer", "go unsafe.Slice(first, len(cs))[i].add(6)"}, {"go_method_through_a_pointer", "go p.show(\"before the others ran\")"}},
 		fails:   []string{"go_argument_used_afterwards", "go_lends_a_parameter"},
 	},
 

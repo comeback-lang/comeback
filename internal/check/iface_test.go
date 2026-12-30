@@ -197,7 +197,8 @@ func TestRejectsInterfaces(t *testing.T) {
 		{"interface compared with a slice", ifaceMain("var a any = 1\ns := []int{1}\nprintln(a == s)"), "E0425@49:11"},
 		{"interface compared with a type that does not implement", ifaceMain("var s Shape = Circle{1}\nprintln(s == Label{\"x\"})"), "E0401@48:11"},
 		{"interface compared with none", ifaceMain("var s Shape = Circle{1}\nprintln(s == none)"), "E0503@48:14"},
-		{"range over interface values", ifaceMain("shapes := []Shape{Circle{1}}\nfor _, s := range shapes {\n\tprintln(s.Area())\n}"), "E0431@48:8 fix=&"},
+		{"range over interface values", ifaceMain("shapes := []Shape{Circle{1}}\nfor _, s := range shapes {\n\tprintln(s.Area())\n}"), ""},
+		{"range over lent interface values", iface("func f(shapes []Shape) {\n\tfor _, s := range shapes {\n\t\tprintln(s.Area())\n\t}\n}\nfunc main() { f([]Shape{Circle{1}}) }"), "E0431@47:9 fix=&"},
 		{"an interface parameter assigned", iface("func f(s Shape) {\n\ts = Circle{2}\n}\nfunc main() { f(Circle{1}) }"), "E0410@47:2"},
 
 		{"main that fails with its own error type", iface("func main() ! Failed {\n\treturn Failed{\"x\"}\n}"), "E0217@46:15 fix=error"},

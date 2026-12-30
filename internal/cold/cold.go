@@ -530,7 +530,7 @@ const few = 32
 func (s *splitter) passed(local int32) (mir.PassKind, bool) {
 	T, l := s.p.Types, s.f.Locals[local]
 	switch {
-	case l.Holder != mir.NotHolder || l.Carried || l.Once != 0 || l.Slot || T.HoldsBorrow(l.Type) || T.HoldsMutating(l.Type):
+	case l.Holder != mir.NotHolder || l.Carried || l.Once != 0 || l.Slot || l.Drain || T.HoldsBorrow(l.Type) || T.HoldsMutating(l.Type):
 		return mir.PassRef, false
 	case l.Ref || s.given[local] || T.HoldsCell(l.Type) || T.Size(l.Type, types.Layout{Pointer: 8}) > few:
 		return mir.PassRef, true

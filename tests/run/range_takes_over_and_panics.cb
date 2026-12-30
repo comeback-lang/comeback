@@ -1,0 +1,82 @@
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func all(s string) []File {
+	return []File{File{name: s + "1"}, File{name: s + "2"}, File{name: s + "3"}}
+}
+
+// A panic in the body leaves the loop early: the element that the turn holds is cleaned up, and then
+// what is left.
+func stops(files sink []File, at int) (out int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	for i, f := range files {
+		println(i, f.name)
+		if i == at {
+			zero := i - at
+			println(10 / zero)
+		}
+	}
+	return at
+}
+
+// The elements that a deferred call took over are cleaned up by it, behind the panic.
+func defers(files map[int]File) {
+	println("lent", len(files))
+}
+
+func fromMap(m sink map[int]File) {
+	defer func() { println("recovered", recover() != none) }()
+	for k, f := range m {
+		defer println("deferred", f.name)
+		if k == 2 {
+			panic("stops here")
+		}
+	}
+}
+
+func eat(f sink File) {
+	panic("eats " + f.name)
+}
+
+// What the turn gave away before the panic is not cleaned up twice.
+func givenAway(files sink []File) {
+	defer func() { println("recovered", recover() != none) }()
+	for _, f := range files {
+		eat(f)
+	}
+}
+
+func inner(files sink [3]File) {
+	for _, f := range files {
+		for _, g := range all("g") {
+			if g.name == "g2" {
+				panic(f.name)
+			}
+		}
+	}
+}
+
+func outer() {
+	defer func() { println("recovered", recover() != none) }()
+	for _, f := range all("o") {
+		println(f.name)
+		inner([3]File{File{name: "x"}, File{name: "y"}, File{name: "z"}})
+	}
+}
+
+func main() {
+	println(stops(all("a"), 1))
+	println(stops(all("b"), 0))
+	println(stops(all("c"), 5))
+	defers(map[int]File{1: File{name: "l"}})
+	fromMap(map[int]File{1: File{name: "p"}, 2: File{name: "q"}, 3: File{name: "r"}})
+	givenAway(all("e"))
+	outer()
+}

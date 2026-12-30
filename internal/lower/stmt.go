@@ -928,6 +928,41 @@ func (l *lowerer) rangeStmt(node int32) {
 		l.jump(post, span)
 		l.cur = post
 		step(i, counted, one(counted))
+	case l.info.Drained[node] && !T.IsCopy(over):
+		// The loop owns what it ranges over, and the first element that is left leaves it on each
+		// turn. What is there when the loop ends is freed with the temporary.
+		own := l.temp(over, span)
+		l.f.Locals[own].Drain = true
+		l.use(mir.LocalPlace(own), l.value(n.B, over), l.span(n.B))
+		holds, i := T.Elem(u), mir.Place{}
+		if T.Kind(u) == types.KindMap {
+			holds = T.Tuple([]types.Type{T.Key(u), T.Elem(u)})
+		} else if used(keyNode) {
+			i = counter(types.Int)
+		}
+		l.jump(header, span)
+		l.cur = header
+		l.open(true)
+		came := l.compute(T.Optional(holds), mir.Stmt{Rv: mir.RvPop, Flag: true, Base: mir.LocalPlace(own)}, l.span(n.B))
+		over := l.block()
+		l.split(came.Place.Root, came.Type, []int32{mir.AltAbsent: over, mir.AltPresent: body}, span)
+		l.cur = over
+		l.ends(l.jumps[node].depth, span)
+		l.jump(exit, span)
+		l.cur = body
+		parts := l.taken(came.Place.Root, came.Type, mir.AltPresent, span)
+		if T.Kind(u) == types.KindMap {
+			both(parts[0], parts[1])
+		} else {
+			both(mir.Copy(i, types.Int), parts[0])
+		}
+		l.stmt(n.C)
+		l.close(turn)
+		l.jump(post, span)
+		l.cur = post
+		if T.Kind(u) != types.KindMap && used(keyNode) {
+			step(i, types.Int, mir.Int(1))
+		}
 	case T.Kind(u) == types.KindSlice || T.Kind(u) == types.KindArray || T.Kind(u) == types.KindString:
 		// The value ranged over is computed once. A slice or string is held by its
 		// header, which fixes the length; an array is copied only when the loop reads

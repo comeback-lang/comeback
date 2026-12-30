@@ -82,6 +82,7 @@ func VerifyEachBut(p Program, skip []bool) Findings {
 		v.called()
 		v.recovery()
 		v.holders()
+		v.drains()
 		if v.f.NoPreempt && v.f.Part == "" && (v.f.Extern != "" || v.f.Captures != 0 || v.f.Bound) {
 			// The directive stands above a declaration with a body, and marks that
 			// function and no other, but for the parts that were made of it.
@@ -1247,6 +1248,10 @@ func (v *verifier) stmt(s Stmt) {
 	case RvPop:
 		t := v.place(s.Base)
 		if t == types.Invalid {
+			return
+		}
+		if s.Flag {
+			v.first(s, T.Underlying(t), dest)
 			return
 		}
 		if v.kind(t) != types.KindSlice {

@@ -174,7 +174,8 @@ func typeKinds() map[string]*shape {
 // calls it, by which name, and that C declares it as one that never returns: where it does, the program ends. What says that it is rare, or small, is set after the form
 // is written. A local leaves out which `once func` it is the one call of:
 // it is a value that is moved, and the rules on moves need to know no more. It leaves out as well
-// where the next turn of a loop has the variable, which only a message asks for.
+// where the next turn of a loop has the variable, which only a message asks for. That a loop gives the
+// elements away which it holds is written where it is so, and nowhere else.
 func TestJSONWritesEveryField(t *testing.T) {
 	structs := []struct {
 		v     any
@@ -188,7 +189,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
 		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "carrier", "cold", "part", "small", "gave", "noted", "dots", "called", "symbol", "noReturn", "blocking"}, nil},
-		{Local{}, localShape, []string{"borrow", "carried", "once", "slot", "gives", "turn"}, nil},
+		{Local{}, localShape, []string{"borrow", "carried", "once", "slot", "gives", "turn", "drain"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},
 		{Stmt{}, stmtShape, nil, nil},

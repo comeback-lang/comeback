@@ -8,10 +8,14 @@ type Dot struct{}
 
 func (d Dot) Name() string { return "dot" }
 
-func main() {
-	seen := map[Shape]int{}
-	seen[Dot{}] = 1
+func names(seen map[Shape]int) {
 	for s := range seen {
 		println(s.Name())
 	}
+}
+
+func main() {
+	seen := map[Shape]int{}
+	seen[Dot{}] = 1
+	names(seen)
 }

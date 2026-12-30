@@ -157,6 +157,10 @@ func (e *emitter) copyAside(to string, from string, count string, elem types.Typ
 // drop emits a StmtDrop.
 func (e *emitter) drop(s mir.Stmt) {
 	at, t := e.address(s.Base)
+	if e.drains(s.Base) {
+		e.dropRest(s.Base.Root, at, t)
+		return
+	}
 	if !s.Flag {
 		e.dropAt(at, t)
 		return

@@ -1,0 +1,180 @@
+has a1 2
+closed a1
+has a22 3
+closed a22
+has a333 4
+closed a333
+after
+0
+eats a1
+closed a1
+1
+eats a22
+closed a22
+2
+eats a333
+closed a333
+after
+leaves at a1
+closed a1
+closed a22
+closed a333
+after
+closed a1
+leaves at a22
+closed a22
+closed a333
+after
+-1 -1
+closed a1
+closed a333
+back a22
+closed yy
+x x
+closed x
+z zzz
+eats zzz
+closed zzz
+after
+1 x
+closed x
+closed yy
+closed zzz
+after
+0 a
+eats a
+closed a
+1 bb
+closed bb
+2 ccc
+eats ccc
+closed ccc
+after
+closed a22
+2
+closed a1
+closed a333
+does f1
+closed f1
+does f22
+closed f22
+does f333
+closed f333
+1
+2
+xy
+z
+xy
+z
+w
+does m
+closed m
+does n
+closed n
+does o
+closed o
+k k
+closed k
+k 7
+lm 8
+1
+2
+closed u
+closed v
+2
+g1
+a1
+closed a1
+closed a22
+closed a333
+g2
+b1
+closed b1
+b22
+closed b22
+b333
+closed b333
+end of g2
+low 1
+high 3
+5
+closed first
+now 0 c1
+closed c1
+now 1 c22
+closed c22
+now 2 c333
+last 2 c333
+closed c333
+d1
+closed d1
+d22
+closed d22
+d333
+closed d333
+box
+1
+closed e1
+closed new e1
+1
+closed e22
+closed new e22
+1
+closed e333
+closed new e333
+3 g1
+closed g1
+closed g22
+closed g333
+p1
+closed p1
+p2
+closed p2
+q1
+closed q1
+q22
+closed q22
+q333
+closed q333
+ab
+c
+d
+key 1
+key gone 1
+closed k1
+key 2
+key gone 2
+closed k2
+key gone 3
+closed k3
+after
+value k4
+closed k4
+key gone 4
+o1
+closed o1
+o22
+closed o22
+o333
+closed o333
+closed n1
+eats n22
+closed n22
+eats n333
+closed n333
+holds l1
+closed l1
+holds l22
+closed l22
+closed l333
+closed d1
+closed d22
+closed d333
+leaves
+deferred d333
+deferred d22
+deferred d1
+p1 0 1
+p2 7 2
+nothing
+closed a22

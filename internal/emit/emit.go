@@ -891,6 +891,10 @@ func (e *emitter) function(at int32) string {
 		} else {
 			e.head = append(e.head, "  "+e.addr[i]+" = alloca "+e.ty(l.Type))
 			e.takes(e.p.Types.Size(l.Type, e.layout))
+			if l.Drain && e.kind(l.Type) != types.KindMap {
+				e.head = append(e.head, "  "+e.gone(int32(i))+" = alloca i64")
+				e.takes(8)
+			}
 		}
 	}
 	for i, block := range f.Blocks {

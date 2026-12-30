@@ -221,7 +221,11 @@ func writeFuncJSON(b *strings.Builder, f Func) {
 		b.WriteString("\n{\"kind\":" + quoteJSON(localKindJSON(l.Kind)) + ",\"name\":" + quoteJSON(l.Name) + ",\"type\":" + typeJSON(l.Type))
 		b.WriteString(",\"ref\":" + boolJSON(l.Ref) + ",\"dependent\":" + boolJSON(l.Dependent) + ",\"readOnly\":" + boolJSON(l.ReadOnly) + ",\"pinned\":" + boolJSON(l.Pinned))
 		b.WriteString(",\"whole\":" + boolJSON(l.Whole) + ",\"lent\":" + boolJSON(l.Lent) + ",\"part\":" + boolJSON(l.Part) + ",\"receiver\":" + boolJSON(l.Receiver) + ",\"holder\":" + quoteJSON(holderKindJSON(l.Holder)))
-		b.WriteString(",\"given\":" + quoteJSON(l.Given) + ",\"span\":" + spanJSON(l.Span) + "}")
+		b.WriteString(",\"given\":" + quoteJSON(l.Given) + ",\"span\":" + spanJSON(l.Span))
+		if l.Drain {
+			b.WriteString(",\"drain\":true")
+		}
+		b.WriteString("}")
 	}
 	b.WriteString("],\n\"flags\":[")
 	for i, fl := range f.Flags {

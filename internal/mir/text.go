@@ -99,6 +99,9 @@ func FuncText(p Program, f Func) string {
 		if l.Carried {
 			text += " carried"
 		}
+		if l.Drain {
+			text += " drained"
+		}
 		return text + " " + p.Types.String(l.Type)
 	}
 	list := func(locals []int32) string {
@@ -398,6 +401,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "take " + base + "[" + a + "]"
 	case RvPop:
 		value = "pop " + base
+		if s.Flag {
+			value = "first " + base
+		}
 	case RvBuild:
 		value = "build " + AltName(p.Types, PlaceType(p, f, s.Dest), int(s.Alt))
 		if len(s.Args) > 0 {

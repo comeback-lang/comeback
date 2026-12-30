@@ -1,27 +1,68 @@
-error[E0431]: this loop would copy each element of `rows(1) or { return }`, and a `[]int` is never copied silently
-  at fail/range_copies_elements_of_unwrapped_call.cb:17:9
+error[E0431]: this loop would copy each element of `p.rows or { return }`, and a `[]int` is never copied silently
+  at fail/range_copies_elements_of_unwrapped_call.cb:18:9
    |
-17 |     for _, r := range rows(1) or { return } {
+18 |     for _, r := range p.rows or { return } {
    |            ^ `r` would be a copy of an element
    |
 note: a slice is a move type: each value has one owner, and a copy has to be asked for
-help: to use the indices alone, loop over them: `for i := range rows(1) or { return }`
+help: to use the indices alone, loop over them: `for i := range p.rows or { return }`
 help: to use each element in place, borrow them
    |
-17 |     for _, r := range &rows(1) or { return } {
+18 |     for _, r := range &p.rows or { return } {
    |                       +
 
-error[E0431]: this loop would copy each value of `lines() or { return }`, and a `[]int` is never copied silently
-  at fail/range_copies_elements_of_unwrapped_call.cb:20:9
+error[E0431]: this loop would copy each value of `p.lines or { return }`, and a `[]int` is never copied silently
+  at fail/range_copies_elements_of_unwrapped_call.cb:21:9
    |
-20 |     for k, r := range lines() or { return } {
+21 |     for k, r := range p.lines or { return } {
    |            ^ `r` would be a copy of a value
    |
 note: a slice is a move type: each value has one owner, and a copy has to be asked for
-help: to use the keys alone, loop over them: `for k := range lines() or { return }`
+help: to use the keys alone, loop over them: `for k := range p.lines or { return }`
 help: to use each value in place, borrow them
    |
-20 |     for k, r := range &lines() or { return } {
+21 |     for k, r := range &p.lines or { return } {
    |                       +
 
-cb: found 2 errors; run `cb explain E0431` to read more about the first
+error[E0431]: this loop would copy each element of `page.rows or { return }`, and a `[]int` is never copied silently
+  at fail/range_copies_elements_of_unwrapped_call.cb:29:9
+   |
+29 |     for _, r := range page.rows or { return } {
+   |            ^ `r` would be a copy of an element
+   |
+note: a slice is a move type: each value has one owner, and a copy has to be asked for
+help: to use the indices alone, loop over them: `for i := range page.rows or { return }`
+help: to use each element in place, borrow them
+   |
+29 |     for _, r := range &page.rows or { return } {
+   |                       +
+
+error[E0431]: this loop would copy each element of `files`, and a `File` is never copied silently
+  at fail/range_copies_elements_of_unwrapped_call.cb:35:9
+   |
+35 |     for _, f := range files {
+   |            ^ `f` would be a copy of an element
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a copy has to be asked for
+note: the cleanup method of `Files` finds every element in place, so the loop takes none of them out
+help: to use the indices alone, loop over them: `for i := range files`
+help: to use each element in place, borrow them
+   |
+35 |     for _, f := range &files {
+   |                       +
+
+error[E0431]: this loop would copy each element of `(Files{File{name: "b"}})`, and a `File` is never copied silently
+  at fail/range_copies_elements_of_unwrapped_call.cb:38:9
+   |
+38 |     for _, f := range (Files{File{name: "b"}}) {
+   |            ^ `f` would be a copy of an element
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a copy has to be asked for
+note: the cleanup method of `Files` finds every element in place, so the loop takes none of them out
+help: to use the indices alone, loop over them: `for i := range (Files{File{name: "b"}})`
+help: to use each element in place, borrow them
+   |
+38 |     for _, f := range &(Files{File{name: "b"}}) {
+   |                       +
+
+cb: found 5 errors; run `cb explain E0431` to read more about the first

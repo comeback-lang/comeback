@@ -1,0 +1,43 @@
+0 a1
+closed a1
+1 a2
+recovered
+closed a2
+closed a3
+0
+0 b1
+recovered
+closed b1
+closed b2
+closed b3
+0
+0 c1
+closed c1
+1 c2
+closed c2
+2 c3
+closed c3
+5
+lent 1
+closed l
+closed p
+deferred q
+deferred p
+recovered true
+closed q
+closed r
+closed e1
+recovered true
+closed e2
+closed e3
+o1
+closed g1
+closed g2
+closed g3
+closed x
+closed y
+closed z
+recovered true
+closed o1
+closed o2
+closed o3

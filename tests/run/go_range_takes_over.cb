@@ -1,0 +1,62 @@
+package main
+
+import "sync"
+
+type Job struct {
+	id    int
+	words []string
+}
+
+func (j inout Job) cleanup() { println("done with", j.id) }
+
+func jobs(n int) []Job {
+	out := []Job{}
+	for i := 0; i < n; i++ {
+		out = append(out, Job{id: i, words: []string{"w" + string('a'+rune(i)), "x"}})
+	}
+	return out
+}
+
+func work(j sink Job, out chan string) {
+	for _, w := range j.words {
+		out <- w
+	}
+}
+
+func total(j Job) int { return j.id + len(j.words) }
+
+func main() {
+	// Each goroutine owns the job that its turn took out of the slice.
+	var wg sync.WaitGroup
+	sums := make(chan int, 8)
+	for _, j := range jobs(8) {
+		wg.Go(func() { sums <- total(j) })
+	}
+	wg.Wait()
+	close(sums)
+	sum := 0
+	for n := range sums {
+		sum += n
+	}
+	println(sum)
+
+	// The values of the channel are sent by goroutines that were given a job each.
+	out := make(chan string)
+	for _, j := range jobs(3) {
+		wg.Go(func() { work(j, out) })
+	}
+	for i := 0; i < 6; i++ {
+		println(<-out or { "none" })
+	}
+	wg.Wait()
+
+	// What the loop has not given away yet is sent on.
+	ch := make(chan Job, 4)
+	for _, j := range jobs(4) {
+		ch <- j
+	}
+	close(ch)
+	for j := range ch {
+		println(j.id, len(j.words))
+	}
+}
