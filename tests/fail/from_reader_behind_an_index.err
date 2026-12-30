@@ -1,0 +1,14 @@
+error[E0812]: `files` is read while `c` borrows from it for writing
+  at fail/from_reader_behind_an_index.cb:16:10
+   |
+15 |     c := counter(&files[1])
+   |                  ~~~~~~~~~ the result of `counter(&files[1])` borrows `files` here, to write through it
+16 |     println(files[0].name, c())
+   |             ^^^^^^^^ `files` is read here
+   |                            ~~~ `c` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from `files`, which stays lent from the call to the last use of the function value
+help: use `c` for the last time before this, or reach the value through `c` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

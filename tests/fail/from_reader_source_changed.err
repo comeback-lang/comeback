@@ -1,0 +1,75 @@
+error[E0810]: `f.lines` is changed while `c` borrows from it
+  at fail/from_reader_source_changed.cb:19:2
+   |
+18 |     c := counter(&f)
+   |                  ~~ the result of `counter(&f)` borrows `f` here
+19 |     f.lines = []string{}
+   |     ^^^^^^^^^^^^^^^^^^^^ `f.lines` is changed here
+20 |     println(c())
+   |             ~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `f` is lent for writing while `c` borrows from it
+  at fail/from_reader_source_changed.cb:25:2
+   |
+24 |     c := counter(&f)
+   |                  ~~ the result of `counter(&f)` borrows `f` here
+25 |     f.add()
+   |     ^ `f` is lent for writing here: the call may change it
+26 |     println(c())
+   |             ~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `f` is borrowed for writing while `c` borrows from it
+  at fail/from_reader_source_changed.cb:31:15
+   |
+30 |     c := counter(&f)
+   |                  ~~ the result of `counter(&f)` borrows `f` here
+31 |     d := counter(&f)
+   |                  ^^ `f` is borrowed for writing here
+32 |     println(c(), d())
+   |             ~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `f` is moved while `c` borrows from it
+  at fail/from_reader_source_changed.cb:37:8
+   |
+36 |     c := counter(&f)
+   |                  ~~ the result of `counter(&f)` borrows `f` here
+37 |     close(f)
+   |           ^ `f` is moved here
+38 |     println(c())
+   |             ~~~ `c` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `c` for the last time before `f` is moved: a borrow ends where it is last used
+
+error[E0810]: `f.lines` is changed while the result of `counter(&f)` borrows from it
+  at fail/from_reader_source_changed.cb:43:2
+   |
+42 |     c := counter(&f)
+   |                  ~~ the result of `counter(&f)` borrows `f` here
+43 |     f.lines = []string{}
+   |     ^^^^^^^^^^^^^^^^^^^^ `f.lines` is changed here
+44 |     return c
+   |     ~~~~~~~~ the result of `counter(&f)` is returned here, and the caller uses it after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then
+help: do this before the result of `counter(&f)` is made, or make the function value after it
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

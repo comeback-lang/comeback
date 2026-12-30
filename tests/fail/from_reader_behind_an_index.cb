@@ -1,0 +1,17 @@
+package main
+
+type File struct {
+	name  string
+	lines []string
+}
+
+func counter(f inout File) (func() int) from f {
+	f.lines = append(f.lines, "more")
+	return func() int { return len(f.lines) }
+}
+
+func main() {
+	files := []File{File{name: "a", lines: []string{}}, File{name: "b", lines: []string{}}}
+	c := counter(&files[1])
+	println(files[0].name, c())
+}

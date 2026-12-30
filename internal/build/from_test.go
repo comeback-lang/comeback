@@ -166,6 +166,13 @@ func stmtWhere(t *testing.T, f mir.Func, what string, accept func(s mir.Stmt) bo
 	return 0, 0
 }
 
+// isCarrier accepts the closures that hold a value of a function and what it borrows from.
+func isCarrier(p mir.Program) func(s mir.Stmt) bool {
+	return func(s mir.Stmt) bool {
+		return s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && p.Funcs[s.Func].Carrier
+	}
+}
+
 // TestSecondNetHoldsLoweringToTheRulesOfFrom plants, one at a time, the mistakes that
 // lowering could make with a function value that borrows, and checks that the verifier
 // names each of them. The ownership checker follows the loans of such a value only
@@ -175,11 +182,6 @@ func stmtWhere(t *testing.T, f mir.Func, what string, accept func(s mir.Stmt) bo
 func TestSecondNetHoldsLoweringToTheRulesOfFrom(t *testing.T) {
 	if problems := mir.Verify(borrowing(t)); len(problems) != 0 {
 		t.Fatalf("the program as it is: %q", problems)
-	}
-	isCarrier := func(p mir.Program) func(s mir.Stmt) bool {
-		return func(s mir.Stmt) bool {
-			return s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && p.Funcs[s.Func].Carrier
-		}
 	}
 	isOwner := func(s mir.Stmt) bool {
 		return s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Flag
@@ -861,6 +863,133 @@ func TestSecondNetHoldsAFieldOfTheClause(t *testing.T) {
 				}
 			}
 			t.Errorf("the pass does not say %q; it says %q", c.wants, problems)
+		})
+	}
+}
+
+// TestSecondNetHoldsAPlaceLentAgain does the same for a function that is lent its source to write it
+// and returns a value that only reads: the caller lends the place anew, for reading, when the call
+// has come back. The verifier takes that for the source of the value, so it has to be the same place,
+// and the value one that changes nothing.
+func TestSecondNetHoldsAPlaceLentAgain(t *testing.T) {
+	const text = `package main
+
+type File struct {
+	name  string
+	lines []string
+}
+
+func reader(f inout File) (func() int) from f {
+	f.name = "b"
+	return func() int { return len(f.lines) }
+}
+
+func writer(f inout File) (mutating func() int) from f {
+	return func() int {
+		f.name = "c"
+		return 1
+	}
+}
+
+func reads() {
+	f, g := File{name: "a", lines: []string{}}, File{name: "a", lines: []string{}}
+	c := reader(&f)
+	println(f.name, c(), g.name)
+}
+
+func writes() {
+	f := File{name: "a", lines: []string{}}
+	c := writer(&f)
+	println(c())
+}
+
+func main() {
+	reads()
+	writes()
+}
+`
+	lent := func(f mir.Func, mut bool) (int, int) { // the borrow of the source, before the call or behind it
+		return stmtWhere(t, f, "a borrow of the source", func(s mir.Stmt) bool {
+			return s.Kind == mir.StmtBorrow && s.Mut == mut && f.Locals[s.Base.Root].Name == "f"
+		})
+	}
+	put := func(f *mir.Func, b int, i int, s mir.Stmt) {
+		stmts := append([]mir.Stmt{}, f.Blocks[b].Stmts[:i]...)
+		stmts = append(stmts, s)
+		f.Blocks[b].Stmts = append(stmts, f.Blocks[b].Stmts[i:]...)
+	}
+	for _, c := range []struct {
+		name  string
+		stale bool // VerifyBorrows is asked, and not Verify
+		harm  func(p *mir.Program)
+		wants string
+	}{
+		{"as it is", false, func(p *mir.Program) {}, ""},
+		{"as it is, and the borrows", true, func(p *mir.Program) {}, ""},
+		{"another variable is lent behind the call", false, func(p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.reads")]
+			b, i := lent(f, false)
+			for at, l := range f.Locals {
+				if l.Name == "g" {
+					f.Blocks[b].Stmts[i].Base.Root = int32(at)
+				}
+			}
+		}, "the carrier of the owner does not hold _6, which the owner borrows from"},
+		{"what stands for the argument has a second place", false, func(p *mir.Program) {
+			f := &p.Funcs[funcNamed(t, *p, "main.reads")]
+			b, i := lent(*f, true)
+			put(f, b, i, f.Blocks[b].Stmts[i])
+		}, "the carrier of the owner does not hold _6, which the owner borrows from"},
+		{"a value that writes is given a borrow for reading", false, func(p *mir.Program) {
+			f := &p.Funcs[funcNamed(t, *p, "main.writes")]
+			b, i := lent(*f, true)
+			again := f.Blocks[b].Stmts[i]
+			first := again.Dest.Root
+			local := f.Locals[first]
+			local.ReadOnly = true
+			f.Locals = append(f.Locals, local)
+			again.Mut = false
+			again.Dest = mir.LocalPlace(int32(len(f.Locals) - 1))
+			b, i = stmtWhere(t, *f, "a carrier", isCarrier(*p))
+			for at := range f.Blocks {
+				for j, s := range f.Blocks[at].Stmts {
+					if isCarrier(*p)(s) {
+						f.Blocks[at].Stmts[j].Args[1].Place = again.Dest
+						f.Blocks[at].Stmts[j].Passes[1] = mir.PassRef
+					}
+				}
+			}
+			put(f, b, i, again)
+		}, "the carrier of the owner does not hold _3, which the owner borrows from"},
+		{"the source is changed while the value is used", true, func(p *mir.Program) {
+			f := &p.Funcs[funcNamed(t, *p, "main.reads")]
+			b, i := lent(*f, false)
+			at := f.Blocks[b].Stmts[i].Base
+			at.Proj = []mir.Proj{{Kind: mir.ProjField, Field: 1}}
+			for f.Blocks[b].Stmts[i].Rv != mir.RvUse || f.Blocks[b].Stmts[i].A.Kind != mir.OperandCopy {
+				i++
+			}
+			put(f, b, i+1, mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: at, A: mir.Zero(mir.PlaceType(*p, *f, at)), Drops: true})
+		}, "_12 is used after what it borrows was changed, moved or freed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := loweredText(t, text)
+			c.harm(&p)
+			problems := mir.Verify(p)
+			if c.stale {
+				if len(problems) > 0 {
+					t.Errorf("the first pass already says %q", problems)
+				}
+				problems = mir.VerifyBorrows(drop.Elaborate(p))
+			}
+			for _, problem := range problems {
+				if c.wants != "" && strings.Contains(problem, c.wants) {
+					return
+				}
+			}
+			if c.wants != "" || len(problems) > 0 {
+				t.Errorf("the pass does not say %q; it says %q", c.wants, problems)
+			}
 		})
 	}
 }

@@ -1,0 +1,119 @@
+// A function that is lent its source to change it, and returns a function value of a type that
+// promises to change nothing: once the call is back, the value only reads the source, and so may
+// the caller for as long as the value is used.
+package main
+
+type File struct {
+	name  string
+	lines []string
+	opens int
+}
+
+func file(name string) File { return File{name: name, lines: []string{"x", "y"}, opens: 0} }
+
+func (f inout File) open() {
+	f.opens++
+	f.lines = append(f.lines, "more")
+}
+
+func counter(f inout File) (func() int) from f {
+	f.open()
+	return func() int { return len(f.lines) }
+}
+
+// counts names a field of its receiver, and the rest is the caller's again for writing.
+func (f inout File) counts() (func() int) from f.lines {
+	f.open()
+	return func() int { return len(f.lines) }
+}
+
+func both(a inout File, b File) (func() int) from (a, b) {
+	a.open()
+	return func() int { return len(a.lines) + len(b.lines) }
+}
+
+// within reads its source while it holds the value, and returns it.
+func within(f inout File) (func() int) from f {
+	c := counter(&f)
+	println("within", f.name, c())
+	return c
+}
+
+func passed(f inout File) (func() int) from f {
+	defer println("passed on", f.name)
+	return counter(&f)
+}
+
+// twice changes what it counts itself, and only reads what the other one borrows.
+func twice(g sink func() int) (mutating func() int) from g {
+	n := 0
+	return func() int {
+		n++
+		return n * g()
+	}
+}
+
+func sum(xs inout []int) (func() int) from xs {
+	xs[0] = 7
+	return func() int {
+		n := 0
+		for _, x := range xs {
+			n += x
+		}
+		return n
+	}
+}
+
+func show(what string, c func() int) { println(what, c()) }
+
+func main() {
+	f := file("a")
+	c := counter(&f)
+	println(f.name, len(f.lines), c(), f.opens)
+	f.open()
+	println(f.opens)
+
+	d := f.counts()
+	f.opens = 40
+	println(f.name, len(f.lines), d(), f.opens)
+
+	g := file("b")
+	e := both(&f, g)
+	println(f.name, g.name, e())
+
+	h := within(&g)
+	println(g.name, h())
+	i := passed(&g)
+	println(g.name, i())
+
+	j := twice(counter(&g))
+	println(g.name, j(), len(g.lines), j())
+
+	xs := []int{1, 2, 3}
+	k := sum(&xs)
+	println(xs[0], k(), len(xs))
+
+	files := []File{file("c"), file("d")}
+	row := &files[1]
+	l := counter(&row)
+	println(row.name, l(), row.opens)
+
+	var some File? = file("e")
+	if one := &some {
+		m := counter(&one)
+		println(one.name, m())
+	}
+
+	for n := range 3 {
+		o := counter(&f)
+		if n == 1 {
+			println("without the value", f.opens)
+			continue
+		}
+		println(f.opens, o())
+	}
+
+	p := counter(&f)
+	defer show("deferred", p)
+	println(f.name)
+}

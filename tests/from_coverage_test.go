@@ -62,6 +62,14 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
+		section: fromCalls, rule: "A result of a function type that promises to change nothing only reads its source, also where the function was lent the source with `inout`: the caller may read it while the value is used, and change it after that. An element that is found by an index stays with the value alone",
+		accepts: []use{
+			{"from_reader_leaves_its_source_readable", "println(f.name, len(f.lines), c(), f.opens)"}, {"from_reader_leaves_its_source_readable", "f.opens = 40"},
+			{"from_reader_leaves_its_source_readable", "println(\"within\", f.name, c())"}, {"from_reader_leaves_its_source_readable", "println(row.name, l(), row.opens)"},
+		},
+		fails: []string{"from_reader_source_changed", "from_reader_behind_an_index"},
+	},
+	{
 		section: fromClause, rule: "In a function with type parameters the parameter that the clause names may be a copy type for one list of type arguments and a move type for another. The caller keeps the argument lent in both; the function value holds a copy of the first and reads the second where it is",
 		accepts: []use{
 			{"from_instances_over_copy_and_move_types", "func (b Box[E]) Len() (func() int) from b {"}, {"from_instances_over_copy_and_move_types", "b := Box[int]{v: 1, n: 2}"},

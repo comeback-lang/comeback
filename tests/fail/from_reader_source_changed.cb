@@ -1,0 +1,54 @@
+package main
+
+type File struct {
+	name  string
+	lines []string
+}
+
+func (f inout File) add() { f.lines = append(f.lines, "more") }
+
+func counter(f inout File) (func() int) from f {
+	f.add()
+	return func() int { return len(f.lines) }
+}
+
+func close(f sink File) { println("closed", f.name) }
+
+func assigned(f inout File) {
+	c := counter(&f)
+	f.lines = []string{}
+	println(c())
+}
+
+func called(f inout File) {
+	c := counter(&f)
+	f.add()
+	println(c())
+}
+
+func again(f inout File) {
+	c := counter(&f)
+	d := counter(&f)
+	println(c(), d())
+}
+
+func moved(f sink File) {
+	c := counter(&f)
+	close(f)
+	println(c())
+}
+
+func inside(f inout File) (func() int) from f {
+	c := counter(&f)
+	f.lines = []string{}
+	return c
+}
+
+func main() {
+	f := File{name: "a", lines: []string{}}
+	assigned(&f)
+	called(&f)
+	again(&f)
+	println(inside(&f)())
+	moved(f)
+}

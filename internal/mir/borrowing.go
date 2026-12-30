@@ -174,10 +174,10 @@ func (v *verifier) borrowing() {
 	// partly returns the temporary that stands for the part of an argument which the clause of
 	// the callee names, for the carrier of what a call yields. One for reading is made right
 	// before the call. The call is lent the argument whole, so one for writing is made right
-	// after it.
-	partly := func(b int, t Term, part Place, write bool) (int32, bool) {
+	// after it, and so is one for reading where the call was lent the argument to be written.
+	partly := func(b int, t Term, part Place, later bool, write bool) (int32, bool) {
 		at, stmts := b, f.Blocks[b].Stmts
-		if write {
+		if later {
 			if int(t.Then) < 0 || int(t.Then) >= len(f.Blocks) {
 				return 0, false
 			}
@@ -187,7 +187,7 @@ func (v *verifier) borrowing() {
 		}
 		for i := range stmts {
 			j := i
-			if !write {
+			if !later {
 				j = len(stmts) - 1 - i
 			}
 			s := stmts[j]
@@ -469,9 +469,16 @@ func (v *verifier) borrowing() {
 				case arg.Pass == PassLend || arg.Pass == PassInout || arg.Pass == PassRef:
 					// A constructor: the result borrows from the argument.
 					borrows = true
+					write := arg.Pass == PassInout
 					at, ok := stands(arg.Value)
 					if len(callee.Path) > 0 {
-						at, ok = partly(b, t, callee.Named(t), arg.Pass == PassInout)
+						at, ok = partly(b, t, callee.Named(t), write, write)
+					}
+					if place, is := v.lentAgain(t, k, callee); is && write {
+						// The result only reads, and the caller has lent the place anew for that.
+						if other, found := partly(b, t, place, true, false); found {
+							at, ok = other, true
+						}
 					}
 					if !ok {
 						v.fail("the argument that the result of " + callee.Name + " borrows from is no temporary that stands for a place")
@@ -595,6 +602,43 @@ func (v *verifier) borrowing() {
 			v.fail("a carrier is made of an owner that is given no value")
 		}
 	}
+}
+
+// lentAgain returns the place that argument k of a call lent it, or the part of that which the clause
+// of the callee names, for a call whose result is a function value of a type that promises to change
+// nothing: such a value only reads what it borrows, so the place may be lent to it for reading, by a
+// borrow that is made when the call has come back. It is the same place then, since no call gives
+// a borrow of its caller another place; one behind an index is left out.
+func (v *verifier) lentAgain(t Term, k int, y Yield) (Place, bool) {
+	T, f := v.p.Types, v.f
+	if r := PlaceType(v.p, f, t.Dests[0]); T.Under(r) != types.KindFunc || T.IsMutating(r) {
+		return Place{}, false
+	}
+	place := y.Named(t)
+	if len(y.Path) == 0 {
+		// A temporary stands for the argument, and was given its place once.
+		at, found := t.Args[k].Value.Place, 0
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				if s.Kind != StmtBorrow && s.Kind != StmtAssign || s.Dest.Global || s.Dest.Root != at.Root || len(s.Dest.Proj) > 0 {
+					continue
+				}
+				place = s.Base
+				if found++; s.Kind != StmtBorrow {
+					return Place{}, false
+				}
+			}
+		}
+		if at.Global || len(at.Proj) > 0 || found != 1 {
+			return Place{}, false
+		}
+	}
+	for _, step := range place.Proj {
+		if step.Kind == ProjIndex {
+			return Place{}, false
+		}
+	}
+	return place, !place.Global
 }
 
 // makesOne reports whether a statement makes one of the temporaries that a function value

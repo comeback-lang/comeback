@@ -213,6 +213,10 @@ func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first 
 	for _, p := range list {
 		args = append(args, l.settle(p))
 	}
+	// A function value of a type that promises to change nothing only reads what it borrows, also
+	// where the call was lent that to be written: once the call has come back, the place is lent
+	// for reading, and the caller may go on reading it.
+	reads := l.deferring != node && l.yieldsReader(callee)
 	for _, src := range named {
 		from := l.sourceAt(callee, src.Obj, first)
 		if viewed || from < 0 || from >= len(args) {
@@ -227,6 +231,7 @@ func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first 
 			}
 			part := l.partLent(&args[from], src.Path, where)
 			if part.write {
+				part.write = !reads || !foundAgain(part.place)
 				after = append(after, part)
 			} else {
 				sources = append(sources, l.partHeld(part))
@@ -253,6 +258,10 @@ func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first 
 			stood := mir.Copy(mir.LocalPlace(l.stand(at.Place, at.Type, write, at.Span)), at.Type)
 			stood.Span = at.Span
 			args[from].Value = stood
+			if write && reads && foundAgain(at.Place) {
+				after, carries = append(after, lentPart{place: at.Place, typ: at.Type, span: at.Span}), true
+				continue
+			}
 			source := mir.Arg{Value: stood, Pass: mir.PassRef}
 			if write {
 				source.Pass = mir.PassInout
@@ -283,6 +292,26 @@ func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first 
 		return []mir.Operand{l.carry(results[0].Place.Root, sources, span)}
 	}
 	return results
+}
+
+// yieldsReader reports whether a function returns one function value whose type promises that a
+// call of it changes nothing it captured.
+func (l *lowerer) yieldsReader(callee check.Func) bool {
+	T := &l.info.Types
+	results := l.resultsOf(callee)
+	return len(results) == 1 && T.Under(results[0]) == types.KindFunc && !T.IsMutating(results[0])
+}
+
+// foundAgain reports whether a place that a call was lent can be lent again when the call has come
+// back: a variable or a part of one. An element that is reached through an index would have to be
+// looked for again, with a check of the index, since a call may change the length of a slice.
+func foundAgain(p mir.Place) bool {
+	for _, step := range p.Proj {
+		if step.Kind == mir.ProjIndex {
+			return false
+		}
+	}
+	return !p.Global
 }
 
 // A lentPart is a field of an argument that the clause of the callee names, for a function
