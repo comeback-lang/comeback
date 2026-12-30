@@ -1,0 +1,2 @@
+panic: text 1
+  at counted_copies_that_are_lent.cb:193:4, in main.stopped.func1

@@ -30,7 +30,7 @@ func ThroughC(p Program) []int32 {
 	for _, f := range p.Funcs {
 		for _, b := range f.Blocks {
 			for _, s := range b.Stmts {
-				if names(s) {
+				if s.NamesFunc() {
 					use(s.Func)
 				}
 			}

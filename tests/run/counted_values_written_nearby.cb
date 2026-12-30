@@ -1,0 +1,100 @@
+package main
+
+// A copy of a string is read after the place it was copied from was written in a way that does not
+// name it: through a window of the slice, through an entry of the map that is lent to be written,
+// and through a package variable while the program is initialized.
+
+type User struct {
+	name string
+	tags []string
+	hits int
+}
+
+func digits(n int) string {
+	if n < 10 {
+		return string('0' + rune(n))
+	}
+	return digits(n/10) + string('0'+rune(n%10))
+}
+
+func fresh(n int) string { return "text " + digits(n) }
+
+// show takes room again after what it was given has had time to end.
+func show(what string, s string, now string) {
+	filler := fresh(777)
+	println(what+":", s, "and now", now, len(filler))
+}
+
+var names []string = []string{fresh(1), fresh(2), fresh(3)}
+var owner User = User{name: fresh(4), tags: []string{fresh(5)}, hits: 0}
+var ages map[string]string = map[string]string{"ada": fresh(6)}
+
+func call(f mutating func()) { f() }
+
+func set(xs inout []string, i int, s string) { xs[i] = s }
+
+func init() {
+	for i, s := range names {
+		names[i] = fresh(10 + i)
+		show("a loop at the start", s, names[i])
+	}
+	for i, s := range names {
+		set(&names, i, s+"!")
+		show("a call at the start", s, names[i])
+	}
+	call(func() {
+		s := names[0]
+		names[0] = fresh(20)
+		show("a literal at the start", s, names[0])
+	})
+	{
+		u := &owner
+		s, t := u.name, u.tags[0]
+		u.name = fresh(21)
+		u.tags[0] = fresh(22)
+		show("a field at the start", s, u.name)
+		show("an element at the start", t, u.tags[0])
+	}
+	s := ages["ada"] or { "nobody" }
+	ages["ada"] = fresh(23)
+	show("an entry at the start", s, ages["ada"] or { "nobody" })
+}
+
+func windows() {
+	xs := []string{fresh(1), fresh(2), fresh(3)}
+	for i, s := range xs {
+		copy(xs[i:], []string{fresh(30 + i)})
+		show("a copy into a window", s, xs[i])
+	}
+	s := xs[1]
+	clear(xs[1:])
+	show("a window that is cleared", s, xs[1])
+	t := xs[0]
+	copy(xs[1:], xs[:1])
+	xs[0] = fresh(40)
+	show("a copy out of a window", t, xs[1])
+}
+
+func entries() {
+	m := map[string]User{"ada": User{name: fresh(1), tags: []string{fresh(2)}, hits: 0}}
+	name := (m["ada"] or { return }).name
+	tag := (m["ada"] or { return }).tags[0]
+	if u := &m["ada"] {
+		u.name = fresh(50)
+		u.tags[0] = fresh(51)
+		u.hits++
+	}
+	show("a field of an entry", name, (m["ada"] or { return }).name)
+	show("an element of an entry", tag, (m["ada"] or { return }).tags[0])
+	for k, u := range &m {
+		s := u.name
+		show("an entry of a loop", s, k)
+	}
+}
+
+func main() {
+	show("a package variable", names[0], names[1])
+	show("one of its fields", owner.name, owner.tags[0])
+	windows()
+	entries()
+}

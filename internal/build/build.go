@@ -19,6 +19,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/spare"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/toolchain"
@@ -389,15 +390,22 @@ func mistake(problems []string) []diag.Diagnostic {
 		Notes:     []string{"the program is correct as far as cb can tell; the fault is in cb's own middle representation of it"},
 		Help:      []string{"please report this as a defect in cb, with the program"},
 	}
+	d.Notes = append(d.Notes, foundBy(problems)...)
+	return []diag.Diagnostic{d}
+}
+
+// foundBy returns the notes that say what the verifiers found, the first few of them.
+func foundBy(problems []string) []string {
 	const most = 5
+	notes := []string{}
 	for i, problem := range problems {
 		if i == most {
-			d.Notes = append(d.Notes, strconv.Itoa(len(problems)-most)+" more findings are left out here")
+			notes = append(notes, strconv.Itoa(len(problems)-most)+" more findings are left out here")
 			break
 		}
-		d.Notes = append(d.Notes, "the verifier found: "+problem)
+		notes = append(notes, "the verifier found: "+problem)
 	}
-	return []diag.Diagnostic{d}
+	return notes
 }
 
 // Front runs the whole front end on one file and returns its LLVM IR.
@@ -406,7 +414,51 @@ func Front(file source.File) (string, []diag.Diagnostic) {
 	if len(diags) > 0 {
 		return "", diags
 	}
-	return emit.Emit(cold.Apart(program), emit.Options{}), diags
+	last, problems := finished(program)
+	if len(problems) > 0 {
+		return "", mistake(problems)
+	}
+	return emit.Emit(cold.Apart(last), emit.Options{}), diags
+}
+
+// finished returns the program that code is generated for: the one that was checked, with counted
+// values handed over where a copy of them would be made only to let the original go. The frees were
+// changed by that, so what was changed is asked about again.
+func finished(program mir.Program) (mir.Program, []string) {
+	last, changed, by := spare.Counts(program)
+	// What cb holds is changed in the same way in every program, and a test asks about that, but
+	// for what depends on the functions that call each other here.
+	same := program.Known()
+	any := false
+	for i, is := range changed {
+		same[i] = !is || same[i] && !by[i] && !followsAll
+		any = any || !same[i]
+	}
+	if !any {
+		return last, []string{}
+	}
+	if problems := mir.VerifyBut(last, same); len(problems) > 0 {
+		return last, problems
+	}
+	if problems := mir.VerifyFreesBut(last, same); len(problems) > 0 {
+		return last, problems
+	}
+	return last, mir.VerifyBorrowsBut(last, same)
+}
+
+// countsKept returns the warning for what the verifiers found in the program after its counts were
+// spared. The mistake is in cb, and the user's program is correct and is built, so it is no error.
+func countsKept(problems []string) diag.Diagnostic {
+	d := diag.Diagnostic{
+		Code:      diag.CountsKept,
+		Warning:   true,
+		Message:   "cb could not leave out the counts that this program does not need",
+		Unlocated: true,
+		Notes:     []string{"the program was built, in the form that cb had checked before. It does what it says, and may be slower than it could be"},
+		Help:      []string{"nothing has to be changed in the program. Please report this as a defect in cb, with the program"},
+	}
+	d.Notes = append(d.Notes, foundBy(problems)...)
+	return d
 }
 
 // Report returns diagnostics in the form the options ask for. The text form ends with
@@ -534,7 +586,13 @@ func Build(opts Options) (string, bool) {
 		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
 	}
 	how := emit.Options{Sanitize: opts.Sanitize, Races: opts.Races, Target: opts.Target, Lines: traced(opts.Target)}
-	apart := cold.Apart(program)
+	last, problems := finished(program)
+	if len(problems) > 0 {
+		// The plain program has passed the same verifiers, so it is built in place of the other.
+		last = program
+		warnings = append(warnings, countsKept(problems))
+	}
+	apart := cold.Apart(last)
 	opts.Target = target.Or(opts.Target)
 	opts.Target.Threads = emit.StartsGoroutines(apart)
 	ir := emit.Emit(apart, how)

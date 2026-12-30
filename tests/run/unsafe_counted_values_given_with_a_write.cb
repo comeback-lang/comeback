@@ -1,0 +1,177 @@
+package main
+
+import "unsafe"
+
+// One call gives a function a text and lends it a place to write, and the place, which only a raw
+// pointer names, is the one that the text was read from. The function was given a value: it stays as it
+// was.
+
+func digits(n int) string {
+	if n < 10 {
+		return string('0' + rune(n))
+	}
+	return digits(n/10) + string('0'+rune(n%10))
+}
+
+func fresh(n int) string { return "text " + digits(n) }
+
+func put(given string, to inout string, n int) {
+	to = fresh(n)
+	filler := fresh(777)
+	println(given, "then", to, len(filler))
+}
+
+func fill(given string, to inout []string) {
+	for i := range to {
+		to[i] = fresh(30 + i)
+	}
+	filler := fresh(777)
+	println(given, "then", to[0], to[1], len(filler))
+}
+
+func elements(rows inout []string, p unsafe.Ptr[string]) {
+	unsafe {
+		put(rows[0], &*p, 20)
+		put(rows[1], &*unsafe.Add(p, 1), 21)
+		w := unsafe.Slice(p, 2)
+		fill(rows[0], &w)
+	}
+}
+
+// A list that knows its last node by the address, beside the owner of it.
+type Node struct {
+	name   string
+	before string
+	next   (*Node)?
+}
+
+type List struct {
+	first (*Node)?
+	last  unsafe.Ptr[Node]
+}
+
+func (n inout Node) link(name string, first string) {
+	n.name = name + "+" + n.name
+	n.before = first
+	filler := fresh(777)
+	println(first, "then", n.name, len(filler))
+}
+
+func (l inout List) add(name string) {
+	n := new(Node{name: name, before: "", next: none})
+	at := unsafe.Addr(&*n)
+	if l.last == unsafe.Null {
+		l.first = n
+	} else {
+		unsafe { l.last.next = n }
+	}
+	l.last = at
+}
+
+func (l inout List) mark(name string) {
+	if first := &l.first {
+		unsafe { l.last.link(name, first.name) }
+	}
+}
+
+func list() {
+	l := List{first: none, last: unsafe.Null}
+	l.add(fresh(40))
+	l.mark(fresh(41))
+	l.add(fresh(42))
+	l.mark(fresh(43))
+	if first := &l.first {
+		println(first.name, first.before == "")
+	}
+}
+
+// The function that is called runs one that has captured the place.
+func run(given string, f mutating func()) {
+	f()
+	filler := fresh(777)
+	println(given, len(filler))
+}
+
+func captured(rows inout []string, p unsafe.Ptr[string]) {
+	unsafe {
+		to := &*p
+		f := func() { to = fresh(50) }
+		run(rows[0], f)
+	}
+	println(rows[0])
+}
+
+// A shared value is counted as a text is.
+type Conf struct {
+	name string
+	n    int
+}
+
+func change(given shared Conf, to inout shared Conf) {
+	to = shared(Conf{name: fresh(60), n: 1})
+	println(given.name, given.n, "then", to.name, to.n)
+}
+
+func sharing() {
+	confs := []shared Conf{shared(Conf{name: fresh(61), n: 0})}
+	p := unsafe.SliceData(&confs)
+	unsafe { change(confs[0], &*p) }
+	println(confs[0].name)
+}
+
+// What the function was given goes further: into a field, back to the caller, and to another function.
+type Table struct {
+	rows []string
+	last string
+}
+
+func keeps(given string, t inout Table) {
+	t.last = given
+	t.rows[0] = fresh(70)
+	println(given, "then", t.rows[0], t.last)
+}
+
+func returns(given string, t inout Table) string {
+	t.rows[0] = fresh(71)
+	return given
+}
+
+func further(given string, t inout Table) string {
+	return returns(given, &t) + ", " + returns(t.rows[0], &t)
+}
+
+func table() {
+	t := Table{rows: []string{fresh(72)}, last: ""}
+	at := unsafe.Addr(&t)
+	unsafe {
+		keeps(t.rows[0], &*at)
+		println(returns(t.rows[0], &*at))
+		println(further(t.rows[0], &*at))
+	}
+	println(t.rows[0], t.last)
+}
+
+// A panic comes through the call, and what was given is let go once.
+func stops(given string, to inout string) {
+	to = fresh(80)
+	if len(given) > 0 {
+		panic(given)
+	}
+}
+
+func recovered(rows inout []string, p unsafe.Ptr[string]) {
+	defer func() { println("recovered", recover() != none) }()
+	unsafe { stops(rows[0], &*p) }
+}
+
+func main() {
+	rows := []string{fresh(1), fresh(2)}
+	p := unsafe.SliceData(&rows)
+	elements(&rows, p)
+	captured(&rows, p)
+	list()
+	sharing()
+	table()
+	recovered(&rows, p)
+	println(rows[0], rows[1])
+}

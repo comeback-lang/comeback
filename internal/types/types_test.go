@@ -1231,3 +1231,36 @@ func TestFilled(t *testing.T) {
 		}
 	}
 }
+
+// TestEndsQuietly asks of values whether a cleanup method runs somewhere when they end.
+func TestEndsQuietly(t *testing.T) {
+	table := New()
+	loud := table.NewNamed("File", 1)
+	table.SetUnderlying(loud, table.Struct([]Field{{Name: "n", Type: Int}}))
+	table.AddMethod(loud, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
+	list := table.NewNamed("List", 2) // a type that leads to itself
+	table.SetUnderlying(list, table.Struct([]Field{{Name: "next", Type: table.Optional(table.Shared(list))}, {Name: "name", Type: String}}))
+	for _, c := range []struct {
+		t    Type
+		want bool
+	}{
+		{Int, true},
+		{String, true},
+		{list, true},
+		{table.Shared(list), true},
+		{table.Chan(String, ChanBoth), true},
+		{table.Slice(table.Pointer(String)), true},
+		{table.Map(String, Int), true},
+		{loud, false},
+		{table.Shared(loud), false},
+		{table.Chan(table.Optional(loud), ChanBoth), false},
+		{table.Slice(loud), false},
+		{table.Map(String, table.Shared(loud)), false},
+		{table.Struct([]Field{{Name: "a", Type: String}, {Name: "b", Type: table.Shared(loud)}}), false},
+		{table.Func([]Type{}, []Mode{}, []bool{}, false, Invalid), false},
+	} {
+		if got := table.EndsQuietly(c.t); got != c.want {
+			t.Errorf("%s ends quietly: %v, want %v", table.String(c.t), got, c.want)
+		}
+	}
+}

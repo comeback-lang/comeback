@@ -1,0 +1,288 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// What a function copied stays as it was, also where something writes to the place it was copied from
+// through a raw pointer, which no call names.
+
+func digits(n int) string {
+	if n < 10 {
+		return string('0' + rune(n))
+	}
+	return digits(n/10) + string('0'+rune(n%10))
+}
+
+func fresh(n int) string { return "text " + digits(n) }
+
+func put(p unsafe.Ptr[string], s string) {
+	unsafe { *p = s }
+}
+
+// show takes room again after what it was given has had time to end.
+func show(what string, s string, now string) {
+	filler := fresh(777)
+	println(what+":", s, "and now", now, len(filler))
+}
+
+func written(p unsafe.Ptr[string], s string) {
+	put(p, fresh(20))
+	filler := fresh(777)
+	println("a parameter:", s, len(filler))
+}
+
+type Setter interface {
+	Set(n int)
+}
+
+type Row struct{ at unsafe.Ptr[string] }
+
+func (r Row) Set(n int) { put(r.at, fresh(n)) }
+
+func later(p unsafe.Ptr[string], n int) {
+	defer put(p, fresh(n))
+	println("later")
+}
+
+type Wiper struct {
+	at unsafe.Ptr[string]
+	n  int
+}
+
+func (w inout Wiper) cleanup() { put(w.at, fresh(w.n)) }
+
+// A list whose last node is known by its address, beside the owner of it.
+type Node struct {
+	name string
+	next *Node?
+}
+
+type List struct {
+	first *Node?
+	last  unsafe.Ptr[Node]
+}
+
+func (l inout List) add(name string) {
+	n := new(Node{name: name})
+	at := unsafe.Addr(&*n)
+	if l.last == unsafe.Null {
+		l.first = n
+	} else {
+		unsafe { l.last.next = n }
+	}
+	l.last = at
+}
+
+func (l inout List) rename(name string) {
+	unsafe { l.last.name = name }
+}
+
+func lastByte(p unsafe.Ptr[byte], n int) byte {
+	unsafe { return *unsafe.Add(p, n-1) }
+}
+
+// bytesOf reads the bytes of a text that its caller keeps alive, after its own name for it has ended.
+func bytesOf(p unsafe.Ptr[byte], n int, s string) {
+	s = fresh(888)
+	filler := fresh(999)
+	println("bytes:", string(rune(lastByte(p, n))), s, len(filler))
+}
+
+func dataOf(s string) unsafe.Ptr[byte] { return unsafe.StringData(s) }
+
+// textOf reads a text whose address a method of the package c has given out.
+func textOf(p unsafe.Ptr[c.char], t shared c.Text) {
+	t = shared(c.NewText(fresh(888)) or { return })
+	filler := c.NewText(fresh(999)) or { return }
+	unsafe { println("a text of C:", c.String(p) or { "" }, filler.Ptr() == t.Ptr()) }
+}
+
+// entries, cut and over end values with a cleanup method in three other ways.
+func entries(rows inout []string, ws inout map[string]Wiper, w sink Wiper) {
+	x := rows[0]
+	ws["a"] = w
+	show("an entry of a map", x, rows[0])
+}
+
+func cut(rows inout []string, ws inout var []Wiper) {
+	x := rows[0]
+	ws = ws[:0]
+	show("a slice cut short", x, rows[0])
+}
+
+func over(rows inout []string, ws inout []shared Wiper, vs []shared Wiper) {
+	x := rows[0]
+	n := copy(ws, vs)
+	show("copied over "+digits(n), x, rows[0])
+}
+
+type Box struct{ name string }
+
+// exchange puts another shared value behind a pointer, as the machine word that it is.
+func exchange(word unsafe.Ptr[unsafe.Pointer], n int) {
+	made := shared(Box{name: fresh(n)})
+	mine := unsafe.Ptr[unsafe.Pointer](unsafe.Addr(&made))
+	unsafe { *mine = unsafe.AtomicSwap(word, *mine) }
+}
+
+func exchanged(boxes inout []shared Box, word unsafe.Ptr[unsafe.Pointer]) {
+	x := boxes[0].name
+	exchange(word, 63)
+	show("a word", x, boxes[0].name)
+}
+
+var first = fresh(70)
+
+// init may still write to a package variable, which stays as it is once main runs.
+func init() { begin(unsafe.Addr(&first)) }
+
+func begin(p unsafe.Ptr[string]) {
+	x := first
+	put(p, fresh(71))
+	show("a package variable", x, first)
+	written(p, first)
+}
+
+// A copy has storage of its own, and what is written there is not written to the original.
+func copied(n int) {
+	both := [2]string{fresh(n), fresh(n + 1)}
+	mine := both
+	put(unsafe.SliceData(&mine[:]), fresh(n+2))
+	show("a window of a copy", mine[0], both[0])
+	q := &mine[1]
+	put(unsafe.Addr(&q), fresh(n+3))
+	show("a borrow of a part of one", mine[1], both[1])
+}
+
+type Stamp struct {
+	box shared Box
+	buf [2]byte
+}
+
+// So has a parameter.
+func stamped(s Stamp) {
+	unsafe { *unsafe.SliceData(&s.buf[:]) = 65 }
+	println("the parameter:", s.buf[0], s.box.name)
+}
+
+// What a shared value leads to is not lent with the value.
+func looked(b shared Box, p unsafe.Ptr[string], n int) {
+	name := b.name
+	put(p, fresh(n))
+	show("behind a shared value", name, b.name)
+}
+
+type Entry struct {
+	name string
+	tags []string
+}
+
+type Cellar struct {
+	one  unsafe.NoShare
+	cell unsafe.Cell[Entry]
+}
+
+func (c Cellar) rename(s string) { unsafe { (*unsafe.CellData(&c.cell)).name = s } }
+
+func (c Cellar) with(f func(Entry)) { unsafe { f(*unsafe.CellData(&c.cell)) } }
+
+func main() {
+	rows := []string{fresh(1), fresh(2), fresh(3)}
+	at := unsafe.SliceData(&rows)
+
+	x := rows[0]
+	put(at, fresh(10))
+	show("a call", x, rows[0])
+
+	x = rows[0]
+	unsafe { *at = fresh(11) }
+	show("a write", x, rows[0])
+
+	x = rows[0]
+	set := func(n int) { put(at, fresh(n)) }
+	set(12)
+	show("a literal", x, rows[0])
+
+	x = rows[0]
+	var s Setter = Row{at: at}
+	s.Set(13)
+	show("a method of an interface value", x, rows[0])
+
+	x = rows[0]
+	later(at, 14)
+	show("a deferred call", x, rows[0])
+
+	x = rows[0]
+	{
+		w := Wiper{at: at, n: 15}
+		println("the end of", w.n)
+	}
+	show("a cleanup method", x, rows[0])
+
+	written(at, rows[0])
+	show("after it", rows[0], rows[1])
+
+	for i, r := range rows {
+		put(unsafe.Add(at, i), fresh(30+i))
+		show("a loop", r, rows[i])
+	}
+
+	l := List{first: none, last: unsafe.Null}
+	l.add(fresh(40))
+	l.add(fresh(41))
+	if first := &l.first {
+		if second := &first.next {
+			name := second.name
+			println("the last node:", name)
+		}
+	}
+	l.rename(fresh(42))
+	if first := &l.first {
+		if second := &first.next {
+			println("the last node:", second.name)
+		}
+	}
+
+	for i := range 2 {
+		text := fresh(50 + i)
+		p := unsafe.StringData(text)
+		bytesOf(p, len(text), text)
+	}
+	for i := range 2 {
+		text := fresh(52 + i)
+		p := dataOf(text)
+		bytesOf(p, len(text), text)
+	}
+
+	for i := range 2 {
+		t := shared(c.NewText(fresh(54+i)) or { return })
+		p := t.Ptr()
+		textOf(p, t)
+	}
+
+	ws := map[string]Wiper{"a": Wiper{at: at, n: 60}}
+	entries(&rows, &ws, Wiper{at: at, n: 64})
+	clear(ws)
+	cuts := []Wiper{Wiper{at: at, n: 61}}
+	cut(&rows, &cuts)
+	both := []shared Wiper{shared(Wiper{at: at, n: 62})}
+	over(&rows, &both, []shared Wiper{shared(Wiper{at: at, n: 65})})
+
+	boxes := []shared Box{shared(Box{name: fresh(66)})}
+	exchanged(&boxes, unsafe.Ptr[unsafe.Pointer](unsafe.SliceData(&boxes)))
+
+	copied(70)
+	stamp := Stamp{box: shared(Box{name: fresh(74)}), buf: [2]byte{1, 2}}
+	stamped(stamp)
+	println("the variable:", stamp.buf[0], stamp.box.name)
+	box := shared(Box{name: fresh(75)})
+	looked(box, unsafe.Addr(&box.name), 76)
+	cellar := Cellar{cell: unsafe.Cell[Entry](Entry{name: fresh(77), tags: []string{}})}
+	cellar.with(func(e Entry) {
+		name := e.name
+		cellar.rename(fresh(78))
+		show("in a cell", name, e.name)
+	})
+}

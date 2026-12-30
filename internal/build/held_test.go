@@ -106,10 +106,14 @@ func TestWhatCbHoldsPassesBothNets(t *testing.T) {
 				t.Errorf("%s: only %d functions of the packages that cb holds are in the program", name, known)
 			}
 			followsAll = true
-			_, diags := checked(program)
+			whole, diags := checked(program)
+			_, problems := finished(whole)
 			followsAll = false
 			if len(diags) > 0 {
 				t.Errorf("%s:\n%s", name, rendered(program.File, diags))
+			}
+			for _, problem := range problems {
+				t.Errorf("%s, with counted values handed over: %s", name, problem)
 			}
 			if len(program.Start) > 0 {
 				t.Errorf("%s: a package that cb holds gives a variable a value or has an `init`, and nothing says when that runs", name)

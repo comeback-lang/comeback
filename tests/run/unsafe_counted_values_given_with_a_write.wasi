@@ -1,0 +1,2 @@
+panic: text 50
+  at unsafe_counted_values_given_with_a_write.cb:158:3, in main.stops

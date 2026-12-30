@@ -3147,6 +3147,34 @@ func (t Table) MethodFuncs() []int32 {
 	return funcs
 }
 
+// ListedFuncs returns the function of every method that something else than a call of it may
+// reach: one whose name an interface type of the table lists, so that a call through an interface
+// value may come to it, and those that a program calls by itself, `cleanup` and `Error`.
+func (t Table) ListedFuncs() []int32 {
+	listed := map[string]bool{"cleanup": true, "Error": true}
+	for _, m := range t.imethods {
+		listed[m.Name] = true
+	}
+	funcs := []int32{}
+	for _, m := range t.methods {
+		if listed[m.Name] {
+			funcs = append(funcs, m.Func)
+		}
+	}
+	return funcs
+}
+
+// CleanupFuncs returns the function of every cleanup method.
+func (t Table) CleanupFuncs() []int32 {
+	funcs := []int32{}
+	for _, m := range t.methods {
+		if m.Name == Cleanup {
+			funcs = append(funcs, m.Func)
+		}
+	}
+	return funcs
+}
+
 // Renumbered returns the table of a program that gave some of its functions up: the
 // function of each method is replaced by at[function], and a method whose function is
 // gone, for which that is -1, is gone as well. A type without it implements less: whoever

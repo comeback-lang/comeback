@@ -1,0 +1,20 @@
+a loop at the start: text 1 and now text 10 8
+a loop at the start: text 2 and now text 11 8
+a loop at the start: text 3 and now text 12 8
+a call at the start: text 10 and now text 10! 8
+a call at the start: text 11 and now text 11! 8
+a call at the start: text 12 and now text 12! 8
+a literal at the start: text 10! and now text 20 8
+a field at the start: text 4 and now text 21 8
+an element at the start: text 5 and now text 22 8
+an entry at the start: text 6 and now text 23 8
+a package variable: text 20 and now text 11! 8
+one of its fields: text 21 and now text 22 8
+a copy into a window: text 1 and now text 30 8
+a copy into a window: text 2 and now text 31 8
+a copy into a window: text 3 and now text 32 8
+a window that is cleared: text 31 and now  8
+a copy out of a window: text 30 and now text 30 8
+a field of an entry: text 1 and now text 50 8
+an element of an entry: text 2 and now text 51 8
+an entry of a loop: text 50 and now ada 8

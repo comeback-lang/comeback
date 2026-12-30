@@ -1,0 +1,212 @@
+package main
+
+// A function that only reads a string or a shared value is lent it by whoever calls, and counts no
+// owner. Where the call itself, or what it runs, gives the place another value, the function must
+// still see what it was given.
+
+type Page struct {
+	title string
+	lines []string
+}
+
+type Entry struct{ key, text, note, link string }
+
+type Named interface{ Name() string }
+
+type Dog struct{ name string }
+
+type Mark string
+
+func (d Dog) Name() string { return d.name }
+
+func (d Dog) says(what string) { println(d.name, "says", what) }
+
+func (m Mark) twice() string { return string(m) + string(m) }
+
+// text returns a string with bytes of its own.
+func text(n int) string { return "text " + string('0'+rune(n)) }
+
+// The place that is read is written by the function that reads it.
+
+func (p inout Page) rename(to string, old string) {
+	p.title = to
+	println("renamed", old, "to", p.title)
+}
+
+func (p inout Page) again(title string) {
+	p.title = ""
+	p.lines = []string{}
+	println("still", title)
+}
+
+func swap(xs inout []string, first string, last string) {
+	xs[0] = last
+	xs[len(xs)-1] = first
+	println("swapped", first, last)
+}
+
+func grow(xs inout var []string, first string) {
+	for range 40 {
+		xs = append(xs, "more")
+	}
+	println("grown", first, len(xs))
+}
+
+func put(m inout map[string]string, key string, was string) {
+	m[key] = "new"
+	delete(m, "other")
+	println("put", key, was, m[key] or { "nothing" })
+}
+
+func change(e inout Entry, all Entry) {
+	e = Entry{}
+	println("entry", all.key, all.text, all.note, all.link, e.key == "")
+}
+
+func through(what string, f mutating func()) {
+	f()
+	println("through", what)
+}
+
+// The result goes to the place that is read.
+
+func more(s string) string { return s + "+" }
+
+func both(e Entry) Entry { return Entry{key: e.link, text: e.note, note: e.text, link: e.key} }
+
+func two(s string) (string, string) { return s + "a", s + "b" }
+
+// A parameter that is given on, kept or written.
+
+func deep(s string, n int) int {
+	if n == 0 {
+		return len(s)
+	}
+	return deep(s, n-1) + 1
+}
+
+func ping(s string, n int) string {
+	if n == 0 {
+		return s
+	}
+	return pong(s, n-1)
+}
+
+func pong(s string, n int) string { return ping(s, n) }
+
+func keep(s string, all inout var []string) { all = append(all, s) }
+
+func written(s string) string {
+	s += "!"
+	return s
+}
+
+func some(s string, take bool) string {
+	if take {
+		return s
+	}
+	return "none"
+}
+
+func later(s string) {
+	defer println("later", s)
+	defer func() { println("before that", s) }()
+	println("now", s)
+}
+
+// Values with several owners.
+
+func title(p shared Page) string { return p.title }
+
+func lines(p shared Page) int {
+	n := 0
+	for _, l := range p.lines {
+		n += len(l)
+	}
+	return n
+}
+
+func other(p inout shared Page, was shared Page) {
+	p = shared(Page{title: "other", lines: []string{}})
+	println("was", was.title, len(was.lines), "is", p.title)
+}
+
+func name(n Named) string { return n.Name() }
+
+func writes() {
+	p := Page{title: text(1), lines: []string{text(2), text(3)}}
+	p.rename(text(4), p.title)
+	p.rename(p.title+"5", p.title)
+	p.again(p.title)
+	xs := []string{text(1), text(2), text(3)}
+	swap(&xs, xs[0], xs[2])
+	println(xs[0], xs[2])
+	grow(&xs, xs[1])
+	println(len(xs))
+	m := map[string]string{text(1): text(2), "other": text(3)}
+	put(&m, text(1), m["other"] or { "" })
+	for k, v := range m {
+		println(k, v)
+	}
+	e := Entry{key: text(1), text: text(2), note: text(3), link: text(4)}
+	change(&e, e)
+	s := text(7)
+	through(s, func() { s = text(8) })
+	println(s)
+}
+
+func results() {
+	s := text(1)
+	s = more(s)
+	s = more(more(s))
+	println(s)
+	e := Entry{key: text(1), text: text(2), note: text(3), link: text(4)}
+	e = both(e)
+	println(e.key, e.text, e.note, e.link)
+	e.key = more(e.key)
+	e.key, e.link = two(e.key)
+	println(e.key, e.link)
+	xs := []string{text(5)}
+	xs[0] = more(xs[0])
+	xs = append(xs, more(xs[0]))
+	println(xs[0], xs[1])
+	for i, x := range xs {
+		xs[i] = more(x)
+		println(x, xs[i])
+	}
+}
+
+func given() {
+	s := text(1)
+	println(deep(s, 5), ping(s, 4), pong(text(2), 3))
+	all := []string{}
+	keep(s, &all)
+	keep(text(3), &all)
+	println(all[0], all[1], written(s), s)
+	println(some(s, true), some(s, false), some(text(4), true), some(text(5), false))
+	later(s)
+	later(text(6))
+	f := more
+	println(f(s), f(text(7)))
+	d := Dog{name: text(8)}
+	d.says(s)
+	d.says(d.name)
+	println(name(d), Mark(s).twice(), Mark("a").twice())
+}
+
+func owners() {
+	p := shared(Page{title: text(1), lines: []string{text(2), text(3)}})
+	q := p
+	println(title(p), lines(q))
+	other(&p, p)
+	println(title(p), title(q), lines(q))
+	other(&q, q)
+	println(title(q), title(shared(Page{title: text(4), lines: []string{}})))
+}
+
+func main() {
+	writes()
+	results()
+	given()
+	owners()
+}

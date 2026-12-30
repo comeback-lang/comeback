@@ -239,6 +239,7 @@ const (
 	LinkerWarns      = "W0301"
 	StrayAddress     = "W0302"
 	EndlessRecursion = "W0303"
+	CountsKept       = "W0304"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -9345,6 +9346,26 @@ A deferred call counts where it runs, which is where the function returns or pan
 Nothing is said where the function returns, panics or stays in a loop on one way before it
 calls itself, even if no program ever goes that way, nor where two functions call each
 other without end. A program that is built without -O reports those when it is run.
+`},
+	{CountsKept, "cb kept counts that it could have left out", `
+This is a warning: the program was built, and it does what it says. The mistake is in cb,
+and nothing has to be changed in the program.
+
+A string, a shared value and a channel are counted: a copy of one adds to its count, and the
+end of a copy takes from it. Before cb generates code it leaves out the counts that nobody
+can see, as in the call here, where the function only reads what it is given:
+
+    func size(name string) int {
+        return len(name)
+    }
+
+    n := size(user.name)
+
+What cb makes of the program this way is checked again, as strictly as the program itself.
+Where that check refuses it, cb goes on with the form from before, which had passed: all
+counts are taken, and the program may be slower than it could be.
+
+Please report it as a defect in cb, with the program and the message.
 `},
 }
 

@@ -575,6 +575,55 @@ func (t Table) ReachesCell(x Type) bool {
 	return end != ""
 }
 
+// EndsQuietly reports whether the end of a value of type x, wherever that value is, runs no
+// cleanup method of the program: neither one of its own nor one of anything that it leads to. It
+// asks further than HoldsCleanup, which stops at what a value keeps elsewhere. What a function
+// value or an interface value holds is not known, and counts as something that may have one.
+func (t Table) EndsQuietly(x Type) bool {
+	seen := map[Type]bool{}
+	held := []Type{x}
+	for next := 0; next < len(held); next++ {
+		at := held[next]
+		if at == Invalid || seen[at] {
+			continue
+		}
+		seen[at] = true
+		if t.HasCleanup(at) {
+			return false
+		}
+		u := t.Stored(at)
+		if t.HasCleanup(u) {
+			return false
+		}
+		switch t.Kind(u) {
+		case KindFunc, KindParam:
+			return false
+		case KindInterface:
+			if t.IsDynamic(u) {
+				return false
+			}
+			for i := 0; i < t.NumMembers(u); i++ {
+				held = append(held, t.Member(u, i))
+			}
+		case KindChan, KindPointer, KindShared, KindSlice, KindArray, KindOptional:
+			held = append(held, t.Elem(u))
+		case KindMap:
+			held = append(held, t.Key(u), t.Elem(u))
+		case KindResult:
+			held = append(held, t.Value(u), t.Err(u))
+		case KindTuple:
+			for i := 0; i < t.Count(u); i++ {
+				held = append(held, t.At(u, i))
+			}
+		case KindStruct:
+			for i := 0; i < t.NumFields(u); i++ {
+				held = append(held, t.Field(u, i).Type)
+			}
+		}
+	}
+	return true
+}
+
 // MayOwnChan reports whether a value of type x may own a handle of a channel that carries
 // values of type elem. What a function value or an interface value holds is not known.
 func (t Table) MayOwnChan(x Type, elem Type) bool {

@@ -1,0 +1,16 @@
+text 1 then text 20 8
+text 2 then text 21 8
+text 20 then text 30 text 31 8
+text 30 8
+text 50
+text 40 then text 41+text 40 8
+text 41+text 40 then text 43+text 42 8
+text 41+text 40 false
+text 61 0 then text 60 1
+text 60
+text 72 then text 70 text 72
+text 70
+text 71, text 71
+text 71 text 72
+recovered true
+text 80 text 31

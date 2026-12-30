@@ -1,0 +1,209 @@
+package main
+
+// A copy of a string that is only read borrows the bytes of the string it was copied from, where
+// that stays as it is for as long. Here it does not: each copy is read again after the original
+// was given another value, moved away or freed, and must still have what it had.
+
+type User struct {
+	name string
+	tags []string
+}
+
+func (u inout User) rename(to string) { u.name = to }
+
+type Node struct {
+	name string
+	next *Node?
+}
+
+type Pair struct{ a, b string }
+
+// fresh returns a string with bytes of its own.
+func fresh(n int) string { return "text " + digits(n) }
+
+func digits(n int) string {
+	if n < 10 {
+		return string('0' + rune(n))
+	}
+	return digits(n/10) + string('0'+rune(n%10))
+}
+
+func eat(u sink User) int { return len(u.name) }
+
+func set(xs inout []string, to string) { xs[0] = to }
+
+func call(f mutating func()) { f() }
+
+func assigned() {
+	xs := []string{fresh(1), fresh(2)}
+	s := xs[0]
+	xs[0] = fresh(3)
+	println(s, xs[0])
+	t := xs[1]
+	xs = append(xs, fresh(4), fresh(5), fresh(6))
+	xs[1] = ""
+	println(t, len(xs))
+	u := xs[2]
+	xs = []string{}
+	println(u, len(xs))
+}
+
+func inLoops() {
+	xs := []string{fresh(1), fresh(2), fresh(3)}
+	for i, s := range xs {
+		xs[i] = fresh(10 + i)
+		println(s, xs[i])
+	}
+	for i, s := range xs {
+		if i+1 < len(xs) {
+			xs[i+1] = s + "!"
+		}
+		xs[i] = "gone"
+		println(s)
+	}
+	ys := [2]string{fresh(7), fresh(8)}
+	for i, s := range ys {
+		ys[i] = fresh(9)
+		println(s, ys[i])
+	}
+	m := map[string]string{fresh(1): fresh(2)}
+	for k, v := range m {
+		m[k] = fresh(3)
+		println(k, v)
+		delete(m, k)
+		println(k, v, len(m))
+	}
+}
+
+func fields() {
+	u := User{name: fresh(1), tags: []string{fresh(2)}}
+	n := u.name
+	u.rename(fresh(3))
+	println(n, u.name)
+	t := u.tags[0]
+	set(&u.tags, fresh(4))
+	println(t, u.tags[0])
+	o := u.tags[0]
+	n = u.name
+	println(eat(u), o, n)
+	p := Pair{a: fresh(5), b: fresh(6)}
+	q := p
+	p.a = fresh(7)
+	println(q.a, q.b, p.a)
+	r := p.b
+	p = Pair{a: "", b: ""}
+	println(r, len(p.b))
+}
+
+func literals() {
+	xs := []string{fresh(1)}
+	s := xs[0]
+	func() { xs[0] = fresh(2) }()
+	println(s, xs[0])
+	t := xs[0]
+	call(func() { xs[0] = fresh(3) })
+	println(t, xs[0])
+	name := fresh(4)
+	func() {
+		old := name
+		func() { name = fresh(5) }()
+		println(old, name)
+	}()
+	func() {
+		old := name
+		call(func() { name = fresh(6) })
+		println(old, name)
+	}()
+}
+
+func parts() {
+	s := fresh(12345)
+	p := s[2:]
+	s = fresh(6)
+	println(p, s)
+	q := s
+	s = s + "?"
+	println(q, s)
+	for range 2 {
+		r := s
+		s += "."
+		println(r, s)
+	}
+}
+
+func pointers() {
+	p := new(Node{name: fresh(1), next: new(Node{name: fresh(2), next: none})})
+	n := p.name
+	p.name = fresh(3)
+	println(n, p.name)
+	if q := &p.next {
+		m := q.name
+		q.name = fresh(4)
+		println(m, q.name)
+	}
+	k := p.name
+	p = new(Node{name: fresh(5), next: none})
+	println(k, p.name)
+	e := &p.name
+	l := e
+	e = fresh(6)
+	println(l, p.name)
+}
+
+func owners() {
+	a := shared(User{name: fresh(1), tags: []string{fresh(2)}})
+	n, t := a.name, a.tags[0]
+	a = shared(User{name: fresh(3), tags: []string{}})
+	println(n, t, a.name)
+}
+
+func swapped() {
+	xs := []string{fresh(1), fresh(2)}
+	a, b := xs[0], xs[1]
+	xs[0], xs[1] = xs[1], xs[0]
+	println(a, b, xs[0], xs[1])
+	a = xs[0]
+	clear(xs[:])
+	println(a, len(xs[0]))
+	ys := []string{fresh(3), fresh(4)}
+	c := ys[0]
+	copy(ys[:], []string{fresh(5)})
+	println(c, ys[0])
+	d := pop(&ys)
+	println(d or { "" }, len(ys))
+}
+
+func left(xs inout []string) string {
+	s := xs[0]
+	defer func() { xs[0] = fresh(9) }()
+	return s
+}
+
+func stopped() {
+	xs := []string{fresh(1)}
+	func() {
+		defer func() {
+			if r := recover(); r != none {
+				println("stopped", xs[0])
+			}
+		}()
+		s := xs[0]
+		xs[0] = fresh(2)
+		if len(s) > 0 {
+			panic(s)
+		}
+	}()
+	println(left(&xs), xs[0])
+}
+
+func main() {
+	assigned()
+	inLoops()
+	fields()
+	literals()
+	parts()
+	pointers()
+	owners()
+	swapped()
+	stopped()
+}

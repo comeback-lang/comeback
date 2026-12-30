@@ -930,6 +930,10 @@ func along(written []Proj, held []Proj, hold bool) bool {
 // a call lends is another matter: whichever part of the place it is, the borrow holds all
 // of the place.
 func struck(target reach, r reach) bool {
+	if (target.place.Root != r.place.Root || target.place.Global != r.place.Global) && (len(target.made) == 0 || len(r.made) == 0) {
+		// Two owners and no borrow that ties them, as with most pairs: hits would say no at the end.
+		return false
+	}
 	if apart(target, r) || crosses(target.place) != crosses(r.place) {
 		// What a view of the caller borrows is no part of the view.
 		return false

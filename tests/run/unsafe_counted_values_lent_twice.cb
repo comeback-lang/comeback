@@ -1,0 +1,125 @@
+package main
+
+import "unsafe"
+
+// Two things that one call lends are one place here, which only raw pointers name. A copy that the
+// function makes of the one stays as it was where it writes the other.
+
+func digits(n int) string {
+	if n < 10 {
+		return string('0' + rune(n))
+	}
+	return digits(n/10) + string('0'+rune(n%10))
+}
+
+func fresh(n int) string { return "text " + digits(n) }
+
+// show takes room again after what it was given has had time to end.
+func show(what string, s string, now string) {
+	filler := fresh(777)
+	println(what+":", s, "and now", now, len(filler))
+}
+
+func both(a inout string, b inout string, n int) {
+	x := a
+	b = fresh(n)
+	show("two for writing", x, b)
+}
+
+func read(rows []string, f mutating func()) {
+	x := rows[0]
+	f()
+	show("a function beside a slice", x, "changed")
+}
+
+func around(p unsafe.Ptr[string]) {
+	unsafe {
+		a := &*p
+		b := &*p
+		f := func() {
+			x := a
+			b = fresh(21)
+			show("two that a literal captured", x, a)
+		}
+		f()
+	}
+}
+
+// The function that is called lends them on.
+func further(a inout string, b inout string) {
+	both(&a, &b, 22)
+	both(&b, &a, 23)
+}
+
+type Setter interface {
+	Set(a inout string, b inout string)
+}
+
+type One struct{ n int }
+
+func (o One) Set(a inout string, b inout string) { both(&a, &b, o.n) }
+
+func any2[T copyable](a inout T, b inout T, v T, f func(T, T)) {
+	x := a
+	b = v
+	f(x, a)
+}
+
+// The one is owned, and the other was made from the address of what it owns.
+type Node struct {
+	name string
+	tags []string
+}
+
+func given(n sink *Node, to inout Node) {
+	x := n.name
+	to.name = fresh(24)
+	show("an owner beside a part of it", x, n.name)
+}
+
+func owner(n sink *Node) {
+	p := unsafe.Addr(&*n)
+	unsafe { given(n, &*p) }
+}
+
+// A package variable has its value still to come before `main` runs.
+var names = []string{fresh(1), fresh(2)}
+
+func change(to inout string) {
+	x := names[0]
+	to = fresh(25)
+	show("a package variable", x, to)
+}
+
+func through(to inout string) { change(&to) }
+
+func init() {
+	p := unsafe.SliceData(&names)
+	unsafe { through(&*p) }
+}
+
+func deferred(p unsafe.Ptr[string]) {
+	unsafe { defer both(&*p, &*p, 26) }
+	println("later")
+}
+
+func main() {
+	println(names[0], names[1])
+	rows := []string{fresh(3), fresh(4)}
+	p := unsafe.SliceData(&rows)
+	unsafe {
+		both(&*p, &*p, 20)
+		to := &*p
+		read(rows, func() { to = fresh(27) })
+		further(&*p, &*p)
+		any2(&*p, &*p, fresh(28), func(x string, now string) { show("a type parameter", x, now) })
+	}
+	around(p)
+	setters := []Setter{One{n: 29}}
+	for _, s := range &setters {
+		unsafe { s.Set(&*p, &*p) }
+	}
+	deferred(p)
+	owner(new(Node{name: fresh(5), tags: []string{}}))
+	println(rows[0], rows[1])
+}

@@ -1,0 +1,149 @@
+package main
+
+import "unsafe"
+
+// A call that is lent a counted value may return something that borrows from another argument. What
+// is lent for the call alone, where its own place may be written meanwhile, ends behind the call, and
+// what is returned goes on to stand for its place.
+
+type Row struct {
+	name string
+	tags []string
+}
+
+type Table struct {
+	rows []Row
+	next string
+}
+
+type Part view struct {
+	tags []string
+	n    int
+}
+
+func (t inout Table) At(name string) Row from t {
+	for i := range t.rows {
+		if t.rows[i].name == name {
+			return t.rows[i]
+		}
+	}
+	return t.rows[0]
+}
+
+func (t Table) Get(name string) Row? from t {
+	for i := range t.rows {
+		if t.rows[i].name == name {
+			return t.rows[i]
+		}
+	}
+	return none
+}
+
+func (t Table) From(name string) []Row from t {
+	for i := range t.rows {
+		if t.rows[i].name == name {
+			return t.rows[i:]
+		}
+	}
+	return t.rows[:0]
+}
+
+func (r Row) Part(name string) Part from r { return Part{tags: r.tags, n: len(name)} }
+
+func (t inout Table) Each(first string) (mutating func(yield func(r inout Row) bool)) from t {
+	println("from", first)
+	return func(yield func(r inout Row) bool) {
+		for i := range t.rows {
+			if !yield(&t.rows[i]) {
+				return
+			}
+		}
+	}
+}
+
+func renamer(t inout Table, to string) (mutating func()) from t {
+	println("to", to)
+	return func() { t.next = to + t.next }
+}
+
+func table(first string) Table {
+	return Table{rows: []Row{Row{name: first + "a", tags: []string{"x"}}, Row{name: first + "b", tags: []string{"y", "z"}}}, next: first + "b"}
+}
+
+func (r Row) First(note string) (func() string) from r.tags {
+	println("note", note)
+	return func() string { return r.tags[0] }
+}
+
+func (p Part) Last(row inout Row, note string) (func() string) from p {
+	row.name = "changed"
+	println("note", note)
+	return func() string { return p.tags[len(p.tags)-1] }
+}
+
+func (t inout Table) Next() string from t { return t.next }
+
+// What the result borrows is said in front of the call here, since it is a part of the argument, or
+// what a view borrows. The text is written right before it is lent.
+func read(first string) {
+	r := Row{name: first, tags: []string{"p", "q"}}
+	at := &r
+	at.name = first + "?"
+	get := r.First(r.name)
+	println(get(), r.name)
+	t := table(first)
+	next := &t.Next()
+	next = "written"
+	last := t.rows[1].Part(t.next).Last(&r, r.name)
+	println(last(), r.name, t.next)
+	then := &t.Next()
+	then = "again"
+	println(t.rows[0].First(t.next)())
+}
+
+// Nothing here is near a raw pointer: the text that is lent lies in what the same call may write.
+func plain(first string) {
+	t := table(first)
+	r := &t.At(t.next)
+	r.name += "!"
+	for r := range t.Each(t.next) {
+		r.tags = append(r.tags, r.name)
+	}
+	rename := renamer(&t, t.next)
+	rename()
+	rename()
+	println(t.next, t.rows[1].name, len(t.rows[0].tags), t.rows[1].tags[2])
+}
+
+// A function that has a raw pointer in its hands lends copies of its own alone.
+func near(first string, n inout int) {
+	p := unsafe.Addr(&n)
+	t := table(first)
+	names := []string{first + "a", first + "b", first + "c"}
+	for _, name := range names {
+		if r := t.Get(name) {
+			unsafe {
+				*p += len(r.tags)
+			}
+		}
+		if len(t.From(name)) == 0 {
+			println("no", name)
+		}
+	}
+	r := &t.At(names[1])
+	r.name = "new"
+	part := t.rows[1].Part(names[0])
+	println(t.rows[1].name, part.tags[0], part.n)
+	seq := t.Each(names[2])
+	for r := range seq {
+		println(r.name)
+	}
+}
+
+func main() {
+	plain("1")
+	read("3")
+	n := 0
+	near("2", &n)
+	println(n)
+}

@@ -1,0 +1,33 @@
+a package variable: text 70 and now text 71 8
+a parameter: text 71 8
+a call: text 1 and now text 10 8
+a write: text 10 and now text 11 8
+a literal: text 11 and now text 12 8
+a method of an interface value: text 12 and now text 13 8
+later
+a deferred call: text 13 and now text 14 8
+the end of 15
+a cleanup method: text 14 and now text 15 8
+a parameter: text 15 8
+after it: text 20 and now text 2 8
+a loop: text 20 and now text 30 8
+a loop: text 2 and now text 31 8
+a loop: text 3 and now text 32 8
+the last node: text 41
+the last node: text 42
+bytes: 0 text 888 8
+bytes: 1 text 888 8
+bytes: 2 text 888 8
+bytes: 3 text 888 8
+a text of C: text 54 false
+a text of C: text 55 false
+an entry of a map: text 30 and now text 60 8
+a slice cut short: text 64 and now text 61 8
+copied over 1: text 61 and now text 62 8
+a word: text 66 and now text 63 8
+a window of a copy: text 72 and now text 70 8
+a borrow of a part of one: text 73 and now text 71 8
+the parameter: 65 text 74
+the variable: 1 text 74
+behind a shared value: text 75 and now text 76 8
+in a cell: text 77 and now text 78 8

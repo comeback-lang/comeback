@@ -39,7 +39,7 @@ func Reached(p Program, pkg int32, roots []string) Program {
 		}
 		for _, b := range f.Blocks {
 			for _, s := range b.Stmts {
-				if names(s) {
+				if s.NamesFunc() {
 					reach(s.Func)
 				}
 			}
@@ -68,7 +68,7 @@ func Reached(p Program, pkg int32, roots []string) Program {
 		for _, b := range funcs[i].Blocks {
 			stmts := []Stmt{}
 			for _, s := range b.Stmts {
-				if names(s) {
+				if s.NamesFunc() {
 					s.Func = at[s.Func]
 				}
 				stmts = append(stmts, s)
@@ -94,8 +94,8 @@ func Reached(p Program, pkg int32, roots []string) Program {
 	return p
 }
 
-// names reports whether a statement names a function: the one a function value is made
+// NamesFunc reports whether a statement names a function: the one a function value is made
 // of, the one a deferred call calls, or the one of C whose address is taken.
-func names(s Stmt) bool {
+func (s Stmt) NamesFunc() bool {
 	return s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer || s.Rv == RvCode)
 }
