@@ -1,0 +1,15 @@
+error[E1110]: `//go:build` is a directive of Go, and says nothing to cb
+  at fail/build_line_of_go_beside_one_of_comeback.cb:1:1
+  |
+1 | //go:build !windows
+  | ^^^^^^^^^^^^^^^^^^^ the file has a `//cb:build` line, which is the one that counts
+2 | //cb:build unix || wasm
+  | ~~~~~~~~~~~~~~~~~~~~~~~ the line that cb reads
+  |
+note: the line that says for which targets a file is built begins with `//cb:build` in comeback, and has the same conditions
+help: remove the line of Go
+  |
+1 | //go:build !windows
+  | -------------------
+
+cb: found 1 error; run `cb explain E1110` to read more about it

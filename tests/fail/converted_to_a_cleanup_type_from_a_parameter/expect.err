@@ -1,0 +1,71 @@
+error[E0918]: `files.Closer(x)` makes a `files.Closer` out of an `F`, which only package `example.com/closers/files` does
+  at fail/converted_to_a_cleanup_type_from_a_parameter/main.cb:7:66
+  |
+7 | func under[F ~struct{ N []int }](x sink F) files.Closer { return files.Closer(x) }
+  |                                                                  ^^^^^^^^^^^^^^^ a conversion to `files.Closer`, written outside the package that declares the type
+  at fail/converted_to_a_cleanup_type_from_a_parameter/files/files.cb:6:23
+  |
+6 | func (c inout Closer) cleanup() { println("cleanup", len(c.N)) }
+  |                       ~~~~~~~ the cleanup method of `files.Closer` is declared here, in package `example.com/closers/files`
+  |
+note: `files.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/closers/files` exports to make a `files.Closer`
+help: where the type exports its fields, a literal builds a value from them: `files.Closer{...}`
+
+error[E0918]: `files.Closer(x)` makes a `files.Closer` out of an `F`, which only package `example.com/closers/files` does
+  at fail/converted_to_a_cleanup_type_from_a_parameter/main.cb:9:68
+  |
+9 | func either[F files.Closer | Mine](x sink F) files.Closer { return files.Closer(x) }
+  |                                                                    ^^^^^^^^^^^^^^^ a conversion to `files.Closer`, written outside the package that declares the type
+  at fail/converted_to_a_cleanup_type_from_a_parameter/files/files.cb:6:23
+  |
+6 | func (c inout Closer) cleanup() { println("cleanup", len(c.N)) }
+  |                       ~~~~~~~ the cleanup method of `files.Closer` is declared here, in package `example.com/closers/files`
+  |
+note: `files.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/closers/files` exports to make a `files.Closer`
+help: where the type exports its fields, a literal builds a value from them: `files.Closer{...}`
+
+error[E0918]: `Mine(x)` turns a `files.Closer` into `Mine`, which only package `example.com/closers/files` does
+  at fail/converted_to_a_cleanup_type_from_a_parameter/main.cb:11:50
+   |
+11 | func out[F files.Closer](x sink F) Mine { return Mine(x) }
+   |                                                  ^^^^^^^ a conversion from `files.Closer`, written outside the package that declares the type
+  at fail/converted_to_a_cleanup_type_from_a_parameter/files/files.cb:6:23
+   |
+ 6 | func (c inout Closer) cleanup() { println("cleanup", len(c.N)) }
+   |                       ~~~~~~~ the cleanup method of `files.Closer` is declared here, in package `example.com/closers/files`
+   |
+note: `files.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `Mine` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
+note: `F` may stand for `files.Closer`, and the function is checked once, for every type its type parameters may stand for
+help: use what package `example.com/closers/files` exports to get at what `x` holds
+
+error[E0918]: `files.Closer(x)` makes a `files.Closer` out of an `F`, which only package `example.com/closers/files` does
+  at fail/converted_to_a_cleanup_type_from_a_parameter/main.cb:13:49
+   |
+13 | func in[F Mine](x sink F) files.Closer { return files.Closer(x) }
+   |                                                 ^^^^^^^^^^^^^^^ a conversion to `files.Closer`, written outside the package that declares the type
+  at fail/converted_to_a_cleanup_type_from_a_parameter/files/files.cb:6:23
+   |
+ 6 | func (c inout Closer) cleanup() { println("cleanup", len(c.N)) }
+   |                       ~~~~~~~ the cleanup method of `files.Closer` is declared here, in package `example.com/closers/files`
+   |
+note: `files.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/closers/files` exports to make a `files.Closer`
+help: where the type exports its fields, a literal builds a value from them: `files.Closer{...}`
+
+error[E0918]: `G(x)` turns a `files.Closer` into `G`, which only package `example.com/closers/files` does
+  at fail/converted_to_a_cleanup_type_from_a_parameter/main.cb:15:58
+   |
+15 | func across[F files.Closer, G Mine](x sink F) G { return G(x) }
+   |                                                          ^^^^ a conversion from `files.Closer`, written outside the package that declares the type
+  at fail/converted_to_a_cleanup_type_from_a_parameter/files/files.cb:6:23
+   |
+ 6 | func (c inout Closer) cleanup() { println("cleanup", len(c.N)) }
+   |                       ~~~~~~~ the cleanup method of `files.Closer` is declared here, in package `example.com/closers/files`
+   |
+note: `files.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `G` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
+note: `F` may stand for `files.Closer`, and the function is checked once, for every type its type parameters may stand for
+help: use what package `example.com/closers/files` exports to get at what `x` holds
+
+cb: found 5 errors; run `cb explain E0918` to read more about the first

@@ -1,0 +1,17 @@
+package main
+
+import "example.com/closers/files"
+
+type Mine struct{ N []int }
+
+func under[F ~struct{ N []int }](x sink F) files.Closer { return files.Closer(x) }
+
+func either[F files.Closer | Mine](x sink F) files.Closer { return files.Closer(x) }
+
+func out[F files.Closer](x sink F) Mine { return Mine(x) }
+
+func in[F Mine](x sink F) files.Closer { return files.Closer(x) }
+
+func across[F files.Closer, G Mine](x sink F) G { return G(x) }
+
+func main() {}

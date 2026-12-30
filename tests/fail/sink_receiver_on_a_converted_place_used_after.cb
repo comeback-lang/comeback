@@ -1,0 +1,19 @@
+package main
+
+type Raw struct{ v []int }
+
+type Open struct{ v []int }
+
+func (o sink Open) Eat() {}
+
+func twice(r sink Raw) {
+	Open(r).Eat()
+	println(len(r.v))
+}
+
+func main() {
+	r := Raw{v: []int{1}}
+	for range 2 {
+		Open(r).Eat()
+	}
+}

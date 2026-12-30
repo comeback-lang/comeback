@@ -1,0 +1,23 @@
+package main
+
+type Raw struct{ v []int }
+
+func (r inout Raw) cleanup() {}
+
+type Open struct{ v []int }
+
+func (o sink Open) Eat() {}
+
+func eats(o sink Open) {}
+
+type Box struct{ a Raw }
+
+func lent(r Raw) { Open(r).Eat() }
+
+func lentToo(r Raw) { eats(Open(r)) }
+
+func element(xs []Raw) { Open(xs[0]).Eat() }
+
+func field(b inout Box) { Open(b.a).Eat() }
+
+func main() {}

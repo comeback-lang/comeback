@@ -1,0 +1,12 @@
+package files
+
+type Closer struct{ n []int }
+
+// The method runs once for each value, whatever type it was seen as.
+func (c inout Closer) cleanup() { println("cleanup", len(c.n)) }
+
+func Make(n int) Closer { return Closer{n: make([]int, n)} }
+
+func Size(c Closer) int { return len(c.n) }
+
+func End(c sink Closer) { println("end of", len(c.n)) }

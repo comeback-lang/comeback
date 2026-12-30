@@ -720,7 +720,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		c.copyReceived(n.A, conv, name, declared)
 		return false
 	}
-	if (x.place || sel.Method.Mode == types.ModeInout) && c.lendsUnderOther(n.A, n.A, "`"+name+"` "+does+", and `"+c.text(n.A)+"` would lend", x) {
+	if sel.Method.Mode == types.ModeInout && c.lendsUnderOther(n.A, n.A, "`"+name+"` "+does+", and `"+c.text(n.A)+"` would lend", x) {
 		return false
 	}
 	switch {

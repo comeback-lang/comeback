@@ -1,0 +1,48 @@
+package main
+
+type Raw struct{ v []int }
+
+func (r inout Raw) cleanup() { println("cleanup Raw", len(r.v)) }
+
+type Open struct{ v []int }
+
+func (o sink Open) Eat() { println("ate", len(o.v)) }
+
+func eats(o sink Open) { println("eats", len(o.v)) }
+
+type Kept struct{ v []int }
+
+func (k inout Kept) cleanup() { println("cleanup Kept", len(k.v)) }
+
+func (k sink Kept) Eat() { println("ate Kept", len(k.v)) }
+
+type Pair struct {
+	a Open
+	b Open
+}
+
+type Other struct{ v []int }
+
+func (o sink Other) Size() int { return len(o.v) }
+
+func give(r sink Raw) { Open(r).Eat() }
+
+func main() {
+	// The value is given away under the other type, as an argument is.
+	a := Raw{v: []int{1}}
+	eats(Open(a))
+	b := Raw{v: []int{1, 2}}
+	Open(b).Eat()
+	give(Raw{v: []int{1, 2, 3}})
+	Open(Raw{v: []int{}}).Eat()
+
+	// Into a type with a cleanup method, which runs for what the method took over.
+	c := Open{v: []int{1, 2, 3, 4}}
+	Kept(c).Eat()
+
+	// A field moves out, and the other one stays.
+	p := Pair{Open{v: []int{1}}, Open{v: []int{1, 2}}}
+	println(Other(p.a).Size(), len(p.b.v))
+	Kept(p.b).Eat()
+	println("end")
+}

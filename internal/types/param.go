@@ -1001,6 +1001,24 @@ func (t Table) StandsFor(x Type) (set []Type, known bool) {
 	return set, true
 }
 
+// OnlyType returns the one type that a type parameter can stand for, where its constraint names that
+// type alone and without a `~`, and any other type as it is. A value of such a type parameter is one
+// of that type.
+func (t Table) OnlyType(x Type) Type {
+	at := x
+	for steps := 0; at != Invalid && t.types[at].kind == KindParam && steps < len(t.types); steps++ {
+		c := t.constraintOf(at)
+		if c == Invalid || t.NumTerms(c) != 1 || t.TermAt(c, 0).Tilde {
+			return x
+		}
+		at = t.TermAt(c, 0).Type
+	}
+	if at == Invalid {
+		return x
+	}
+	return at
+}
+
 // grants reports whether the constraint of a type parameter holds one of the flags.
 func (t Table) grants(param Type, flags uint8) bool {
 	c := t.constraintOf(param)

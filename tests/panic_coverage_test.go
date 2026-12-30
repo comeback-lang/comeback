@@ -48,9 +48,9 @@ var panicRules = []rule{
 	},
 	{
 		section: platformFiles,
-		rule:    "Decision 8: a `//cb:build` line stands once, above the package clause, below nothing but blank lines and line comments, and holds names, `!`, `&&`, `||` and parentheses (`TestBuildLinesReadAsInGo` holds the reader to the package go/build/constraint)",
+		rule:    "Decision 8: a `//cb:build` line stands once, above the package clause, below nothing but blank lines and line comments, and holds names, `!`, `&&`, `||` and parentheses (`TestBuildLinesReadAsInGo` holds the reader to the package go/build/constraint). A `//go:build` line there is an error",
 		runs:    []use{{"files_for_each_target", "host.Unix"}},
-		fails:   []string{"build_line_below_block_comment", "build_line_below_package_clause", "directive_build", "build_line_twice", "build_line_misspelled", "build_line_without_condition", "build_line_ends_after_operator", "build_line_without_operator", "build_line_with_comma", "build_line_with_one_ampersand", "build_line_with_comment", "build_line_parenthesis_not_closed", "build_line_not_twice"},
+		fails:   []string{"build_line_below_block_comment", "build_line_below_package_clause", "directive_build", "build_line_twice", "build_line_misspelled", "build_line_without_condition", "build_line_ends_after_operator", "build_line_without_operator", "build_line_with_comma", "build_line_with_one_ampersand", "build_line_with_comment", "build_line_parenthesis_not_closed", "build_line_not_twice", "build_line_of_go", "build_line_of_go_beside_one_of_comeback"},
 	},
 	{
 		section:   platformFiles,

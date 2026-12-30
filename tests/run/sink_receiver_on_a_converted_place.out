@@ -1,0 +1,10 @@
+eats 1
+ate 2
+ate 3
+ate 0
+ate Kept 4
+cleanup Kept 4
+1 2
+ate Kept 2
+cleanup Kept 2
+end

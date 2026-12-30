@@ -686,8 +686,8 @@ func (c *checker) keptBy(from types.Type, to types.Type) (int32, types.Type) {
 // side of to, so that the conversion makes a value of it.
 func (c *checker) keptSide(from types.Type, to types.Type) (int32, types.Type, bool) {
 	T := &c.info.Types
-	if from == to {
-		return -1, types.Invalid, false
+	if from == to || T.OnlyType(from) == T.OnlyType(to) {
+		return -1, types.Invalid, false // the value is of that type already
 	}
 	if pkg, kept := c.foreignType(to); pkg >= 0 {
 		return pkg, kept, true

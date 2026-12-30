@@ -1,0 +1,49 @@
+error[E0410]: `Eat` consumes its receiver, but the parameter `r` is read only
+  at fail/sink_receiver_on_a_converted_lent_place.cb:15:20
+   |
+ 9 | func (o sink Open) Eat() {}
+   |              ~~~~ `Eat` takes its receiver by `sink`
+  ...
+15 | func lent(r Raw) { Open(r).Eat() }
+   |           ~ `r` is declared in the default mode, which borrows it for reading
+   |                    ^^^^^^^ this would take over what the caller only lent
+   |
+note: a `Raw` is a type with a cleanup method, and a type with a cleanup method is a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `r sink Raw`; the caller then gives it away
+
+error[E0701]: `Open(r)` cannot be passed to parameter `o` of `eats`, which is `sink`: that would move it out of the parameter `r`, which the caller lent
+  at fail/sink_receiver_on_a_converted_lent_place.cb:17:28
+   |
+17 | func lentToo(r Raw) { eats(Open(r)) }
+   |              ~ `r` is declared in the default mode, which borrows it from the caller
+   |                            ^^^^^^^ an `Open` is moved, not copied
+   |
+note: an `Open` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `Open(clone(r))`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0410]: `Eat` consumes its receiver, but the parameter `xs` is read only
+  at fail/sink_receiver_on_a_converted_lent_place.cb:19:26
+   |
+ 9 | func (o sink Open) Eat() {}
+   |              ~~~~ `Eat` takes its receiver by `sink`
+  ...
+19 | func element(xs []Raw) { Open(xs[0]).Eat() }
+   |              ~~ `xs` is declared in the default mode, which borrows it for reading
+   |                          ^^^^^^^^^^^ this would take over what the caller only lent
+   |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `xs sink []Raw`; the caller then gives it away
+
+error[E0701]: `Open(b.a)` cannot be consumed by `Eat`: that would move it out of the parameter `b`, which the caller lent for writing
+  at fail/sink_receiver_on_a_converted_lent_place.cb:21:27
+   |
+21 | func field(b inout Box) { Open(b.a).Eat() }
+   |            ~ `b` is declared in the mode `inout`, which borrows it from the caller
+   |                           ^^^^^^^^^ an `Open` is moved, not copied
+   |
+note: an `Open` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `Open(clone(b.a))`
+help: to take the value and leave another in its place, write `replace(&b.a, ...)`
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

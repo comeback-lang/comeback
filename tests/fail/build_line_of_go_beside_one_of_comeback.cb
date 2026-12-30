@@ -1,0 +1,9 @@
+//go:build !windows
+//cb:build unix || wasm
+
+package main
+
+//go:build linux
+func main() {
+	println(1)
+}

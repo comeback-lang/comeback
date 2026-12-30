@@ -2102,6 +2102,8 @@ func (p *parser) directives(decls []int32) {
 		for _, c := range comments(text, from, tok.Span.Start, []Classified{}) {
 			if hasPrefix(text[c.Span.Start:c.Span.End], "//cb:") {
 				p.directive(c.Span, tok, starts)
+			} else if hasPrefix(text[c.Span.Start:c.Span.End], goBuildPrefix) {
+				p.goBuildLine(c.Span)
 			}
 		}
 		from = tok.Span.End
@@ -2122,23 +2124,8 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 	name := text[span.Start+len("//cb:") : end]
 	nameSpan := source.Span{Start: span.Start + len("//cb:"), End: end}
 	shown := "`//cb:" + name + "`"
-	// The whole line of the directive, with its line end, for the fix that removes it.
-	lineStart := span.Start
-	for lineStart > 0 && text[lineStart-1] != '\n' {
-		lineStart--
-	}
-	lineStop := span.End
-	if lineStop < len(text) && text[lineStop] == '\r' {
-		lineStop++
-	}
-	if lineStop < len(text) && text[lineStop] == '\n' {
-		lineStop++
-	}
-	alone := p.blank(lineStart, span.Start)
-	remove := []diag.Fix{}
-	if alone {
-		remove = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStop}, Replacement: "", Text: "remove the directive"}}
-	}
+	remove := p.withoutLine(span, "remove the directive")
+	alone := len(remove) > 0
 	known := false
 	for _, k := range knownDirectives {
 		known = known || k == name
@@ -2632,6 +2619,55 @@ func (p *parser) buildLine(span source.Span, next Token, remove []diag.Fix) {
 	for _, d := range diags {
 		p.directiveFailed(d)
 	}
+}
+
+// goBuildLine reports a `//go:build` line where a `//cb:build` line would count. Anywhere else it is
+// a comment, in Go as well.
+func (p *parser) goBuildLine(span source.Span) {
+	text := p.file.Text
+	part := p.file.Part(span.Start)
+	from, to := part.Start, part.Start+len(part.Text)
+	first := false
+	for i, line := range headLines(text, from, to, goBuildPrefix) {
+		first = first || i == 0 && line.Start == span.Start
+	}
+	if !first {
+		return
+	}
+	d := diag.Diagnostic{
+		Code:    diag.UnknownDirective,
+		Message: "`//go:build` is a directive of Go, and says nothing to cb",
+		Primary: diag.Label{Span: span, Text: "the file would be built for every target"},
+		Notes:   []string{"the line that says for which targets a file is built begins with `//cb:build` in comeback, and has the same conditions"},
+	}
+	word := source.Span{Start: span.Start, End: span.Start + len(goBuildPrefix)}
+	if ours := BuildLines(text, from, to); len(ours) > 0 {
+		d.Primary.Text = "the file has a `//cb:build` line, which is the one that counts"
+		d.Related = []diag.Label{{Span: ours[0], Text: "the line that cb reads"}}
+		d.Fixes = p.withoutLine(span, "remove the line of Go")
+	} else {
+		d.Fixes = []diag.Fix{{Span: word, Replacement: buildPrefix, Text: "write `//cb:build`"}}
+	}
+	p.directiveFailed(d)
+}
+
+// withoutLine returns the fix that takes out a comment with its line, where it stands alone on it.
+func (p *parser) withoutLine(span source.Span, says string) []diag.Fix {
+	text := p.file.Text
+	from, to := span.Start, span.End
+	for from > 0 && text[from-1] != '\n' {
+		from--
+	}
+	if to < len(text) && text[to] == '\r' {
+		to++
+	}
+	if to < len(text) && text[to] == '\n' {
+		to++
+	}
+	if !p.blank(from, span.Start) {
+		return []diag.Fix{}
+	}
+	return []diag.Fix{{Span: source.Span{Start: from, End: to}, Replacement: "", Text: says}}
 }
 
 func trimBlanks(text string) string {

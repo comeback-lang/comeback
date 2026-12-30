@@ -1,0 +1,10 @@
+// A file of Go begins so.
+
+//go:build linux && amd64
+
+package main
+
+//go:noinline
+func main() {
+	println(1)
+}

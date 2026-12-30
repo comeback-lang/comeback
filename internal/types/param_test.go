@@ -633,6 +633,27 @@ func TestParamOperations(t *testing.T) {
 		}
 	}
 
+	// The one type that a parameter can stand for, also through another parameter.
+	one := c.param("C1", set(Term{Type: c.celsius}))
+	again := c.param("C2", set(Term{Type: one}))
+	for _, s := range []struct {
+		name string
+		typ  Type
+		want Type
+	}{
+		{"Celsius", c.celsius, c.celsius},
+		{"int", Int, Int},
+		{"C1", one, c.celsius},
+		{"C2", again, c.celsius},
+		{"~string", texts, texts},
+		{"~int | ~int64", ints, ints},
+		{"any", any, any},
+	} {
+		if got := T.OnlyType(s.typ); got != s.want {
+			t.Errorf("%s: the only type is %s, want %s", s.name, T.String(got), T.String(s.want))
+		}
+	}
+
 	// Conversions: every pair converts.
 	for _, s := range []struct {
 		name     string

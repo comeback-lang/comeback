@@ -111,7 +111,12 @@ func (e BuildExpr) holds(at int32, system string, processor string) bool {
 	return n.name == system || n.name == processor
 }
 
-const buildPrefix = "//cb:build"
+const (
+	buildPrefix = "//cb:build"
+	// goBuildPrefix begins the same line in Go. In comeback it would be a comment, and the file built
+	// where its writer said that it must not be.
+	goBuildPrefix = "//go:build"
+)
 
 // atHead returns where the first thing in a text from an offset on starts that is no
 // blank and no line comment, or end when there is none before it: what stands above a
@@ -138,6 +143,11 @@ func atHead(text string, from int, end int) int {
 // first is the line of the file, and a second one is a mistake. A line of this name
 // further down in the file is not returned: it is in the wrong place.
 func BuildLines(text string, from int, to int) []source.Span {
+	return headLines(text, from, to, buildPrefix)
+}
+
+// headLines returns the lines at the head of a file that begin with a directive.
+func headLines(text string, from int, to int, directive string) []source.Span {
 	lines := []source.Span{}
 	i := from
 	for i < to {
@@ -164,7 +174,7 @@ func BuildLines(text string, from int, to int) []source.Span {
 			stop--
 		}
 		line := text[j:stop]
-		if hasPrefix(line, buildPrefix) && (len(line) == len(buildPrefix) || line[len(buildPrefix)] == ' ' || line[len(buildPrefix)] == '\t') {
+		if hasPrefix(line, directive) && (len(line) == len(directive) || line[len(directive)] == ' ' || line[len(directive)] == '\t') {
 			lines = append(lines, source.Span{Start: j, End: stop})
 		}
 		i = end

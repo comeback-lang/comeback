@@ -7054,6 +7054,19 @@ A comment that only happens to start this way gets a space after the slashes, as
 comment has by convention:
 
     // cb: the command this file documents
+
+The line of Go that says for which targets a file is built is told of too, since the file
+would be built for every target without a word:
+
+    //go:build linux
+
+    package net
+
+It has the same conditions in comeback, and another name:
+
+    //cb:build linux
+
+    package net
 `},
 	{MisplacedDirective, "a directive that does not stand where it applies", `
 A //cb:build line is about the whole file, so it stands above the package clause, with

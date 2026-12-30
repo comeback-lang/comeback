@@ -1,0 +1,30 @@
+package main
+
+import "example.com/closers/files"
+
+type One interface{ files.Closer }
+
+func size[F files.Closer](x F) int { return files.Size(files.Closer(x)) }
+
+func keep[F files.Closer](x sink F) files.Closer { return files.Closer(x) }
+
+func back[F files.Closer](x sink files.Closer) F { return F(x) }
+
+func ends[F One](x sink F) { files.End(files.Closer(x)) }
+
+func to[F, G files.Closer](x sink F) G { return G(x) }
+
+func maybe[F files.Closer](x sink F) files.Closer? { return files.Closer(x) }
+
+func main() {
+	a := files.Make(3)
+	println(size(a))
+	b := keep(a)
+	println(size(b))
+	c := back[files.Closer](b)
+	d := to[files.Closer, files.Closer](c)
+	if e := maybe(d) {
+		println(size(e))
+	}
+	ends(files.Make(5))
+}

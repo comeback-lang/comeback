@@ -69,8 +69,8 @@ var ownershipRules = []rule{
 	},
 	{
 		section: yields, rule: "An argument to a `sink` parameter or the operand of `return`, move type: a move, only from a whole local, a `sink` parameter, or a movable field of one",
-		runs:  []use{{"resources", "pool.Put(c)"}, {"resources", "pool.Put(p.right)"}, {"tree", "return least"}, {"callbacks", "b.handlers = append(b.handlers, handler)"}, {"arguments_read_before_moves", "eat(d, d.n)"}},
-		fails: []string{"slice_parameter_returned", "move_into_sink_argument", "move_out_of_parameter", "move_out_of_lent_pointee", "move_out_of_package_variable", "move_through_conversion", "interface_place_under_another_name_moved", "move_by_sink_receiver", "move_variadic_value", "sink_receiver_then_used", "borrow_on_sink_parameter", "wrapped_for_parameter_then_used", "value_moved_inside_statement_that_lends_it", "value_moved_and_lent_by_one_call", "chan_value_sent_that_was_lent", "chan_value_used_after_it_was_sent", "select_value_used_after_it_was_sent", "once_func_called_where_it_lies", "once_func_given_away_and_called"},
+		runs:  []use{{"resources", "pool.Put(c)"}, {"resources", "pool.Put(p.right)"}, {"tree", "return least"}, {"callbacks", "b.handlers = append(b.handlers, handler)"}, {"arguments_read_before_moves", "eat(d, d.n)"}, {"sink_receiver_on_a_converted_place", "Open(b).Eat()"}},
+		fails: []string{"sink_receiver_on_a_converted_lent_place", "sink_receiver_on_a_converted_place_used_after", "slice_parameter_returned", "move_into_sink_argument", "move_out_of_parameter", "move_out_of_lent_pointee", "move_out_of_package_variable", "move_through_conversion", "interface_place_under_another_name_moved", "move_by_sink_receiver", "move_variadic_value", "sink_receiver_then_used", "borrow_on_sink_parameter", "wrapped_for_parameter_then_used", "value_moved_inside_statement_that_lends_it", "value_moved_and_lent_by_one_call", "chan_value_sent_that_was_lent", "chan_value_used_after_it_was_sent", "select_value_used_after_it_was_sent", "once_func_called_where_it_lies", "once_func_given_away_and_called"},
 	},
 	{
 		section: yields, rule: "`s[a:b]`: a read only window",
