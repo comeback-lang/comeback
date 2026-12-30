@@ -1,0 +1,71 @@
+error[E0402]: `both` is of type `func(p []byte, q []byte) ([]byte, []byte) from (p, q)`, but parameter `f` of `apply` is `func(p []byte, q []byte) ([]byte from p, []byte from q)`
+  at fail/from_each_result_in_other_types.cb:33:8
+   |
+21 | func apply(f func(a, b []byte) ([]byte from a, []byte from b), a, b []byte) {
+   |            ~ parameter `f` of `apply` is declared here
+  ...
+33 |     apply(both, a, b)
+   |           ^^^^ expected `func(p []byte, q []byte) ([]byte from p, []byte from q)`, found `func(p []byte, q []byte) ([]byte, []byte) from (p, q)`
+   |
+note: result 1 of this function borrows from its first and second parameters, and result 1 of a function of the type that is expected borrows from its first parameter. A call keeps lent, for as long as a result is used, what the clause of that result names: so neither function stands for the other
+help: let the two say the same of result 1, with a clause behind it or without one
+
+error[E0402]: `turned` is of type `func(p []byte, q []byte) ([]byte from q, []byte from p)`, but parameter `f` of `apply` is `func(p []byte, q []byte) ([]byte from p, []byte from q)`
+  at fail/from_each_result_in_other_types.cb:34:8
+   |
+21 | func apply(f func(a, b []byte) ([]byte from a, []byte from b), a, b []byte) {
+   |            ~ parameter `f` of `apply` is declared here
+  ...
+34 |     apply(turned, a, b)
+   |           ^^^^^^ expected `func(p []byte, q []byte) ([]byte from p, []byte from q)`, found `func(p []byte, q []byte) ([]byte from q, []byte from p)`
+   |
+note: result 1 of this function borrows from its second parameter, and result 1 of a function of the type that is expected borrows from its first parameter. A call keeps lent, for as long as a result is used, what the clause of that result names: so neither function stands for the other
+help: let the two say the same of result 1, with a clause behind it or without one
+
+error[E0402]: `cut` is of type `func(p []byte, q []byte) ([]byte from p, []byte from q)`, but variable `f` is `func(p []byte, q []byte) ([]byte, []byte) from (p, q)`
+  at fail/from_each_result_in_other_types.cb:35:57
+   |
+35 |     var f func(a, b []byte) ([]byte, []byte) from (a, b) = cut
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ variable `f` is declared here
+   |                                                            ^^^ expected `func(p []byte, q []byte) ([]byte, []byte) from (p, q)`, found `func(p []byte, q []byte) ([]byte from p, []byte from q)`
+   |
+note: result 1 of this function borrows from its first parameter, and result 1 of a function of the type that is expected borrows from its first and second parameters. A call keeps lent, for as long as a result is used, what the clause of that result names: so neither function stands for the other
+help: let the two say the same of result 1, with a clause behind it or without one
+
+error[E0606]: `Text` does not implement `Source`: it has the method `Split`, of which result 1 borrows from its receiver `t` and `sep`, and the interface lists one of which it borrows from the value that it is called on
+  at fail/from_each_result_in_other_types.cb:38:6
+   |
+ 4 |     Split(sep []byte) ([]byte from receiver, []byte from sep)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Split(p []byte) ([]byte from receiver, []byte from p)`
+  ...
+ 9 | func (t Text) Split(sep []byte) ([]byte, []byte) from (t, sep) { return t.data[1:], sep[:1] }
+   |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Text` has `Split(p []byte) ([]byte, []byte) from (t, p)`
+  ...
+26 | func use(s Source, b []byte) {
+   |          ~ parameter `s` of `use` is declared here
+  ...
+38 |     use(Text{data: clone(a)}, b)
+   |         ^^^^^^^^^^^^^^^^^^^^ this is of type `Text`, and parameter `s` of `use` is a `Source`
+   |
+note: a call keeps lent, for as long as a result is used, what the clause of that result names: who calls the method through the interface goes by what the interface lists
+help: when the method is right, list it as `Split(p []byte) ([]byte, []byte) from (receiver, p)` in `Source`
+
+error[E0606]: `Other` does not implement `Source`: it has the method `Split`, of which result 1 borrows from `sep`, and the interface lists one of which it borrows from the value that it is called on
+  at fail/from_each_result_in_other_types.cb:39:6
+   |
+ 4 |     Split(sep []byte) ([]byte from receiver, []byte from sep)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Split(p []byte) ([]byte from receiver, []byte from p)`
+  ...
+13 | func (o Other) Split(sep []byte) ([]byte from sep, []byte from o) { return sep[:1], o.data[1:] }
+   |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Other` has `Split(p []byte) ([]byte from p, []byte from o)`
+  ...
+26 | func use(s Source, b []byte) {
+   |          ~ parameter `s` of `use` is declared here
+  ...
+39 |     use(Other{data: clone(a)}, b)
+   |         ^^^^^^^^^^^^^^^^^^^^^ this is of type `Other`, and parameter `s` of `use` is a `Source`
+   |
+note: a call keeps lent, for as long as a result is used, what the clause of that result names: who calls the method through the interface goes by what the interface lists
+help: when the method is right, list it as `Split(p []byte) ([]byte from p, []byte from receiver)` in `Source`
+
+cb: found 5 errors; run `cb explain E0402` to read more about the first

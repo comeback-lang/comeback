@@ -207,7 +207,10 @@ type loans struct {
 	words   int         // how many words a set of loans takes
 	// beside is, by holder, the row of a second set for a holder that refers to views: what
 	// the views borrow, where its own set has what it reaches them through; or -1.
-	beside  []int32
+	beside []int32
+	// each has, by holder, the rows of the values that it has together, where each of these borrows
+	// from what its own clause says, and nothing for any other holder.
+	each    [][]int32
 	owner   []int32    // by row: the holder whose set it is
 	entry   heldAt     // what the view parameters hold where the function starts
 	seats   []uint64   // the loans of the locals that hold views (mir.ViewIn)
@@ -745,7 +748,7 @@ func (ls *loans) definesHolder(s mir.Stmt) bool {
 
 // makes returns the loans a position of a block makes.
 func (ls *loans) makes(b int, j int) []loan {
-	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtHeld && !mir.HasViews(ls.p, ls.f, s.Base) && mir.ViewsLent(ls.p, ls.f, b, s.Dest) {
+	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtHeld && !mir.HasViews(ls.p, ls.f, s.Base) && mir.ViewsLent(ls.p, ls.f, b, s) {
 		// The views in what the call lends are those of another thing that it was lent.
 		return ls.begins(b, j)
 	}
@@ -904,7 +907,11 @@ func (ls *loans) begins(b int, j int) []loan {
 	for i, o := range operands {
 		if o.Reads() && T.HoldsBorrow(o.Type) {
 			// The optional or the result that holds a borrow leads where that does.
-			out = append(out, ls.copied(o, dest, s.Span))
+			l := ls.copied(o, dest, s.Span)
+			if s.Rv == mir.RvBuild && s.Alt == mir.AltPresent && len(ls.each[ls.number[dest]]) > 0 {
+				l.part = int32(i) - 1 // one of the values that stand together there: A and B come first
+			}
+			out = append(out, l)
 			continue
 		}
 		lent := i == 0 && s.Rv == mir.RvInterface && s.Flag
@@ -931,8 +938,8 @@ func (ls *loans) heldBy(b int, s mir.Stmt) []loan {
 	}
 	for i := 0; i < T.Count(several); i++ {
 		value := T.At(several, i)
-		if !T.HoldsBorrow(value) {
-			continue
+		if !T.HoldsBorrow(value) || s.Part > 0 && s.Part != int32(i)+1 {
+			continue // or the statement is about another of them
 		}
 		one := s
 		one.Mut = s.Mut && T.LentToWrite(value)
@@ -947,15 +954,10 @@ func (ls *loans) heldBy(b int, s mir.Stmt) []loan {
 // severalIn returns the type of the several values that the local of a place has together, where
 // it holds what a call that can fail returned, and the invalid type for any other place.
 func (ls *loans) severalIn(place mir.Place) types.Type {
-	T := ls.p.Types
-	if place.Global || T.Kind(ls.f.Locals[place.Root].Type) != types.KindResult {
+	if place.Global {
 		return types.Invalid
 	}
-	value := T.Value(ls.f.Locals[place.Root].Type)
-	if T.Kind(value) != types.KindTuple {
-		return types.Invalid
-	}
-	return value
+	return mir.Together(ls.p.Types, ls.f.Locals[place.Root].Type)
 }
 
 // partOf returns the number of the value, from 1, that a place leads to in a result that has
@@ -1043,16 +1045,17 @@ func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place) {
 // yieldOf returns what a terminator says of the argument that a StmtHeld is about, and
 // whether it is the call that fills the destination of the statement.
 func (ls *loans) yieldOf(t mir.Term, held mir.Stmt) (mir.Yield, bool) {
-	fills := false
-	for _, d := range t.Dests {
-		fills = fills || relate(d, held.Dest) == same
-	}
-	if !fills {
-		return mir.Yield{}, false
-	}
-	for _, y := range ls.p.Yields(t) {
-		if relate(y.Named(t), held.Base) == same {
-			return y, true
+	for i, d := range t.Dests {
+		if relate(d, held.Dest) != same {
+			continue
+		}
+		if held.Part > 0 {
+			i = int(held.Part) - 1
+		}
+		for _, y := range ls.p.Yields(t) {
+			if relate(y.Named(t), held.Base) == same && (y.About(i) || held.Part == 0 && ls.severalIn(d) != types.Invalid) {
+				return y, true
+			}
 		}
 	}
 	return mir.Yield{}, false
@@ -1616,12 +1619,20 @@ func (ls *loans) termAccesses(b int) []access {
 func (ls *loans) lends() []int32 {
 	out := []int32{}
 	for _, r := range ls.f.Results {
-		if ls.p.Types.HoldsBorrow(ls.f.Locals[r].Type) {
-			out = append(out, r)
-		}
-		if ls.f.Locals[r].Carried {
-			out = append(out, ls.carriersOf(r)...)
-		}
+		out = append(out, ls.lentAs(r)...)
+	}
+	return out
+}
+
+// lentAs returns the locals that hold what one result of the function borrows: the result itself, or
+// the carriers of a function value.
+func (ls *loans) lentAs(r int32) []int32 {
+	out := []int32{}
+	if ls.p.Types.HoldsBorrow(ls.f.Locals[r].Type) {
+		out = append(out, r)
+	}
+	if ls.f.Locals[r].Carried {
+		out = append(out, ls.carriersOf(r)...)
 	}
 	return out
 }
@@ -1917,6 +1928,13 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 				}
 			}
 		}
+		for _, local := range defs {
+			over := make([]uint64, w)
+			if h := ls.number[local]; !lasting {
+				over = ls.rooted[h]
+			}
+			ls.keepApart(st, ls.number[local], ls.made[b][j], false, over)
+		}
 		// The loans of the places that start at such a holder end.
 		for _, local := range defs {
 			if !lasting {
@@ -1958,6 +1976,7 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 				st.put(row, i, st.word(row, i)|word)
 			}
 		}
+		ls.keepApart(st, h, ls.made[b][j], true, make([]uint64, w))
 	}
 	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && ls.whole(s.Dest) >= 0 {
 		// The local of a `defer` statement holds what it held, and what this call
@@ -2028,7 +2047,7 @@ func (ls *loans) back(live []bool, b int, j int) {
 
 // borrows follows the borrows of one function.
 func borrows(p mir.Program, f mir.Func) loans {
-	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}, parted: []int32{}, lengths: lengthsForBounds(f), bounds: bounds{copies: []copyAt{}, changes: [][][]int32{}, before: [][]int32{}, cuts: [][]cut{}}}
+	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, each: [][]int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}, parted: []int32{}, lengths: lengthsForBounds(f), bounds: bounds{copies: []copyAt{}, changes: [][][]int32{}, before: [][]int32{}, cuts: [][]cut{}}}
 	ls.written = mir.Written(p, f)
 	for i, local := range f.Locals {
 		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam || p.Types.HoldsBorrow(local.Type) {
@@ -2197,7 +2216,9 @@ type clash struct {
 	// view would borrow storage of its own. mixed is set with returned where the result may
 	// also borrow what the clause names, and held is the loan of the view that is given the
 	// value through a borrow of it, or -1.
+	// nth is the result, from 0, where each has a clause of its own, and -1 otherwise.
 	returned bool
+	nth      int32
 	self     bool
 	mixed    bool
 	given    mir.Place

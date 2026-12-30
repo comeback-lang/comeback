@@ -4365,7 +4365,7 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		}
 		d.Notes = []string{"what can be done through a borrow or a window is what can be done to the place it was made from"}
 		if call := c.readCall(o.Source); call != 0 {
-			c.callReads(&d, call)
+			c.callReads(&d, call, c.resultRead(o.Source))
 		}
 		if so.Param && so.Mode == types.ModeDefault {
 			d.Help = []string{"to change what the caller lent, declare the " + c.what(o.Source) + " `" + so.Name + "` in the mode `inout`"}
@@ -5056,7 +5056,7 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 	if ofSource {
 		d.Message = "the " + what + " `" + o.Name + "` can be given a window of itself and of nothing else, and `" + written + "` is not one"
 		d.Primary.Text = "not a window of `" + o.Name + "`"
-		d.Related = append(d.Related, c.declaredWithFrom(o.Func)...)
+		d.Related = append(d.Related, c.declaredWithFrom(o.Func, -1)...)
 		d.Notes[0] = "`" + o.Name + "` is a read only view of a slice the caller lent, and the callers keep that one lent for as long as they use the result, since the `from` clause names it. So `" + o.Name + "` may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`. Anything else could change or go away while the result still refers to it"
 	}
 	named := c.tree.Node(value).Kind == syntax.NodeIdent
@@ -5154,7 +5154,7 @@ func (c *checker) notOfSource(r int32, obj int32, other int32, at int32, via int
 		Code:    diag.DependentEscapes,
 		Message: name + " is given a window of " + source + ", and `" + f.Name + "` may return only what borrows from " + name,
 		Primary: diag.Label{Span: c.span(r), Text: "this comes from " + source + ", which the `from` clause does not name"},
-		Related: c.declaredWithFrom(o.Func),
+		Related: c.declaredWithFrom(o.Func, -1),
 		Notes:   []string{"the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of " + source + " is lent for the call alone: it may change or go away while the result is still used. So " + name + " may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and stands for a window of nothing else"},
 		Help:    []string{"where only this function reads the elements, declare a variable for the window: `" + c.spare("rest", "part", "window") + " := " + c.text(r) + "`", "where the result is to read them, let the caller choose what it passes as " + name},
 	}
@@ -5363,7 +5363,7 @@ func (c *checker) readOnlyWindow(obj int32, r int32, root int32) {
 		so := c.info.Objects[root]
 		if so.call != 0 {
 			d.Notes = []string{}
-			c.callReads(&d, so.call)
+			c.callReads(&d, so.call, c.resultLent(so))
 		} else if so.Ident != 0 {
 			d.Related = append(d.Related, diag.Label{Span: c.span(so.Ident), Text: "`" + so.Name + "` is read only"})
 		}

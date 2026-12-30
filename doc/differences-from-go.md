@@ -172,8 +172,10 @@ The features themselves are described, with programs, in the pages of the
   through, so that a write to the table is seen where it is written. The table stays lent
   until the last use of the place, all of it, since the caller does not know which part was
   returned. With `T?` or `T ! E` as the result the function lends a place or says that there
-  is none: `r := &t.Find(name) or { return }`. The place may be one that an `or` finds:
-  `return (c.base or { panic("no base") }).name`.
+  is none: `r := &t.Find(name) or { return }`. Where results borrow from different places, or
+  one is made for the caller, each has a clause of its own or none:
+  `func match(line, word []byte) ([]byte from line, []int)`. The place may be one that an
+  `or` finds: `return (c.base or { panic("no base") }).name`.
 * A struct whose fields are parts of a buffer that somebody else owns, as a row of a page or
   a token of a file is in Go, is declared as a `view struct`:
   `type Row view struct { key []byte; value []byte }`. A field borrows the value that it is

@@ -1864,7 +1864,7 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		if o.call == 0 {
 			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is bound to what the call lends"}}
 		}
-		c.callReads(&d, call)
+		c.callReads(&d, call, c.resultRead(f.root))
 		d.Help = append(d.Help, "where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read")
 		c.report(d)
 		return false

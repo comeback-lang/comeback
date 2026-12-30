@@ -88,7 +88,7 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
+		c := &checker{p: p, f: p.Funcs[i], names: names, nth: -1, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -190,6 +190,9 @@ type checker struct {
 	f     mir.Func
 	names naming
 	diags []diag.Diagnostic
+	// nth is set while a message is about one result of the function, where each has a clause of
+	// its own: its place among them, from 0. It is -1 otherwise.
+	nth int32
 	// asOne is set where the parts of a slice or array are not told apart (CheckAsOne).
 	asOne bool
 	// said has the mistakes that were reported: one message for a value that is used

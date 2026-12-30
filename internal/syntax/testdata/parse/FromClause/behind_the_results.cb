@@ -1,0 +1,5 @@
+package main
+
+func first(s []int) []int from s {
+	return s[:1]
+}

@@ -5,20 +5,19 @@ error[E1506]: the result of `search` could borrow from `text` or `word`
   |                                        ^^^ a `Row` refers to values that live elsewhere
   |
 note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
-note: with a clause the `[]int` is lent as well: it is a place of what the clause names, and no value that the caller owns
-help: to return a `[]int` that the caller owns, declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds
+note: behind the results, a clause would speak of the `[]int` as well, which would then be lent: a place of what the clause names, and no value that the caller owns
 help: when it refers to `text`, say so
   |
-8 | func search(text []byte, word []byte) (Row, []int) from text {
-  |                                                    +++++++++
+8 | func search(text []byte, word []byte) (Row from text, []int) {
+  |                                            +++++++++
 help: when it refers to `word`, say so
   |
-8 | func search(text []byte, word []byte) (Row, []int) from word {
-  |                                                    +++++++++
+8 | func search(text []byte, word []byte) (Row from word, []int) {
+  |                                            +++++++++
 help: when it may refer to either, name both
   |
-8 | func search(text []byte, word []byte) (Row, []int) from (text, word) {
-  |                                                    +++++++++++++++++
+8 | func search(text []byte, word []byte) (Row from (text, word), []int) {
+  |                                            +++++++++++++++++
 
 error[E1501]: `[]int{len(word)}` is no place of `text`, and `found` returns only what it lends from there
   at fail/view_beside_a_value_to_own.cb:13:25
@@ -30,7 +29,10 @@ error[E1501]: `[]int{len(word)}` is no place of `text`, and `found` returns only
    |
 note: a result `from text` is lent and not given: the caller uses it where it is, in `text`, and frees nothing. So what is returned is a place of `text`: the parameter itself, or a field, an element or a window of it
 help: where there are no elements to lend, return `[]int{}`: that is a window of nothing
-help: to return a value that the caller owns beside a view, declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds
+help: to give the caller a `[]int` to own, write the clause behind the result that borrows
+   |
+12 | func found(text []byte, word []byte) (Row from text, []int) {
+   |                                           ~~~~~~~~~~~~~~~~~
 
 error[E1501]: `at` is no place of `text`, and `gathered` returns only what it lends from there
   at fail/view_beside_a_value_to_own.cb:19:25
@@ -45,7 +47,10 @@ error[E1501]: `at` is no place of `text`, and `gathered` returns only what it le
    |
 note: a result `from text` is lent and not given: the caller uses it where it is, in `text`, and frees nothing. So what is returned is a place of `text`: the parameter itself, or a field, an element or a window of it
 help: where there are no elements to lend, return `[]int{}`: that is a window of nothing
-help: to return a value that the caller owns beside a view, declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds
+help: to give the caller a `[]int` to own, write the clause behind the result that borrows
+   |
+16 | func gathered(text []byte, word []byte) (Row from text, []int) {
+   |                                              ~~~~~~~~~~~~~~~~~
 
 error[E0606]: `Plain` does not implement `Searcher`: it has the method `first` with another signature
   at fail/view_beside_a_value_to_own.cb:48:6
@@ -63,7 +68,7 @@ error[E0606]: `Plain` does not implement `Searcher`: it has the method `first` w
    |         ^^^^^^^^^^^^^^ this is of type `Plain`, and parameter `s` of `use` is a `Searcher`
    |
 note: the one that is listed lends the caller its second result, the `[]int`, as a place of what the clause names, and the method of `Plain` gives the caller one to own: among several results of a function without a clause, only the views borrow
-help: to return what the caller owns beside a view, declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds
+help: where the caller is to own the `[]int`, the clause belongs behind the view there, and not behind the results: `(Row from p, []int)`
 
 error[E0402]: `alone` is of type `func([]byte) (Row, []int)`, but parameter `f` of `use` is `func(p []byte) (Row, []int) from p`
   at fail/view_beside_a_value_to_own.cb:48:22
@@ -75,6 +80,6 @@ error[E0402]: `alone` is of type `func([]byte) (Row, []int)`, but parameter `f` 
    |                         ^^^^^ expected `func(p []byte) (Row, []int) from p`, found `func([]byte) (Row, []int)`
    |
 note: a function of the type that is expected lends the caller its second result, the `[]int`, as a place of what the clause names, and this function gives the caller one to own: among several results of a function without a clause, only the views borrow
-help: to return what the caller owns beside a view, declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds
+help: where the caller is to own the `[]int`, the clause belongs behind the view there, and not behind the results: `(Row from p, []int)`
 
 cb: found 5 errors; run `cb explain E1506` to read more about the first

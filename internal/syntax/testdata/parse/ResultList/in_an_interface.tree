@@ -1,0 +1,27 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Source
+      type: InterfaceType
+        MethodSpec
+          name: Ident Split
+          signature: Signature
+            parameters:
+              Param
+                names:
+                  Ident sep
+                type: SliceType
+                  element: Ident byte
+            results:
+              Param
+                type: SliceType
+                  element: Ident byte
+                from: From
+                  names:
+                    Ident receiver
+              Param
+                type: SliceType
+                  element: Ident byte
+                from: From
+                  names:
+                    Ident sep view

@@ -1,0 +1,9 @@
+package main
+
+func field(a, b []byte) (
+	[]byte from a,
+	[]byte from (a, b),
+	int,
+) ! Short {
+	return Short{}
+}

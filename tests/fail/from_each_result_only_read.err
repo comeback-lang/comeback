@@ -1,0 +1,17 @@
+error[E0410]: `y.id` is assigned, but `y` is a borrow that cannot be written through
+  at fail/from_each_result_only_read.cb:16:2
+   |
+ 8 | func pair(a inout []Box, b []Box) (Box from a, Box from b) { return a[0], b[0] }
+   |                                                    ~~~~~~ result 2 of `pair` borrows from `b`
+  ...
+14 |     x, y := &pair(&a, b)
+   |        ~ `y` borrows from what `pair(&a, b)` lends for reading
+15 |     x.id = 3
+16 |     y.id = x.id
+   |     ^^^^ this would change what `y` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `pair` takes `b` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the parameter `b` of `pair` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

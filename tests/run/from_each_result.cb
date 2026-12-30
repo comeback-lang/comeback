@@ -1,0 +1,129 @@
+package main
+
+// Short says that a line has too few bytes.
+type Short struct{ n int }
+
+func (s Short) Error() string { return "too short" }
+
+type Box struct {
+	id   int
+	data []int
+}
+
+// ends lends the start of one line and the end of another: each result keeps its own lent.
+func ends(a, b []byte) ([]byte from a, []byte from b) {
+	return a[:2], b[len(b)-2:]
+}
+
+// field may fail, and lends the same way.
+func field(a, b []byte) ([]byte from a, []byte from b) ! Short {
+	if len(a) < 2 || len(b) < 2 {
+		return Short{n: 2}
+	}
+	return a[:2], b[len(b)-2:]
+}
+
+// counted lends a window, and hands over a list that the caller comes to own.
+func counted(line []byte) ([]byte from line, []int, int) {
+	at := []int{}
+	for i, c := range line {
+		if c == 'a' {
+			at = append(at, i)
+		}
+	}
+	return line[1:], at, len(line)
+}
+
+// either may lend its first result from both, and its second from one.
+func either(a, b []byte, first bool) ([]byte from (a, b), []byte from b) ! Short {
+	if first {
+		return field(a, b)
+	}
+	return b[:1], b[1:2]
+}
+
+// turned hands a call on the other way round.
+func turned(a, b []byte) ([]byte from b, []byte from a) { return ends(b, a) }
+
+func turnedToo(a, b []byte) ([]byte from b, []byte from a) ! Short {
+	x, y := field(b, a) or return
+	return x, y
+}
+
+// pair lends an element of each list, the first to be written.
+func pair(a inout []Box, b []Box) (Box from a, Box from b) { return a[0], b[0] }
+
+// halves lends two elements of one list and the start of another, all of them to be written.
+func halves(a inout []Box, b inout []int) (Box from a, []int from b, Box from a) ! Short {
+	if len(a) < 2 {
+		return Short{n: 2}
+	}
+	return a[0], b[1:], a[1]
+}
+
+func size(a, b []byte) int { return len(a)*10 + len(b) }
+
+func main() {
+	a, b := []byte("alpha"), []byte("beta")
+
+	// What the second result borrows may change once that is used for the last time.
+	x, y := ends(a, b)
+	println(string(y))
+	b[0] = 'B'
+	println(string(x))
+
+	x, y = ends(b, a)
+	println(string(y))
+	a[0] = 'A'
+	println(string(x), size(ends(a, b)))
+
+	p, q := field(a, b) or { return }
+	println(string(p))
+	a = append(a, 's')
+	println(string(q), len(a))
+
+	v, w := field(a[:1], b) or { a[2:4], b[2:3] }
+	println(string(w))
+	b[0] = 'c'
+	println(string(v))
+	field(a[:1], b) or e { println(e.Error(), e.n) }
+
+	rest, at, n := counted(a)
+	println(string(rest))
+	a[1] = 'L'
+	println(len(at), at[0], n)
+
+	s, t := either(a, b, false) or { return }
+	println(string(s))
+	a[0] = 'a'
+	println(string(t))
+	k, l := turned(a, b)
+	a[1] = 'l'
+	println(string(k))
+	k, l = turnedToo(a, b) or { return }
+	b[3] = 'A'
+	println(string(l))
+
+	boxes, others := []Box{Box{id: 1, data: []int{1}}, Box{id: 2, data: []int{2}}}, []Box{Box{id: 7, data: []int{7}}}
+	{
+		one, other := &pair(&boxes, others)
+		one.id, one.data = other.id, clone(other.data)
+	}
+	others[0].id = 8
+	numbers := []int{1, 2, 3}
+	{
+		one, window, two := &halves(&boxes, &numbers) or { return }
+		window[0] = one.id
+		println(numbers[1])
+		one.id = two.id
+		two.data = append(two.data, 5)
+	}
+	println(boxes[0].id, boxes[0].data[0], len(boxes[1].data), numbers[1])
+
+	for i := range 2 {
+		one, other := ends(a[i:], b[i:])
+		println(string(other))
+		b[i] = 'x'
+		println(string(one), string(b))
+	}
+}

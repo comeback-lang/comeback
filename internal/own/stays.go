@@ -29,7 +29,7 @@ type Wait struct {
 // they run when the function has computed its results, and change what it returns.
 func Unchanged(p mir.Program, f mir.Func, waits []Wait) []bool {
 	ls := borrows(p, f)
-	c := checker{p: p, f: f}
+	c := checker{p: p, f: f, nth: -1}
 	out := []bool{}
 	for _, w := range waits {
 		out = append(out, ls.unchanged(&c, w))

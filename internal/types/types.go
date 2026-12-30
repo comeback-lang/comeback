@@ -2074,7 +2074,7 @@ func (t Table) text(x Type, brief bool) string {
 			case m.Mode == ModeInout:
 				mode = "inout "
 			}
-			parts = append(parts, mode+m.Name+strings.TrimPrefix(t.signature(m.Sig, brief, true), "func"))
+			parts = append(parts, mode+m.Name+strings.TrimPrefix(t.signature(m.Sig, brief, true, "receiver", Invalid), "func"))
 		}
 		if n.count > 0 {
 			members := []string{}
@@ -2142,19 +2142,20 @@ func (t Table) text(x Type, brief bool) string {
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
 	case KindFunc:
-		return t.signature(x, brief, false)
+		return t.signature(x, brief, false, "receiver", Invalid)
 	}
 	return t.basic(n.kind, false)
 }
 
 // signature writes a function type. With listed set it is that of a method which an interface
-// lists, whose result may borrow from the value that the method is called on as well.
-func (t Table) signature(x Type, brief bool, listed bool) string {
+// lists, whose result may borrow from the value that the method is called on as well: for on and
+// recv see clauseOn.
+func (t Table) signature(x Type, brief bool, listed bool, on string, recv Type) string {
 	n := t.types[x]
 	// A mode follows a name, so a type that has one names its parameters `_`. So does
 	// one with a clause, but for the parameter that the clause names.
 	parts := []string{}
-	clause, named := t.clauseText(x, listed), false
+	clause, named := t.clauseOn(x, listed, on, recv), false
 	for _, s := range t.Sources(x) {
 		named = named || s.At >= 0 && clause != ""
 	}
@@ -2194,6 +2195,9 @@ func (t Table) signature(x Type, brief bool, listed bool) string {
 	case n.mutating:
 		text = "mutating " + text
 	}
+	if clause != "" && t.ClauseEach(x) {
+		return text + " " + t.resultsEach(x, brief, on, recv)
+	}
 	switch t.Count(n.results) {
 	case 0:
 	case 1:
@@ -2209,15 +2213,40 @@ func (t Table) signature(x Type, brief bool, listed bool) string {
 	return text + clause
 }
 
+// resultsEach writes the results of a function type with a clause behind each that borrows:
+// `([]byte from p, []int) ! Missing`.
+func (t Table) resultsEach(x Type, brief bool, on string, recv Type) string {
+	parts := []string{}
+	for i, r := range t.DeclaredResults(x) {
+		text := t.part(r, brief)
+		if from := t.sourcesText(x, i, on, recv); from != "" && (t.Lends(x, i) != 0 || t.HoldsBorrow(r)) {
+			if t.endsInFunc(r) {
+				text = "(" + text + ")"
+			}
+			text += from
+		}
+		parts = append(parts, text)
+	}
+	text := "(" + strings.Join(parts, ", ") + ")"
+	if whole := t.At(t.types[x].results, 0); t.Kind(whole) == KindResult {
+		err := t.part(t.Err(whole), brief)
+		if t.Kind(t.Err(whole)) == KindResult {
+			err = "(" + err + ")"
+		}
+		text += " ! " + err
+	}
+	return text
+}
+
 // Listed writes a method as an interface lists it, without its mode: `At(int) Row from receiver`.
 func (t Table) Listed(name string, sig Type) string {
-	return name + strings.TrimPrefix(t.signature(sig, false, true), "func")
+	return t.ListedOn(name, sig, "receiver", Invalid)
 }
 
 // ListedOn writes the same for a method that is declared on the type recv, whose receiver has the
 // name on: `At(int) Row from r.rows`.
 func (t Table) ListedOn(name string, sig Type, on string, recv Type) string {
-	return strings.TrimSuffix(t.Listed(name, sig), t.clauseText(sig, true)) + t.clauseOn(sig, true, on, recv)
+	return name + strings.TrimPrefix(t.signature(sig, false, true, on, recv), "func")
 }
 
 // endsInFunc reports whether the text of a type ends in a function type, which would take a

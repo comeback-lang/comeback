@@ -1,0 +1,76 @@
+package main
+
+// Short says that a line has too few bytes.
+type Short struct{ n int }
+
+func (s Short) Error() string { return "too short" }
+
+// A Cur refers to the bytes that are not read yet.
+type Cur view struct{ rest []byte }
+
+// split gives two views of what `c` borrows, none of the variable that holds `c`.
+func (c Cur) split(n int) (Cur from c, Cur from c) {
+	return Cur{rest: c.rest[:n]}, Cur{rest: c.rest[n:]}
+}
+
+// next takes one byte off, and lends the separator that comes behind it.
+func (c inout Cur) next(sep []byte) (Cur from c, []byte from sep, int) ! Short {
+	if len(c.rest) == 0 {
+		return Short{n: 1}
+	}
+	one := Cur{rest: c.rest[:1]}
+	c.rest = c.rest[1:]
+	return one, sep[:1], len(c.rest)
+}
+
+func over(c sink Cur, b []byte) (Cur from c, []byte from b) { return c, b[1:] }
+
+func trade(c, d Cur) (Cur from d, Cur from c) { return d, c }
+
+// parse gives a view of the line and a list of its own.
+func parse(line []byte) (Cur from line, []int) ! Short {
+	if len(line) < 2 {
+		return Short{n: 2}
+	}
+	at := []int{}
+	at = append(at, len(line))
+	return Cur{rest: line[1:]}, at
+}
+
+func passed(line, other []byte) (Cur from line, []byte from other) ! Short {
+	c, at := parse(line) or return
+	return c, other[:at[0]-3]
+}
+
+func main() {
+	a, b := []byte("alpha"), []byte("beta")
+	c := Cur{rest: a}
+	x, y := c.split(2)
+	c = Cur{rest: b}
+	println(string(x.rest), string(y.rest), string(c.rest))
+
+	c = Cur{rest: a}
+	one, sep, n := c.next(b) or { return }
+	println(string(sep), n)
+	b[0] = 'z'
+	two, _, _ := c.next(b) or { return }
+	println(string(one.rest), string(two.rest), string(c.rest))
+
+	d, e := over(Cur{rest: a}, b)
+	println(string(e))
+	b[0] = 'y'
+	p, q := trade(d, Cur{rest: b})
+	println(string(q.rest), string(p.rest))
+	b[0] = 'x'
+	println(string(d.rest))
+
+	line, at := parse(b) or { return }
+	println(string(line.rest))
+	b = append(b, 's')
+	println(at[0])
+
+	v, w := passed(a, b) or { return }
+	println(string(w))
+	b[1] = 'E'
+	println(string(v.rest))
+}

@@ -1,0 +1,11 @@
+File package=main
+
+error[E0101]: a `from` clause stands behind a parameter
+  at ResultDecl/parameter_with_a_clause.cb:3:19
+  |
+3 | func cut(a []byte from b, c int) {
+  |            ~~~~~~ this is the type of `a`
+  |                   ^^^^^^ only what a function returns has a clause
+  |
+note: the clause names the parameter that a result borrows from, so that the caller keeps it in use for as long as the result
+help: write the clause behind the result that borrows, as in `func first(s []int) []int from s`

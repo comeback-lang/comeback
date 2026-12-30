@@ -1005,7 +1005,7 @@ func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 	}
 	if c.info.Types.IsCopy(o.Type) {
 		// A copy anywhere else, and the caller's place here.
-		d.Related = append(d.Related, c.declaredWithFrom(o.Func)...)
+		d.Related = append(d.Related, c.declaredWithFrom(o.Func, -1)...)
 		d.Notes = []string{"what the function returns is a place of `" + o.Name + "`, so the function is lent the caller's value itself, also of a type that is copied everywhere else; only the mode `inout` lets it change that"}
 	}
 	if o.Loop {

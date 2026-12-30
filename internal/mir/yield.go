@@ -29,8 +29,16 @@ type Yield struct {
 	// Whole is set where the parameter is the place of the argument, and not the bits that
 	// a slice is made of: the result may be a part of the place.
 	Whole bool
+	// Only has the results that borrow from the argument, where the results of the callee have
+	// clauses of their own (see types.Source).
+	Only []int32
 	// Name is what a message calls the callee.
 	Name string
+}
+
+// About reports whether result i of the callee borrows from the argument.
+func (y Yield) About(i int) bool {
+	return types.Source{Only: y.Only}.About(i)
 }
 
 // Named returns the place that the result of a call borrows from by a Yield of it: the
@@ -65,7 +73,7 @@ func (p *Program) Yields(t Term) []Yield {
 				return none
 			}
 			param := f.Locals[f.Params[s.At]]
-			out = append(out, Yield{Arg: s.At, Path: s.Path, Param: param.Type, Viewed: T.HoldsBorrow(param.Type), Self: s.Self, Over: param.Carried, Whole: param.Ref && (param.ReadOnly || param.Whole), Name: f.Name})
+			out = append(out, Yield{Arg: s.At, Path: s.Path, Param: param.Type, Viewed: T.HoldsBorrow(param.Type), Self: s.Self, Over: param.Carried, Whole: param.Ref && (param.ReadOnly || param.Whole), Only: s.Only, Name: f.Name})
 		}
 		return out
 	case TermCallValue:
@@ -85,7 +93,7 @@ func (p *Program) Yields(t Term) []Yield {
 	out := []Yield{}
 	for _, s := range T.Sources(sig) {
 		if s.At < 0 && skipped > 0 {
-			out = append(out, Yield{Arg: 0, Path: s.Path, Param: t.Args[0].Value.Type, Whole: true, Name: name})
+			out = append(out, Yield{Arg: 0, Path: s.Path, Param: t.Args[0].Value.Type, Whole: true, Only: s.Only, Name: name})
 			continue
 		}
 		if s.At < 0 || s.At+skipped >= len(t.Args) {
@@ -100,23 +108,61 @@ func (p *Program) Yields(t Term) []Yield {
 			Self:   s.Self,
 			Over:   T.ParamMode(sig, s.At) == types.ModeSink && T.Under(param) == types.KindFunc,
 			Whole:  T.ParamWhole(sig, s.At) || PassAt(T, sig, s.At) == PassRef,
+			Only:   s.Only,
 			Name:   name,
 		})
 	}
 	return out
 }
 
+// A Holding is a value that a call yields and that holds a borrow.
+type Holding struct {
+	// Dest is the place that the result of the call is put in, and Part, from 1, the value there
+	// which this is about, where several stand together and each borrows from what its own
+	// clause says. Type is the type of the value.
+	Dest Place
+	Part int32
+	Type types.Type
+	// From has the arguments that it borrows from.
+	From []Yield
+}
+
 // HeldAfter returns what a call yields that holds a borrow, in the order in which the
-// statements after the call say what each of them borrows (StmtHeld): the places that the
-// results of the call are put in.
-func (p *Program) HeldAfter(f Func, t Term) []Place {
-	out := []Place{}
+// statements after the call say what each of them borrows (StmtHeld): one statement for each
+// argument that it borrows from, of which all but the first for one place have Flag.
+func (p *Program) HeldAfter(f Func, t Term) []Holding {
+	out := []Holding{}
 	if t.Kind != TermCall && t.Kind != TermCallValue && t.Kind != TermCallMethod {
 		return out
 	}
-	for _, d := range t.Dests {
-		if p.Types.HoldsBorrow(PlaceType(*p, f, d)) {
-			out = append(out, d)
+	yields := p.Yields(t)
+	about := func(i int) []Yield {
+		list := []Yield{}
+		for _, y := range yields {
+			if y.About(i) {
+				list = append(list, y)
+			}
+		}
+		return list
+	}
+	each := false
+	for _, y := range yields {
+		each = each || len(y.Only) > 0
+	}
+	for i, d := range t.Dests {
+		held := PlaceType(*p, f, d)
+		if !p.Types.HoldsBorrow(held) {
+			continue
+		}
+		all := Together(p.Types, held)
+		if !each || all == types.Invalid {
+			out = append(out, Holding{Dest: d, Type: held, From: about(i)})
+			continue
+		}
+		for k := 0; k < p.Types.Count(all); k++ {
+			if one := p.Types.At(all, k); p.Types.HoldsBorrow(one) {
+				out = append(out, Holding{Dest: d, Part: int32(k) + 1, Type: one, From: about(k)})
+			}
 		}
 	}
 	return out
@@ -147,8 +193,13 @@ func ClauseFits(T types.Table, f Func, sig types.Type, skipped int) bool {
 	}
 	for i, s := range said {
 		o := f.From[i]
-		if s.At+skipped != o.At || s.Self != o.Self || len(s.Path) != len(o.Path) {
+		if s.At+skipped != o.At || s.Self != o.Self || len(s.Path) != len(o.Path) || len(s.Only) != len(o.Only) {
 			return false
+		}
+		for k := range s.Only {
+			if s.Only[k] != o.Only[k] {
+				return false
+			}
 		}
 		for k := range s.Path {
 			if s.Path[k] != o.Path[k] {

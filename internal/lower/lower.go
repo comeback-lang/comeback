@@ -703,8 +703,8 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 				}
 			}
 		}
-		f.From = append(f.From, types.Source{At: at, Self: src.Self, Path: src.Path})
-		f.Clause = l.clause(cf)
+		f.From = append(f.From, types.Source{At: at, Self: src.Self, Path: src.Path, Only: src.Only})
+		f.Clause, f.Each = l.clause(cf), l.clauses(cf)
 		if l.obj(src.Obj).Mode == types.ModeSink && !l.info.Types.HoldsBorrow(l.obj(src.Obj).Type) {
 			f.Locals[f.Params[at]].Carried = true
 		}

@@ -1,0 +1,87 @@
+package main
+
+// Short says that a line has too few bytes.
+type Short struct{ n int }
+
+func (s Short) Error() string { return "too short" }
+
+// The clause of each result is a part of the type.
+type Cutter func(a, b []byte) ([]byte from a, []byte from b)
+
+func cut(a, b []byte) ([]byte from a, []byte from b) { return a[:1], b[:1] }
+
+func apply(g func(x, y []byte) ([]byte from x, []byte from y), a, b []byte) int {
+	x, y := g(a, b)
+	return len(x)*10 + len(y)
+}
+
+// both hands on what a function lends that it is given.
+func both[T any](g func(x, y []T) ([]T from x, []T from y), a, b []T) ([]T from a, []T from b) {
+	return g(a, b)
+}
+
+type Hand struct{ run Cutter }
+
+// A Source lists methods of which each result says what it borrows from.
+type Source interface {
+	Split(sep []byte) ([]byte from receiver, []byte from sep)
+	inout Take(n int) ([]byte from receiver, []int) ! Short
+}
+
+type Text struct{ data []byte }
+
+func (t Text) Split(sep []byte) ([]byte from t, []byte from sep) { return t.data[1:], sep[:1] }
+
+func (t inout Text) Take(n int) ([]byte from t, []int) ! Short {
+	if len(t.data) < n {
+		return Short{n: n}
+	}
+	left := []int{}
+	left = append(left, len(t.data)-n)
+	return t.data[:n], left
+}
+
+func use(s inout Source, b inout []byte) {
+	x, y := s.Split(b)
+	println(string(y))
+	b[0] = 'q'
+	println(string(x))
+	head, left := &s.Take(2) or { return }
+	head[0] = 'T'
+	println(string(head), left[0])
+	s.Take(20) or e { println(e.n); return }
+}
+
+func through[S Source](s S, b inout []byte) {
+	x, y := s.Split(b)
+	println(string(y))
+	b[0] = 'r'
+	println(string(x))
+}
+
+func main() {
+	a, b := []byte("alpha"), []byte("beta")
+	c := Cutter(cut)
+	x, _ := c(a, b)
+	b[0] = 'c'
+	println(string(x), apply(cut, a, b), apply(c, b, a))
+
+	h := Hand{run: cut}
+	_, y := h.run(a, b)
+	a[0] = 'A'
+	println(string(y))
+
+	last := func(a, b []byte) ([]byte from b, int) { return b[1:], len(a) }
+	s, n := last(a, b)
+	a[1] = 'L'
+	println(string(s), n)
+
+	v, _ := both(cut, a, b)
+	b[0] = 'd'
+	println(string(v), len(a))
+
+	t := Text{data: a}
+	use(&t, &b)
+	through(t, &b)
+	println(string(t.data), string(b))
+}

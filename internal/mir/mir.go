@@ -371,10 +371,16 @@ type Func struct {
 	// Self is set where the parameter is a view and the clause names the view itself, as
 	// `from &p` does: what is returned may be a part of what the view holds. Without it that
 	// is a part of what the view borrows, and stays when the view ends.
+	//
+	// Only is set where the results have clauses of their own, and has those that borrow from
+	// the parameter, by their places among the results that the function is declared with.
 	From []types.Source
 	// Clause is set with From: the clause as it is written, or, for one that is not, the end
-	// of the signature, where it would be. A message shows it, and nothing else reads it.
+	// of the signature, where it would be. A message shows it, and nothing else reads it. Each
+	// has it in place of Clause where the results have clauses of their own: one for each
+	// result, which is empty for a result without one.
 	Clause source.Span
+	Each   []source.Span
 	// Carrier is set for the function behind a carrier: a function value that borrows
 	// an owner with Carried set, its first capture, and what that owner borrows from,
 	// its other captures. It calls the owner with what it is given. Every call and
@@ -917,7 +923,9 @@ const (
 	// what the call was lent for the parameter that the function names with `from`; with
 	// Mut it was lent for writing. Each result that holds a borrow has a statement of its
 	// own, and one more with Flag for every further parameter that is named: Dest holds
-	// borrows of parts of that place too. Nothing is computed.
+	// borrows of parts of that place too. Where Dest has several values together whose
+	// clauses differ, each of these has its own statements, which name it in Part, and all
+	// but the first of them have Flag. Nothing is computed.
 	StmtHeld
 )
 
@@ -946,6 +954,10 @@ type Stmt struct {
 	// elaboration sets it; an assignment without it stores into a place that holds
 	// nothing.
 	Drops bool
+	// Part is set for a StmtHeld about one of several values that Dest has together, the
+	// result of a function which can fail and whose results have clauses of their own: the
+	// place of the value among them, from 1.
+	Part int32
 	// Fresh is set by lowering on an assignment that stores the first value of a
 	// place: a field or an element of a value that is being built, a new element at
 	// the end of a slice, the value of an entry whose old value was given up, a
@@ -1275,11 +1287,11 @@ func HasViews(p Program, f Func, place Place) bool {
 }
 
 // ViewsLent reports whether something that a call was lent for one of its results has views:
-// those in the result are then views of it. block is the one that the call goes on to, and dest
-// the place of the result.
-func ViewsLent(p Program, f Func, block int, dest Place) bool {
+// those in the result are then views of it. block is the one that the call goes on to, and held
+// one of the statements there that say what the result borrows.
+func ViewsLent(p Program, f Func, block int, held Stmt) bool {
 	for _, s := range f.Blocks[block].Stmts {
-		if s.Kind == StmtHeld && s.Dest.Root == dest.Root && s.Dest.Global == dest.Global && HasViews(p, f, s.Base) {
+		if s.Kind == StmtHeld && s.Dest.Root == held.Dest.Root && s.Dest.Global == held.Dest.Global && s.Part == held.Part && HasViews(p, f, s.Base) {
 			return true
 		}
 	}
@@ -1364,10 +1376,47 @@ func (f Func) LendsPlace(table types.Table) bool {
 	return false
 }
 
-// LendsToWrite reports whether what the function lends its caller can be written through: each
-// parameter that From names is lent for writing, and none of them is a view. What a view borrows
-// is read.
-func (f Func) LendsToWrite(table types.Table) bool {
+// DeclaredResults returns the types of the results that a function is declared with: where it can
+// fail, those that stand together in its one result.
+func (f Func) DeclaredResults(table types.Table) []types.Type {
+	list := []types.Type{}
+	for _, r := range f.Results {
+		list = append(list, f.Locals[r].Type)
+	}
+	if len(list) == 1 && Together(table, list[0]) != types.Invalid {
+		all := Together(table, list[0])
+		list = []types.Type{}
+		for i := 0; i < table.Count(all); i++ {
+			list = append(list, table.At(all, i))
+		}
+	}
+	return list
+}
+
+// Together returns the type of the several values that the result of a function which can fail has
+// together, or the invalid type for every other type.
+func Together(table types.Table, t types.Type) types.Type {
+	if t == types.Invalid || table.Kind(t) != types.KindResult || table.Kind(table.Value(t)) != types.KindTuple {
+		return types.Invalid
+	}
+	return table.Value(t)
+}
+
+// Returning returns the function as its result i is seen: with the clause of that result alone,
+// where each has its own.
+func (f Func) Returning(i int) Func {
+	f.From = types.SourcesOf(f.From, i)
+	if i < len(f.Each) {
+		f.Clause, f.Each = f.Each[i], []source.Span{}
+	}
+	return f
+}
+
+// LendsToWrite reports whether what the function lends its caller as its result i can be written
+// through: each parameter that From names for it is lent for writing, and none of them is a view.
+// What a view borrows is read.
+func (f Func) LendsToWrite(table types.Table, i int) bool {
+	f = f.Returning(i)
 	for _, s := range f.From {
 		if s.At < 0 || s.At >= len(f.Params) {
 			return false

@@ -11,7 +11,7 @@ import (
 // A Clause says what the results of a function borrow from, and how each does.
 type Clause struct {
 	// Sources are the parameters that are named: every result that borrows may borrow from
-	// each of them. They are in the order of the parameters.
+	// each of them, but where Source.Only says less. They are in the order of the parameters.
 	Sources []Source
 	// Lends has, for each result that the function is declared with, how it borrows. The
 	// error of a function that can fail is none of them.
@@ -28,6 +28,33 @@ type Source struct {
 	// Path has the fields that lead to the part, as `from p.buf` names them, each by its place
 	// in the struct before it. It is empty for the whole parameter.
 	Path []int32
+	// Only has the results that borrow from it, by their places among those that the function is
+	// declared with, for a function whose results have clauses of their own:
+	// `([]byte from a, []byte from b)`. It is empty where a clause is about every result.
+	Only []int32
+}
+
+// About reports whether result i of the function borrows from the source, if it borrows.
+func (s Source) About(i int) bool {
+	for _, r := range s.Only {
+		if int(r) == i {
+			return true
+		}
+	}
+	return len(s.Only) == 0
+}
+
+// SourcesOf returns the sources that result i of a function borrows from, as a clause that is about
+// this result alone names them.
+func SourcesOf(list []Source, i int) []Source {
+	out := []Source{}
+	for _, s := range list {
+		if s.About(i) {
+			s.Only = []int32{}
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Lending is how one result of a function with a `from` clause borrows, for a result that
@@ -73,6 +100,9 @@ func (c Clause) key() string {
 		for _, field := range s.Path {
 			text += "." + strconv.Itoa(int(field))
 		}
+		for _, r := range s.Only {
+			text += "=" + strconv.Itoa(int(r))
+		}
 	}
 	text += " as"
 	for _, how := range c.Lends {
@@ -91,7 +121,12 @@ func (s Source) before(o Source) bool {
 			return s.Path[i] < o.Path[i]
 		}
 	}
-	return len(s.Path) < len(o.Path)
+	return len(s.Path) < len(o.Path) || len(s.Path) == len(o.Path) && !s.Self && o.Self
+}
+
+// same reports whether two sources are one part of one parameter.
+func (s Source) same(o Source) bool {
+	return s.Self == o.Self && !s.before(o) && !o.before(s)
 }
 
 // Borrowing returns the type of a function that is declared with `from`: the function type x
@@ -112,6 +147,16 @@ func (t *Table) Borrowing(x Type, clause Clause) Type {
 	for _, s := range clause.Sources {
 		if s.At < -1 || s.At >= int(n.count) {
 			return x
+		}
+		again := false
+		for i, have := range sources {
+			if len(s.Only) > 0 && len(have.Only) > 0 && have.same(s) {
+				// The clauses of two results name it.
+				sources[i].Only, again = withResults(have.Only, s.Only), true
+			}
+		}
+		if again {
+			continue
 		}
 		at := len(sources)
 		for at > 0 && s.before(sources[at-1]) {
@@ -135,6 +180,11 @@ func (t *Table) Borrowing(x Type, clause Clause) Type {
 		}
 		kept.Lends = append(kept.Lends, t.lendingAs(r, how))
 	}
+	if t.aboutAll(kept, declared) {
+		for i := range kept.Sources {
+			kept.Sources[i].Only = []int32{}
+		}
+	}
 	key := kept.key() + " " + id(x)
 	if known, ok := t.interned[key]; ok {
 		return known
@@ -142,6 +192,40 @@ func (t *Table) Borrowing(x Type, clause Clause) Type {
 	t.clauses = append(t.clauses, kept)
 	n.clause, n.owning = int32(len(t.clauses)), x
 	return t.add(n, key)
+}
+
+// withResults returns the results of two lists, each once and in their order.
+func withResults(a []int32, b []int32) []int32 {
+	out := []int32{}
+	for i, k := 0, 0; i < len(a) || k < len(b); {
+		switch {
+		case k >= len(b) || i < len(a) && a[i] < b[k]:
+			out = append(out, a[i])
+			i++
+		case i >= len(a) || b[k] < a[i]:
+			out = append(out, b[k])
+			k++
+		default:
+			i++
+		}
+	}
+	return out
+}
+
+// aboutAll reports whether a clause for each result says what one behind the list does: every
+// result that borrows does so from every source.
+func (t Table) aboutAll(clause Clause, declared []Type) bool {
+	for i, r := range declared {
+		if clause.Lends[i] == 0 && !t.HoldsBorrow(r) && len(declared) > 1 {
+			continue
+		}
+		for _, s := range clause.Sources {
+			if !s.About(i) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // resultsIn returns the results that a function is declared with, for the results of its type:
@@ -252,6 +336,32 @@ func (t Table) Sources(x Type) []Source {
 	return clause.Sources
 }
 
+// SourcesAt returns what result i of a function type borrows from.
+func (t Table) SourcesAt(x Type, i int) []Source {
+	return SourcesOf(t.Sources(x), i)
+}
+
+// ClauseOf returns a function type with the clause of its result i alone, as one that speaks of
+// every result, where the results have clauses of their own. Any other type is given back.
+func (t *Table) ClauseOf(x Type, i int) Type {
+	clause, ok := t.Clause(x)
+	each := false
+	for _, s := range clause.Sources {
+		each = each || len(s.Only) > 0
+	}
+	if !ok || !each {
+		return x
+	}
+	of := Clause{Sources: []Source{}, Lends: clause.Lends}
+	for _, s := range clause.Sources {
+		if s.About(i) {
+			s.Only = []int32{}
+			of.Sources = append(of.Sources, s)
+		}
+	}
+	return t.Borrowing(t.types[x].owning, of)
+}
+
 // SourceAt returns what the clause of a function type names first, and false for a type without
 // a clause.
 func (t Table) SourceAt(x Type) (Source, bool) {
@@ -289,21 +399,14 @@ func (t Table) Lends(x Type, i int) Lending {
 	return clause.Lends[i]
 }
 
-// LendsToWrite reports whether what a function type lends can be written through: each
-// parameter that the clause names is `inout`, and none of them is a view.
-func (t Table) LendsToWrite(x Type) bool {
-	clause, ok := t.Clause(x)
-	if !ok {
-		return false
-	}
-	for _, s := range clause.Sources {
+// LendsToWrite reports whether what result i of a function type lends can be written through:
+// each parameter that its clause names is `inout`, and none of them is a view.
+func (t Table) LendsToWrite(x Type, i int) bool {
+	list := t.SourcesAt(x, i)
+	for _, s := range list {
 		if s.At < 0 {
 			// A receiver stands in no function type.
-			writes := false
-			for _, how := range clause.Lends {
-				writes = writes || how&LendsWrites != 0
-			}
-			if !writes {
+			if t.Lends(x, i)&LendsWrites == 0 {
 				return false
 			}
 			continue
@@ -312,7 +415,7 @@ func (t Table) LendsToWrite(x Type) bool {
 			return false
 		}
 	}
-	return true
+	return len(list) > 0
 }
 
 // SameLending reports whether two function types say the same of what their results borrow.
@@ -366,7 +469,7 @@ func (t Table) PlaceAt(x Type, i int) (Type, bool) {
 		return Invalid, false
 	}
 	whole, how, self := declared[i], clause.Lends[i], false
-	for _, s := range clause.Sources {
+	for _, s := range SourcesOf(clause.Sources, i) {
 		self = self || s.Self
 		if s.At >= 0 && t.ParamMode(x, s.At) == ModeSink {
 			return Invalid, false // what is given to the function borrows itself, or is an owner
@@ -399,7 +502,7 @@ func (t *Table) LentResults(x Type) Type {
 	if n.kind != KindFunc || n.clause == 0 {
 		return n.results
 	}
-	writes, some := t.LendsToWrite(x), false
+	some := false
 	list := []Type{}
 	for i, r := range t.resultsIn(n.results) {
 		held, ok := t.PlaceAt(x, i)
@@ -409,7 +512,7 @@ func (t *Table) LentResults(x Type) Type {
 		}
 		some = true
 		how := t.Lends(x, i)
-		lent := t.Borrow(held, writes, t.lendsWindow(held, how))
+		lent := t.Borrow(held, t.LendsToWrite(x, i), t.lendsWindow(held, how))
 		if how&LendsMaybe != 0 && t.Under(r) == KindOptional {
 			lent = t.Optional(lent)
 		}
@@ -476,17 +579,17 @@ func (t Table) ParamLentWhole(x Type, i int) bool {
 	if !ok || i < 0 || t.ParamMode(x, i) != ModeDefault {
 		return false
 	}
-	named, self := false, false
-	for _, s := range clause.Sources {
-		if s.At == i {
-			named, self = true, self || s.Self
-		}
-	}
-	if !named {
-		return false
-	}
 	declared := t.resultsIn(t.types[x].results)
 	for k, result := range declared {
+		named, self := false, false
+		for _, s := range SourcesOf(clause.Sources, k) {
+			if s.At == i {
+				named, self = true, self || s.Self
+			}
+		}
+		if !named {
+			continue
+		}
 		how := t.Lends(x, k)
 		// The passes after the checker have a borrow in place of what is lent (see
 		// LentResults).
@@ -511,13 +614,9 @@ func (t Table) ParamLentWhole(x Type, i int) bool {
 // where the type has none, or where it needs none: a result is a view, and a view can refer
 // to one parameter alone. With listed set the type is that of a method which an interface
 // lists: a view could refer to the value that it is called on, too.
-func (t Table) clauseText(x Type, listed bool) string {
-	return t.clauseOn(x, listed, "receiver", Invalid)
-}
-
-// clauseOn is clauseText for a method that is declared on the type recv, whose receiver has the
-// name on: the clause of a declaration may name a field of it, and that of an interface names
-// the receiver whole.
+// The value that a method is called on has the name on, and recv is the type that declares the
+// method, or Invalid: the clause of a declaration may name a field of it, and that of an
+// interface names the receiver whole.
 func (t Table) clauseOn(x Type, listed bool, on string, recv Type) string {
 	clause, ok := t.Clause(x)
 	if !ok {
@@ -532,16 +631,12 @@ func (t Table) clauseOn(x Type, listed bool, on string, recv Type) string {
 			could++
 		}
 	}
-	names, plain, views := []string{}, true, false
-	for i, s := range clause.Sources {
-		name := t.sourceName(x, i, on, recv)
+	plain, views := true, false
+	for _, s := range clause.Sources {
 		if s.At < 0 && !listed {
 			could++
 		}
 		plain = plain && !s.Self && len(s.Path) == 0
-		if i == 0 || names[len(names)-1] != name {
-			names = append(names, name)
-		}
 	}
 	if listed {
 		could++
@@ -552,13 +647,50 @@ func (t Table) clauseOn(x Type, listed bool, on string, recv Type) string {
 			plain = false
 		}
 	}
-	switch {
-	case could == 1 && plain && views:
+	if could == 1 && plain && views {
 		return ""
-	case len(names) == 1:
+	}
+	return t.sourcesText(x, -1, on, recv)
+}
+
+// sourcesText writes the clause of result i of a function type, or the one of all its results
+// where i is negative. It is empty for a result that borrows nothing.
+func (t Table) sourcesText(x Type, i int, on string, recv Type) string {
+	names := []string{}
+	for k, s := range t.Sources(x) {
+		if i >= 0 && !s.About(i) {
+			continue
+		}
+		if name := t.sourceName(x, k, on, recv); len(names) == 0 || names[len(names)-1] != name {
+			names = append(names, name)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
 		return " from " + names[0]
 	}
 	return " from (" + strings.Join(names, ", ") + ")"
+}
+
+// ClauseEach reports whether the text of a function type has a clause for each result, since one
+// behind the list would say something else: two results borrow from different parameters, or one
+// is the caller's own that would be a place behind such a clause.
+func (t Table) ClauseEach(x Type) bool {
+	clause, _ := t.Clause(x)
+	for _, s := range clause.Sources {
+		if len(s.Only) > 0 {
+			return true
+		}
+	}
+	declared := t.DeclaredResults(x)
+	for i, r := range declared {
+		if len(declared) > 1 && len(clause.Sources) > 0 && clause.Lends[i] == 0 && !t.HoldsBorrow(r) && !t.IsCopy(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // sourceName returns what the text of a function type writes for source i of its clause: `p`

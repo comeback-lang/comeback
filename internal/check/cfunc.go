@@ -117,9 +117,15 @@ func (c *checker) signatureOfC(node int32, sig types.Type) bool {
 			Primary: diag.Label{Span: c.span(node), Text: "what C returns is a number or a pointer, and says nothing of where it comes from"},
 			Notes:   []string{"a `from` clause says which argument a result is borrowed from, and the compiler holds the program to it: of a function of C it could not"},
 		}
-		if s.E != 0 {
-			d.Primary.Span = c.span(s.E)
-			d.Fixes = []diag.Fix{{Span: c.clauseSpan(s.E), Replacement: "", Text: "remove the clause"}}
+		clause := s.E
+		if written && clause == 0 {
+			for _, one := range c.clausesEach(s) {
+				clause = pickNode(clause, one)
+			}
+		}
+		if clause != 0 {
+			d.Primary.Span = c.span(clause)
+			d.Fixes = []diag.Fix{{Span: c.clauseSpan(clause), Replacement: "", Text: "remove the clause"}}
 		}
 		c.report(d)
 		return false

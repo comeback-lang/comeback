@@ -1,0 +1,157 @@
+===============================
+ResultDecl: type with arguments
+===============================
+
+package main
+
+func find(t Table[int]) (Table[int] from t, bool) {
+	return t, true
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))))
+    (parameter_list
+      (parameter_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))
+        (identifier))
+      (parameter_declaration
+        (type_identifier)))
+    (block
+      (return_statement
+        (expression_list
+          (identifier)
+          (identifier))))))
+
+=============================
+ResultDecl: type of a package
+=============================
+
+package main
+
+func all(t Table) (iter.Seq[int] from t.rows, int) {
+	return t.All(), 1
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (parameter_list
+      (parameter_declaration
+        (generic_type
+          (qualified_type
+            (package_identifier)
+            (type_identifier))
+          (type_arguments
+            (type_identifier)))
+        (identifier)
+        (identifier))
+      (parameter_declaration
+        (type_identifier)))
+    (block
+      (return_statement
+        (expression_list
+          (call_expression
+            (selector_expression
+              (identifier)
+              (field_identifier))
+            (argument_list))
+          (int_literal))))))
+
+====================
+ResultDecl: optional
+====================
+
+package main
+
+func find(t Table) (Row? from t, int) {
+	return none, 1
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (parameter_list
+      (parameter_declaration
+        (optional_type
+          (type_identifier))
+        (identifier))
+      (parameter_declaration
+        (type_identifier)))
+    (block
+      (return_statement
+        (expression_list
+          (identifier)
+          (int_literal))))))
+
+===============================
+ResultDecl: named with a clause
+===============================
+
+package main
+
+func cut(a, b []byte) (x []byte from a, y, z []byte from b) {
+	return a, b, b
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier))
+        (identifier))
+      (parameter_declaration
+        (identifier)
+        (identifier)
+        (slice_type
+          (type_identifier))
+        (identifier)))
+    (block
+      (return_statement
+        (expression_list
+          (identifier)
+          (identifier)
+          (identifier))))))

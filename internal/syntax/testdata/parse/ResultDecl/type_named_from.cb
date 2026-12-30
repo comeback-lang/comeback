@@ -1,0 +1,11 @@
+package main
+
+type from struct{}
+
+func one() (x from, y int) {
+	return from{}, 1
+}
+
+func two(t []from) (from from t, from) {
+	return t[0], from{}
+}

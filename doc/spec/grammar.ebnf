@@ -215,10 +215,18 @@ Mode         = "inout" [ "var" ] | "sink" .
 // any number of arguments: it stands in an ExternDecl and in the FunctionType of a c.Func,
 // and nowhere else.
 
-Signature     = Parameters [ Result ] [ "!" PlainType ]
-                [ "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) ] .
+//
+// A FromClause behind the results is about all of them. One behind a ResultDecl is about
+// that result alone, and one without a clause is then a value that the caller comes to
+// own: a signature has its clauses in the list or one behind it, and not both. In a list
+// of results, "from" with a name, "&" or "(" behind it starts a clause, and is no type.
+
+Signature     = Parameters [ Result ] [ "!" PlainType ] [ FromClause ] .
+FromClause    = "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) .
 Source        = [ "&" ] identifier { "." identifier } .
-Result        = "(" [ ParameterList [ "," ] ] ")" | PlainType .
+Result        = "(" [ ResultList [ "," ] ] ")" | PlainType .
+ResultList    = ResultDecl { "," ResultDecl } .
+ResultDecl    = ParameterDecl [ FromClause ] .
 Parameters    = "(" [ ParameterList [ "," "..." ] [ "," ] ] ")" .
 ParameterList = ParameterDecl { "," ParameterDecl } .
 ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .

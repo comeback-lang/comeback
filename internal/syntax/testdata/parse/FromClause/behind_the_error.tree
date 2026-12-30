@@ -1,0 +1,29 @@
+File package=main
+  FuncDecl
+    name: Ident pair
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+          type: SliceType
+            element: Ident int
+      results:
+        Param
+          type: SliceType
+            element: Ident int
+        Param
+          type: SliceType
+            element: Ident int
+      error: Ident Short
+      from: From
+        names:
+          Ident a
+    body: Block
+      Return
+        Slice
+          operand: Ident a
+          high: Int 1
+        Slice
+          operand: Ident a
+          low: Int 1

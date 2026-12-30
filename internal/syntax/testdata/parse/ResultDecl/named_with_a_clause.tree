@@ -1,0 +1,34 @@
+File package=main
+  FuncDecl
+    name: Ident cut
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+            Ident b
+          type: SliceType
+            element: Ident byte
+      results:
+        Param
+          names:
+            Ident x
+          type: SliceType
+            element: Ident byte
+          from: From
+            names:
+              Ident a
+        Param
+          names:
+            Ident y
+            Ident z
+          type: SliceType
+            element: Ident byte
+          from: From
+            names:
+              Ident b
+    body: Block
+      Return
+        Ident a
+        Ident b
+        Ident b

@@ -1,0 +1,40 @@
+package main
+
+type Source interface {
+	Split(sep []byte) ([]byte from receiver, []byte from sep)
+}
+
+type Text struct{ data []byte }
+
+func (t Text) Split(sep []byte) ([]byte, []byte) from (t, sep) { return t.data[1:], sep[:1] }
+
+type Other struct{ data []byte }
+
+func (o Other) Split(sep []byte) ([]byte from sep, []byte from o) { return sep[:1], o.data[1:] }
+
+func cut(a, b []byte) ([]byte from a, []byte from b) { return a[:1], b[:1] }
+
+func both(a, b []byte) ([]byte, []byte) from (a, b) { return a[:1], b[:1] }
+
+func turned(a, b []byte) ([]byte from b, []byte from a) { return b[:1], a[:1] }
+
+func apply(f func(a, b []byte) ([]byte from a, []byte from b), a, b []byte) {
+	x, y := f(a, b)
+	println(string(x), string(y))
+}
+
+func use(s Source, b []byte) {
+	x, y := s.Split(b)
+	println(string(x), string(y))
+}
+
+func main() {
+	a, b := []byte("alpha"), []byte("beta")
+	apply(both, a, b)
+	apply(turned, a, b)
+	var f func(a, b []byte) ([]byte, []byte) from (a, b) = cut
+	x, y := f(a, b)
+	println(string(x), string(y))
+	use(Text{data: clone(a)}, b)
+	use(Other{data: clone(a)}, b)
+}

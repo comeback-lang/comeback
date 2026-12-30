@@ -1,0 +1,70 @@
+error[E1501]: `a[1:2]` is no place of `b`, and `crossed` returns only what it lends from there
+  at fail/from_each_result_lent_elsewhere.cb:17:74
+   |
+17 | func crossed(a, b []byte) ([]byte from a, []byte from b) { return a[:1], a[1:2] }
+   |              ~ the parameter `a` is not what the clause names
+   |                                                  ~~~~~~ result 2 of `crossed` borrows from `b`
+   |                                                                          ^^^^^^ this is a place of `a`, which the caller lent only while `crossed` runs
+   |
+note: a result `from b` is lent and not given: the caller uses it where it is, in `b`, and frees nothing. So what is returned is a place of `b`: the parameter itself, or a field, an element or a window of it
+help: to return places of `a` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+17 | func crossed(a, b []byte) ([]byte from a, []byte from (b, a)) { return a[:1], a[1:2] }
+   |                                                       ~~~~~~
+
+error[E1501]: `b[:1]` is no place of `a`, and `crossedToo` returns only what it lends from there
+  at fail/from_each_result_lent_elsewhere.cb:19:78
+   |
+19 | func crossedToo(a, b []byte) ([]byte from a, []byte from b) ! Short { return b[:1], b[1:2] }
+   |                    ~ the parameter `b` is not what the clause names
+   |                                      ~~~~~~ result 1 of `crossedToo` borrows from `a`
+   |                                                                              ^^^^^ this is a place of `b`, which the caller lent only while `crossedToo` runs
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+help: to return places of `b` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+19 | func crossedToo(a, b []byte) ([]byte from (a, b), []byte from b) ! Short { return b[:1], b[1:2] }
+   |                                           ~~~~~~
+
+error[E1501]: result 1 of `cut(b, a)` is no place of `a`, and `turned` returns only what it lends from there
+  at fail/from_each_result_lent_elsewhere.cb:21:66
+   |
+21 | func turned(a, b []byte) ([]byte from a, []byte from b) { return cut(b, a) }
+   |                ~ the parameter `b` is not what the clause names
+   |                                  ~~~~~~ result 1 of `turned` borrows from `a`
+   |                                                                  ^^^^^^^^^ this is a place of `b`, which the caller lent only while `turned` runs
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+help: to return places of `b` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+21 | func turned(a, b []byte) ([]byte from (a, b), []byte from b) { return cut(b, a) }
+   |                                       ~~~~~~
+
+error[E1501]: result 1 of `field(b, a)` is no place of `a`, and `turnedToo` returns only what it lends from there
+  at fail/from_each_result_lent_elsewhere.cb:23:77
+   |
+23 | func turnedToo(a, b []byte) ([]byte from a, []byte from b) ! Short { return field(b, a) }
+   |                   ~ the parameter `b` is not what the clause names
+   |                                     ~~~~~~ result 1 of `turnedToo` borrows from `a`
+   |                                                                             ^^^^^^^^^^^ this is a place of `b`, which the caller lent only while `turnedToo` runs
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+help: to return places of `b` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+23 | func turnedToo(a, b []byte) ([]byte from (a, b), []byte from b) ! Short { return field(b, a) }
+   |                                          ~~~~~~
+
+error[E1501]: `c[:1]` is no place of `a`, and `ended` returns only what it lends from there
+  at fail/from_each_result_lent_elsewhere.cb:27:16
+   |
+25 | func ended(a []byte) ([]byte from a, []byte from a) {
+   |                                             ~~~~~~ result 2 of `ended` borrows from `a`
+26 |     c := []byte("gone")
+   |     ~ `c` is declared here
+27 |     return a[:1], c[:1]
+   |                   ^^^^^ `c` belongs to `ended`, and is gone when the function returns
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+help: to give the caller a `[]byte` to own, remove the clause of that result
+
+cb: found 5 errors; run `cb explain E1501` to read more about the first

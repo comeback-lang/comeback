@@ -194,7 +194,11 @@ func writeClauseJSON(b *strings.Builder, t types.Table, x types.Type) {
 	b.WriteString(",\"clause\":{\"from\":[")
 	for i, s := range clause.Sources {
 		comma(b, i)
-		b.WriteString("{\"param\":" + strconv.Itoa(s.At+2) + ",\"self\":" + boolJSON(s.Self) + ",\"path\":" + indicesJSON(s.Path) + "}")
+		b.WriteString("{\"param\":" + strconv.Itoa(s.At+2) + ",\"self\":" + boolJSON(s.Self) + ",\"path\":" + indicesJSON(s.Path))
+		if len(s.Only) > 0 {
+			b.WriteString(",\"only\":" + indicesJSON(s.Only))
+		}
+		b.WriteString("}")
 	}
 	b.WriteString("],\"lends\":[")
 	for i, how := range clause.Lends {
@@ -263,7 +267,11 @@ func writeStmtJSON(b *strings.Builder, s Stmt) {
 		comma(b, i)
 		b.WriteString(quoteJSON(passJSON(pass)))
 	}
-	b.WriteString("],\"drops\":" + boolJSON(s.Drops) + ",\"fresh\":" + boolJSON(s.Fresh) + "}")
+	b.WriteString("],\"drops\":" + boolJSON(s.Drops) + ",\"fresh\":" + boolJSON(s.Fresh))
+	if s.Part > 0 {
+		b.WriteString(",\"part\":" + itoa(s.Part))
+	}
+	b.WriteString("}")
 }
 
 // writeTermJSON writes one terminator with every field it has.

@@ -1,0 +1,31 @@
+File package=main
+  FuncDecl
+    name: Ident all
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident t
+          type: Ident Table
+      results:
+        Param
+          type: Instance
+            type: Selector
+              operand: Ident iter
+              name: Ident Seq
+            arguments:
+              Ident int
+          from: From
+            names:
+              Selector
+                operand: Ident t
+                name: Ident rows
+        Param
+          type: Ident int
+    body: Block
+      Return
+        Call
+          function: Selector
+            operand: Ident t
+            name: Ident All
+        Int 1

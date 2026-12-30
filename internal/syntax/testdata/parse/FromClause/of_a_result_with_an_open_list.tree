@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `,` or `)`, found `{`
+  at FromClause/of_a_result_with_an_open_list.cb:3:42
+  |
+3 | func cut(a []byte) ([]byte from (a, int) {
+  |                    ~ the result list starts here
+  |                                          ^ the result list is still open here

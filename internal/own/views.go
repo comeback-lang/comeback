@@ -66,6 +66,9 @@ func (ls *loans) row(p mir.Place) int32 {
 	if h < 0 {
 		return h
 	}
+	if part := ls.partOf(p); part > 0 && len(ls.each[h]) > 0 {
+		return ls.each[h][part-1]
+	}
 	if !ls.view(p.Root) {
 		steps := 0
 		for _, step := range p.Proj {
@@ -202,7 +205,7 @@ func (ls *loans) reach(st *held, set []uint64, id int32) {
 	}
 	copied := ls.copiesOut(ls.list[id])
 	others := []uint64{}
-	if part := ls.partOf(ls.list[id].place); part > 0 {
+	if part := ls.partOf(ls.list[id].place); part > 0 && len(ls.each[ls.number[ls.list[id].place.Root]]) == 0 {
 		// One of several values that a call lent: the loans of the others stay with them. The
 		// loans that the result has through another holder are those of every value.
 		others = append(others, make([]uint64, len(set))...)
@@ -388,11 +391,12 @@ func (ls *loans) lentBy(id int32, param int32, self bool) bool {
 	return l.entry || self || !ls.view(param)
 }
 
-// lentByClause reports whether a loan is of what the clause of the function names: of a
-// parameter there, or of the part of one that the clause names alone.
-func (ls *loans) lentByClause(id int32) bool {
-	for _, s := range ls.f.From {
-		if s.At >= 0 && s.At < len(ls.f.Params) && ls.lentBy(id, ls.f.Params[s.At], s.Self) && mir.Under(ls.list[id].place, s.Path) {
+// lentByClause reports whether a loan is of what the clause of a function names, which is the one
+// that is looked at, or that one as a result of it is seen: of a parameter there, or of the part
+// of one that the clause names alone.
+func (ls *loans) lentByClause(f mir.Func, id int32) bool {
+	for _, s := range f.From {
+		if s.At >= 0 && s.At < len(f.Params) && ls.lentBy(id, f.Params[s.At], s.Self) && mir.Under(ls.list[id].place, s.Path) {
 			return true
 		}
 	}
@@ -405,36 +409,104 @@ func (ls *loans) within(id int32, local int32) bool {
 	return !l.entry && !l.place.Global && l.place.Root == local
 }
 
+// notLent adds what result nth of the function borrows, whose loans are given, and that is not lent
+// by what the signature names for that result. x is the conflict as far as it is known.
+func (ls *loans) notLent(found []clash, set []uint64, x clash, nth int) []clash {
+	f := ls.f.Returning(nth)
+	named := f.Named()
+	if len(named) == 0 {
+		return found
+	}
+	x.loan, x.user = -1, named[0]
+	for _, id := range ls.origins(set) {
+		if p := ls.list[id].place; !p.Global && f.Locals[p.Root].Kind == mir.LocalResult && f.Locals[p.Root].Carried {
+			continue // the function value itself, which its carrier calls
+		}
+		if ls.lentByClause(f, id) {
+			x.mixed = true
+		} else if x.loan < 0 {
+			x.loan = id
+		}
+	}
+	if x.loan < 0 {
+		return found
+	}
+	x.acc.place = ls.list[x.loan].place
+	if p := x.acc.place; !p.Global && f.Names(p.Root) {
+		x.user = p.Root // a part of it that the clause does not lend
+	}
+	x.nth = -1
+	if len(ls.f.Each) > 0 {
+		x.nth = int32(nth)
+	}
+	found = append(found, x)
+	return found
+}
+
+// returnedAt returns the place of the value that a local was given in the block that returns it,
+// where the results have clauses of their own, and that of the statement, at, for any other
+// function. Of several values that the local has together it is the one with the number nth.
+func (ls *loans) returnedAt(b int, r int32, nth int, at source.Span) source.Span {
+	if len(ls.f.Each) == 0 {
+		return at
+	}
+	within := func(s source.Span) bool {
+		return s.End > s.Start && at.Start <= s.Start && s.End <= at.End
+	}
+	list := ls.f.Blocks[b].Stmts
+	for j := len(list) - 1; j >= 0; j-- {
+		s := list[j]
+		if s.Kind != mir.StmtBorrow && s.Kind != mir.StmtAssign || ls.whole(s.Dest) < 0 || s.Dest.Root != r {
+			continue
+		}
+		if within(s.Span) {
+			at = s.Span
+		}
+		from := s.A
+		if s.Rv == mir.RvBuild && nth < len(s.Args) && ls.severalIn(s.Dest) != types.Invalid {
+			from = s.Args[nth]
+		}
+		if s.Kind != mir.StmtAssign || s.Rv != mir.RvUse && s.Rv != mir.RvBuild || !from.Reads() || ls.whole(from.Place) < 0 {
+			break
+		}
+		if within(from.Span) {
+			at = from.Span
+		}
+		r = from.Place.Root // where that was made
+	}
+	if made := ls.f.Locals[r]; made.Kind == mir.LocalTemp && within(made.Span) {
+		at = made.Span
+	}
+	return at
+}
+
 // foreign adds what leaves the function and is not lent by what its signature names: what
 // it returns, and what it stores into a view of its caller. It adds, too, a view that is
 // given a borrow of its own storage.
 func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 	if j == len(ls.f.Blocks[b].Stmts) {
 		t := ls.f.Blocks[b].Term
-		named := ls.f.Named()
-		if t.Kind != mir.TermReturn || len(named) == 0 {
+		if t.Kind != mir.TermReturn {
 			return found
 		}
-		for _, r := range ls.lends() {
-			set := make([]uint64, ls.words)
-			ls.both(st, set, ls.number[r])
-			from, other := ls.origins(set), int32(-1)
-			mixed, user := false, named[0]
-			for _, id := range from {
-				if p := ls.list[id].place; !p.Global && ls.f.Locals[p.Root].Kind == mir.LocalResult && ls.f.Locals[p.Root].Carried {
-					continue // the function value itself, which its carrier calls
+		at := clash{kind: clashForeign, block: int32(b), stmt: int32(j), returned: true, held: -1}
+		for i, r := range ls.f.Results {
+			if h := ls.number[r]; h >= 0 && len(ls.each[h]) > 0 {
+				for k, row := range ls.each[h] {
+					set := make([]uint64, ls.words)
+					for w := range set {
+						set[w] = st.word(row, w)
+					}
+					at.acc.span = ls.returnedAt(b, r, k, t.Span)
+					found = ls.notLent(found, set, at, k)
 				}
-				if ls.lentByClause(id) {
-					mixed = true
-				} else if other < 0 {
-					other = id
-				}
+				continue
 			}
-			if other >= 0 {
-				if p := ls.list[other].place; !p.Global && ls.f.Names(p.Root) {
-					user = p.Root // a part of it that the clause does not lend
-				}
-				found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[other].place, span: t.Span}, loan: other, block: int32(b), stmt: int32(j), user: user, returned: true, mixed: mixed, held: -1})
+			for _, holder := range ls.lentAs(r) {
+				set := make([]uint64, ls.words)
+				ls.both(st, set, ls.number[holder])
+				at.acc.span = ls.returnedAt(b, holder, 0, t.Span)
+				found = ls.notLent(found, set, at, i)
 			}
 		}
 		return found
@@ -536,6 +608,66 @@ func (ls *loans) rows() {
 			ls.owner = append(ls.owner, int32(h))
 		}
 		ls.beside = append(ls.beside, at)
+		each := []int32{}
+		if ls.severalIn(mir.LocalPlace(local)) != types.Invalid && (len(ls.f.Each) > 0 || ls.apartIn(local)) {
+			for range ls.p.Types.Count(ls.severalIn(mir.LocalPlace(local))) {
+				each = append(each, int32(len(ls.owner)))
+				ls.owner = append(ls.owner, int32(h))
+			}
+		}
+		ls.each = append(ls.each, each)
+	}
+}
+
+// eachAt returns the rows of the several values that a place has together, or nothing for a place
+// that has none, or that leads to one of them.
+func (ls *loans) eachAt(p mir.Place) []int32 {
+	if h := ls.holder(p); h >= 0 && ls.partOf(p) == 0 && ls.whole(p.Holding()) == h {
+		return ls.each[h]
+	}
+	return []int32{}
+}
+
+// apartIn reports whether a call yields several values together in a local, of which each borrows
+// from what its own clause says.
+func (ls *loans) apartIn(local int32) bool {
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtHeld && s.Part > 0 && !s.Dest.Global && s.Dest.Root == local {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// keepApart gives the rows of the several values that a holder has together what a position of a
+// block makes for each. more says that they go on to hold what they held, and dead has the loans
+// that end there.
+func (ls *loans) keepApart(st *held, h int32, made []int32, more bool, dead []uint64) {
+	for i, row := range ls.each[h] {
+		set := make([]uint64, ls.words)
+		for _, id := range made {
+			l := ls.list[id]
+			if l.holder != ls.holders[h] || l.part > 0 && l.part != int32(i)+1 {
+				continue
+			}
+			if from := ls.eachAt(l.place); i < len(from) {
+				// All of the values are handed on together, and each keeps what it holds.
+				set[id/64] |= 1 << (uint(id) % 64)
+				for k := range set {
+					set[k] |= st.word(from[i], k)
+				}
+				continue
+			}
+			ls.reach(st, set, id)
+		}
+		for k, word := range set {
+			if more {
+				word |= st.word(row, k)
+			}
+			st.put(row, k, word&^dead[k])
+		}
 	}
 }
 

@@ -24,7 +24,7 @@ const (
 	NodeFuncDecl
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeSignature // Flag: FlagVariadic for one of C that ends in `...` alone; parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them; the `from` clause, when there is one
-	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`
+	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`; the `from` clause of a result that has one of its own
 	NodeFrom      // the `from` clause of a signature: the names of the parameters that the result borrows from, or selectors that name fields in them
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses
 	NodeConstSpec
@@ -220,7 +220,9 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"n:operand", "n:name", "n:handler"}
 	case NodeTypeAssert:
 		return [5]string{"n:operand", "n:type"}
-	case NodeParam, NodeField:
+	case NodeParam:
+		return [5]string{"l:names", "n:type", "n:from"}
+	case NodeField:
 		return [5]string{"l:names", "n:type"}
 	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn, NodeImportDecl, NodeValues:
 		return [5]string{"l:"}

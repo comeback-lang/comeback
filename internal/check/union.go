@@ -1005,7 +1005,7 @@ func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Fl
 		}
 		span := source.Span{Start: c.span(n.A).Start, End: c.span(n.B).End}
 		written := T.ListedOn(f.Asked.Name, have, on, recv)
-		if n = c.tree.Node(n.B); n.Kind == syntax.NodeSignature && n.E == 0 {
+		if n = c.tree.Node(n.B); n.Kind == syntax.NodeSignature && !c.hasClause(n) {
 			written = T.Listed(f.Asked.Name, T.Owning(have))
 		}
 		related = append(related, diag.Label{Span: span, Text: "`" + text + "` " + pick(declared, "has", "lists") + " `" + written + "`"})
@@ -1046,6 +1046,24 @@ func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Fl
 	}
 	at, how := c.apartAt(have, asked)
 	lent := "what " + name + " returns borrows from " + c.lendersOf(fi, have, false) + ", which stays lent for as long as the result is used"
+	if i := c.eachApart(have, asked); i >= 0 {
+		// The clauses stand behind the results, in one of the two or in both.
+		nth := "result " + strconv.Itoa(i+1)
+		borrows := func(fi int32, sig types.Type) string {
+			if own := T.ClauseOf(sig, i); T.Borrows(own) {
+				return "borrows from " + c.lendersOf(fi, own, false)
+			}
+			return "is a value of the caller's own"
+		}
+		l.reason = "has the method " + name + ", of which " + nth + " " + borrows(fi, have) + ", and the interface lists one of which it " + borrows(f.Asked.Func, asked)
+		l.notes = append(l.notes, "a call keeps lent, for as long as a result is used, what the clause of that result names: who calls the method through the interface goes by what the interface lists")
+		if part {
+			l.help = append(l.help, "an interface names the whole of the value that a method is called on, and no field of it: name the whole in the clauses of the method, and list it with the same ones"+strings.TrimPrefix(in, "`"))
+		} else {
+			l.help = append(l.help, "when the method is right, list it as `"+c.asked(want)+in)
+		}
+		return true
+	}
 	switch {
 	case wanted && !lends:
 		l.reason = "has the method " + name + " without the `from` clause that the interface lists"

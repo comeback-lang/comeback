@@ -100,7 +100,7 @@ func (c *checker) borrowed() {
 	}
 	// What leaves the function and is gone when it returns is told once, by what it leaves
 	// with, and not again by the end of the storage.
-	left, given := map[int32]bool{}, map[[2]int32]bool{}
+	left, given := map[int32]bool{}, map[[3]int32]bool{}
 	// A view that is given a borrow of itself is changed while it is borrowed, and that is
 	// the one mistake. So is what is done to the view later, while it borrows from itself, and
 	// what an `append` does to the slice that is given the view.
@@ -154,7 +154,11 @@ func (c *checker) borrowed() {
 		case clashForeign:
 			// Two views that are exchanged are each given what the other borrows, by the
 			// one statement.
-			if at := [2]int32{x.block, x.stmt}; !given[at] {
+			at := [3]int32{x.block, x.stmt, -1}
+			if x.returned {
+				at[2] = x.nth
+			}
+			if !given[at] {
 				given[at] = true
 				c.handedOut(ls, x)
 			}

@@ -37,11 +37,14 @@ error[E1501]: `clone(p.free)` is no place of `p`, and `Last` returns only what i
    |                                                                     ^^^^^^^^^^^^^ this value is made here, and nobody would own it once `Last` has returned
    |
 note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the receiver itself, or a field, an element or a window of it
-help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `p` is returned
 help: to lend the caller the place itself, leave out `clone`
    |
 18 | func (p Page) Last() (Row, []int) from p { return Row{Key: p.data}, p.free }
    |                                                                     ~~~~~~
+help: to give the caller a `[]int` to own, write the clause behind the result that borrows
+   |
+18 | func (p Page) Last() (Row from p, []int) { return Row{Key: p.data}, clone(p.free) }
+   |                           ~~~~~~~~~~~~~~
 
 error[E1506]: the result of `both` could borrow from `a` or `b`
   at fail/view_and_its_neighbours_returned.cb:21:32

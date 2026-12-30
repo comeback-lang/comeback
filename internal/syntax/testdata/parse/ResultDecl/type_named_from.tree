@@ -1,0 +1,46 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident from
+      type: StructType
+  FuncDecl
+    name: Ident one
+    signature: Signature
+      results:
+        Param
+          names:
+            Ident x
+          type: Ident from
+        Param
+          names:
+            Ident y
+          type: Ident int
+    body: Block
+      Return
+        CompositeLit
+          type: Ident from
+        Int 1
+  FuncDecl
+    name: Ident two
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident t
+          type: SliceType
+            element: Ident from
+      results:
+        Param
+          type: Ident from
+          from: From
+            names:
+              Ident t
+        Param
+          type: Ident from
+    body: Block
+      Return
+        Index
+          operand: Ident t
+          index: Int 0
+        CompositeLit
+          type: Ident from

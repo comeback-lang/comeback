@@ -1,0 +1,29 @@
+package main
+
+// Short says that a line has too few bytes.
+type Short struct{ n int }
+
+func (s Short) Error() string { return "too short" }
+
+type Row view struct{ name []byte }
+
+func crossed(a, b []byte) (Row from a, []byte from b) { return Row{name: b}, b[:1] }
+
+func crossedToo(a, b []byte) (int, []byte from b, Row from a) ! Short {
+	if len(a) == 0 {
+		return Short{n: 1}
+	}
+	return 1, b[:1], Row{name: b[1:]}
+}
+
+func turned(c, d Row) (Row from c, Row from d) { return d, c }
+
+func either(c, d Row, first bool) (Row from c, Row from d) ! Short {
+	one := c
+	if first {
+		one = d
+	}
+	return one, d
+}
+
+func main() {}

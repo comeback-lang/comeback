@@ -71,7 +71,7 @@ func (c inout C) o2() []byte from c {
 	return ((c.any.(Named) or { panic("none") }).(A) or { panic("none") }).b
 }
 
-// No clause is offered for `all`, since the other result is taken out with one as well.
+// A clause is offered for `all` alone, since the other result is taken out with one as well.
 func (c C) q() ([]byte, []byte) { return c.all, (c.bad or { panic("none") }).name }
 
 func (t Tree) Go(key int) *Tree? from t {

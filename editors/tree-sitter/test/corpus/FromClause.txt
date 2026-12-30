@@ -1,0 +1,114 @@
+==============================
+FromClause: behind the results
+==============================
+
+package main
+
+func first(s []int) []int from s {
+	return s[:1]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (slice_type
+      (type_identifier))
+    (identifier)
+    (block
+      (return_statement
+        (expression_list
+          (slice_expression
+            (identifier)
+            (int_literal)))))))
+
+============================
+FromClause: behind the error
+============================
+
+package main
+
+func pair(a []int) ([]int, []int) ! Short from a {
+	return a[:1], a[1:]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (parameter_list
+      (parameter_declaration
+        (slice_type
+          (type_identifier)))
+      (parameter_declaration
+        (slice_type
+          (type_identifier))))
+    (type_identifier)
+    (identifier)
+    (block
+      (return_statement
+        (expression_list
+          (slice_expression
+            (identifier)
+            (int_literal))
+          (slice_expression
+            (identifier)
+            (int_literal)))))))
+
+==============================
+FromClause: behind each result
+==============================
+
+package main
+
+func cut(a, b []byte) ([]byte from a, []byte from b) {
+	return a[:1], b[:1]
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (parameter_list
+      (parameter_declaration
+        (slice_type
+          (type_identifier))
+        (identifier))
+      (parameter_declaration
+        (slice_type
+          (type_identifier))
+        (identifier)))
+    (block
+      (return_statement
+        (expression_list
+          (slice_expression
+            (identifier)
+            (int_literal))
+          (slice_expression
+            (identifier)
+            (int_literal)))))))

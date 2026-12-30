@@ -1,0 +1,6 @@
+package main
+
+type Cutter func(a, b []byte) ([]byte from a, []byte from b)
+
+func apply(g func(x []byte) (Row from x, int), n int) {
+}

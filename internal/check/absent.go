@@ -503,7 +503,7 @@ func (c *checker) noneNotOptional(x operand, target types.Type, context string, 
 		}
 	}
 	if c.returning != 0 && c.returning == c.strip(x.node) && c.fn >= 0 {
-		f := c.info.Funcs[c.fn]
+		f := c.returnsAs(c.fn)
 		if f.Waits != 0 && target == c.info.Error {
 			return // `(row, error) from t`, which was reported: with `!`, nothing is returned here
 		}
@@ -972,7 +972,7 @@ func (c *checker) callLends(node int32) bool {
 
 // lendsToWrite reports whether what a call lends can be written through.
 func (c *checker) lendsToWrite(call int32) bool {
-	return c.info.Types.LendsToWrite(c.info.Funcs[c.info.Calls[call].Func].Sig)
+	return c.info.Types.LendsToWrite(c.info.Funcs[c.info.Calls[call].Func].Sig, 0)
 }
 
 // passesOn reports whether `or return` may stand after x, which may be missing: the function
@@ -1119,7 +1119,7 @@ func (c *checker) onlyReadHelp(x operand) []string {
 	from := c.soughtIn(x.node)
 	if at := c.bottomOf(from); c.callLends(at) && !c.lendsToWrite(at) {
 		d := diag.Diagnostic{}
-		c.callReads(&d, at)
+		c.callReads(&d, at, 0)
 		if len(d.Help) == 0 {
 			d.Help = []string{"what `" + c.text(at) + "` returns is lent for reading"}
 		}
@@ -2442,7 +2442,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 // block ends in the value at: what is returned is a place, and the block has none to give.
 func (c *checker) valueForPlace(node int32, at int32, y operand) {
 	fn := c.returnsFrom()
-	f := c.info.Funcs[fn]
+	f := c.returnsAs(fn)
 	n := c.tree.Node(node)
 	d := diag.Diagnostic{
 		Code:    diag.LentNotOpened,

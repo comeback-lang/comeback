@@ -1,0 +1,12 @@
+package main
+
+type Box struct {
+	id   int
+	data []int
+}
+
+func same(a inout []Box) (Box from a, Box from a) { return a[0], a[0] }
+
+func apart(a inout []Box, i int) (Box from a, []Box from a, int) { return a[i], a[i:], i }
+
+func main() {}

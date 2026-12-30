@@ -205,6 +205,10 @@ type reach struct {
 	// more calls follow that the list does not name.
 	kin  []int32
 	some bool
+	// part is set for what one of several values borrows that a local has together, each from
+	// what its own clause says (Stmt.Part): the place of that value among them, from 1. It is
+	// everyValue where one clause speaks of all of them.
+	part int32
 	// sides has the parts of slices and arrays that the place lies in (see parts.go).
 	sides []side
 	// made has the borrows the place was reached through, the nearest one last, with where
@@ -1812,7 +1816,7 @@ func alikeSteps(a Place, b Place) int {
 // followed to its end: a write to the place, or to what it is a part of, changes it,
 // and of a write to a part of it the pass does not say that it does.
 func loose(r reach, k int) reach {
-	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, kin: r.kin, some: r.some, sides: r.sides, made: []stand{}, tail: []Proj{}}
+	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, kin: r.kin, some: r.some, part: r.part, sides: r.sides, made: []stand{}, tail: []Proj{}}
 	for i := 0; i < k && i < len(r.place.Proj); i++ {
 		out.place.Proj = append(out.place.Proj, r.place.Proj[i])
 	}
@@ -1956,7 +1960,7 @@ func sameAway(a *reach, i int, b *reach, j int) bool {
 // differ in what the borrows tell of them and in whether a function value writes them,
 // and in nothing else.
 func onePlace(a *reach, b *reach) bool {
-	return a.deep == b.deep && a.any == b.any && oneSpot(a, b)
+	return a.deep == b.deep && a.any == b.any && a.part == b.part && oneSpot(a, b)
 }
 
 // oneSpot reports whether two reaches are of one place and of one kind, whether or not
@@ -2345,6 +2349,9 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 		if leaves && c.seat(r) {
 			continue // the element of a slice that a view holds is not in the view
 		}
+		if result >= 0 && r.part > 0 && r.part != result+1 {
+			continue // what another of the values borrows that stand together
+		}
 		// What is reached through the hold of a loop is a borrow like any other.
 		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot}, steps)
 		taken := len(e.place.Proj) - len(r.place.Proj)
@@ -2357,6 +2364,9 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 		e.facts = r.facts
 		// What is made from one result of a call is no part of the others either.
 		e.kin, e.some = r.kin, r.some
+		if result < 0 {
+			e.part = r.part
+		}
 		if keepsSteps(steps) {
 			e.sides = r.sides
 		}
@@ -3548,17 +3558,18 @@ func (c *staleCheck) holder(place Place) bool {
 	return !place.Global && c.p.Types.HoldsBorrow(c.f.Locals[place.Root].Type) && !c.refersToViews(place.Root)
 }
 
-// handsOut checks what the function lends its caller as it returns: a place of what From
-// names, and of nothing else. The caller holds that alone for as long as it uses the result.
-func (c *staleCheck) handsOut(result int32) {
-	c.lentOut(result, -1)
-}
-
-// lentOut checks what a local borrows that the function returns. owner is the result where the
-// local is the carrier of it, and -1 where the local is the result itself.
-func (c *staleCheck) lentOut(local int32, owner int32) {
+// lentOut checks what a local borrows that the function returns as its result nth: a place of
+// what From names for that, and of nothing else. The caller holds that alone for as long as it
+// uses the result. owner is the result where the local is the carrier of it, and -1 where the
+// local is the result itself. A result that has several values together is asked of all that From
+// names here, and of what it names for each where they are put together (see partsOut).
+func (c *staleCheck) lentOut(local int32, owner int32, nth int) {
 	d := c.number[local]
-	named := c.f.Named()
+	f := c.f
+	if Together(c.p.Types, f.Locals[c.f.Results[nth]].Type) == types.Invalid {
+		f = f.Returning(nth)
+	}
+	named := f.Named()
 	if d < 0 || c.st[d].lost || len(named) == 0 {
 		return
 	}
@@ -3569,17 +3580,56 @@ func (c *staleCheck) lentOut(local int32, owner int32) {
 		if owner >= 0 && !r.place.Global && r.place.Root == owner {
 			continue
 		}
-		foreign = foreign || !c.lentByClause(r)
+		switch {
+		case r.part > 0:
+			// One of several values that are passed on together.
+			foreign = foreign || !c.lentByClause(c.f.Returning(int(r.part)-1), r)
+		case r.part == everyValue:
+			// Each of them that borrows may borrow this.
+			T, values := c.p.Types, Together(c.p.Types, f.Locals[c.f.Results[nth]].Type)
+			for i := 0; values != types.Invalid && i < T.Count(values); i++ {
+				foreign = foreign || T.HoldsBorrow(T.At(values, i)) && !c.lentByClause(c.f.Returning(i), r)
+			}
+		default:
+			foreign = foreign || !c.lentByClause(f, r)
+		}
 	}
 	if foreign {
-		names := ""
-		for i, param := range named {
-			if i > 0 {
-				names += " and "
-			}
-			names += "_" + strconv.Itoa(int(param))
+		c.foreignOut(named)
+	}
+}
+
+// foreignOut says that a result leads to what no parameter lent that the clause names.
+func (c *staleCheck) foreignOut(named []int32) {
+	names := ""
+	for i, param := range named {
+		if i > 0 {
+			names += " and "
 		}
-		c.say("foreign", "the result leads to a place that "+names+" did not lend")
+		names += "_" + strconv.Itoa(int(param))
+	}
+	c.say("foreign", "the result leads to a place that "+names+" did not lend")
+}
+
+// partsOut is lentOut for the values that a function which can fail returns together, where each
+// has a clause of its own: it is asked where they are put together.
+func (c *staleCheck) partsOut(s Stmt) {
+	if len(c.f.Results) != 1 || s.Dest.Global || s.Dest.Root != c.f.Results[0] || Together(c.p.Types, c.f.Locals[s.Dest.Root].Type) == types.Invalid || s.Alt != AltPresent {
+		return
+	}
+	for i, one := range s.Args {
+		if !one.Reads() || !c.p.Types.HoldsBorrow(one.Type) {
+			continue
+		}
+		f, foreign := c.f.Returning(i), false
+		made, _, ok := c.resolve(Lent(one.Place), []Proj{})
+		for _, r := range made {
+			foreign = foreign || !c.lentByClause(f, r)
+		}
+		if ok && foreign && len(f.From) > 0 {
+			c.foreignOut(f.Named())
+			return
+		}
 	}
 }
 
@@ -3587,10 +3637,13 @@ func (c *staleCheck) lentOut(local int32, owner int32) {
 // through what it is lent: a write through one of them must leave the others as they are, and
 // besides takes that from the function that was called.
 func (c *staleCheck) handsApart() {
-	if len(c.f.Results) < 2 || !c.f.LendsToWrite(c.p.Types) {
+	if len(c.f.Results) < 2 {
 		return
 	}
 	for i, one := range c.f.Results {
+		if !c.f.LendsToWrite(c.p.Types, i) {
+			continue
+		}
 		a := c.number[one]
 		if a < 0 || c.st[a].lost || !c.holder(LocalPlace(one)) || c.view(one) {
 			continue // a value of its own, or one that nothing is written through
@@ -3629,14 +3682,15 @@ func (c *staleCheck) putApart(s Stmt) {
 	}
 }
 
-// lentByClause reports whether what a reach refers to is a part of what From names.
-func (c *staleCheck) lentByClause(r reach) bool {
+// lentByClause reports whether what a reach refers to is a part of what From names, for the function
+// as one of its results is seen.
+func (c *staleCheck) lentByClause(f Func, r reach) bool {
 	// A slice that was lent by its bits lies in a local of the function.
 	if r.place.Global || r.slot {
 		return false
 	}
-	for _, s := range c.f.From {
-		if s.At < 0 || s.At >= len(c.f.Params) || c.f.Params[s.At] != r.place.Root || !Under(r.place, s.Path) {
+	for _, s := range f.From {
+		if s.At < 0 || s.At >= len(f.Params) || f.Params[s.At] != r.place.Root || !Under(r.place, s.Path) {
 			continue
 		}
 		// A view lends what it borrows, and itself only where the clause says so.
@@ -3657,7 +3711,7 @@ func Under(place Place, path []int32) bool {
 	return true
 }
 
-// carriesOut is handsOut for a function value that borrows: its carrier, which is made before
+// carriesOut is lentOut for a function value that borrows: its carrier, which is made before
 // the function returns, holds what it borrows.
 func (c *staleCheck) carriesOut(result int32) {
 	for _, block := range c.f.Blocks {
@@ -3668,7 +3722,7 @@ func (c *staleCheck) carriesOut(result int32) {
 			if passed := s.Passed(); len(passed) == 0 || !passed[0].Value.Reads() || passed[0].Value.Place.Global || passed[0].Value.Place.Root != result {
 				continue
 			}
-			c.lentOut(s.Dest.Root, result)
+			c.lentOut(s.Dest.Root, result, 0)
 		}
 	}
 }
@@ -3814,18 +3868,18 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 		if s.Flag {
 			// The call borrows from this argument as well.
-			c.also(s.Dest.Root, c.oneResult(s.Dest.Root, anyPart(made)), through, ok)
+			c.also(s.Dest.Root, c.oneResult(s.Dest.Root, c.forPart(s.Dest.Root, anyPart(made), s.Part)), through, ok)
 		} else {
-			c.bind(s.Dest.Root, c.oneResult(s.Dest.Root, anyPart(made)), through, ok, false)
+			c.bind(s.Dest.Root, c.oneResult(s.Dest.Root, c.forPart(s.Dest.Root, anyPart(made), s.Part)), through, ok, false)
 		}
 		c.seated(s)
 		if len(more) > 0 || !fine {
-			c.also(s.Dest.Root, c.oneResult(s.Dest.Root, anyPart(more)), by, fine)
+			c.also(s.Dest.Root, c.oneResult(s.Dest.Root, c.forPart(s.Dest.Root, anyPart(more), s.Part)), by, fine)
 		}
 		if !c.lendsViews(s.Dest.Root) {
 			return
 		}
-		if !ViewsLent(c.p, c.f, c.block, s.Dest) {
+		if !ViewsLent(c.p, c.f, c.block, s) {
 			c.besideAll(s.Dest.Root)
 			return
 		}
@@ -4078,6 +4132,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		c.bind(local, []reach{}, -1, true, false)
 		if s.Rv == RvBuild {
 			c.putApart(s)
+			c.partsOut(s)
 		}
 		// An interface value that is lent a place holds its address, of whatever type
 		// the place is: for writing always, and for reading when it owns no box, which
@@ -4153,10 +4208,10 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 	}
 	switch t.Kind {
 	case TermReturn:
-		for _, r := range c.f.Results {
+		for i, r := range c.f.Results {
 			if c.holder(LocalPlace(r)) {
 				c.use(LocalPlace(r))
-				c.handsOut(r)
+				c.lentOut(r, -1, i)
 			}
 			if c.f.Locals[r].Carried {
 				c.carriesOut(r)
@@ -4719,7 +4774,7 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 			r, found := &b.reach[i], false
 			for j := 0; j < len(a.reach) && !found; j++ {
 				o := &a.reach[j]
-				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false

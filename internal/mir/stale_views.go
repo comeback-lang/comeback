@@ -89,6 +89,27 @@ func (c *staleCheck) besideAll(local int32) {
 	}
 }
 
+// everyValue is the part of what each of several values may borrow that a local has together: the
+// call that yields them has one clause for all of them.
+const everyValue = -1
+
+// forPart says of what a call lends to a local which value borrows it, where the local has several
+// together: the one that part names, or, where it is 0, any of them.
+func (c *staleCheck) forPart(local int32, made []reach, part int32) []reach {
+	if Together(c.p.Types, c.f.Locals[local].Type) == types.Invalid {
+		return made
+	}
+	if part == 0 {
+		part = everyValue
+	}
+	out := []reach{}
+	for _, r := range made {
+		r.part = part
+		out = append(out, r)
+	}
+	return out
+}
+
 // viewed reports whether the bits at a place are a view.
 func (c *staleCheck) viewed(place Place) bool {
 	if place.Global || !c.view(place.Root) || crosses(place) {

@@ -1,0 +1,5 @@
+package main
+
+func find(t Table) (Row? from t, int) {
+	return none, 1
+}

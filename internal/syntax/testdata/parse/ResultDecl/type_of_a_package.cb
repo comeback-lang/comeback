@@ -1,0 +1,5 @@
+package main
+
+func all(t Table) (iter.Seq[int] from t.rows, int) {
+	return t.All(), 1
+}

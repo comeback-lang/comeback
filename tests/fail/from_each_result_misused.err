@@ -1,0 +1,96 @@
+error[E0824]: result 1 of `copied`, an `int`, has nothing to borrow from `a`
+  at fail/from_each_result_misused.cb:9:31
+  |
+9 | func copied(a, b []byte) (int from a, []byte from b) { return len(a), b }
+  |                               ^^^^^^ `int` is copied, so the caller gets a value of its own
+  |
+note: among several results, one whose type is copied is a value of the caller's own, and a view or a value of any other type borrows from what the clause names
+help: remove the clause
+  |
+9 | func copied(a, b []byte) (int from a, []byte from b) { return len(a), b }
+  |                               ------
+
+error[E1506]: the signature of `missing` does not say what its result 1 borrows from
+  at fail/from_each_result_misused.cb:11:28
+   |
+11 | func missing(a, b []byte) (Row, []byte from b) { return Row{name: a}, b }
+   |                            ^^^ a `Row` refers to values that live elsewhere
+   |
+note: where a clause stands behind a result, each result says for itself what it borrows from, and one without a clause is a value that the caller comes to own
+help: when it refers to `a`, say so
+   |
+11 | func missing(a, b []byte) (Row from a, []byte from b) { return Row{name: a}, b }
+   |                                ++++++
+help: when it refers to `b`, say so
+   |
+11 | func missing(a, b []byte) (Row from b, []byte from b) { return Row{name: a}, b }
+   |                                ++++++
+
+error[E0701]: `b` cannot be returned: that would move it out of the parameter `b`, which the caller lent
+  at fail/from_each_result_misused.cb:13:61
+   |
+13 | func owned(a, b []byte) ([]byte from a, []byte) { return a, b }
+   |               ~ `b` is declared in the default mode, which borrows it from the caller
+   |                                                             ^ a `[]byte` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(b)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `b`, say so in the signature
+   |
+13 | func owned(a, b []byte) ([]byte from a, []byte from b) { return a, b }
+   |                                                ++++++
+
+error[E0823]: the `from` clause of `twice` names `a` twice
+  at fail/from_each_result_misused.cb:15:39
+   |
+15 | func twice(a []byte) ([]byte from (a, a), int) { return a, 1 }
+   |                                    ~ it is named here first
+   |                                       ^ `a` is named again
+   |
+note: each name in the list says that the results may borrow from one more parameter, so none stands there a second time
+help: leave out `a`
+   |
+15 | func twice(a []byte) ([]byte from a, int) { return a, 1 }
+   |                                   ~
+
+error[E0822]: `from` names `q`, which is no parameter of `unknown`
+  at fail/from_each_result_misused.cb:17:42
+   |
+17 | func unknown(a []byte) (int, []byte from q) { return 1, a }
+   |                                          ^ no parameter and no receiver of `unknown` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `a`
+   |
+17 | func unknown(a []byte) (int, []byte from a) { return 1, a }
+   |                                          ~
+
+error[E0199]: `from` clauses on a result with a name are not supported yet
+  at fail/from_each_result_misused.cb:19:35
+   |
+19 | func named(a, b []byte) (x []byte from a, y []byte from b) { return a, b }
+   |                                   ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: this version of cb accepts the clause on results that have no name: remove the names of the results
+
+error[E0199]: `from` clauses on a function value that is one of several results are not supported yet
+  at fail/from_each_result_misused.cb:21:42
+   |
+21 | func values(a, b []byte) (iter.Seq[byte] from a, []byte from b) {
+   |                                          ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare one result, a `view struct` with a field for each value: a field of a function type refers to the function where it is, and a field that is marked `sink` owns what it holds
+
+error[E0199]: `from` clauses on an optional that is one of several results, and that lends a place, are not supported yet
+  at fail/from_each_result_misused.cb:25:30
+   |
+25 | func maybe(a, b []Box) (Box? from a, Box from b) { return a[0], b[0] }
+   |                              ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare one result: a `view struct` may have a field for each value that belongs together
+
+cb: found 8 errors; run `cb explain E0824` to read more about the first

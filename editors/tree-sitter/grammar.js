@@ -86,6 +86,8 @@ module.exports = grammar({
     [$.parameter_declaration, $._type_identifier],
     // An identifier in a parameter list is a name or a type until what follows it shows.
     [$.parameter_declaration, $.variadic_parameter_declaration, $._type_identifier],
+    [$._named_result, $._type_identifier],
+    [$._named_result, $.variadic_parameter_declaration, $._type_identifier],
     // shared is a name or the start of a shared type until what follows it shows: a type
     // named shared with its type arguments, a receiver, a parameter, a method, or an
     // operand, as that of the builtin that makes a shared value.
@@ -103,6 +105,7 @@ module.exports = grammar({
     [$._named_parameters],
     [$._unnamed_parameters],
     [$._unnamed_results],
+    [$._named_results],
     [$.parameter_list, $._typed_parameter_list],
     // (mutating func()) and (once func()) are parameters of a marked function type, or ones
     // named by the word, of a function type; the first reading wins by its dynamic
@@ -333,10 +336,22 @@ module.exports = grammar({
     ),
     _result_list: $ => seq(
       '(',
-      optional(seq(choice(prec.dynamic(-6, $._named_parameters), $._unnamed_results), optional(','))),
+      optional(seq(choice(prec.dynamic(-6, $._named_results), $._unnamed_results), optional(','))),
       ')',
     ),
-    _unnamed_results: $ => commaSep1(alias($._unnamed_parameter, $.parameter_declaration)),
+    // ResultList = ResultDecl { "," ResultDecl } .
+    // ResultDecl = ParameterDecl [ FromClause ] .
+    _unnamed_results: $ => commaSep1(alias($._unnamed_result, $.parameter_declaration)),
+    _named_results: $ => commaSep1(choice(alias($._named_result, $.parameter_declaration), $.variadic_parameter_declaration)),
+    _unnamed_result: $ => seq(field('type', $._type), optional(fromClause($))),
+    // from is the name of a type too, as in (x from, ok bool): no name follows a type, so that a
+    // name behind the word shows a clause.
+    _named_result: $ => seq(
+      ...parameterNames($),
+      field('type', choice($._type, alias('from', $.type_identifier), alias($._optional_from, $.optional_type))),
+      optional(fromClause($)),
+    ),
+    _optional_from: $ => seq(field('type', alias('from', $.type_identifier)), '?'),
     _named_parameters: $ => commaSep1(choice($.parameter_declaration, $.variadic_parameter_declaration)),
     _unnamed_parameters: $ => commaSep1(choice(
       alias($._unnamed_parameter, $.parameter_declaration),
@@ -1057,23 +1072,26 @@ module.exports = grammar({
   },
 });
 
-// signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ]
-// [ "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) ], with
-// Result = "(" [ ParameterList [ "," ] ] ")" | PlainType and Source = [ "&" ] identifier { "." identifier }, to be
-// spread into the rule that has it.
-// The from clause names the parameter that the result borrows from; a list of sources and
-// a part of a parameter are read, and reported by the compiler as not compiled yet.
+// fromClause returns the rule of FromClause = "from" ( Source | "(" Source { "," Source } [ "," ] ")" ),
+// with Source = [ "&" ] identifier { "." identifier }. It names the parameters that a result borrows from:
+// every result, where it stands behind them, and in the list the one in front of it.
+function fromClause($) {
+  const from = field('from', seq(optional('&'), name($), repeat(seq('.', name($)))));
+  return seq('from', choice(from, seq('(', commaSep1(from), optional(','), ')')));
+}
+
+// signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ] [ FromClause ],
+// with Result = "(" [ ResultList [ "," ] ] ")" | PlainType, to be spread into the rule that has it.
 // The lists of the type of a function and of a method that an interface lists are read
 // with a rule of their own: see parameter_list.
 function signature($, list) {
   const parameters = list ? alias(list, $.parameter_list) : $.parameter_list;
   const results = alias($._result_list, $.parameter_list);
-  const from = field('from', seq(optional('&'), name($), repeat(seq('.', name($)))));
   return [
     field('parameters', parameters),
     optional(field('result', choice(results, $._plain_type))),
     optional(seq('!', field('error', $._plain_type))),
-    optional(seq('from', choice(from, seq('(', commaSep1(from), optional(','), ')')))),
+    optional(fromClause($)),
   ];
 }
 

@@ -1741,11 +1741,11 @@ func (c *checker) signature(fi int32) {
 			c.readAhead(t, seen)
 		}
 	}
-	if decl.Kind == syntax.NodeMethodSpec && (sig.E != 0 || c.viewResult(resultTypes) >= 0) {
+	if decl.Kind == syntax.NodeMethodSpec && (c.hasClause(sig) || c.viewResult(resultTypes) >= 0) {
 		f.Recv = c.receiverOf(fi, decl)
 	}
 	sources, ok := c.fromClause(fi, f, resultTypes)
-	if sig.E == 0 && !f.Extern && !f.Called {
+	if !c.hasClause(sig) && !f.Extern && !f.Called {
 		sources, ok = c.viewSource(fi, f, resultTypes)
 	}
 	if ok {
@@ -1762,12 +1762,12 @@ func (c *checker) signature(fi int32) {
 		f.Sig = c.info.Types.WithDots(f.Sig)
 	}
 	f.Waits = c.info.Funcs[fi].Waits
-	if sig.E != 0 && !c.info.Types.Borrows(f.Sig) && f.Waits == 0 {
+	if c.hasClause(sig) && !c.info.Types.Borrows(f.Sig) && f.Waits == 0 {
 		// The clause was refused, and the message said why: what the body returns is not
 		// measured against a signature that the program did not write.
 		f.Waits = -1
 	}
-	if !ok && sig.E == 0 && f.Waits == 0 {
+	if !ok && !c.hasClause(sig) && f.Waits == 0 {
 		f.Waits = c.clauseAsked(f)
 	}
 	c.info.Funcs[fi] = f

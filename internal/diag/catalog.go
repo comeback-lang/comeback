@@ -1490,7 +1490,8 @@ and one without the clause gives a value that the caller owns:
     use(func(es []Entry) Entry { return clone(first(es)) })
 
 So a function with the clause stands for none without it, for none that names another
-parameter, and the other way round.
+parameter, and the other way round. Where each result has a clause of its own, the two
+types say the same of every result.
 
 A view refers to its data, and a struct that owns the same fields has them for itself, so
 the one does not stand for the other. A view that can be kept has a method that makes the
@@ -5785,14 +5786,25 @@ A list has each name once. This is refused:
 
     func longer(a []byte, b []byte) []byte from (a, b, a) { ... }
 
-The clause speaks of every result of the function. Among several, one whose type is copied,
-as an int or a string, is a value of the caller's own. Any other is a place in what the
-clause names, or a view of it, and all of that stays lent until the last of them has been
-used:
+Behind the results the clause speaks of every one of them. Among several, one whose type is
+copied, as an int or a string, is a value of the caller's own. Any other is a place in what
+the clause names, or a view of it, and all of that stays lent until the last of them has
+been used:
 
     func cut(line []byte, sep byte) ([]byte, []byte, bool) from line { ... }
 
     key, value, ok := cut(line, ':')
+
+A clause behind one result, in the list, speaks of that result alone. The caller keeps what
+it names lent for as long as it uses that one, and a result without a clause is the
+caller's own:
+
+    func pair(a []byte, b []byte) ([]byte from a, []byte from b, []int) { ... }
+
+    x, y, at := pair(a, b)
+    a[0] = 0              accepted once x has been used for the last time
+
+A signature has its clauses in the list, or one behind the list, and not both.
 
 Fields of one parameter may stand in a list, and the rest of the parameter then stays free.
 A parameter beside a field of it says the same thing twice, so this is refused as well:
@@ -8959,17 +8971,12 @@ the clause says what its views refer to. With & the clause lends the slice itsel
     func odd(rows []Row) []Row from rows { ... }       new rows, over the same bytes
     func half(rows []Row) []Row from &rows { ... }     a window of rows
 
-Among several results the clause is about every one that is no copy: beside the view, a
-slice is then lent as well, and is not the caller's to keep. A function that makes a value
-for the caller to own returns one view that has both. A field that is marked sink owns what
-it holds:
+Behind several results the clause is about every one that is no copy: beside the view, a
+slice is then lent as well, and is not the caller's to keep. A clause may stand behind each
+result instead. One that has none is then a value that the caller comes to own, and a view
+always says what it borrows from:
 
-    type Found view struct {
-        line Line
-        at   sink []int
-    }
-
-    func search(buf []byte, word []byte) Found from buf { ... }
+    func search(buf []byte, word []byte) (Line from buf, []int) { ... }
 `},
 	{ViewGiven, "a view that is given a borrow that its owner does not know of", `
 A view may be given another value to refer to where a variable holds it:

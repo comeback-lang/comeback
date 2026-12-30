@@ -30,6 +30,7 @@ type Named struct {
 	Obj  int32
 	Self bool
 	Path []int32
+	Only []int32
 }
 
 // SourceText writes what a clause names as a program does, without the `&` of one that names a
@@ -48,12 +49,19 @@ func (info *Info) Sources(f Func) []Named {
 	for _, s := range info.Types.Sources(f.Sig) {
 		switch {
 		case s.At < 0:
-			list = append(list, Named{Obj: f.Recv, Self: s.Self, Path: s.Path})
+			list = append(list, Named{Obj: f.Recv, Self: s.Self, Path: s.Path, Only: s.Only})
 		case s.At < len(f.Params):
-			list = append(list, Named{Obj: f.Params[s.At], Self: s.Self, Path: s.Path})
+			list = append(list, Named{Obj: f.Params[s.At], Self: s.Self, Path: s.Path, Only: s.Only})
 		}
 	}
 	return list
+}
+
+// Returning returns a function as its result i is seen: with the clause of that result alone,
+// where each has its own.
+func (info *Info) Returning(f Func, i int) Func {
+	f.Sig = info.Types.ClauseOf(f.Sig, i)
+	return f
 }
 
 // Source returns the first of them, or 0 for a function without the clause.
@@ -157,6 +165,21 @@ func (c *checker) apartAt(a types.Type, b types.Type) (int, types.Lending) {
 	return 0, 0
 }
 
+// eachApart returns the first result of which two function types say different things, where one of
+// the two has a clause for each result, or -1.
+func (c *checker) eachApart(a types.Type, b types.Type) int {
+	T := &c.info.Types
+	if !T.ClauseEach(a) && !T.ClauseEach(b) {
+		return -1
+	}
+	for i := range T.DeclaredResults(a) {
+		if !types.EqualSources(T.SourcesAt(a, i), T.SourcesAt(b, i)) {
+			return i
+		}
+	}
+	return -1
+}
+
 // placeApart returns what tells two function types apart of which one lends result i of
 // several as a place, and the other returns a value there, and what to do about it. mine and
 // other name the two in the text.
@@ -168,11 +191,27 @@ func (c *checker) placeApart(a types.Type, b types.Type, i int, mine string, oth
 		return "of several results, one that is declared with a type parameter is lent as a place, for every type, and one that is declared as " + text + " is a value, since " + c.a(held) + " is copied: the two are written alike, and are two types",
 			pick(T.Lends(a, i)&types.LendsPlace != 0, "a function that is declared for "+text+" itself, without a type parameter, returns a value there", "a function that declares its "+ordinalResult(i)+" with a type parameter lends a place there")
 	}
+	lender := b
 	if T.Lends(a, i)&types.LendsPlace != 0 {
-		mine, other = other, mine
+		mine, other, lender = other, mine, a
 	}
 	return other + " lends the caller its " + ordinalResult(i) + ", the " + text + ", as a place of what the clause names, and " + mine + " gives the caller one to own: among several results of a function without a clause, only the views borrow",
-		"to return what the caller owns beside a view, " + ownBeside
+		"where the caller is to own the " + text + ", the clause belongs behind the view there, and not behind the results: `" + c.clauseAtViews(lender) + "`"
+}
+
+// clauseAtViews writes the results of a function type whose clause speaks of all of them, with the
+// clause behind each view, and none behind a value that the caller then comes to own.
+func (c *checker) clauseAtViews(sig types.Type) string {
+	T := &c.info.Types
+	text, parts := c.typeName(sig), []string{}
+	clause := ""
+	if at := strings.LastIndex(text, " from "); at >= 0 {
+		clause = text[at:]
+	}
+	for _, r := range T.DeclaredResults(sig) {
+		parts = append(parts, c.typeName(r)+pick(T.HoldsBorrow(r), clause, ""))
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
 }
 
 // ordinalResult names a result by its place in the signature.
@@ -237,7 +276,7 @@ func (c *checker) clausesApart(d *diag.Diagnostic, node int32, target types.Type
 		return false
 	}
 	literal := c.literalAt(c.strip(node))
-	if literal >= 0 && c.info.Funcs[literal].Waits != 0 && c.tree.Node(c.tree.Node(c.info.Funcs[literal].Decl).B).E != 0 {
+	if literal >= 0 && c.info.Funcs[literal].Waits != 0 && c.hasClause(c.tree.Node(c.tree.Node(c.info.Funcs[literal].Decl).B)) {
 		return true
 	}
 	mine, other := T.Sources(a), T.Sources(b)
@@ -253,6 +292,19 @@ func (c *checker) clausesApart(d *diag.Diagnostic, node int32, target types.Type
 		kinds = "what a function with a `from` clause returns borrows from what it was passed, which stays lent for as long as the caller uses the result. Without the clause what is returned borrows from nothing"
 	}
 	kinds += ". The two are called in different ways, so neither stands for the other"
+	if i := c.eachApart(a, b); i >= 0 {
+		// The clauses stand behind the results, in one of the two types or in both.
+		nth := "result " + strconv.Itoa(i+1)
+		borrows := func(sig types.Type) string {
+			if own := T.ClauseOf(sig, i); T.Borrows(own) {
+				return "borrows from its " + c.ordinalsOf(own)
+			}
+			return "is a value of the caller's own"
+		}
+		d.Notes = append(d.Notes, nth+" of this function "+borrows(a)+", and "+nth+" of a function of the type that is expected "+borrows(b)+". A call keeps lent, for as long as a result is used, what the clause of that result names: so neither function stands for the other")
+		d.Help = append(d.Help, "let the two say the same of "+nth+", with a clause behind it or without one")
+		return false
+	}
 	switch {
 	case lends && !wanted:
 		d.Notes = append(d.Notes, kinds)
@@ -477,28 +529,241 @@ func (c *checker) clauseText(name int32) string {
 // and where the clause was refused: the function is then checked as one without it.
 func (c *checker) fromClause(fi int32, f Func, results []types.Type) ([]types.Source, bool) {
 	sig := c.tree.Node(c.tree.Node(f.Decl).B)
-	if sig.E == 0 {
+	if sig.E != 0 {
+		return c.clauseSources(fi, f, results, sig.E, -1)
+	}
+	if !c.hasClause(sig) {
 		return []types.Source{}, false
 	}
+	if c.eachNamed(fi, sig, results) {
+		return []types.Source{}, false
+	}
+	sources, good := []types.Source{}, true
+	for i, clause := range c.clausesEach(sig) {
+		if clause == 0 {
+			good = c.ownBesideClause(fi, f, results, i) && good
+			continue
+		}
+		list, ok := c.clauseSources(fi, f, results, clause, i)
+		for _, s := range list {
+			s.Only = []int32{int32(i)}
+			sources = append(sources, s)
+		}
+		good = good && ok
+	}
+	if !good {
+		// What the body returns is not held against a signature that was refused.
+		c.info.Funcs[fi].Waits = -1
+		return []types.Source{}, false
+	}
+	return sources, true
+}
+
+// hasClause reports whether a signature has a `from` clause: one behind its results, or one
+// behind a result.
+func (c *checker) hasClause(sig syntax.Node) bool {
+	if sig.E != 0 {
+		return true
+	}
+	for i := 0; i < c.tree.ListLen(sig.B); i++ {
+		if c.tree.Node(c.tree.ListAt(sig.B, i)).C != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// clausesEach returns the clause of each result of a signature, or 0 for one without a clause of
+// its own.
+func (c *checker) clausesEach(sig syntax.Node) []int32 {
+	out := []int32{}
+	for i := 0; i < c.tree.ListLen(sig.B); i++ {
+		group := c.tree.Node(c.tree.ListAt(sig.B, i))
+		out = append(out, group.C)
+		for k := 1; k < c.tree.ListLen(group.A); k++ {
+			out = append(out, group.C)
+		}
+	}
+	return out
+}
+
+// clauseOver returns the clause that speaks of result i of a signature: its own, or the one that
+// stands behind the results. It is 0 for a result that no clause speaks of.
+func (c *checker) clauseOver(sig syntax.Node, i int) int32 {
+	if sig.E != 0 {
+		return sig.E
+	}
+	if list := c.clausesEach(sig); i >= 0 && i < len(list) {
+		return list[i]
+	}
+	return 0
+}
+
+// ownClauses reports whether results of a signature have clauses of their own, and result i has none.
+func (c *checker) ownClauses(sig syntax.Node, i int) bool {
+	return sig.E == 0 && c.hasClause(sig) && c.clauseOver(sig, i) == 0
+}
+
+// clausesBehind returns the edit that writes a clause behind each result of a signature, and takes
+// away one that stands behind all of them. from has what each clause names, and nothing for a
+// result that gets none. The results have no names.
+func (c *checker) clausesBehind(sig syntax.Node, from []string, text string) diag.Fix {
+	written := c.tree.File.Text
+	start, at, out := 0, 0, ""
+	for i, names := range from {
+		if names == "" {
+			continue
+		}
+		end := c.span(c.tree.Node(c.tree.ListAt(sig.B, i)).B).End
+		if at == 0 {
+			start = end
+		} else {
+			out += written[at:end]
+		}
+		out += " from " + names
+		at = end
+	}
+	if sig.E != 0 {
+		whole := c.clauseSpan(sig.E)
+		out += written[at:whole.Start]
+		at = whole.End
+	}
+	return diag.Fix{Span: source.Span{Start: start, End: at}, Replacement: out, Text: text}
+}
+
+// resultsWith writes the results of a signature with a clause behind each, as clausesBehind does.
+func (c *checker) resultsWith(sig syntax.Node, from []string) string {
+	parts := []string{}
+	for i, names := range from {
+		parts = append(parts, c.tree.Text(c.tree.Node(c.tree.ListAt(sig.B, i)).B)+pick(names != "", " from "+names, ""))
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
+// ownAmong returns what the clauses behind the results of function f would name, where its one
+// clause speaks of all of them and result nth is to be a value of the caller's own. It returns
+// nothing where no result would be left that borrows, or where the results have names.
+func (c *checker) ownAmong(f Func, nth int) []string {
+	T := &c.info.Types
+	sig := c.tree.Node(c.tree.Node(f.Decl).B)
+	from, some := []string{}, false
+	if sig.E == 0 || len(f.Results) < 2 || c.tree.ListLen(sig.B) != len(f.Results) {
+		return from
+	}
+	for i, r := range f.Results {
+		o := c.info.Objects[r]
+		if o.Name != "" {
+			return []string{}
+		}
+		lent := i != nth && o.Type != types.Invalid && (T.HoldsBorrow(o.Type) || !T.IsCopy(o.Type))
+		from = append(from, pick(lent, c.clauseList(sig.E, -1), ""))
+		some = some || lent
+	}
+	if !some {
+		return []string{}
+	}
+	return from
+}
+
+// ownedReturn adds to a message about a value that the caller would come to own how the signature
+// of function fn says so: result nth is returned, and a clause speaks of it. whole is set where
+// what is returned could be given away as it is written.
+func (c *checker) ownedReturn(d diag.Diagnostic, fn int32, nth int, whole bool) diag.Diagnostic {
+	T := &c.info.Types
+	f := c.returnsAs(fn)
+	sig := c.tree.Node(c.tree.Node(f.Decl).B)
+	once := whole && c.returnsOnce(fn) && c.declOf(fn) != 0
+	held := c.info.Objects[f.Results[nth]].Type
+	switch from := c.ownAmong(f, nth); {
+	case len(from) > 0 && once:
+		d.Fixes = append(d.Fixes, c.clausesBehind(sig, from, "to give the caller "+c.a(held)+" to own, write the clause behind "+c.othersLent(from)))
+	case len(from) > 0:
+		d.Help = append(d.Help, "to give the caller "+c.a(held)+" to own, write the clause behind "+c.othersLent(from)+", and none behind this one: `"+c.resultsWith(sig, from)+"`")
+	case sig.E == 0 && !T.HoldsBorrow(held) && once:
+		d.Fixes = append(d.Fixes, diag.Fix{Span: c.clauseSpan(c.clauseOver(sig, nth)), Replacement: "", Text: "to give the caller " + c.a(held) + " to own, remove the clause of that result"})
+	case sig.E == 0:
+		d.Help = append(d.Help, "to give the caller "+c.a(held)+" to own, remove the clause of that result")
+	default:
+		d.Help = append(d.Help, "to return values that the caller owns, remove the `from` clause")
+	}
+	return d
+}
+
+// othersLent names the results of clausesBehind that get a clause, for a message about another one.
+func (c *checker) othersLent(from []string) string {
+	count := 0
+	for _, names := range from {
+		if names != "" {
+			count++
+		}
+	}
+	return pick(count == 1, "the result that borrows", "each result that borrows")
+}
+
+// eachNamed reports a clause behind a result that has a name.
+func (c *checker) eachNamed(fi int32, sig syntax.Node, results []types.Type) bool {
+	for i := 0; i < c.tree.ListLen(sig.B); i++ {
+		group := c.tree.Node(c.tree.ListAt(sig.B, i))
+		if c.tree.ListLen(group.A) == 0 {
+			continue
+		}
+		for _, clause := range c.clausesEach(sig) {
+			if clause != 0 {
+				c.info.Funcs[fi].Waits = -1
+				c.notYet(c.span(clause), "`from` clauses on a result with a name", []string{"this version of cb accepts the clause on results that have no name: remove the names of the results"})
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ownBesideClause looks at result i of a signature in which other results have clauses, and this
+// one has none: it is a value of the caller's own, which a view cannot be.
+func (c *checker) ownBesideClause(fi int32, f Func, results []types.Type, i int) bool {
+	if i >= len(results) || results[i] == types.Invalid || !c.holdsView(results[i]) {
+		return true
+	}
+	c.info.Funcs[fi].Waits = -1
+	at := c.span(c.resultNode(fi, i))
+	d := diag.Diagnostic{
+		Code:    diag.ViewSource,
+		Message: "the signature of " + c.signed(f) + " does not say what its result " + strconv.Itoa(i+1) + " borrows from",
+		Primary: diag.Label{Span: at, Text: c.a(results[i]) + " refers to values that live elsewhere"},
+		Notes:   []string{"where a clause stands behind a result, each result says for itself what it borrows from, and one without a clause is a value that the caller comes to own"},
+	}
+	could := c.viewSources(f, results)
+	for _, p := range could.could {
+		if o := c.info.Objects[p]; o.Name != "" && o.Name != "_" {
+			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: at.End, End: at.End}, Replacement: " from " + o.Name, Text: "when it refers to `" + o.Name + "`, say so"})
+		}
+	}
+	c.report(d)
+	return false
+}
+
+// clauseSources checks one `from` clause: that of result nth, or with -1 the one behind the
+// results, which is about all of them.
+func (c *checker) clauseSources(fi int32, f Func, results []types.Type, clause int32, nth int) ([]types.Source, bool) {
 	names := []clauseName{}
-	list := c.tree.Node(sig.E).A
+	list := c.tree.Node(clause).A
 	for i := 0; i < c.tree.ListLen(list); i++ {
-		name, ok := c.clauseNamed(fi, f, results, names, i)
+		name, ok := c.clauseNamed(fi, f, results, names, clause, i)
 		if !ok {
 			return []types.Source{}, false
 		}
 		names = append(names, name)
 	}
-	one, placed, ok := c.clauseResults(fi, f, results, names)
+	one, placed, ok := c.clauseResults(fi, f, results, names, clause, nth)
 	if !ok {
 		return []types.Source{}, false
 	}
-	if len(results) == 1 && c.stringWithout(fi, f, results[0], names) {
+	if len(results) == 1 && c.stringWithout(fi, f, results[0], names, clause) {
 		return []types.Source{}, false
 	}
 	sources := []types.Source{}
 	for i, name := range names {
-		if !c.clauseSource(f, results, names, i, one, placed) {
+		if !c.clauseSource(f, results, names, clause, i, one, placed) {
 			return []types.Source{}, false
 		}
 		sources = append(sources, types.Source{At: name.index, Self: name.self, Path: name.path})
@@ -532,13 +797,13 @@ func (c *checker) clauseWithout(clause int32, at int) diag.Fix {
 
 // clauseNamed finds the parameter that name at of a clause names. before has the names that stand
 // in front of it.
-func (c *checker) clauseNamed(fi int32, f Func, results []types.Type, before []clauseName, at int) (clauseName, bool) {
+func (c *checker) clauseNamed(fi int32, f Func, results []types.Type, before []clauseName, clause int32, at int) (clauseName, bool) {
 	T := &c.info.Types
 	decl := c.tree.Node(f.Decl)
 	sig := c.tree.Node(decl.B)
-	item := c.tree.ListAt(c.tree.Node(sig.E).A, at)
+	item := c.tree.ListAt(c.tree.Node(clause).A, at)
 	first := c.clauseBase(item)
-	remove := c.clauseWithout(sig.E, at)
+	remove := c.clauseWithout(clause, at)
 	listed := decl.Kind == syntax.NodeMethodSpec
 	name := c.signed(f)
 	// The parameter that is named.
@@ -671,7 +936,7 @@ func (c *checker) clauseNamed(fi int32, f Func, results []types.Type, before []c
 		earlier := before[twice]
 		c.info.Funcs[fi].Waits = -1
 		if self && !earlier.self || len(path) < len(earlier.path) {
-			remove = c.clauseWithout(sig.E, twice)
+			remove = c.clauseWithout(clause, twice)
 			remove.Text = "keep `" + pick(self, "&", "") + want + "`"
 		}
 		d := diag.Diagnostic{
@@ -822,11 +1087,11 @@ func namedIn(names []clauseName, obj int32) bool {
 // clauseResults looks at the results of a function with a clause. It returns the first of them
 // that borrows, and whether one is a place of what the clause names, and not only a view or a
 // function value.
-func (c *checker) clauseResults(fi int32, f Func, results []types.Type, names []clauseName) (int, bool, bool) {
+func (c *checker) clauseResults(fi int32, f Func, results []types.Type, names []clauseName, from int32, nth int) (int, bool, bool) {
 	T := &c.info.Types
 	sig := c.tree.Node(c.tree.Node(f.Decl).B)
-	clause := c.tree.Node(sig.E)
-	remove := diag.Fix{Span: c.clauseSpan(sig.E), Replacement: "", Text: "remove the clause"}
+	clause := c.tree.Node(from)
+	remove := diag.Fix{Span: c.clauseSpan(from), Replacement: "", Text: "remove the clause"}
 	example := "`func (s Set) All() iter.Seq[int] from s`"
 	name, want := c.signed(f), choice(c.quoted(names))
 	self, waits := false, int32(-1)
@@ -847,7 +1112,7 @@ func (c *checker) clauseResults(fi int32, f Func, results []types.Type, names []
 		named = named || c.tree.ListLen(c.tree.Node(c.tree.ListAt(sig.B, i)).A) > 0
 	}
 	if several && !named {
-		at, ok := c.severalLent(fi, results, names, remove)
+		at, ok := c.severalLent(fi, results, names, remove, from, nth)
 		if !ok {
 			return 0, false, false
 		}
@@ -873,7 +1138,7 @@ func (c *checker) clauseResults(fi int32, f Func, results []types.Type, names []
 		return 0, false, false
 	case named:
 		c.info.Funcs[fi].Waits = waits
-		c.notYet(clause.Span, "`from` clauses on a result with a name", c.withoutNames(results, c.clauseList(sig.E, -1)))
+		c.notYet(clause.Span, "`from` clauses on a result with a name", c.withoutNames(results, c.clauseList(from, -1)))
 		return 0, false, false
 	case results[one] == types.Invalid:
 		return 0, false, false
@@ -894,8 +1159,8 @@ func (c *checker) clauseResults(fi int32, f Func, results []types.Type, names []
 	}
 	if several {
 		placed := false
-		for _, r := range results {
-			placed = placed || c.lendingOne(r, true, self) != 0
+		for i, r := range results {
+			placed = placed || (nth < 0 || nth == i) && c.lendingOne(r, true, self) != 0
 		}
 		return one, placed, true
 	}
@@ -924,12 +1189,11 @@ func (c *checker) quoted(names []clauseName) []string {
 
 // clauseSource looks at the parameter that name at of a clause names: whether the results can borrow
 // from it. one is the first result that borrows, and placed is what clauseResults says of them.
-func (c *checker) clauseSource(f Func, results []types.Type, names []clauseName, at int, one int, placed bool) bool {
+func (c *checker) clauseSource(f Func, results []types.Type, names []clauseName, from int32, at int, one int, placed bool) bool {
 	T := &c.info.Types
 	decl := c.tree.Node(f.Decl)
-	sig := c.tree.Node(decl.B)
-	clause := c.tree.Node(sig.E)
-	remove := c.clauseWithout(sig.E, at)
+	clause := c.tree.Node(from)
+	remove := c.clauseWithout(from, at)
 	listed := decl.Kind == syntax.NodeMethodSpec
 	name := c.signed(f)
 	first, obj, index, self, part := names[at].node, names[at].obj, names[at].index, names[at].self, names[at].typ
@@ -1159,7 +1423,7 @@ const ownBytes = "a string is copied freely, so whoever is given one may keep it
 
 // stringWithout reports a clause on a result that is a string where what the clause names holds
 // bytes, and no string: in Go such a function may make a string of the bytes without a copy.
-func (c *checker) stringWithout(fi int32, f Func, result types.Type, names []clauseName) bool {
+func (c *checker) stringWithout(fi int32, f Func, result types.Type, names []clauseName, clause int32) bool {
 	T := &c.info.Types
 	held := result
 	if T.Under(held) == types.KindOptional {
@@ -1188,7 +1452,7 @@ func (c *checker) stringWithout(fi int32, f Func, result types.Type, names []cla
 		Primary: diag.Label{Span: c.span(first.node), Text: want + " is " + c.a(first.typ) + ", and there is no string in it to lend"},
 		Notes:   []string{ownBytes},
 		Help:    []string{"to hand the bytes out without a copy, return them as `[]byte`: a window of " + bytes + ", or of a part of it. A function that is to read them as it reads a string takes both with a type parameter: `[S ~string | ~[]byte]`"},
-		Fixes:   []diag.Fix{{Span: c.clauseSpan(c.tree.Node(c.tree.Node(f.Decl).B).E), Replacement: "", Text: "remove the clause: the caller is then given a string of its own"}},
+		Fixes:   []diag.Fix{{Span: c.clauseSpan(clause), Replacement: "", Text: "remove the clause: the caller is then given a string of its own"}},
 	}
 	if node := c.resultNode(fi, 0); node != 0 {
 		d.Related = []diag.Label{{Span: c.span(node), Text: "the result is " + c.a(result)}}
@@ -1199,10 +1463,9 @@ func (c *checker) stringWithout(fi int32, f Func, result types.Type, names []cla
 
 // severalLent looks at the results of a function that returns several and has a clause. It
 // returns the first of them that borrows, or reports the ones that cannot stand there: names is
-// what the clause names.
-func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName, remove diag.Fix) (int, bool) {
+// what the clause names. nth is the one result that the clause speaks of, or -1.
+func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName, remove diag.Fix, clause int32, nth int) (int, bool) {
 	T := &c.info.Types
-	clause := c.tree.Node(c.tree.Node(c.info.Funcs[fi].Decl).B).E
 	at, waits, self := c.span(clause), int32(-1), false
 	if len(names) == 1 {
 		waits = names[0].obj
@@ -1213,6 +1476,9 @@ func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName
 	first := -1
 	together := []string{"declare one result: a `view struct` may have a field for each value that belongs together"}
 	for i, r := range results {
+		if nth >= 0 && i != nth {
+			continue
+		}
 		if r == types.Invalid {
 			return 0, false // it was reported
 		}
@@ -1249,13 +1515,19 @@ func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName
 	if first < 0 {
 		name := c.signed(c.info.Funcs[fi])
 		c.info.Funcs[fi].Waits = -1
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.FromNothingToBorrow,
 			Message: name + " returns nothing that could borrow from " + choice(c.quoted(names)),
 			Primary: diag.Label{Span: at, Text: "each of the " + strconv.Itoa(len(results)) + " results is copied"},
 			Notes:   []string{"among several results, one whose type is copied is a value of the caller's own, and a view or a value of any other type borrows from what the clause names"},
 			Fixes:   []diag.Fix{remove},
-		})
+		}
+		if nth >= 0 {
+			held := "`" + c.typeName(results[nth]) + "`"
+			d.Message = "result " + strconv.Itoa(nth+1) + " of " + name + ", " + c.a(results[nth]) + ", has nothing to borrow from " + choice(c.quoted(names))
+			d.Primary.Text = held + " is copied, so the caller gets a value of its own"
+		}
+		c.report(d)
 		return 0, false
 	}
 	return first, true
@@ -1348,8 +1620,9 @@ func (c *checker) wordBefore(from int, to int) source.Span {
 }
 
 // declaredWithFrom returns where a function is declared with its `from` clause, for a
-// message about a use that the clause rules out.
-func (c *checker) declaredWithFrom(fi int32) []diag.Label {
+// message about a use that the clause rules out. nth is the result that the message is about, or
+// -1: where each result has a clause of its own, that of the one is shown, or all of them.
+func (c *checker) declaredWithFrom(fi int32, nth int) []diag.Label {
 	f := c.info.Funcs[fi]
 	decl := c.declOf(fi)
 	if f.Decl != 0 && c.tree.Node(f.Decl).Kind == syntax.NodeMethodSpec {
@@ -1360,22 +1633,39 @@ func (c *checker) declaredWithFrom(fi int32) []diag.Label {
 	}
 	sig := c.tree.Node(c.tree.Node(decl).B)
 	if sig.E == 0 {
-		return []diag.Label{}
+		labels := []diag.Label{}
+		for i, clause := range c.clausesEach(sig) {
+			if clause == 0 || nth >= 0 && nth != i {
+				continue
+			}
+			what := "result " + strconv.Itoa(i+1) + " of " + f.shown()
+			if c.listedOn(c.info.Returning(f, i)) {
+				labels = append(labels, diag.Label{Span: c.span(clause), Text: what + " borrows from the value that it is called on"})
+				continue
+			}
+			labels = append(labels, diag.Label{Span: c.span(clause), Text: what + " borrows from " + list(c.namedBy(clause))})
+		}
+		return labels
 	}
-	if c.listedOn(fi) {
+	if c.listedOn(f) {
 		return []diag.Label{{Span: c.span(sig.E), Text: "what " + f.shown() + " returns borrows from the value that it is called on"}}
 	}
+	return []diag.Label{{Span: c.span(sig.E), Text: "what " + f.shown() + " returns borrows from " + list(c.namedBy(sig.E))}}
+}
+
+// namedBy returns what a clause names, in quotes.
+func (c *checker) namedBy(clause int32) []string {
 	names := []string{}
-	for i, list := 0, c.tree.Node(sig.E).A; i < c.tree.ListLen(list); i++ {
+	for i, list := 0, c.tree.Node(clause).A; i < c.tree.ListLen(list); i++ {
 		names = append(names, "`"+strings.TrimPrefix(c.clauseText(c.tree.ListAt(list, i)), "&")+"`")
 	}
-	return []diag.Label{{Span: c.span(sig.E), Text: "what " + f.shown() + " returns borrows from " + list(names)}}
+	return names
 }
 
 // listedOn reports whether a function is a method that an interface lists, and whose result
-// borrows from the value that it is called on, and from nothing else: that value has no declaration and no name.
-func (c *checker) listedOn(fi int32) bool {
-	f := c.info.Funcs[fi]
+// borrows from the value that it is called on, and from nothing else: that value has no
+// declaration and no name.
+func (c *checker) listedOn(f Func) bool {
 	named := c.info.SourceVars(f)
 	return f.Abstract && !f.Value && f.Recv != 0 && len(named) == 1 && named[0] == f.Recv
 }
@@ -1405,7 +1695,7 @@ func (c *checker) fromValue(node int32, fi int32) {
 		Code:    diag.FromNotAValue,
 		Message: name + " returns what borrows from its receiver, and cannot be used as a value",
 		Primary: diag.Label{Span: c.span(node), Text: name + " is not called here"},
-		Related: c.declaredWithFrom(fi),
+		Related: c.declaredWithFrom(fi, -1),
 		Notes:   []string{"as a value the method would hold its receiver, and what it returns borrows from that. The type of a function value names a parameter after `from`, and never something that the value holds itself"},
 	}
 	if len(f.Params) == 0 {
@@ -1466,6 +1756,9 @@ type lender struct {
 	as types.Type
 	// wrong is set where the argument has a mistake that was told.
 	wrong bool
+	// only has the results of the call that borrow from the argument, or nothing where each does
+	// (see types.Source).
+	only []int32
 }
 
 // carriedNote says where a function value that borrows may stand.
@@ -1584,6 +1877,7 @@ func (c *checker) lends(node int32, fi int32, args []operand, result *operand, s
 				result.mode = modeInvalid
 				return
 			}
+			from.only = s.Only
 			found = append(found, from)
 		}
 	}
@@ -1694,7 +1988,11 @@ func (c *checker) lentBy(node int32, lenders []lender) []diag.Label {
 	}
 	for _, from := range lenders {
 		if from.fn != 0 {
-			labels = append(labels, c.declaredWithFrom(from.fn-1)...)
+			nth := -1
+			if len(from.only) > 0 {
+				nth = int(from.only[0])
+			}
+			labels = append(labels, c.declaredWithFrom(from.fn-1, nth)...)
 			break
 		}
 	}
@@ -2020,7 +2318,7 @@ func (c *checker) carriedKept(node int32, x operand) {
 			// The clause names another parameter, or a local stands between.
 			name := c.lentOf(f)
 			d.Message = text + " " + what + ", and " + f.shown() + " may return only what borrows from " + name
-			d.Related = append(d.Related, c.declaredWithFrom(fi)...)
+			d.Related = append(d.Related, c.declaredWithFrom(fi, c.nth)...)
 			d.Notes = []string{"the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of " + name + " and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns"}
 			d.Help = []string{"what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal"}
 			// What the value borrows from and the clause does not name.
@@ -2270,7 +2568,7 @@ func (c *checker) takesClause(fi int32) bool {
 // that borrows from the one parameter it can borrow from.
 func (c *checker) clauseInferred(fi int32) bool {
 	decl := c.declOf(fi)
-	return decl != 0 && c.tree.Node(c.tree.Node(decl).B).E == 0 && c.info.Types.Borrows(c.info.Funcs[fi].Sig)
+	return decl != 0 && !c.hasClause(c.tree.Node(c.tree.Node(decl).B)) && c.info.Types.Borrows(c.info.Funcs[fi].Sig)
 }
 
 // clauseFits reports whether function fi could have a `from` clause for the function value
@@ -2292,11 +2590,11 @@ func (c *checker) clauseFits(fi int32) bool {
 // its parameter obj, a view: what is returned may then refer to the view itself.
 func (c *checker) clauseMarked(fi int32, obj int32) []diag.Fix {
 	sig := c.tree.Node(c.tree.Node(c.info.Funcs[fi].Decl).B)
-	if c.declOf(fi) == 0 && !c.info.Funcs[fi].Lit || sig.E == 0 {
+	if c.declOf(fi) == 0 && !c.info.Funcs[fi].Lit || c.clauseOver(sig, c.nth) == 0 {
 		return []diag.Fix{}
 	}
 	at, name := 0, "`"+c.info.Objects[obj].Name+"`"
-	for i, names := 0, c.tree.Node(sig.E).A; i < c.tree.ListLen(names); i++ {
+	for i, names := 0, c.tree.Node(c.clauseOver(sig, c.nth)).A; i < c.tree.ListLen(names); i++ {
 		if one := c.tree.ListAt(names, i); c.info.Ref[one] == obj {
 			at = c.span(one).Start
 		}
@@ -2337,15 +2635,15 @@ func (c *checker) clauseFix(fi int32, objs []int32, itself []int32) []diag.Fix {
 // those that it has.
 func (c *checker) clauseWider(fi int32, objs []int32, instead bool, text string) (diag.Fix, bool) {
 	T := &c.info.Types
-	f := c.info.Funcs[fi]
-	sig := c.tree.Node(c.tree.Node(f.Decl).B)
-	if sig.E == 0 || len(objs) == 0 || c.declOf(fi) == 0 && (!f.Lit || f.Wanted != types.Invalid) {
+	f := c.returnsAs(fi)
+	clause := c.clauseOver(c.tree.Node(c.tree.Node(f.Decl).B), c.nth)
+	if clause == 0 || len(objs) == 0 || c.declOf(fi) == 0 && (!f.Lit || f.Wanted != types.Invalid) {
 		return diag.Fix{}, false
 	}
 	carries := len(f.Results) == 1 && T.Under(c.info.Objects[f.Results[0]].Type) == types.KindFunc
-	names, writes := []string{}, !instead && !carries && c.info.LendsToWrite(f)
+	names, writes := []string{}, !instead && !carries && c.info.LendsToWrite(f, c.nth)
 	if !instead {
-		names = append(names, strings.TrimSuffix(strings.TrimPrefix(c.clauseList(sig.E, -1), "("), ")"))
+		names = append(names, strings.TrimSuffix(strings.TrimPrefix(c.clauseList(clause, -1), "("), ")"))
 	}
 	for _, obj := range objs {
 		o := c.info.Objects[obj]
@@ -2367,7 +2665,7 @@ func (c *checker) clauseWider(fi int32, objs []int32, instead bool, text string)
 	if len(names) > 1 || !instead {
 		list = "(" + list + ")"
 	}
-	return diag.Fix{Span: c.span(sig.E), Replacement: "from " + list, Text: text}, true
+	return diag.Fix{Span: c.span(clause), Replacement: "from " + list, Text: text}, true
 }
 
 // returnsValue reports whether a `return` below a node, of the function that it stands in, gives a

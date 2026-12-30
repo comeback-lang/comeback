@@ -1,0 +1,54 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Cutter
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              names:
+                Ident a
+                Ident b
+              type: SliceType
+                element: Ident byte
+          results:
+            Param
+              type: SliceType
+                element: Ident byte
+              from: From
+                names:
+                  Ident a
+            Param
+              type: SliceType
+                element: Ident byte
+              from: From
+                names:
+                  Ident b
+  FuncDecl
+    name: Ident apply
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident g
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident x
+                  type: SliceType
+                    element: Ident byte
+              results:
+                Param
+                  type: Ident Row
+                  from: From
+                    names:
+                      Ident x
+                Param
+                  type: Ident int
+        Param
+          names:
+            Ident n
+          type: Ident int
+    body: Block

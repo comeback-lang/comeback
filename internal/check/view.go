@@ -826,7 +826,7 @@ func (c *checker) clausesKnown() {
 			continue
 		}
 		sig := c.tree.Node(c.tree.Node(f.Decl).B)
-		if sig.Kind != syntax.NodeSignature || sig.E != 0 {
+		if sig.Kind != syntax.NodeSignature || c.hasClause(sig) {
 			continue
 		}
 		results := []types.Type{}
@@ -950,6 +950,27 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 		end := c.span(decl.B).End
 		names, plain := []string{}, []string{}
 		given := c.returnsAt(decl.C, at, could, returns{params: []int32{}})
+		// beside has what each result that is no view borrows from, and own is the first that the
+		// caller comes to own, where there is one.
+		beside, own := []string{}, types.Invalid
+		for i, r := range results {
+			beside = append(beside, "")
+			if r == types.Invalid || T.HoldsBorrow(r) || T.IsCopy(r) {
+				continue
+			}
+			lent := c.returnsAt(decl.C, i, could, returns{params: []int32{}})
+			if lent.other || len(lent.params) == 0 {
+				own = pickType(own == types.Invalid, r, own)
+				continue
+			}
+			from := []string{}
+			for _, p := range could {
+				if oneOf(lent.params, p) {
+					from = append(from, c.info.Objects[p].Name)
+				}
+			}
+			beside[i] = inList(from)
+		}
 		windows := T.Under(results[at]) == types.KindSlice && given.cut
 		for _, p := range could {
 			o := c.info.Objects[p]
@@ -970,7 +991,7 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 				continue // nothing of this one is returned
 			}
 			plain = append(plain, from)
-			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + from, Text: "when it refers to " + called + ", say so"})
+			d.Fixes = append(d.Fixes, c.viewClause(sig, results, beside, end, from, "when it refers to "+called+", say so"))
 		}
 		if len(names) == 0 {
 			d.Help = []string{"give the parameter that it refers to a name, and name it at the end of the signature: `from name`"}
@@ -980,7 +1001,7 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 			break
 		}
 		d.Message = "the result of " + name + " could borrow from " + choice(names)
-		all := diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + inList(plain), Text: "when it may refer to " + pick(len(plain) == 2, "either", "each") + ", name " + pick(len(plain) == 2, "both", "them all")}
+		all := c.viewClause(sig, results, beside, end, inList(plain), "when it may refer to "+pick(len(plain) == 2, "either", "each")+", name "+pick(len(plain) == 2, "both", "them all"))
 		switch {
 		case len(plain) == 1:
 			d.Fixes[0].Text = "it returns a part of `" + strings.TrimPrefix(plain[0], "&") + "`: say so"
@@ -997,14 +1018,9 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 			d.Help = []string{lentBeside}
 			break
 		}
-		for _, r := range results {
-			if T.HoldsBorrow(r) || T.IsCopy(r) {
-				continue
-			}
-			held := "`" + c.typeName(r) + "`"
-			d.Notes = append(d.Notes, "with a clause the "+held+" is lent as well: it is a place of what the clause names, and no value that the caller owns")
-			d.Help = append(d.Help, "to return "+c.a(r)+" that the caller owns, "+ownBeside)
-			break
+		if own != types.Invalid {
+			held := "`" + c.typeName(own) + "`"
+			d.Notes = append(d.Notes, "behind the results, a clause would speak of the "+held+" as well, which would then be lent: a place of what the clause names, and no value that the caller owns")
 		}
 	case T.IsView(view) && !c.refersTo(view):
 		d.Message = name + " returns " + c.a(view) + ", a view that refers to nothing"
@@ -1060,8 +1076,22 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 	return []types.Source{}, false
 }
 
-// ownBeside is the way to return a value that the caller owns beside a view.
-const ownBeside = "declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds"
+// viewClause returns the fix that writes a clause with these names into a signature which returns a
+// view: behind the results, or behind each one, where not all of them borrow from the same. beside
+// has what the results that are no views borrow from, and nothing for one that the caller owns.
+func (c *checker) viewClause(sig syntax.Node, results []types.Type, beside []string, end int, names string, text string) diag.Fix {
+	T := &c.info.Types
+	from, alike := []string{}, true
+	for i, r := range results {
+		one := pick(T.HoldsBorrow(r), names, beside[i])
+		from = append(from, one)
+		alike = alike && (one == names || one == "" && T.IsCopy(r))
+	}
+	if alike {
+		return diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + names, Text: text}
+	}
+	return c.clausesBehind(sig, from, text)
+}
 
 // returns is what the `return` statements of a function give for one of its results, as they are
 // written: the parameters that they give a place of, whether one of these is a window of the
@@ -1132,24 +1162,6 @@ func (c *checker) couldLend(p int32) bool {
 	T := &c.info.Types
 	o := c.info.Objects[p]
 	return p != 0 && (T.HoldsBorrow(o.Type) || o.Mode != types.ModeSink && T.Under(o.Type) != types.KindFunc && !T.IsCopy(o.Type))
-}
-
-// clauseNeeded reports whether a function returns a view beside other values, and has to say
-// which parameter the view refers to: a result that is no view is then lent as well.
-func (c *checker) clauseNeeded(f Func) bool {
-	views, could := false, 0
-	for _, r := range f.Results {
-		views = views || c.info.Types.HoldsBorrow(c.info.Objects[r].Type)
-	}
-	if c.couldLend(f.Recv) {
-		could++
-	}
-	for _, p := range f.Params {
-		if c.couldLend(p) {
-			could++
-		}
-	}
-	return views && len(f.Results) > 1 && could > 1
 }
 
 // sinkFields reports whether a view has a field that is marked `sink`.
@@ -1243,12 +1255,6 @@ func (c *checker) viewFitsIn(t types.Type, p types.Type, seen []types.Type) int 
 	return viewFits
 }
 
-// clauseOnView reports whether the clause of a signature names the variable that holds a
-// view, `from &p`, and not only what the view borrows.
-func (c *checker) clauseOnView(sig syntax.Node) bool {
-	return sig.E != 0 && c.tree.Node(c.tree.ListAt(c.tree.Node(sig.E).A, 0)).Flag&syntax.FlagView != 0
-}
-
 // WindowOfViews reports whether a result is a slice of views, or an optional of one, which can
 // be either of two things: a slice that the caller comes to own, under `from p`, and a window
 // of what `p` holds or borrows, under `from &p`.
@@ -1303,7 +1309,8 @@ func (c *checker) lendsRows(node int32, root int32) (diag.Fix, bool) {
 	}
 	text := "to lend the caller the elements where they are, say so in the signature with `&`"
 	sig := c.tree.Node(c.tree.Node(c.declOf(c.fn)).B)
-	if sig.E == 0 {
+	clause := c.clauseOver(sig, 0)
+	if clause == 0 {
 		return diag.Fix{Span: source.Span{Start: sig.Span.End, End: sig.Span.End}, Replacement: " from &" + o.Name, Text: text}, true
 	}
 	names := []string{}
@@ -1311,24 +1318,28 @@ func (c *checker) lendsRows(node int32, root int32) (diag.Fix, bool) {
 		names = append(names, pick(T.HoldsBorrow(c.info.Objects[s.Obj].Type), "&", "")+c.info.SourceText(s))
 	}
 	if len(names) > 1 {
-		return diag.Fix{Span: c.span(sig.E), Replacement: "from " + inList(names), Text: text}, true
+		return diag.Fix{Span: c.span(clause), Replacement: "from " + inList(names), Text: text}, true
 	}
-	at := c.span(c.tree.ListAt(c.tree.Node(sig.E).A, 0)).Start
+	at := c.span(c.tree.ListAt(c.tree.Node(clause).A, 0)).Start
 	return diag.Fix{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: text}, true
 }
 
 // lending returns how each result of a function with a clause borrows (see types.Clause).
 func (c *checker) lending(sig syntax.Node, sources []types.Source, results []types.Type) []types.Lending {
-	self, list := false, []types.Lending{}
-	if sig.E == 0 && len(results) > 1 {
+	list := []types.Lending{}
+	if !c.hasClause(sig) && len(results) > 1 {
 		// Without a clause the views borrow, and every other result is the caller's own.
 		return make([]types.Lending, len(results))
 	}
-	for _, s := range sources {
-		self = self || s.Self
-	}
-	for _, r := range results {
-		list = append(list, c.lendingOne(r, len(results) > 1, self))
+	for i, r := range results {
+		self, how := false, types.Lending(0)
+		for _, s := range types.SourcesOf(sources, i) {
+			self = self || s.Self
+		}
+		if len(types.SourcesOf(sources, i)) > 0 {
+			how = c.lendingOne(r, len(results) > 1, self)
+		}
+		list = append(list, how)
 	}
 	return list
 }
@@ -1347,13 +1358,14 @@ func (c *checker) lendingOne(result types.Type, several bool, self bool) types.L
 func (c *checker) withClause(f *Func, clause types.Clause) {
 	plain := f.Sig
 	f.Sig = c.info.Types.Borrowing(plain, clause)
-	if clause.Sources[0].At >= 0 && clause.Sources[len(clause.Sources)-1].At >= 0 || !c.info.LendsToWrite(*f) {
-		return
-	}
 	// The type of a method says nothing of its receiver but this.
 	some := false
 	for i := range clause.Lends {
-		if _, place := c.info.Types.PlaceAt(f.Sig, i); place {
+		ofReceiver := false
+		for _, s := range types.SourcesOf(clause.Sources, i) {
+			ofReceiver = ofReceiver || s.At < 0
+		}
+		if _, place := c.info.Types.PlaceAt(f.Sig, i); place && ofReceiver && c.info.LendsToWrite(*f, i) {
 			clause.Lends[i], some = clause.Lends[i]|types.LendsWrites, true
 		}
 	}
@@ -1362,11 +1374,11 @@ func (c *checker) withClause(f *Func, clause types.Clause) {
 	}
 }
 
-// LendsToWrite reports whether what a function lends its caller can be written through: the
-// parameters that its clause names are `inout`, and none of them is a view. What a view borrows
-// is read.
-func (info *Info) LendsToWrite(f Func) bool {
-	list := info.Sources(f)
+// LendsToWrite reports whether what a function lends its caller as result i can be written
+// through: the parameters that its clause names are `inout`, and none of them is a view. What a
+// view borrows is read.
+func (info *Info) LendsToWrite(f Func, i int) bool {
+	list := info.Sources(info.Returning(f, i))
 	for _, s := range list {
 		if info.Objects[s.Obj].Mode != types.ModeInout || info.Types.HoldsBorrow(info.Objects[s.Obj].Type) {
 			return false

@@ -967,7 +967,7 @@ func (c *checker) cursorWanted(d *diag.Diagnostic, node int32, target types.Type
 		return false
 	}
 	switch {
-	case c.placeWanted && c.returning != 0 && !c.info.LendsToWrite(c.info.Funcs[c.returnsFrom()]):
+	case c.placeWanted && c.returning != 0 && !c.info.LendsToWrite(c.info.Funcs[c.returnsFrom()], c.nth):
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "*" + c.enclose(node), Text: "lend the value that the cursor is at"}}
 	case c.placeWanted:
 		d.Notes = []string{"a cursor only reads the graph, and other cursors may be at the same value"}

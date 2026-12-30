@@ -264,7 +264,6 @@ func (v *verifier) borrows() {
 	v.where = "signature"
 	if v.returnsBorrow() {
 		// What a view borrows is read, and so is what a view that is returned borrows.
-		writes := true
 		for _, s := range f.From {
 			if s.At < 0 || s.At >= len(f.Params) {
 				v.fail("a function returns a borrow, and has no parameter that it borrows from")
@@ -272,7 +271,6 @@ func (v *verifier) borrows() {
 			}
 			param := f.Locals[f.Params[s.At]]
 			view := T.HoldsBorrow(param.Type)
-			writes = writes && param.Ref && !param.ReadOnly && !view
 			switch {
 			case f.Captured(f.Params[s.At]):
 				v.fail("a function returns a borrow from what it captured")
@@ -282,13 +280,13 @@ func (v *verifier) borrows() {
 				v.fail("a function returns a borrow from a parameter that it takes over")
 			}
 		}
-		if len(f.From) == 0 {
-			v.fail("a function returns a borrow, and has no parameter that it borrows from")
-			return
-		}
-		for _, r := range f.Results {
-			for _, b := range T.BorrowsOf(f.Locals[r].Type) {
-				if T.Writes(b) != writes {
+		for i, r := range f.DeclaredResults(T) {
+			if T.HoldsBorrow(r) && len(types.SourcesOf(f.From, i)) == 0 {
+				v.fail("a function returns a borrow, and has no parameter that it borrows from")
+				return
+			}
+			for _, b := range T.BorrowsOf(r) {
+				if T.Writes(b) != f.LendsToWrite(T, i) {
 					v.fail("a function lends its caller a place for writing, and is itself lent it for reading, or the other way round")
 				}
 			}
@@ -306,19 +304,30 @@ func (v *verifier) borrows() {
 			continue
 		}
 		v.where = "b" + strconv.Itoa(b) + " terminator"
-		yields := v.p.Yields(t)
-		if len(yields) == 0 {
-			v.fail("a call yields a borrow, and has no argument that it borrows from")
-			continue
-		}
-		// What is lent can be written through where every argument was lent for that.
-		writes := true
-		for _, callee := range yields {
-			writes = writes && t.Args[callee.Arg].Pass == PassInout && !callee.Viewed
-		}
 		at, stmt := v.after(int(t.Then), 0)
-		for i := 0; i < len(held)*len(yields); i++ {
-			dest, callee := held[i/len(yields)], yields[i%len(yields)]
+		// What is said, in the order in which it is.
+		type saying struct {
+			of     Holding
+			callee Yield
+			writes bool
+			again  bool
+		}
+		says := []saying{}
+		for i, h := range held {
+			if len(h.From) == 0 {
+				v.fail("a call yields a borrow, and has no argument that it borrows from")
+			}
+			// What is lent can be written through where every argument was lent for that.
+			writes := len(T.BorrowsOf(h.Type)) > 0
+			for _, callee := range h.From {
+				writes = writes && t.Args[callee.Arg].Pass == PassInout && !callee.Viewed
+			}
+			for k, callee := range h.From {
+				says = append(says, saying{of: h, callee: callee, writes: writes, again: k > 0 || i > 0 && samePlace(held[i-1].Dest, h.Dest)})
+			}
+		}
+		for _, say := range says {
+			callee := say.callee
 			if stmt >= len(f.Blocks[at].Stmts) || f.Blocks[at].Stmts[stmt].Kind != StmtHeld {
 				v.fail("nothing says what the result of " + callee.Name + " borrows from")
 				break
@@ -328,7 +337,7 @@ func (v *verifier) borrows() {
 			// A function that takes a view over hands on what the view borrowed.
 			arg := t.Args[callee.Arg]
 			over := callee.Viewed && arg.Pass == PassMove && arg.Value.Kind == OperandMove
-			if !samePlace(s.Dest, dest) || arg.Value.Kind != OperandCopy && !over || !samePlace(s.Base, callee.Named(t)) || s.Flag != (i%len(yields) > 0) || s.Mut != (writes && len(T.BorrowsOf(PlaceType(v.p, f, dest))) > 0) {
+			if !samePlace(s.Dest, say.of.Dest) || s.Part != say.of.Part || arg.Value.Kind != OperandCopy && !over || !samePlace(s.Base, callee.Named(t)) || s.Flag != say.again || s.Mut != say.writes {
 				v.fail("the result of " + callee.Name + " is said to borrow from another place than the one that the call lends")
 			}
 			stmt++

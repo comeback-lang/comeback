@@ -59,6 +59,25 @@ var fromRules = []bodyRule{
 		fails: []string{"from_several_or_an_error_borrowed", "from_several_or_an_error_misused"},
 	},
 	{
+		section: lendClause, rule: "Each of several results may have a clause of its own, behind it in the list: `([]byte from a, []byte from b)`. The caller keeps what a clause names lent for as long as it uses that result. A result without a clause is a value that the caller comes to own, so a view always has one, and a result whose type is copied never does. A signature has its clauses in the list or one behind it, and not both",
+		accepts: []use{
+			{"from_each_result", "func ends(a, b []byte) ([]byte from a, []byte from b) {"}, {"from_each_result", "func field(a, b []byte) ([]byte from a, []byte from b) ! Short {"},
+			{"from_each_result", "func counted(line []byte) ([]byte from line, []int, int) {"}, {"from_each_result", "func either(a, b []byte, first bool) ([]byte from (a, b), []byte from b) ! Short {"},
+			{"from_each_result_of_views", "func (c inout Cur) next(sep []byte) (Cur from c, []byte from sep, int) ! Short {"},
+			{"from_each_result_of_views", "func parse(line []byte) (Cur from line, []int) ! Short {"},
+		},
+		fails: []string{"from_each_result_and_behind", "from_each_result_misused", "from_each_result_changed", "view_beside_a_value_to_own"},
+	},
+	{
+		section: lendClause, rule: "What a function returns is held to the clause of the result that it is returned as. A place that is lent for writing can be written through one result alone, and what a call lends is written through those results whose clause names what is `inout`, while the others are read",
+		accepts: []use{
+			{"from_each_result", "func turned(a, b []byte) ([]byte from b, []byte from a) { return ends(b, a) }"}, {"from_each_result", "one, other := &pair(&boxes, others)"},
+			{"from_each_result", "func halves(a inout []Box, b inout []int) (Box from a, []int from b, Box from a) ! Short {"},
+			{"from_each_result_of_views", "func trade(c, d Cur) (Cur from d, Cur from c) { return d, c }"},
+		},
+		fails: []string{"from_each_result_lent_elsewhere", "from_each_result_borrows_elsewhere", "from_each_result_overlaps", "from_each_result_only_read"},
+	},
+	{
 		section: fromClause, rule: "The mode of `p` says what the function is. Lent, in the default mode or with `inout`, the result borrows `p` where it is, for reading or for writing. Given with `sink` and of a function type, the function is an adapter. A value that is copied has nothing to lend, a function value that is lent is lent to be called and to nothing else, and what is given with `sink` is the function's own",
 		accepts: []use{
 			{"from_constructors_and_adapters", "func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {"},
@@ -118,6 +137,15 @@ var fromRules = []bodyRule{
 			{"from_listed_assertions", "a.(Cell)"}, {"from_method_found_by_no_assertion", "if l := &a.(Lister) {"},
 		},
 		fails: []string{"from_method_does_not_implement", "from_method_does_not_satisfy", "clause_of_a_listed_function_type"},
+	},
+	{
+		section: fromListed, rule: "The clause of each result is part of the type of a function and of what an interface lists. Two types say the same of every result, wherever the clauses stand",
+		accepts: []use{
+			{"from_each_result_in_types", "type Cutter func(a, b []byte) ([]byte from a, []byte from b)"}, {"from_each_result_in_types", "Split(sep []byte) ([]byte from receiver, []byte from sep)"},
+			{"from_each_result_in_types", "inout Take(n int) ([]byte from receiver, []int) ! Short"},
+			{"from_each_result_in_types", "func both[T any](g func(x, y []T) ([]T from x, []T from y), a, b []T) ([]T from a, []T from b) {"},
+		},
+		fails: []string{"from_each_result_in_other_types"},
 	},
 	{
 		section: fromListed, rule: "A type that is copied has nothing to lend from its receiver. It implements a method that is listed with `from receiver`, and whose result is a function value, by one that returns a function value of its own. An interface or a constraint that lists the method without the clause does not, since the type behind it may be moved, nor does a type that is moved",

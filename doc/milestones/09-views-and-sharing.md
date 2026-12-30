@@ -14,7 +14,7 @@ What it brought:
   where it is. With `T?` and `T ! E` as the result, a function lends a place or says that
   there is none. The clause names the receiver, a parameter, a field of one, as in
   `from t.rows`, or several of them, as in `from (a, b)`, and it may stand behind several
-  results, also where the function can fail.
+  results, also where the function can fail, or behind one of them.
 * View structs: `type Row view struct { key []byte; value []byte }`. A field borrows the
   value that it is given, a field marked `sink` owns it, and a number is a number.
 * The clause in the type of a function and in the methods of an interface, where
@@ -148,6 +148,49 @@ What the block gives is borrowed as what the call lends is: `key` leads into `li
 cases, and `line` stays as it is until the last use of `key`. So the block gives something that
 is there already, a variable or a part of one. Where the value is of a type that is copied,
 any value will do, as in `name, port := parse(s) or { "localhost", 80 }`.
+
+A clause behind the results is about every one of them. Where they borrow from different
+places, or where one of them is made for the caller, each result has a clause of its own, and
+one without a clause belongs to the caller:
+
+```go
+package main
+
+// match lends the part of the line where the word was found, and makes a list of the places
+// where it differs in case.
+func match(line []byte, word []byte) ([]byte from line, []int) {
+	for i := 0; i+len(word) <= len(line); i++ {
+		at := []int{}
+		same := true
+		for k, c := range word {
+			d := line[i+k]
+			same = same && d|0x20 == c|0x20
+			if d != c {
+				at = append(at, k)
+			}
+		}
+		if same {
+			return line[i : i+len(word)], at
+		}
+	}
+	return []byte{}, []int{}
+}
+
+func main() {
+	line, word := []byte("GET /Index"), []byte("index")
+	found, at := match(line, word)
+	word[0] = 'I'
+	println(string(found), len(at), string(word))
+}
+```
+
+```
+$ cb run match.cb
+Index 1 Index
+```
+
+Only `line` stays lent while `found` is used. `word` may change at once, and `at` is a slice
+like any other, which the caller may keep, change and give away.
 
 ## View structs
 
@@ -675,6 +718,8 @@ Each of the following is reported as not supported yet, with a message of its ow
 * Methods of a cursor over a graph with type parameters.
 * A view in a result with a name.
 * A `from` clause that names a field of a view, and one on a result with a name.
+* A clause of its own for a function value, or for a place that may be absent, that is one of
+  several results.
 * A view, or a place that is lent to the caller, that is returned from inside the body of a
   loop over a function.
 

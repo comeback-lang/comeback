@@ -476,6 +476,32 @@ func (p *parser) nameWithType() bool {
 	return end < 0 || end+1 >= len(p.toks) || p.startsType(p.toks[end+1])
 }
 
+// clauseAt reports whether a `from` clause starts at token i: the word, and what it names. `from`
+// is the name of a type as well, and no name follows a type in a list.
+func (p *parser) clauseAt(i int) bool {
+	if i >= len(p.toks) || !p.isWord(p.toks[i], "from") {
+		return false
+	}
+	switch p.kindAt(i + 1) {
+	case Ident, And, LeftParen:
+		return true
+	}
+	return false
+}
+
+// typeWithClause reports whether an entry of a list of results is a type with a clause, and not a
+// name with the type `from`: `Row from t`, or `Table[int] from t`.
+func (p *parser) typeWithClause() bool {
+	if p.tok().Kind != Ident {
+		return false
+	}
+	if p.peek().Kind != LeftBracket {
+		return p.clauseAt(p.pos + 1)
+	}
+	end := p.closing(p.pos + 1)
+	return end >= 0 && p.clauseAt(end+1)
+}
+
 // closing returns the index of the token that closes the bracket at token i, or -1
 // when the file ends first.
 func (p *parser) closing(i int) int {
@@ -1250,13 +1276,18 @@ func (p *parser) pointerReceiver(name int32, flag uint32) {
 	p.fail(d)
 }
 
-// Signature = Parameters [ Result ] [ "!" PlainType ] [ "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) ] .
-// Result    = Parameters | PlainType .
-// Source    = [ "&" ] identifier { "." identifier } .
+// Signature  = Parameters [ Result ] [ "!" PlainType ] [ FromClause ] .
+// Result     = "(" [ ResultList [ "," ] ] ")" | PlainType .
+// ResultList = ResultDecl { "," ResultDecl } .
+// ResultDecl = ParameterDecl [ FromClause ] .
+// FromClause = "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) .
+// Source     = [ "&" ] identifier { "." identifier } .
 //
 // The type after `!` is the error the function may return in place of its results.
 // The name after `from` is the parameter, or the receiver, that the result borrows
 // from. With `&` in front of the name of a view, the result borrows the view itself.
+// A clause behind the results is about all of them, and one in the list about the result in
+// front of it alone.
 // The second result says whether the signature has one result written without
 // parentheses.
 func (p *parser) signature() (int32, bool, bool) {
@@ -1330,11 +1361,51 @@ func (p *parser) signatureOf(declared bool) (int32, bool, bool) {
 			return 0, false, false
 		}
 		from = f
+		if p.clausesMixed(results, from) {
+			return 0, false, false
+		}
 	}
 	return p.add(Node{Kind: NodeSignature, Flag: flag, Span: p.span(start), A: p.addList(params), B: p.addList(results), C: failure, E: from}), single, true
 }
 
-// fromClause parses the `from` clause that ends a signature: the word, and the name of
+// clausesMixed reports a signature that has a clause in the list of its results, and one behind
+// it, and returns whether there is one in the list.
+func (p *parser) clausesMixed(results []int32, from int32) bool {
+	for _, r := range results {
+		n := p.tree.Nodes[r]
+		if n.C == 0 {
+			continue
+		}
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a signature has its `from` clauses in the list of results, or one behind it, and not both",
+			Primary: diag.Label{Span: p.tree.Nodes[from].Span, Text: "this clause is about every result"},
+			Related: []diag.Label{{Span: p.tree.Nodes[n.C].Span, Text: "this one is about the result in front of it"}},
+			Notes:   []string{"with clauses in the list, a result without one is a value of its own, which the caller comes to own"},
+			Help:    []string{"write a clause behind each result that borrows, and none behind the list"},
+		})
+		return true
+	}
+	return false
+}
+
+// clauseOfParameter reports a `from` clause that stands behind the parameter e.
+func (p *parser) clauseOfParameter(e paramEntry) {
+	name := "the parameter"
+	if e.name != 0 {
+		name = "`" + p.tree.Name(e.name) + "`"
+	}
+	p.fail(diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a `from` clause stands behind a parameter",
+		Primary: diag.Label{Span: source.Span{Start: p.tok().Span.Start, End: p.peek().Span.End}, Text: "only what a function returns has a clause"},
+		Related: []diag.Label{{Span: p.tree.Nodes[e.typ].Span, Text: "this is the type of " + name}},
+		Notes:   []string{"the clause names the parameter that a result borrows from, so that the caller keeps it in use for as long as the result"},
+		Help:    []string{"write the clause behind the result that borrows, as in `func first(s []int) []int from s`"},
+	})
+}
+
+// fromClause parses the `from` clause of a signature or of one result: the word, and the name of
 // the parameter or the receiver that the result borrows from, or of a field in it, as in
 // `from r.buf`, or several in parentheses.
 // Without them a comma would belong to the clause or to the list that the signature stands
@@ -1558,6 +1629,7 @@ type paramEntry struct {
 	name int32 // 0 when the entry is a type alone, or a name that waits for its type
 	typ  int32
 	flag uint32 // FlagVariadic, FlagInout or FlagSink, and FlagVar
+	from int32  // the clause of a result, when it has one of its own
 }
 
 // Parameters    = "(" [ ParameterList [ "," ] ] ")" .
@@ -1593,7 +1665,7 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		// `mutating func(...)` and `once func(...)` are types: the word in front of `func`
 		// is no name. In front of another such word it is one, as in `once mutating func()`.
 		marked := p.startsMarkedFunc() && p.peek().Kind == Func
-		if !marked && p.nameWithType() {
+		if !marked && (what != "result" || !p.typeWithClause()) && p.nameWithType() {
 			e.name = p.ident()
 			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis || p.peek().Kind == Var) {
 				if what == "result" {
@@ -1649,26 +1721,18 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			return []int32{}, false
 		}
 		e.typ = typ
-		entries = append(entries, e)
-		// `(r Row from t)`, or `(Row from t)`, where `from` was taken for a type: the
-		// clause belongs to the signature.
-		clause, after := p.tok(), p.peek()
-		if e.name != 0 && p.isWord(p.toks[p.pos-1], "from") {
-			clause, after = p.toks[p.pos-1], p.tok()
-		}
-		if what == "result" && p.isWord(clause, "from") && after.Kind == Ident {
-			at := source.Span{Start: clause.Span.Start, End: after.Span.End}
-			p.fail(diag.Diagnostic{
-				Code:    diag.UnexpectedToken,
-				Message: "a `from` clause stands behind the list of results, not in it",
-				Primary: diag.Label{Span: at, Text: "the list of results is still open here"},
-				Related: []diag.Label{{Span: open.Span, Text: "the result list starts here"}},
-				Notes:   []string{"the clause ends the signature, and speaks of the whole result: `func (t Table) At(i int) Row from t`"},
-				Help:    []string{"close the list before the clause, or write the one result without parentheses"},
-			})
-			p.abandon(open)
+		if what == "parameter" && p.clauseAt(p.pos) {
+			p.clauseOfParameter(e)
 			return []int32{}, false
 		}
+		if what == "result" && p.isWord(p.tok(), "from") {
+			from, ok := p.fromClause(false)
+			if !ok {
+				return []int32{}, false
+			}
+			e.from = from
+		}
+		entries = append(entries, e)
 		if !p.separator(open, what+" list", what, RightParen) {
 			return []int32{}, false
 		}
@@ -1686,7 +1750,11 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 	list := []int32{}
 	if named == 0 {
 		for _, e := range entries {
-			list = append(list, p.add(Node{Kind: NodeParam, Flag: e.flag, Span: p.tree.Nodes[e.typ].Span, A: p.addList([]int32{}), B: e.typ}))
+			span := p.tree.Nodes[e.typ].Span
+			if e.from != 0 {
+				span.End = p.tree.Nodes[e.from].Span.End
+			}
+			list = append(list, p.add(Node{Kind: NodeParam, Flag: e.flag, Span: span, A: p.addList([]int32{}), B: e.typ, C: e.from}))
 		}
 		return list, true
 	}
@@ -1696,7 +1764,7 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 	waiting := []int32{}
 	for _, e := range entries {
 		if e.name == 0 {
-			if p.tree.Nodes[e.typ].Kind != NodeIdent || e.flag != 0 {
+			if p.tree.Nodes[e.typ].Kind != NodeIdent || e.flag != 0 || e.from != 0 {
 				p.mixedParameters(what, e.typ, named)
 				return []int32{}, false
 			}
@@ -1705,7 +1773,10 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		}
 		waiting = append(waiting, e.name)
 		span := source.Span{Start: p.start(waiting[0]), End: p.tree.Nodes[e.typ].Span.End}
-		list = append(list, p.add(Node{Kind: NodeParam, Flag: e.flag, Span: span, A: p.addList(waiting), B: e.typ}))
+		if e.from != 0 {
+			span.End = p.tree.Nodes[e.from].Span.End
+		}
+		list = append(list, p.add(Node{Kind: NodeParam, Flag: e.flag, Span: span, A: p.addList(waiting), B: e.typ, C: e.from}))
 		waiting = []int32{}
 	}
 	if len(waiting) > 0 {

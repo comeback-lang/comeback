@@ -1,0 +1,5 @@
+package main
+
+func cut(a, b []byte) ([]byte from a, []byte from b) {
+	return a[:1], b[:1]
+}

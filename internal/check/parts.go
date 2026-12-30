@@ -57,8 +57,14 @@ func (c *checker) partsOf(of int32, call int32, x operand) operand {
 	for i := 0; i < count; i++ {
 		part := made.first + int32(i)
 		y := operand{mode: modeValue, typ: T.At(x.typ, i), node: part}
-		if len(x.lenders) > 0 && c.info.LendsAt(f, i) {
-			y = c.partLent(call, part, y.typ, c.info.LendsWindow(f, i, y.typ), x.lenders)
+		lenders := []lender{}
+		for _, from := range x.lenders {
+			if (types.Source{Only: from.only}).About(i) {
+				lenders = append(lenders, from)
+			}
+		}
+		if len(lenders) > 0 && c.info.LendsAt(f, i) {
+			y = c.partLent(call, part, y.typ, c.info.LendsWindow(f, i, y.typ), lenders)
 		}
 		made.list = append(made.list, y)
 	}
@@ -349,7 +355,7 @@ func (c *checker) partsLentOn(x operand, i int, context string, decl int32) {
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: "declared `inout` here"}}
 	}
-	if !c.info.LendsToWrite(f) {
+	if !c.info.LendsToWrite(f, i) {
 		d.Help = []string{"what `" + text + "` lends can only be read: give a copy of it a name, and pass that with `&`"}
 	}
 	c.report(d)

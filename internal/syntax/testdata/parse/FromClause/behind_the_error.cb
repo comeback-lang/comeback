@@ -1,0 +1,5 @@
+package main
+
+func pair(a []int) ([]int, []int) ! Short from a {
+	return a[:1], a[1:]
+}

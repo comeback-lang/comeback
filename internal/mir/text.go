@@ -160,6 +160,14 @@ func FuncText(p Program, f Func) string {
 			for _, field := range s.Path {
 				name += "." + strconv.Itoa(int(field))
 			}
+			for i, r := range s.Only {
+				if i == 0 {
+					name += " for "
+				} else {
+					name += "+"
+				}
+				name += strconv.Itoa(int(r))
+			}
 			names = append(names, name)
 		}
 		if len(names) == 1 {
@@ -285,6 +293,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 		}
 		if s.Mut {
 			by += "mut "
+		}
+		if s.Part > 0 {
+			by = " value " + strconv.Itoa(int(s.Part)-1) + by
 		}
 		return placeText(p, f, s.Dest) + by + placeText(p, f, s.Base)
 	case StmtEnd:

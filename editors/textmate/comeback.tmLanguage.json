@@ -639,7 +639,7 @@
           }
         },
         {
-          "comment": "The from clause after the results of a function: func first(s []int) []int from s { ... }, from &s for the storage of a view itself.",
+          "comment": "The from clause after the results of a function, or after one of them: func first(s []int) []int from s { ... }, func cut(a, b []byte) ([]byte from a, []byte from b), from &s for the storage of a view itself.",
           "match": "(?<=[\\p{L}\\p{Nd}_)\\]?}]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)(from)\\b(?:\\s+(&))?(?=\\s*(?:[\\p{L}_][\\p{L}\\p{Nd}_]*|\\([\\p{L}\\p{Nd}_&,.\\s]*\\))\\s*(?:\\{|\\}|$|//|/\\*|\\)|\\]|,|;|\\.|=(?!=)))",
           "captures": {
             "1": {

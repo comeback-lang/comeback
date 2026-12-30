@@ -92,6 +92,10 @@ error[E0701]: `c.all` cannot be returned: that would move it out of the receiver
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(c.all)`
 help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `c`, say so in the signature
+   |
+75 | func (c C) q() ([]byte from c, []byte) { return c.all, (c.bad or { panic("none") }).name }
+   |                        ++++++
 
 error[E0701]: `c.bad` cannot be unwrapped as a value: that would move what it holds out of the receiver `c`, which the caller lent
   at fail/lending_through_or_explained.cb:75:50

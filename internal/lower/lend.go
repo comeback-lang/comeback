@@ -23,7 +23,7 @@ import (
 func (l *lowerer) lentType(cf check.Func, i int) types.Type {
 	T := &l.info.Types
 	held := l.info.Lent(cf, l.obj(cf.Results[i]).Type)
-	t := T.Borrow(held, l.info.LendsToWrite(cf), l.info.LendsWindow(cf, i, held))
+	t := T.Borrow(held, l.info.LendsToWrite(cf, i), l.info.LendsWindow(cf, i, held))
 	if T.Lends(cf.Sig, i)&types.LendsMaybe != 0 {
 		t = T.Optional(t)
 	}
@@ -49,11 +49,15 @@ func (l *lowerer) passTo(cf check.Func, obj int32) mir.PassKind {
 	}
 	T := l.info.Types
 	for i, r := range cf.Results {
+		as := l.info.Returning(cf, i)
+		if !l.info.Names(as, obj) {
+			continue // it borrows from other parameters
+		}
 		how, t := T.Lends(cf.Sig, i), l.obj(r).Type
 		if len(cf.Results) > 1 && how&types.LendsPlace == 0 && !T.HoldsBorrow(t) {
 			continue // a value that borrows nothing
 		}
-		if T.LentWhole(o.Type, l.info.NamesSelf(cf, obj), t, how) {
+		if T.LentWhole(o.Type, l.info.NamesSelf(as, obj), t, how) {
 			return mir.PassRef
 		}
 	}
@@ -71,6 +75,30 @@ func (l *lowerer) yieldsView(cf check.Func) bool {
 		}
 	}
 	return false
+}
+
+// clauses returns where the clauses of a function stand whose results have their own, with an
+// empty place for a result without one, or nothing for any other function.
+func (l *lowerer) clauses(cf check.Func) []source.Span {
+	each := []source.Span{}
+	if cf.Decl == 0 {
+		return each
+	}
+	sig, some := l.tree.Node(l.tree.Node(cf.Decl).B), false
+	if sig.Kind != syntax.NodeSignature || sig.E != 0 {
+		return each
+	}
+	for i := 0; i < l.tree.ListLen(sig.B); i++ {
+		at := source.Span{}
+		if clause := l.tree.Node(l.tree.ListAt(sig.B, i)).C; clause != 0 {
+			at, some = l.tree.Node(clause).Span, true
+		}
+		each = append(each, at)
+	}
+	if !some {
+		return []source.Span{}
+	}
+	return each
 }
 
 // clause returns where the `from` clause of a function stands, or where one would.
@@ -236,17 +264,18 @@ func (l *lowerer) unlent(o mir.Operand, span source.Span) mir.Operand {
 // names.
 func (l *lowerer) says(t mir.Term) {
 	now := l.typed()
-	for _, dest := range now.HeldAfter(l.f, t) {
-		yields := now.Yields(t)
-		if len(yields) == 0 {
+	last := int32(-1)
+	for _, held := range now.HeldAfter(l.f, t) {
+		if len(held.From) == 0 {
 			broken("a call that yields a borrow of nothing it is given")
 		}
-		for i, callee := range yields {
+		for _, callee := range held.From {
 			span := t.Span
 			if at := t.Args[callee.Arg].Value.Span; at.End > at.Start {
 				span = at
 			}
-			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: dest, Base: callee.Named(t), Mut: now.Types.LentToWrite(l.f.Locals[dest.Root].Type), Flag: i > 0, Span: span})
+			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: held.Dest, Part: held.Part, Base: callee.Named(t), Mut: now.Types.LentToWrite(held.Type), Flag: held.Dest.Root == last, Span: span})
+			last = held.Dest.Root
 		}
 	}
 }

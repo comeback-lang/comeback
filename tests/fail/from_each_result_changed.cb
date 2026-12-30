@@ -1,0 +1,40 @@
+package main
+
+// Short says that a line has too few bytes.
+type Short struct{ n int }
+
+func (s Short) Error() string { return "too short" }
+
+type Row view struct{ name []byte }
+
+func cut(a, b []byte) ([]byte from a, []byte from b) { return a[:1], b[:1] }
+
+func field(a, b inout []byte) ([]byte from a, []byte from b) ! Short {
+	if len(a) == 0 {
+		return Short{n: 1}
+	}
+	return a[:1], b[:1]
+}
+
+func parse(line []byte) ([]int, Row from line) ! Short {
+	if len(line) == 0 {
+		return Short{n: 1}
+	}
+	return []int{1}, Row{name: line}
+}
+
+func main() {
+	a, b := []byte("alpha"), []byte("beta")
+	x, y := cut(a, b)
+	b[0] = 'B'
+	println(string(x), string(y))
+
+	p, q := &field(&a, &b) or { return }
+	q[0] = 'c'
+	println(string(b)) // while `q` may write there
+	p[0], q[0] = 'd', 'e'
+
+	at, row := parse(a) or { return }
+	a = append(a, 's')
+	println(at[0], string(row.name))
+}

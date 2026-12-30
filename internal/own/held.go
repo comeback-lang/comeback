@@ -10,7 +10,9 @@ import "github.com/comeback-lang/comeback/internal/mir"
 // each block is kept for those alone (heldAt).
 //
 // A row is a set of one holder. Every holder has the row of its own number, and one that
-// refers to views has another behind those (loans.beside).
+// refers to views has another behind those (loans.beside). One that has several values
+// together, of which each borrows from what its own clause says, has one more for each of
+// them (loans.each): its own row holds what they borrow between them.
 type held struct {
 	words int      // how many words a set takes
 	sets  []uint64 // by row: the sets, one after another
@@ -65,6 +67,9 @@ func (ls *loans) asks() {
 					changed = true
 					if ls.beside[h] >= 0 {
 						ls.asked[b][ls.beside[h]] = true
+					}
+					for _, row := range ls.each[h] {
+						ls.asked[b][row] = true
 					}
 				}
 			}

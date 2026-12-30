@@ -1,0 +1,11 @@
+File package=main
+
+error[E0101]: a signature has its `from` clauses in the list of results, or one behind it, and not both
+  at FromClause/behind_a_result_and_behind_the_list.cb:3:47
+  |
+3 | func cut(a, b []byte) ([]byte from a, []byte) from b {
+  |                               ~~~~~~ this one is about the result in front of it
+  |                                               ^^^^^^ this clause is about every result
+  |
+note: with clauses in the list, a result without one is a value of its own, which the caller comes to own
+help: write a clause behind each result that borrows, and none behind the list

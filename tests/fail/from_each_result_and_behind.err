@@ -1,0 +1,31 @@
+error[E0101]: a signature has its `from` clauses in the list of results, or one behind it, and not both
+  at fail/from_each_result_and_behind.cb:3:47
+  |
+3 | func cut(a, b []byte) ([]byte from a, []byte) from b { return a[:1], b[:1] }
+  |                               ~~~~~~ this one is about the result in front of it
+  |                                               ^^^^^^ this clause is about every result
+  |
+note: with clauses in the list, a result without one is a value of its own, which the caller comes to own
+help: write a clause behind each result that borrows, and none behind the list
+
+error[E0101]: a signature has its `from` clauses in the list of results, or one behind it, and not both
+  at fail/from_each_result_and_behind.cb:6:60
+  |
+6 |     Split(sep []byte) ([]byte from receiver, []byte from sep) from receiver
+  |                               ~~~~~~~~~~~~~ this one is about the result in front of it
+  |                                                               ^^^^^^^^^^^^^ this clause is about every result
+  |
+note: with clauses in the list, a result without one is a value of its own, which the caller comes to own
+help: write a clause behind each result that borrows, and none behind the list
+
+error[E0101]: a signature has its `from` clauses in the list of results, or one behind it, and not both
+  at fail/from_each_result_and_behind.cb:9:53
+  |
+9 | func apply(f func(a, b []byte) (int, []byte from b) from (a, b)) {}
+  |                                             ~~~~~~ this one is about the result in front of it
+  |                                                     ^^^^^^^^^^^ this clause is about every result
+  |
+note: with clauses in the list, a result without one is a value of its own, which the caller comes to own
+help: write a clause behind each result that borrows, and none behind the list
+
+cb: found 3 errors; run `cb explain E0101` to read more about the first

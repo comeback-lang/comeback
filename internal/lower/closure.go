@@ -1104,7 +1104,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	f.From = []types.Source{}
 	for _, s := range l.info.Types.Sources(sig) {
 		if at := int(lead) + s.At; at >= int(captures) {
-			f.From = append(f.From, types.Source{At: at, Self: s.Self, Path: s.Path})
+			f.From = append(f.From, types.Source{At: at, Self: s.Self, Path: s.Path, Only: s.Only})
 		}
 	}
 	for _, p := range params {

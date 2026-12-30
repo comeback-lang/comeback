@@ -1,0 +1,5 @@
+package main
+
+func find(t Table[int]) (Table[int] from t, bool) {
+	return t, true
+}

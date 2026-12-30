@@ -1,0 +1,30 @@
+package main
+
+// Short says that a line has too few bytes.
+type Short struct{ n int }
+
+func (s Short) Error() string { return "too short" }
+
+func cut(a, b []byte) ([]byte from a, []byte from b) { return a[:1], b[:1] }
+
+func field(a, b []byte) ([]byte from a, []byte from b) ! Short {
+	if len(a) == 0 {
+		return Short{n: 1}
+	}
+	return a[:1], b[:1]
+}
+
+func crossed(a, b []byte) ([]byte from a, []byte from b) { return a[:1], a[1:2] }
+
+func crossedToo(a, b []byte) ([]byte from a, []byte from b) ! Short { return b[:1], b[1:2] }
+
+func turned(a, b []byte) ([]byte from a, []byte from b) { return cut(b, a) }
+
+func turnedToo(a, b []byte) ([]byte from a, []byte from b) ! Short { return field(b, a) }
+
+func ended(a []byte) ([]byte from a, []byte from a) {
+	c := []byte("gone")
+	return a[:1], c[:1]
+}
+
+func main() {}

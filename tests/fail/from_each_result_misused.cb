@@ -1,0 +1,27 @@
+package main
+
+import "iter"
+
+type Row view struct{ name []byte }
+
+type Box struct{ data []int }
+
+func copied(a, b []byte) (int from a, []byte from b) { return len(a), b }
+
+func missing(a, b []byte) (Row, []byte from b) { return Row{name: a}, b }
+
+func owned(a, b []byte) ([]byte from a, []byte) { return a, b }
+
+func twice(a []byte) ([]byte from (a, a), int) { return a, 1 }
+
+func unknown(a []byte) (int, []byte from q) { return 1, a }
+
+func named(a, b []byte) (x []byte from a, y []byte from b) { return a, b }
+
+func values(a, b []byte) (iter.Seq[byte] from a, []byte from b) {
+	return func(yield func(byte) bool) { yield(a[0]) }, b
+}
+
+func maybe(a, b []Box) (Box? from a, Box from b) { return a[0], b[0] }
+
+func main() {}

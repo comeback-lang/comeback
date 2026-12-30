@@ -1,0 +1,32 @@
+File package=main
+  FuncDecl
+    name: Ident field
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident a
+            Ident b
+          type: SliceType
+            element: Ident byte
+      results:
+        Param
+          type: SliceType
+            element: Ident byte
+          from: From
+            names:
+              Ident a
+        Param
+          type: SliceType
+            element: Ident byte
+          from: From
+            names:
+              Ident a
+              Ident b
+        Param
+          type: Ident int
+      error: Ident Short
+    body: Block
+      Return
+        CompositeLit
+          type: Ident Short

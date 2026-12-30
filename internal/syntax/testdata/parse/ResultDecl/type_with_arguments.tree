@@ -1,0 +1,27 @@
+File package=main
+  FuncDecl
+    name: Ident find
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident t
+          type: Instance
+            type: Ident Table
+            arguments:
+              Ident int
+      results:
+        Param
+          type: Instance
+            type: Ident Table
+            arguments:
+              Ident int
+          from: From
+            names:
+              Ident t
+        Param
+          type: Ident bool
+    body: Block
+      Return
+        Ident t
+        Ident true

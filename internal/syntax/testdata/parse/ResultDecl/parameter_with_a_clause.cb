@@ -1,0 +1,4 @@
+package main
+
+func cut(a []byte from b, c int) {
+}

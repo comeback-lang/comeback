@@ -1,6 +1,7 @@
 package own
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
@@ -15,6 +16,12 @@ import (
 // handedOut reports what leaves the function and borrows something else.
 func (c *checker) handedOut(ls loans, x clash) {
 	switch {
+	case x.returned && x.nth >= 0:
+		// Each result has a clause of its own, and this is about that of one.
+		f := c.f
+		c.f, c.nth = f.Returning(int(x.nth)), x.nth
+		c.returnedElse(ls, x)
+		c.f, c.nth = f, -1
 	case x.returned:
 		c.returnedElse(ls, x)
 	case x.self:
@@ -134,9 +141,26 @@ func (c *checker) borrowedAt(l loan, at source.Span) []diag.Label {
 // lender returns the label that shows what a result borrows from by the signature.
 func (c *checker) lender(param int32) diag.Label {
 	if c.clauseWritten() {
-		return diag.Label{Span: c.f.Clause, Text: "the result borrows from " + c.lenders("and")}
+		return diag.Label{Span: c.f.Clause, Text: c.theResult() + " borrows from " + c.lenders("and")}
 	}
 	return diag.Label{Span: c.f.Locals[param].Span, Text: "with no `from` clause, the result borrows from `" + c.f.Locals[param].Name + "`, the one parameter that it can borrow from"}
+}
+
+// itsResult is theResult behind the name of the function.
+func (c *checker) itsResult() string {
+	if c.nth < 0 {
+		return "its result"
+	}
+	return "its result " + strconv.Itoa(int(c.nth)+1)
+}
+
+// theResult is what a message calls the result that it is about: by its number where each result has
+// a clause of its own.
+func (c *checker) theResult() string {
+	if c.nth < 0 {
+		return "the result"
+	}
+	return "result " + strconv.Itoa(int(c.nth)+1)
 }
 
 // lenders names what the signature says that the result borrows from, with a word before the
@@ -260,7 +284,7 @@ func (c *checker) widened(other int32) []diag.Fix {
 	if len(c.f.Named()) > 1 {
 		each = "all of them"
 	}
-	return c.clauseFix(c.clauseNames(-1, local.Name), "say that the result borrows from `"+local.Name+"` as well: the caller then keeps "+each+" in use for as long as it uses the result")
+	return c.clauseFix(c.clauseNames(-1, local.Name), "say that "+c.theResult()+" borrows from `"+local.Name+"` as well: the caller then keeps "+each+" in use for as long as it uses the result")
 }
 
 // borrowsReturned reports whether the function returns a function value that borrows.
@@ -345,7 +369,7 @@ func (c *checker) returnedElse(ls loans, x clash) {
 	related = append(related, c.lender(x.user))
 	d := diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
-		Message: fn + " returns a borrow of " + what + ", and its result borrows from " + named + " alone",
+		Message: fn + " returns a borrow of " + what + ", and " + c.itsResult() + " borrows from " + named + " alone",
 		Primary: diag.Label{Span: x.acc.span, Text: "this may refer to " + what},
 		Related: related,
 	}
@@ -377,13 +401,13 @@ func (c *checker) returnedElse(ls loans, x clash) {
 		}
 		d.Help = []string{"to lend the whole of " + name + ", write `from " + param.Name + "`: the caller then leaves all of it alone for as long as it uses the result"}
 	case !l.place.Global && l.place.Root == x.user:
-		d.Message = fn + " returns a borrow of " + what + ", which the view " + name + " holds itself, and its result borrows what " + name + " borrows"
+		d.Message = fn + " returns a borrow of " + what + ", which the view " + name + " holds itself, and " + c.itsResult() + " borrows what " + name + " borrows"
 		d.Notes = []string{"a view may be copied, moved or gone while what it borrows is still there: a result `from " + param.Name + "` may be used for as long as that is there, and so it cannot refer to the view"}
 		if c.p.Types.IsView(param.Type) && len(l.place.Proj) == 0 {
-			d.Message = fn + " returns a borrow of " + what + " itself, and its result borrows what " + name + " borrows"
+			d.Message = fn + " returns a borrow of " + what + " itself, and " + c.itsResult() + " borrows what " + name + " borrows"
 		}
 		if !c.p.Types.IsView(param.Type) {
-			d.Message = fn + " returns a borrow of " + what + " itself, and its result borrows what the views in " + name + " borrow"
+			d.Message = fn + " returns a borrow of " + what + " itself, and " + c.itsResult() + " borrows what the views in " + name + " borrow"
 			d.Notes = []string{"the views in " + name + " refer to values that may still be there when " + name + " is gone: a result `from " + param.Name + "` may be used for as long as they are, and so it cannot refer to " + name}
 		}
 		if !param.Ref && !param.Dependent && !c.p.Types.IsCopy(param.Type) {
@@ -397,9 +421,12 @@ func (c *checker) returnedElse(ls loans, x clash) {
 			lent = name
 		}
 		d.Fixes = c.clauseFix(whole, "lend "+lent+" itself as well: the caller then keeps "+name+" where it is for as long as it uses the result")
-		for _, r := range c.f.Results {
+		for i, r := range c.f.DeclaredResults(c.p.Types) {
+			if c.nth >= 0 && int(c.nth) != i {
+				continue
+			}
 			// A value that is copied anyway need not be lent.
-			if held := c.p.Types.Borrowed(c.f.Locals[r].Type); c.clauseWritten() && held != types.Invalid && c.p.Types.IsCopy(c.p.Types.Elem(held)) {
+			if held := c.p.Types.Borrowed(r); c.clauseWritten() && held != types.Invalid && c.p.Types.IsCopy(c.p.Types.Elem(held)) {
 				d.Help = []string{"leave out the clause where a copy will do: the caller then gets a value of its own"}
 			}
 		}
@@ -444,7 +471,7 @@ func (c *checker) returnedElse(ls loans, x clash) {
 			break
 		}
 		if other != "" && other != "_" {
-			d.Fixes = c.clauseFix(other, "say that the result borrows from `"+other+"`, if that is what is meant")
+			d.Fixes = c.clauseFix(other, "say that "+c.theResult()+" borrows from `"+other+"`, if that is what is meant")
 		}
 	}
 	if c.borrowsReturned() {
@@ -866,8 +893,8 @@ func (c *checker) givesBody(f mir.Func, o mir.Operand) bool {
 
 // isView reports whether what the function returns is a view, or a value that may hold one.
 func (c *checker) isView(x clash) bool {
-	for _, r := range c.f.Results {
-		if t := c.f.Locals[r].Type; x.returned && c.p.Types.HoldsBorrow(t) && c.p.Types.Borrowed(t) == types.Invalid {
+	for i, t := range c.f.DeclaredResults(c.p.Types) {
+		if x.returned && (c.nth < 0 || int(c.nth) == i) && c.p.Types.HoldsBorrow(t) && c.p.Types.Borrowed(t) == types.Invalid {
 			return true
 		}
 	}
