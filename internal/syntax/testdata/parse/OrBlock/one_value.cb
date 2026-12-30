@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	n := find(k) or { 0 }
+	m := find(k) or e {
+		println(e)
+		n
+	}
+}

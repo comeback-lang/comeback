@@ -1,0 +1,102 @@
+package main
+
+// Several results that are lent for writing, by a function that can fail.
+
+type Missing struct{ why []string }
+
+func (m Missing) Error() string { return m.why[0] }
+
+type Two struct {
+	a []int
+	b []int
+}
+
+func ends(xs inout Two, ok bool) ([]int, []int) ! Missing from xs {
+	if !ok || len(xs.a) != 1 {
+		return Missing{why: []string{"no two"}}
+	}
+	a, b := &halves(&xs)
+	return a, b
+}
+
+func halves(xs inout Two) ([]int, []int) from xs { return xs.a, xs.b }
+
+type P struct {
+	a, b []int
+}
+
+func (p inout P) get(ok bool) ([]int, []int) ! Missing from p {
+	if !ok {
+		return Missing{why: []string{"not ok"}}
+	}
+	return p.a, p.b
+}
+
+type Q struct{ cells [2]int }
+
+func (q inout Q) get(ok bool) ([]int, []int) ! Missing from q {
+	return q.cells[:1], []int{}
+}
+
+type Getter interface {
+	inout get(ok bool) ([]int, []int) ! Missing from receiver
+}
+
+func use(g inout Getter) {
+	x, y := &g.get(true) or { return }
+	x[0]++
+	if len(y) > 0 {
+		y[0]++
+	}
+	println(x[0], len(y))
+}
+
+func main() {
+	xs := Two{[]int{1}, []int{2, 3}}
+	if a, b := &ends(&xs, true) {
+		a[0] = 10
+		b[1] = 30
+		a[0]++
+	} else {
+		println(err.Error())
+	}
+	println(xs.a[0], xs.b[1])
+	if a, b := ends(&xs, true) {
+		println(a[0], b[1])
+	} else {
+		println(err.Error())
+	}
+	if _, b := &ends(&xs, true) {
+		b[0] = 7
+	} else {
+	}
+	if _, _ := ends(&xs, false) {
+		println("no")
+	} else {
+		println(err.why[0], len(err.why))
+	}
+	if a, _ := ends(&xs, false) {
+		println(a[0])
+	} else {
+		kept := err
+		println(kept.why[0])
+	}
+	println(xs.b[0])
+	a, b := &ends(&xs, true) or e {
+		println(e.why[0])
+		return
+	}
+	swap(&a[0], &b[0])
+	println(xs.a[0], xs.b[0])
+	var g Getter = P{a: []int{1, 2}, b: []int{3}}
+	use(&g)
+	use(&g)
+	g = Q{}
+	use(&g)
+	// Each of the values is lent by itself: what one is written through is read while the other
+	// is held.
+	p := P{a: []int{1, 2}, b: []int{3}}
+	x, y := &p.get(true) or { return }
+	x[0] = 10
+	println(p.a[0], len(y))
+}

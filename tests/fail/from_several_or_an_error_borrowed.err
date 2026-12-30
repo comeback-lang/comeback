@@ -1,0 +1,96 @@
+error[E0810]: `t.a` is changed while `x` borrows from `t`
+  at fail/from_several_or_an_error_borrowed.cb:21:2
+   |
+20 |     x, y := look(t) or { return }
+   |                  ~ the result of `look(t)` borrows `t` here
+21 |     t.a = append(t.a, 1)
+   |     ^^^^^^^^^^^^^^^^^^^^ `t.a` is changed here
+22 |     println(len(x), len(y))
+   |                 ~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `t.a` is read while `x` borrows from `t` for writing
+  at fail/from_several_or_an_error_borrowed.cb:27:10
+   |
+26 |     x, y := &both(&t) or { return }
+   |                   ~~ the result of `both(&t)` borrows `t` here, to write through it
+27 |     println(t.a[0])
+   |             ^^^^^^ `t.a` is read here
+28 |     x[0], y[0] = 1, 2
+   |     ~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0812]: `t.b` is read while `y` borrows from `t` for writing
+  at fail/from_several_or_an_error_borrowed.cb:34:10
+   |
+32 |     x, y := &both(&t) or { return }
+   |                   ~~ the result of `both(&t)` borrows `t` here, to write through it
+33 |     println(len(x))
+34 |     println(t.b[0])
+   |             ^^^^^^ `t.b` is read here
+35 |     y[0] = 2
+   |     ~~~~ `y` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `y` for the last time before this, or reach the value through `y` until then
+
+error[E0811]: `t` is moved while `x` borrows from it
+  at fail/from_several_or_an_error_borrowed.cb:41:6
+   |
+40 |     x, y := look(t) or { return }
+   |                  ~ the result of `look(t)` borrows `t` here
+41 |     eat(t)
+   |         ^ `t` is moved here
+42 |     println(len(x), len(y))
+   |                 ~ `x` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before `t` is moved: a borrow ends where it is last used
+
+error[E0813]: `t` does not live as long as the borrow of it
+  at fail/from_several_or_an_error_borrowed.cb:50:16
+   |
+50 |         x, y = &both(&t) or { return }
+   |                      ^^ the result of `both(&t)` borrows `t` here
+51 |     }
+   |     ~ `t` is freed here, where its scope ends
+52 |     println(len(x), len(y))
+   |                 ~ and `x` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: declare `t` where `x` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/from_several_or_an_error_borrowed.cb:56:71
+   |
+56 | func twice(t inout Two) ([]int, []int) ! Missing from t { return t.a, t.a }
+   |                                                                  ~~~ `t.a` is lent to the caller here
+   |                                                                       ^^^ `t.a` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/from_several_or_an_error_borrowed.cb:60:12
+   |
+60 |     return x, x
+   |            ~ `x` is lent to the caller here
+   |               ^ `x` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

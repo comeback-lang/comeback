@@ -363,7 +363,8 @@ func (c *checker) oneWithNone(node int32, typ types.Type, names int32) diag.Diag
 func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders []lender) {
 	fn, kept := lenders[0].fn-1, true
 	asked := c.askedHow[node]
-	if asked.how == askTwo && c.tree.ListLen(asked.at) == 2 {
+	several := c.info.Types.Kind(held) == types.KindTuple
+	if !several && asked.how == askTwo && c.tree.ListLen(asked.at) == 2 {
 		d := c.oneWithNone(node, typ, asked.at)
 		d.Primary.Text = "this lends one `" + c.typeName(held) + "`, " + pick(c.info.Types.Under(typ) == types.KindResult, "or gives an error", "which may be absent")
 		d.Related = append(d.Related, c.declaredWithFrom(fn)...)
@@ -385,6 +386,26 @@ func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders
 		}
 	}
 	of := choice(in)
+	if several {
+		count := c.info.Types.Count(held)
+		names := c.namesFor(count)
+		d := diag.Diagnostic{
+			Code:    diag.LentNotOpened,
+			Message: "`" + text + "` returns " + strconv.Itoa(count) + " values that borrow from " + of + ", or an error",
+			Primary: diag.Label{Span: c.span(node), Text: "this has to be unwrapped here, where the call is"},
+			Related: c.declaredWithFrom(fn),
+			Notes:   []string{"values that borrow are no result of their own: they are not stored together or passed on, and only a function that says `from` itself returns them"},
+			Help: []string{
+				"say what happens without them: `" + names + " := " + text + " or { ... }`",
+				"or run one block when they are there and another for the error: `if " + names + " := " + text + " { ... } else { ... }`",
+			},
+		}
+		if asked.how == askGo {
+			d.Help = []string{"start a function literal that says what happens: `go func() { if " + names + " := " + text + " { ... } else { ... } }()`"}
+		}
+		c.report(d)
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.LentNotOpened,
 		Message: "`" + text + "` lends " + c.a(held) + " that stays in " + of + ", and it " + c.lost(typ),
@@ -645,7 +666,7 @@ func (c *checker) placeClause(node int32, x operand) []diag.Fix {
 	// inferred is set where the function returns a view beside this value: the clause that the
 	// signature leaves out speaks of the view alone.
 	inferred := c.clauseInferred(c.fn)
-	if !c.takesClause(c.fn) && !inferred || c.nth >= len(f.Results) || len(f.Results) > 1 && f.Fails {
+	if !c.takesClause(c.fn) && !inferred || c.nth >= len(f.Results) {
 		return none
 	}
 	beside := []int32{}
@@ -1441,7 +1462,11 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 		if root := c.rootOf(value); root != other {
 			for _, b := range c.binds {
 				if b.borrow == root && b.source == other && b.at != 0 {
-					d.Related = append(d.Related, diag.Label{Span: c.span(b.at), Text: "`" + c.asWritten(root) + "` is given a place of `" + o.Name + "` here"})
+					by := "`" + c.asWritten(root) + "` is given"
+					if c.ampMade[b.at] {
+						by = "the block of the `or` gives"
+					}
+					d.Related = append(d.Related, diag.Label{Span: c.span(b.at), Text: by + " a place of `" + o.Name + "` here"})
 					break
 				}
 			}
@@ -1753,6 +1778,18 @@ func (c *checker) frozenCall(node int32, root int32, action string) {
 		c.throughWritten(node, cursor, action)
 		return
 	}
+	if at := c.readGiven[call]; at != 0 {
+		text := c.text(at)
+		c.report(diag.Diagnostic{
+			Code:    diag.ReadOnly,
+			Message: action + ", but the place may be `" + text + "`, which can only be read",
+			Primary: diag.Label{Span: c.span(node), Text: "this would change what `" + text + "` holds"},
+			Related: []diag.Label{{Span: c.span(at), Text: "the block of the `or` gives this place where the call lends none"}},
+			Notes:   []string{givenBoth},
+			Help:    c.givenToWrite(at),
+		})
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.ReadOnly,
 		Message: action + ", but what `" + c.text(call) + "` returns is lent for reading",
@@ -1879,6 +1916,38 @@ func (c *checker) readCall(root int32) int32 {
 	return 0
 }
 
+// givenBoth says what may be done to a place that a call lends or the block of an `or` gives.
+const givenBoth = "what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can"
+
+// givenToWrite returns the help for a write through what the block of an `or` gives at a node, where it
+// can only be read.
+func (c *checker) givenToWrite(at int32) []string {
+	o := c.info.Objects[c.rootOf(c.placeOf(at))]
+	if o.Param && o.Mode == types.ModeDefault {
+		return []string{"to change what the caller lent, declare the " + c.what(c.rootOf(c.placeOf(at))) + " `" + o.Name + "` in the mode `inout`"}
+	}
+	if c.settled(c.rootOf(c.placeOf(at))) {
+		return []string{"a package variable is written in the body of an `init` function: let the block give a local variable, which can be written through"}
+	}
+	return []string{"let the block give a place that can be written, or leave with `return`, `break`, `continue` or `panic`"}
+}
+
+// givenToRead returns what the block of an `or` gives for reading only, where a variable stands for
+// that or for what the call in front of the `or` lends to be written, or 0.
+func (c *checker) givenToRead(root int32) int32 {
+	for steps := 0; root != 0 && steps < len(c.info.Objects); steps++ {
+		o := c.info.Objects[root]
+		if o.call != 0 {
+			return c.readGiven[o.call]
+		}
+		if !o.Borrow && !o.Window {
+			return 0
+		}
+		root = o.Source
+	}
+	return 0
+}
+
 // boundToRead words the message about a write through a variable that is bound, without
 // `&`, to what a call lends.
 func (c *checker) boundToRead(d *diag.Diagnostic, o Object) {
@@ -1909,24 +1978,4 @@ func (c *checker) boundToRead(d *diag.Diagnostic, o Object) {
 		at := c.span(o.From).Start
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to write through `" + o.Name + "`, bind it with `&`"}}
 	}
-}
-
-// lentOrValue reports the block of an `or` that ends in a value, behind a call that lends a
-// place: the place and the value of the block are not one kind of thing.
-func (c *checker) lentOrValue(node int32, x operand) {
-	n := c.tree.Node(node)
-	text := c.text(n.A)
-	held := c.info.Objects[x.root].Type
-	d := diag.Diagnostic{
-		Code:    diag.LentNotOpened,
-		Message: "the block of this `or` cannot give a value to use instead of what `" + text + "` lends",
-		Primary: diag.Label{Span: c.span(n.C), Text: "nothing would own the value of this block"},
-		Related: []diag.Label{{Span: c.span(n.A), Text: "this lends " + c.a(held) + " that stays where it is"}},
-		Notes:   []string{c.moves(held) + ", so what is lent is used where it is, and no copy of it is made. Without it, the block has to leave: with `return`, `break`, `continue` or a call of `panic`"},
-		Help:    []string{"to go on with another value where there is none, test for it: `if v := " + text + " { ... } else { ... }`"},
-	}
-	if c.cloneable(held) {
-		d.Help = append(d.Help, "or keep a value of its own in both ways: `var v "+c.typeName(held)+" = ...`, and `if found := "+text+" { v = clone(found) }`")
-	}
-	c.report(d)
 }

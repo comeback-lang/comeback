@@ -1385,9 +1385,10 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 		}
 	case nr == 1:
 		value, amp := c.tree.ListAt(values, 0), int32(0)
-		if c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind == syntax.NodeCall {
+		if c.isBorrow(value) && c.lentUnder(value) {
 			amp, value = value, c.operandOf(value)
 		}
+		c.ampBefore(amp, value)
 		x := c.expr(value)
 		if parts, ok := c.partsFor(x, nl, names, amp); ok && len(globals) == 0 {
 			return c.initializers(names, declared, typeNode, parts, globals)

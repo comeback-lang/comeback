@@ -1,0 +1,41 @@
+package main
+
+type Missing struct{ n int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+func at(rows inout []Row, i int) Row? from rows { return rows[i] }
+
+func field(b []byte) ([]byte, []byte) ! Missing from b { return b[:1], b[1:] }
+
+var def = Row{"def", []int{}}
+
+// What the block gives is returned as what the call lends is: the clause speaks of both.
+func either(b []byte, c []byte) ([]byte, []byte) ! Missing from b { return field(b) or { c, c } }
+
+func one(rows inout []Row, spare inout Row) Row from rows { return at(&rows, 1) or { spare } }
+
+func named(b []byte, c []byte) ([]byte, []byte) from b {
+	k, v := field(b) or { b, c }
+	return k, v
+}
+
+func within(b []byte) ([]byte, []byte) from b { return field(b) or { b[:0], b[:0] } }
+
+func global(rows inout []Row) {
+	r := &at(&rows, 1) or { def }
+	r.name = "x"
+}
+
+// The place that a second call lends is unwrapped as well.
+func again(rows inout []Row) {
+	r := at(&rows, 1) or { at(&rows, 0) }
+	println(r.name)
+}
+
+func main() {}

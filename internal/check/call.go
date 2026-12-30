@@ -103,7 +103,10 @@ func (c *checker) call(node int32) operand {
 		return invalid()
 	}
 	if x.mode == modeValue && c.info.Types.Kind(x.typ) == types.KindTuple && c.info.Types.Borrows(c.info.Funcs[c.info.Calls[node].Func].Sig) {
-		return c.partsOfCall(node, x)
+		return c.partsOf(node, node, x)
+	}
+	if x.mode == modeValue && c.severalIn(x.typ) && c.info.Types.Borrows(c.info.Funcs[c.info.Calls[node].Func].Sig) {
+		return c.severalOpened(node, x, opened || c.returnedWhole == node)
 	}
 	if len(x.lenders) > 0 && x.lenders[0].call == node && c.info.Lends(c.info.Funcs[c.info.Calls[node].Func]) {
 		return c.placeOfCall(node, x, opened)
@@ -743,6 +746,9 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 	f := c.info.Funcs[fi]
 	name := c.text(n.A)
 	nparams := len(f.Params)
+	if count == 1 && c.unopened != 0 && c.tree.ListLen(n.B) == 1 && c.strip(c.tree.ListAt(n.B, 0)) == c.unopened {
+		return // its several values may be the arguments: that they have to be unwrapped is told
+	}
 	variadic := T.Variadic(f.Sig)
 	takes := plural(nparams, "argument")
 	switch {

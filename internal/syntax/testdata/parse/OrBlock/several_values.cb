@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	a, b := parse(s) or { "x", 80 }
+	c, d := parse(s) or e {
+		println(e)
+		a, b
+	}
+	k, v := field(line) or { line[:0], line[:0]; }
+}

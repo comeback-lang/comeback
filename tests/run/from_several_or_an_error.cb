@@ -1,0 +1,79 @@
+package main
+
+// Several results of a function that can fail, some of which are lent: each is what it is as a result
+// of a function that cannot fail, once the error is dealt with.
+
+type Missing struct{ n int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Part view struct {
+	b []byte
+	n int
+}
+
+// A view and a window.
+func cut(b []byte, at int) (Part, []byte) ! Missing from b {
+	if at >= len(b) {
+		return Missing{n: at}
+	}
+	return Part{b: b[:at], n: at}, b[at:]
+}
+
+// A copied value is one of its own.
+func skip(b []string, at int) (int, []string) ! Missing from b {
+	if at >= len(b) {
+		return Missing{n: at}
+	}
+	return at * 2, b[at:]
+}
+
+func never(b []string, at int) (Part, int) ! Missing from b {
+	return Missing{n: at + len(b)}
+}
+
+type Row struct {
+	name string
+	tags []string
+}
+
+func find(rows []Row, at int) (string, Row) ! Missing from rows {
+	if at >= len(rows) {
+		return Missing{n: at}
+	}
+	return rows[at].name, rows[at]
+}
+
+func run() ! Missing {
+	line := []byte("hello world")
+	p, rest := cut(line, 5) or return
+	println(string(p.b), p.n, string(rest))
+	abc := []string{"a", "b", "c"}
+	n, tail := skip(abc, 1) or return
+	println(n, len(tail), tail[0])
+	rows := []Row{Row{name: "x", tags: []string{"t"}}, Row{name: "y", tags: []string{}}}
+	name, row := find(rows, 0) or return
+	println(name, row.tags[0])
+	_, row2 := find(rows, 1) or return
+	println(len(row2.tags))
+	name3, _ := find(rows, 1) or return
+	println(name3)
+	_, _ = find(rows, 0) or return
+	find(rows, 0) or return
+	find(rows, 0) or { println("never") }
+	_ = never(abc, 7)
+	_ = find(rows, 7)
+	for i := 0; i < 5; i++ {
+		name, row := find(rows, i) or {
+			println("break at", err.n)
+			break
+		}
+		println(name, len(row.tags))
+	}
+	find(rows, 9) or return
+	println("not reached")
+}
+
+func main() {
+	run() or { println(err.Error(), err.n) }
+}

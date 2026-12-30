@@ -422,7 +422,7 @@ func (c *checker) breaks(ls loans, x clash) {
 	lent := c.quoted(l.place, l.span)
 	// The borrow is named by the variable that holds it where it is used again, and
 	// where it is made by the variable it was made for.
-	maker := c.madeFor(l.holder)
+	maker := c.makerOf(ls, l)
 	holder := maker
 	if x.user >= 0 {
 		if name := c.madeFor(x.user); name != "" {
@@ -917,7 +917,11 @@ func (c *checker) breaks(ls loans, x clash) {
 					break
 				}
 			}
-			if held := c.f.Locals[l.holder].Type; c.p.Types.HoldsBorrow(held) && !c.p.Types.IsBorrow(held) {
+			held := c.f.Locals[l.holder].Type
+			if l.part > 0 {
+				held = c.p.Types.At(ls.severalIn(mir.LocalPlace(l.holder)), int(l.part)-1)
+			}
+			if c.p.Types.HoldsBorrow(held) && !c.p.Types.IsBorrow(held) {
 				d.Notes = append(d.Notes, "the function that is called there "+returns+" a view of "+lent+", and what the view refers to is not known here, so that all of "+lent+" stays lent from the call to the last use of the view")
 			} else {
 				d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: it "+returns+" a place of "+lent+", and which place is not known here, so that all of "+lent+" stays lent from the call to the last use of what is returned")
@@ -2057,7 +2061,7 @@ func (c *checker) deferredClash(ls loans, x clash) {
 	}
 	if x.kept >= 0 {
 		c.keptView(ls, x, &d, what, lent, verb)
-	} else if name := c.madeFor(l.holder); l.via != viaDefer && name != "" {
+	} else if name := c.makerOf(ls, l); l.via != viaDefer && name != "" {
 		// The loan is a borrow that a variable of the program holds, and the deferred
 		// call was given the borrow, or something made from it: the label stands at
 		// the borrow, not at a `defer` statement.
@@ -2225,6 +2229,26 @@ func (c *checker) madeFor(local int32) string {
 	return c.madeForAfter(local, []int32{})
 }
 
+// makerOf returns the name of the variable that the borrow of a loan was made for: that of the
+// holder, and where the holder has several values that a call lent, that of the one which the
+// loan is of.
+func (c *checker) makerOf(ls loans, l loan) string {
+	if l.part == 0 {
+		return c.madeFor(l.holder)
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtBorrow || s.Base.Global || s.Base.Root != l.holder || ls.partOf(s.Base) != l.part {
+				continue
+			}
+			if name := c.madeFor(s.Dest.Root); name != "" {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
 // madeForAfter is madeFor for a holder that others led to, whose locals are given.
 func (c *checker) madeForAfter(local int32, seen []int32) string {
 	if name := c.f.Locals[local].Name; name != "" {
@@ -2255,7 +2279,7 @@ func (c *checker) madeForAfter(local int32, seen []int32) string {
 			if name := c.f.Locals[s.Dest.Root].Name; name != "" {
 				return name
 			}
-			if from.Leads() || view {
+			if from.Leads() || view || s.Kind == mir.StmtBorrow {
 				if name := c.madeForAfter(s.Dest.Root, seen); name != "" {
 					return name
 				}

@@ -1431,9 +1431,9 @@ func (c *checker) receiverLent(arg int32, t types.Type, context string, decl int
 // receiverBorrowed reports, and returns true for, the receiver of a cleanup method that
 // a local variable borrows whole, as in `b := &r`: an assignment of `b` would give `r`
 // a new value, and so would a function or a method that `b` is lent to, which cleans
-// the old value up again, with no end. value is the `&` expression, and name the
-// variable.
-func (c *checker) receiverBorrowed(value int32, name string) bool {
+// the old value up again, with no end. value is the `&` expression, and who the words for
+// the variable.
+func (c *checker) receiverBorrowed(value int32, who string) bool {
 	o, f, ok := c.cleanupReceiver(c.operandOf(value))
 	if !ok {
 		c.renewed(c.operandOf(value), value, -1, renewBorrow)
@@ -1442,7 +1442,7 @@ func (c *checker) receiverBorrowed(value int32, name string) bool {
 	d := diag.Diagnostic{
 		Code:    diag.BadCleanup,
 		Message: "the cleanup method of `" + c.typeName(f.RecvType) + "` cannot lend its receiver `" + o.Name + "` whole for writing",
-		Primary: diag.Label{Span: c.span(value), Text: "`" + name + "` would borrow `" + o.Name + "` whole"},
+		Primary: diag.Label{Span: c.span(value), Text: who + " would borrow `" + o.Name + "` whole"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value that is being cleaned up"}},
 		Notes: []string{
 			"a variable that borrows `" + o.Name + "` whole could give it a new value, by an assignment or through a function or a method that the variable is lent to: the value `" + o.Name + "` held would then be cleaned up again, which runs this method again, with no end",

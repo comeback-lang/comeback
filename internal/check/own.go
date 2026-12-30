@@ -575,6 +575,10 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 		c.setType(node, types.Invalid)
 		return invalid()
 	}
+	if unwrap && c.lendsSeveral(x) {
+		c.setType(node, x.typ)
+		return x
+	}
 	c.single(&x)
 	switch {
 	case x.mode == modeInvalid:
@@ -3980,7 +3984,14 @@ func (c *checker) reached(obj int32) []int32 {
 		out = append(out, root)
 		o := c.info.Objects[root]
 		if o.field != 0 || o.behind {
-			continue // what a view borrows is no part of the variable that holds the view
+			// What a view borrows is no part of the variable that holds the view. The place that
+			// the block of an `or` gives is.
+			for _, b := range c.binds {
+				if b.borrow == root && b.at != 0 {
+					todo = append(todo, b.source)
+				}
+			}
+			continue
 		}
 		if o.Borrow || o.Window || o.call != 0 {
 			// A variable that holds a copy stands for itself alone.
@@ -4182,7 +4193,7 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 		if x.dropped {
 			return x, local{} // a value the variable owns
 		}
-		if c.receiverBorrowed(value, name) {
+		if c.receiverBorrowed(value, "`"+name+"`") {
 			return invalid(), local{}
 		}
 		window := T.Under(x.typ) == types.KindSlice
@@ -4311,7 +4322,13 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		Message: action + ", but `" + o.Name + "` " + is,
 		Primary: diag.Label{Span: c.span(node), Text: "this would change what `" + o.Name + "` only reads"},
 	}
-	switch {
+	switch at := c.givenToRead(root); {
+	case at != 0:
+		d.Related = []diag.Label{
+			{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"},
+			{Span: c.span(at), Text: "the block of the `or` gives this place, which can only be read, where the call lends none"},
+		}
+		d.Notes, d.Help = []string{givenBoth}, c.givenToWrite(at)
 	case o.reads:
 		c.boundToRead(&d, o)
 	case o.sharedAt != 0 || o.From != 0 && c.sharedOn(o.From) != 0:
@@ -4673,7 +4690,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 	}
 	if c.isBorrow(r) {
 		x := c.borrowed(r)
-		if x.mode == modeInvalid || x.dropped || c.receiverBorrowed(r, o.Name) {
+		if x.mode == modeInvalid || x.dropped || c.receiverBorrowed(r, "`"+o.Name+"`") {
 			return true
 		}
 		if c.captured(obj) {

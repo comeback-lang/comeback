@@ -1,0 +1,8 @@
+package main
+
+func parse(s string) (string, int) ! error { return s, 1 }
+
+// An `or` that stands alone asks its block for nothing.
+func main() {
+	parse("a") or { "x", 1 }
+}

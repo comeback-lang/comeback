@@ -1,0 +1,70 @@
+package main
+
+// Several lent results or an error are passed on, by a call that is returned or behind an `or`, and are
+// given to a call that has a parameter for each.
+
+type Missing struct{ n int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Other struct{ s string }
+
+func (m Other) Error() string { return m.s }
+
+func field(b []byte, sep byte) ([]byte, []byte) ! Missing from b {
+	for i := range b {
+		if b[i] == sep {
+			return b[:i], b[i+1:]
+		}
+	}
+	return Missing{n: len(b)}
+}
+
+func passed(b []byte) ([]byte, []byte) ! Missing from b { return field(b[1:], '=') }
+
+func orReturn(b []byte) ([]byte, []byte) ! error from b { return field(b, '=') or return }
+
+func otherError(b []byte) ([]byte, []byte) ! Other from b {
+	return field(b, '=') or { return Other{s: "other"} }
+}
+
+func turned(b []byte) ([]byte, []byte) ! error from b {
+	k, v := field(b, '=') or return
+	if len(k) == 0 {
+		return Other{s: "empty"}
+	}
+	return v, k
+}
+
+func orNothing(b []byte) ([]byte, []byte) from b {
+	return field(b, '=') or { return b[:0], b[:0] }
+}
+
+func show(k []byte, v []byte) { println(string(k), string(v)) }
+
+func main() {
+	line := []byte("key=value")
+	none := []byte("none")
+	k, v := passed(line) or { return }
+	show(k, v)
+	show(orReturn(line) or { return })
+	show(otherError(line) or { return })
+	show(turned(line) or { return })
+	show(orNothing(line))
+	show(orNothing(none))
+	passed(none) or { println(err.n) }
+	orReturn(none) or { println(err.Error()) }
+	otherError(none) or { println(err.s) }
+	turned(none) or { println(err.Error()) }
+	empty := []byte("=x")
+	turned(empty) or { println(err.Error()) }
+	k, v = orReturn(line) or { return }
+	show(k, v)
+	rest := line
+	rest = append(rest, '=')
+	for i := 0; i < 5; i++ {
+		_, after := field(rest, 'e') or { break }
+		println(string(after))
+		break
+	}
+}

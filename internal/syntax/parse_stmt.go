@@ -22,6 +22,8 @@ func (p *parser) block() int32 {
 // the block that holds it, and inside a `switch` also at the next `case` or `default`.
 func (p *parser) statementList(open Token, clauses bool) []int32 {
 	stmts := []int32{}
+	ofOr := p.ofOr
+	p.ofOr = false
 	for {
 		k := p.tok().Kind
 		if k == RightBrace || (clauses && (k == Case || k == Default)) {
@@ -40,6 +42,7 @@ func (p *parser) statementList(open Token, clauses bool) []int32 {
 			p.advance()
 			continue
 		}
+		p.valued = ofOr
 		stmts = append(stmts, p.statement())
 		k = p.tok().Kind
 		if k != Semicolon && k != RightBrace && k != EOF && !(clauses && (k == Case || k == Default)) {
@@ -61,6 +64,8 @@ func (p *parser) statement() int32 {
 	node := int32(0)
 	ok := false
 	lineEndOnly := false
+	valued := p.valued
+	p.valued = false
 	switch tok.Kind {
 	case LeftBrace:
 		return p.block()
@@ -111,6 +116,7 @@ func (p *parser) statement() int32 {
 			})
 		} else {
 			// A function literal that is called where it stands.
+			p.valued = valued
 			expr, kind, fine := p.simple(false)
 			if fine {
 				node, ok = p.wrap(expr, kind), true
@@ -123,6 +129,7 @@ func (p *parser) statement() int32 {
 		if p.startsUnsafeBlock() {
 			return p.unsafeStmt()
 		}
+		p.valued = valued
 		expr, kind, fine := p.simple(false)
 		if fine {
 			node, ok = p.wrap(expr, kind), true
@@ -189,9 +196,12 @@ func isAssignOp(k Kind) bool {
 // ShortVarDecl   = IdentifierList ":=" ExpressionList .
 // RangeClause    = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 //
-// A range clause is accepted only where the caller says so: in a `for` header.
+// A range clause is accepted only where the caller says so: in a `for` header. A list of
+// expressions alone is no statement, but as the last one in the block of an `or`: see OrValues.
 func (p *parser) simple(rangeOK bool) (int32, int, bool) {
 	start := p.tok().Span.Start
+	valued := p.valued
+	p.valued = false
 	left, ok := p.expressionList("a statement")
 	if !ok {
 		return 0, 0, false
@@ -279,11 +289,18 @@ func (p *parser) simple(rangeOK bool) (int32, int, bool) {
 		return p.add(Node{Kind: NodeSend, Span: p.span(start), A: left[0], B: value}), simpleOther, true
 	}
 	if len(left) > 1 {
+		if next := p.tok().Kind; valued && (next == RightBrace || next == Semicolon && p.peek().Kind == RightBrace) {
+			// OrValues = Expression "," ExpressionList .
+			return p.add(Node{Kind: NodeValues, Span: p.span(start), A: p.addList(left)}), simpleOther, true
+		}
 		d := p.expected("`=` or `:=`", "a list of expressions must be assigned to, or declared")
 		d.Related = []diag.Label{{
 			Span: source.Span{Start: start, End: p.previousEnd(start)},
 			Text: "this is a list of " + count(len(left)) + " expressions",
 		}}
+		if valued {
+			d.Help = []string{"the values that the block of an `or` gives are its last statement"}
+		}
 		p.fail(d)
 		return 0, 0, false
 	}

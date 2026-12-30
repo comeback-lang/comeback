@@ -47,6 +47,18 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
+		section: lendClause, rule: "A function with several results and a clause may fail: `(A, B) ! E from p`. The values are taken out with `or` where the call is, and each is lent by itself then: what is written through one of them leaves the others readable, and one that is not used any more keeps nothing lent. Such a call is handed on as it is, with `or return`, or with a block that gives places in what the clause names",
+		accepts: []use{
+			{"from_several_or_an_error", "func cut(b []byte, at int) (Part, []byte) ! Missing from b {"}, {"from_several_or_an_error", "p, rest := cut(line, 5) or return"},
+			{"from_several_or_an_error_written", "x, y := &g.get(true) or { return }"}, {"from_several_or_an_error_written", "a, b := &ends(&xs, true) or e {"},
+			{"from_several_or_an_error_passed_on", "func passed(b []byte) ([]byte, []byte) ! Missing from b { return field(b[1:], '=') }"},
+			{"from_several_or_an_error_passed_on", "return field(b, '=') or return }"}, {"from_several_or_an_error_passed_on", "return field(b, '=') or { return b[:0], b[:0] }"},
+			{"from_several_or_an_error_of_methods", "At(i int) (string, []int) ! Missing from receiver"}, {"from_several_or_an_error_of_methods", "func two[T any](xs []T, i int, j int) (T, T) ! Missing from xs {"},
+			{"from_several_or_an_error_of_methods", "func apply(t Table, f func(t Table, i int) (string, []int) ! Missing from t) {"},
+		},
+		fails: []string{"from_several_or_an_error_borrowed", "from_several_or_an_error_misused"},
+	},
+	{
 		section: fromClause, rule: "The mode of `p` says what the function is. Lent, in the default mode or with `inout`, the result borrows `p` where it is, for reading or for writing. Given with `sink` and of a function type, the function is an adapter. A value that is copied has nothing to lend, a function value that is lent is lent to be called and to nothing else, and what is given with `sink` is the function's own",
 		accepts: []use{
 			{"from_constructors_and_adapters", "func Filter[V any](seq sink iter.Seq[V], keep sink func(V) bool) iter.Seq[V] from seq {"},

@@ -137,8 +137,9 @@ var viewRules = []bodyRule{
 		fails: []string{"view_from_a_field_held", "lending_a_field_misnamed", "view_narrower_name_in_a_list"},
 	},
 	{
-		section: viewReturned, rule: "A view may be one of several results. Without a clause the views borrow, by the same rule, and every other result is a value that the caller comes to own; with one, each result borrows whose type is not copied",
+		section: viewReturned, rule: "A view may be one of several results. Without a clause the views borrow, by the same rule, and every other result is a value that the caller comes to own; with one, each result borrows whose type is not copied. It is the same where the function can fail",
 		accepts: []use{
+			{"view_or_an_error_among_results", "p, n := cut(b, 2) or return"}, {"view_or_an_error_among_results", "or { Part{b: line[6:], n: 1}, 9 }"},
 			{"view_among_several_results", "func cut(b []byte, sep byte) (Row, bool) {"}, {"view_among_several_results", "func (p Page) First() (Row, []int) {"},
 			{"view_beside_a_function_value", "func counted(b []byte) (Row, mutating func() int) {"}, {"view_among_several_results", "func (p Page) Halves() (Row, Row) {"}, {"view_among_several_results", "func next(b []byte) (Row, []byte) from b {"},
 		},

@@ -395,6 +395,8 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 // binds tighter than every operator, the prefix operators included: in -n(k) or { 0 }
 // the "-" negates what the "or" yields. Only a receive and a "go" are handled as a whole: in
 // <-ch or return the "or" handles what is received. Its handler always shows where it ends.
+// The last statement of its block may be what to go on with: one expression, or a list of them
+// where the operand yields several values. No other block ends in a list.
 //
 // As a prefix, "&" borrows a place and "*" reaches the value a pointer owns. Before an
 // "or" or a type assertion, "&" borrows what that form takes out of its operand. With
@@ -403,7 +405,9 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 Expression = UnaryExpr | Expression binary_op Expression .
 UnaryExpr  = OrExpr | unary_op UnaryExpr .
 OrExpr     = ( PrimaryExpr | ReceiveExpr | GoExpr ) { "or" OrHandler } .
-OrHandler  = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
+OrHandler  = "return" | BreakStmt | ContinueStmt | [ identifier ] OrBlock .
+OrBlock    = "{" StatementList [ OrValues [ ";" ] ] "}" .
+OrValues   = Expression "," ExpressionList .
 
 // <-ch receives from a channel. <-chan starts a type, so a conversion to one has
 // parentheses: (<-chan int)(ch).

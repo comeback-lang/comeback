@@ -1844,6 +1844,12 @@ func (c *checker) orExpr(node int32) operand {
 	x := c.expr(n.A)
 	c.ampFor, c.unwrapOf, c.opens, c.partRead = 0, 0, 0, 0
 	c.orWhole = node // an `or` in an index of the operand was entered since
+	// Several values that a call lends are taken apart by the statement around the `or`, which says
+	// of each name whether it borrows.
+	several, lenders := c.lendsSeveral(x), x.lenders
+	if several {
+		amp = false
+	}
 	// What a call lends is taken where it is, with and without `&`. The error of a result
 	// is no part of that: it is the caller's own. Where the place that is lent holds an
 	// optional itself, as an element of an `arena.Log[*Node?]` does, it is a place like any
@@ -1993,14 +1999,27 @@ func (c *checker) orExpr(node int32) operand {
 		if x.mode == modeInvalid || !c.orReturn(node, x, false) {
 			return invalid()
 		}
-	} else if !c.orBlock(node, x, value, failing, statement) {
-		return invalid()
-	}
-	if fallback := c.info.Aux[node] == int32(OrFallback); lent && !amp && (!fallback || !T.IsCopy(value)) {
-		if fallback {
-			c.lentOrValue(node, x)
+	} else {
+		wants, amped := []bool{}, c.ampSeveral == node || c.parts[node].amp
+		if x.mode != modeInvalid && !statement && (several || lent && !(amp && lends)) {
+			wants = c.placesWanted(c.strip(n.A), value, several, amp || several && amped)
+		}
+		fine := c.orBlock(node, x, value, failing, statement, wants)
+		c.ampSeveral = 0
+		if !fine {
 			return invalid()
 		}
+		if several {
+			gifts := c.gifts
+			y := c.partsOf(node, c.strip(n.A), operand{mode: modeValue, typ: value, node: node, lenders: lenders})
+			made := c.parts[node]
+			made.amp = amped
+			c.parts[node] = made
+			c.partsGiven(node, gifts)
+			return y
+		}
+	}
+	if lent && !amp && c.info.Aux[node] != int32(OrFallback) {
 		o := c.info.Objects[x.root]
 		return operand{mode: modeVar, typ: value, root: x.root, reach: reachInside, window: o.Window, ro: o.Window && o.ReadOnly, called: x.called}
 	}
@@ -2025,6 +2044,8 @@ func (c *checker) orExpr(node int32) operand {
 		c.copiedPlace[node] = true
 	}
 	switch {
+	case several:
+		return c.partsOf(node, c.strip(n.A), operand{mode: modeValue, typ: value, node: node, lenders: lenders})
 	case T.Kind(value) != types.KindTuple:
 		return operand{mode: modeValue, typ: value, dropped: dropped}
 	case T.Count(value) == 0:
@@ -2229,11 +2250,16 @@ func (c *checker) entry(fi int32) bool {
 
 // orBlock checks the block of an `or` expression. value is what the operand holds
 // when it is there, or the invalid type when the operand could not be checked.
-func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool, statement bool) bool {
+//
+// wants says for each value of the operand whether the block has to give a place for it, where a
+// call lends one (see placesWanted). It is empty where nothing is lent.
+func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool, statement bool, wants []bool) bool {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	block := c.tree.Node(n.C)
 	ok := x.mode != modeInvalid
+	first := int32(len(c.info.Objects)) // the variables of the block are those from here on
+	given := []gift{}
 	c.open()
 	if n.B != 0 {
 		if typed := c.lookup(c.tree.Name(n.B)); typed != 0 && c.info.Objects[typed].Kind == ObjType {
@@ -2301,7 +2327,17 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		last = c.tree.ListAt(block.A, count-1)
 	}
 	ends := OrEnds
-	if last != 0 && c.tree.Node(last).Kind == syntax.NodeExprStmt && (wanted || x.mode == modeInvalid) {
+	if last != 0 && c.tree.Node(last).Kind == syntax.NodeValues && (wanted || x.mode == modeInvalid) {
+		// The last statement is a list of values, one for each that the operand holds.
+		sending := c.sending
+		c.sending = offer{}
+		for i := 0; i < count-1; i++ {
+			c.stmt(c.tree.ListAt(block.A, i))
+		}
+		c.sending = sending
+		ends, given = c.orList(node, x, value, wants, last, first)
+		ok = ok && ends == OrFallback
+	} else if last != 0 && c.tree.Node(last).Kind == syntax.NodeExprStmt && (wanted || x.mode == modeInvalid) {
 		// The last statement is an expression: the value to use, unless it is a call
 		// that never returns. What the others give away is no part of that value.
 		sending := c.sending
@@ -2313,6 +2349,19 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		e := c.tree.Node(last).A
 		reported := len(c.diags)
 		y := operand{mode: modeNoValue}
+		if len(wants) == 1 && wants[0] && !c.leavesAhead(n.C) {
+			// A place is wanted, which is borrowed where it is.
+			gifts, nodes, fine := c.blockGives(node, x, value, wants, []int32{e}, first)
+			if fine {
+				c.tree.Nodes[last].A = nodes[0]
+				c.lentToo(x.root, gifts[0])
+				ends = OrPlace
+			}
+			c.info.Aux[node] = int32(ends)
+			c.closeScope()
+			c.closeScope()
+			return ok && fine
+		}
 		if c.lookedAt(e) != 0 {
 			// `&x or { ... }` only looks, and has no value: a statement, here too.
 			c.stmt(last)
@@ -2338,9 +2387,17 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		case y.mode == modeNoValue:
 			c.orEnd(node, x, value, last, "`"+c.text(e)+"` returns nothing", []source.Span{})
 			ok = false
+		case several && y.mode == modeValue && T.Kind(y.typ) == types.KindTuple && T.Count(y.typ) == T.Count(value):
+			ends, given = c.orCall(node, x, value, wants, last, y, first)
+			ok = ends == OrFallback
 		case several:
-			c.discard(&y)
-			c.orEnd(node, x, value, last, "one value cannot stand for "+strconv.Itoa(T.Count(value)), []source.Span{})
+			label := "one value cannot stand for " + strconv.Itoa(T.Count(value))
+			if y.mode == modeValue && T.Kind(y.typ) == types.KindTuple {
+				label = strconv.Itoa(T.Count(y.typ)) + " values cannot stand for " + strconv.Itoa(T.Count(value))
+			} else {
+				c.discard(&y)
+			}
+			c.orEnd(node, x, value, last, label, []source.Span{})
 			ok = false
 		case x.amp && c.orLends == node:
 			c.valueForPlace(node, e, y)
@@ -2375,6 +2432,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		}
 	}
 	c.info.Aux[node] = int32(ends)
+	c.gifts = given
 	c.closeScope()
 	c.closeScope()
 	return ok
@@ -2454,10 +2512,15 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 		c.report(d)
 		return
 	}
-	if !x.amp && x.called != 0 && !T.IsCopy(value) {
-		// What a call lends is used where it is, and the block has no value to give.
-		d.Message = "this `or` block must leave: what `" + c.text(n.A) + "` lends is used where it is"
-		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on without it, test for it: `if v := " + c.text(n.A) + " { ... } else { ... }`"}
+	if x.called != 0 && (x.amp || !T.IsCopy(value)) {
+		// What a call lends is used where it is, and so is what the block gives.
+		d.Message = "this `or` block must leave or end in a place: what `" + c.text(n.A) + "` lends is used where it is"
+		d.Help = []string{
+			"end the block with a place that holds " + c.a(value) + ", a variable or a part of one, or leave with `return`, `break`, `continue` or `panic`",
+			"or, to go on without it, test for it: `if v := " + pick(x.amp, "&", "") + c.text(n.A) + " { ... } else { ... }`",
+		}
+		c.report(d)
+		return
 	}
 	if c.lookedInto[node] {
 		// Nothing is taken out, so the block has no value to put in its place.
@@ -2485,9 +2548,16 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 		d.Help = []string{"end the block with a value of type `" + c.typeName(value) + "` after that statement, or leave with `return`, `break`, `continue` or `panic`"}
 	}
 	if T.Kind(value) == types.KindTuple {
-		d.Message = "this `or` block must leave: `" + c.text(n.A) + "` yields " + strconv.Itoa(T.Count(value)) + " values"
-		d.Notes = []string{"no expression has several values, so a block cannot supply them: it has to leave the function or the loop"}
-		d.Help = []string{"leave with `return`, `break`, `continue` or `panic`"}
+		count := strconv.Itoa(T.Count(value))
+		each := []string{}
+		for i := 0; i < T.Count(value); i++ {
+			each = append(each, "`"+c.typeName(T.At(value, i))+"`")
+		}
+		d.Message = "this `or` block must leave or end in " + count + " values: `" + c.text(n.A) + "` yields as many"
+		d.Help = []string{"end the block with a list of " + count + " values, of the types " + list(each) + ", or leave with `return`, `break`, `continue` or `panic`"}
+		if len(x.lenders) > 0 {
+			d.Notes = []string{"what a call lends is used where it is, so for a value that is lent the block gives a place: a variable or a part of one"}
+		}
 	}
 	c.report(d)
 }
@@ -2544,7 +2614,7 @@ func (c *checker) ifPresent(node int32) {
 			// The names borrow what the value holds, where it is.
 			amp = true
 			x = c.borrowedIn(value, true)
-			if x.mode != modeInvalid && x.mode != modeVar && !x.place {
+			if x.mode != modeInvalid && x.mode != modeVar && !x.place && !c.lendsSeveral(x) {
 				c.notAPlace(c.operandOf(value))
 				amp = false
 			}
@@ -2629,6 +2699,7 @@ func (c *checker) ifPresent(node int32) {
 			x.mode = modeInvalid
 		}
 	}
+	lent := callParts{list: []operand{}}
 	if x.mode != modeInvalid {
 		// `if _ := x` looks at x where it is, unless the second block gets an error that
 		// moves.
@@ -2641,6 +2712,14 @@ func (c *checker) ifPresent(node int32) {
 			}
 		}
 		switch {
+		case c.lendsSeveral(x):
+			// What the call lends stays where it is, and each name gets its part.
+			call := c.strip(c.tree.ListAt(decl.B, 0))
+			if amp {
+				call = c.strip(c.operandOf(call))
+			}
+			c.partsOf(call, call, operand{mode: modeValue, typ: T.Value(x.typ), node: call, lenders: x.lenders})
+			lent = c.parts[call]
 		case amp && len(parts) > 1:
 			c.notYet(c.ampSpan(c.operandOf(c.tree.ListAt(decl.B, 0))), "borrows of the values of a result that holds several", []string{"take the values out without `&`, from a variable of its own"})
 			x.mode = modeInvalid
@@ -2684,16 +2763,20 @@ func (c *checker) ifPresent(node int32) {
 			continue
 		}
 		kind := local{}
-		if amp && x.mode != modeInvalid {
-			// A borrow of a slice is a window that can be written through.
-			ro := c.sealed(x.root, c.tree.ListAt(decl.B, 0))
-			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: ro, stands: nl == 1 && c.ownsSlice(x, t, c.tree.ListAt(decl.B, 0), c.tree.Name(l), ro)}
+		from, whole := c.tree.ListAt(decl.B, 0), x
+		if i < len(lent.list) {
+			from, whole = lent.first+int32(i), lent.list[i]
 		}
-		if !amp && x.mode == modeVar && x.called != 0 && !T.IsCopy(t) {
+		if amp && x.mode != modeInvalid && (len(lent.list) == 0 || whole.mode == modeVar) {
+			// A borrow of a slice is a window that can be written through.
+			ro := c.sealed(whole.root, from)
+			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: ro, stands: (nl == 1 || len(lent.list) > 0) && c.ownsSlice(whole, t, from, c.tree.Name(l), ro)}
+		}
+		if !amp && whole.mode == modeVar && whole.called != 0 && !T.IsCopy(t) {
 			// Bound to what the call lends, to read it.
 			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true, reads: true}
 		}
-		obj := c.variable(l, t, kind, c.tree.ListAt(decl.B, 0), x.root)
+		obj := c.variable(l, t, kind, from, whole.root)
 		declared = append(declared, obj)
 	}
 	c.stmt(n.C)
@@ -2755,7 +2838,7 @@ func (c *checker) ifPresent(node int32) {
 		if x.mode != modeInvalid {
 			o.Type = T.Err(x.typ)
 		}
-		if amp && x.called == 0 && x.mode != modeInvalid {
+		if amp && x.called == 0 && x.mode != modeInvalid && len(lent.list) == 0 {
 			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.sealed(x.root, c.tree.ListAt(decl.B, 0)), x.root, c.tree.ListAt(decl.B, 0)
 		}
 		obj := c.add(o)
@@ -3278,6 +3361,19 @@ func (c *checker) distinctNow(value types.Type, err types.Type, valueNode int32,
 
 // ---- Returning from a function that can fail
 
+// orPassedOn writes `return f(x)` again as `return f(x) or return`, for a call whose several values
+// borrow: the values are then returned one by one, and the error is passed on. x is what the call
+// is, and has the type of the result of the function around it.
+func (c *checker) orPassedOn(value int32, x operand) (int32, operand) {
+	T := &c.info.Types
+	span, call := c.span(value), c.strip(value)
+	to := c.addNode(syntax.Node{Kind: syntax.NodeReturn, Span: source.Span{Start: span.End, End: span.End}, A: c.addList([]int32{})})
+	or := c.addNode(syntax.Node{Kind: syntax.NodeOr, Span: span, A: value, C: to})
+	c.info.Aux[or] = int32(OrEnds)
+	c.info.TypeOf[or] = T.Value(x.typ)
+	return or, c.partsOf(or, call, operand{mode: modeValue, typ: T.Value(x.typ), node: or, lenders: x.lenders})
+}
+
 // returnResult checks a `return` in a function declared with `! E`.
 func (c *checker) returnResult(node int32) {
 	T := &c.info.Types
@@ -3334,7 +3430,22 @@ func (c *checker) returnResult(node int32) {
 			c.returning, c.returningTo = c.strip(value), c.info.Objects[f.Results[0]].Type
 		}
 		defer func() { c.returning, c.returningTo = outer, outerTo }()
+		if results > 1 {
+			c.returnedWhole = c.strip(value)
+		}
 		x := c.expr(value)
+		c.returnedWhole = 0
+		if x.parts != 0 && results > 1 || whole.mode != modeInvalid && c.lendsSeveral(x) && x.typ == whole.typ {
+			if x.parts == 0 {
+				value, x = c.orPassedOn(value, x)
+			}
+			if parts, ok := c.partsFor(x, results, 0, 0); ok {
+				n.A = parts
+				c.tree.Nodes[node] = n
+				c.returnStmt(node)
+				return
+			}
+		}
 		if results == 1 && !c.expected(&x, c.info.Objects[f.Results[0]].Type, "the result of "+f.shown()) {
 			return
 		}
@@ -3393,6 +3504,11 @@ func (c *checker) returnResult(node int32) {
 		c.given(before, &x, "returned")
 	case count == results:
 		for i := 0; i < count; i++ {
+			c.nth, c.returned = i, c.strip(c.tree.ListAt(n.A, i))
+			if results > 1 && c.info.LendsAt(f, i) {
+				c.returnPlace(c.tree.ListAt(n.A, i), fn)
+				continue
+			}
 			c.expects(c.tree.ListAt(n.A, i), c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown())
 			x := c.expr(c.tree.ListAt(n.A, i))
 			before := x

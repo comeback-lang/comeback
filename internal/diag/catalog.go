@@ -2958,6 +2958,11 @@ End the block with a value, or leave:
         println("nobody with that number")
         return
     }
+
+Behind a call that yields several values the block ends in a list of them, or in a call that
+yields as many:
+
+    name, port := parse(text) or { "localhost", 80 }
 `},
 	{IndistinctResult, "a result type whose value and error cannot be told apart", `
 Wherever a T ! E is expected, a value of type T means success and a value of type E means
@@ -8726,11 +8731,15 @@ An Entry holds a slice, so it is moved, not copied, and found could not have an 
 its own without taking it out of the cache. For a type that is copied the same line is
 right, and found is an optional that holds a copy.
 
-The block of an or has to leave, with return, break, continue or a call of panic, where
-the type is moved: a value that the block gave would have no owner beside a place that
-has one. To go on with another value, test for the place:
+The block of an or leaves, with return, break, continue or a call of panic, or it gives
+another place, which is borrowed as the first one is. Where the type is moved it gives no
+value of its own: such a value would have no owner beside a place that has one.
 
-    e := c.Get("a") or { Entry{} }      refused
+    e := c.Get("a") or { Entry{} }      refused: nothing owns this entry
+    e := c.Get("a") or { empty }        from here on e is the entry in the cache, or empty
+
+The place has to be there for as long as it is used, so it is no variable that the block
+declares. To go on with a value that is made on the spot, test for the place:
 
     if e := c.Get("a") {
         show(e)

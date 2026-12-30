@@ -65,6 +65,10 @@ const (
 	// Statements. Declarations are statements too.
 	NodeBlock
 	NodeExprStmt
+	// NodeValues is a list of values, `a, b`, the last statement in the block of an `or`: one for
+	// each of the values that the operand of the `or` would yield. It stands nowhere else, and a
+	// block that ends in one value ends in a NodeExprStmt.
+	NodeValues
 	NodeAssign // Op: `=`, `:=` or an operator with assignment such as `+=`
 	NodeIncDec // Op: `++` or `--`
 	NodeIf
@@ -218,7 +222,7 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"n:operand", "n:type"}
 	case NodeParam, NodeField:
 		return [5]string{"l:names", "n:type"}
-	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn, NodeImportDecl:
+	case NodeConstDecl, NodeVarDecl, NodeTypeDecl, NodeStructType, NodeReturn, NodeImportDecl, NodeValues:
 		return [5]string{"l:"}
 	case NodeImportSpec:
 		return [5]string{"n:name", "n:path"}
@@ -290,7 +294,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeChanType:  "ChanType",
 	NodeTypeParam: "TypeParam", NodeTilde: "Tilde",
 	NodeEnumType: "EnumType",
-	NodeBlock:    "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",
+	NodeBlock:    "Block", NodeExprStmt: "ExprStmt", NodeValues: "Values", NodeAssign: "Assign", NodeIncDec: "IncDec",
 	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",
 	NodeTypeSwitch: "TypeSwitch",
 	NodeReturn:     "Return", NodeBreak: "Break", NodeContinue: "Continue",

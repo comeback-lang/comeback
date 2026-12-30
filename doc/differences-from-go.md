@@ -67,7 +67,9 @@ The features themselves are described, with programs, in the pages of the
   looked at where it is, without the `&`: `println((o or { return }).name)` moves nothing out
   of `o`, and neither does `look(o or { return })`.
 * `for _, b := range &xs` lends the loop each element where it is, and `range xs` copies
-  each one. A loop also holds a value that no variable does, until it is left:
+  each one. Where the elements are of a type that is moved, `for _, b := range xs` takes `xs`
+  over: each turn owns its `b`, what a `break` leaves is freed with the loop, and `xs` is
+  not used afterwards. A loop also holds a value that no variable does, until it is left:
   `range &(load(name) or return)` lends the elements of what the call returned.
 * A slice passed to a function is lent for the call: the function may read it and pass it
   on, and may not return it or keep it. It returns a slice of its own instead, such as

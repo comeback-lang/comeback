@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [9] with length 2
+  at from_several_or_an_error_of_methods.cb:101:15, in main.calm

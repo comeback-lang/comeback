@@ -1,0 +1,18 @@
+package main
+
+func parse(s string) (string, int) ! error { return s, 1 }
+
+func main() {
+	a, b := parse("a") or {
+		"x", 1
+		println("late")
+	}
+	c, d := parse("a") or {
+		if a == "x" {
+			"y", 2
+		}
+		"z", 3
+	}
+	println(a, b, c, d)
+	a, b
+}

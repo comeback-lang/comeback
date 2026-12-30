@@ -73,7 +73,9 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 // ReceiveExpr    = "<-" ChannelOperand .
 // ChannelOperand = PrimaryExpr | ReceiveExpr | GoExpr | unary_op ChannelOperand .
 // GoExpr         = "go" PrimaryExpr .
-// OrHandler      = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
+// OrHandler      = "return" | BreakStmt | ContinueStmt | [ identifier ] OrBlock .
+// OrBlock        = "{" StatementList [ OrValues [ ";" ] ] "}" .
+// OrValues       = Expression "," ExpressionList .
 //
 // `or` handles the primary expression on its left and binds tighter than every
 // operator, the prefix operators included: in `-count(k) or { 0 }` the `-` negates
@@ -149,10 +151,12 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 		handler := p.add(Node{Kind: NodeBlock, Span: at, A: p.addList([]int32{leave})})
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
 	case tok.Kind == LeftBrace:
+		p.ofOr = true
 		handler := p.handlerBlock()
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
 	case tok.Kind == Ident && p.peek().Kind == LeftBrace:
 		name := p.ident()
+		p.ofOr = true
 		handler := p.handlerBlock()
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, B: name, C: handler}), true
 	}

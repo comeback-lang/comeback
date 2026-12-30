@@ -1257,9 +1257,12 @@ func (l *lowerer) switchStmt(node int32) {
 // where it is (stays).
 func (l *lowerer) returnStmt(node int32) {
 	if fi := l.returner(); fi >= 0 && l.info.Lends(l.info.Funcs[fi]) {
-		if len(l.info.Funcs[fi].Results) > 1 {
+		switch cf := l.info.Funcs[fi]; {
+		case len(cf.Results) > 1 && cf.Fails:
+			l.returnSeveralOr(node)
+		case len(cf.Results) > 1:
 			l.returnSeveral(node)
-		} else {
+		default:
 			l.returnLent(node)
 		}
 		return

@@ -1,0 +1,46 @@
+error[E0410]: `r.name` is assigned, but `r` is a borrow that cannot be written through
+  at fail/or_block_place_only_read.cb:17:2
+   |
+16 |     r := &open(&rows, 1) or { other }
+   |     ~ `r` is declared here
+   |                               ~~~~~ the block of the `or` gives this place, which can only be read, where the call lends none
+17 |     r.name = "x"
+   |     ^^^^^^ this would change what `r` only reads
+   |
+note: what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can
+help: to change what the caller lent, declare the parameter `other` in the mode `inout`
+
+error[E0410]: `(open(&rows, 1) or { other }).name` is assigned, but the place may be `other`, which can only be read
+  at fail/or_block_place_only_read.cb:21:2
+   |
+21 |     (open(&rows, 1) or { other }).name = "y"
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `other` holds
+   |                          ~~~~~ the block of the `or` gives this place where the call lends none
+   |
+note: what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can
+help: to change what the caller lent, declare the parameter `other` in the mode `inout`
+
+error[E0410]: `set` changes its receiver, but the place may be `other`, which can only be read
+  at fail/or_block_place_only_read.cb:25:2
+   |
+25 |     (open(&rows, 1) or { other }).set("z")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `other` holds
+   |                          ~~~~~ the block of the `or` gives this place where the call lends none
+   |
+note: what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can
+help: to change what the caller lent, declare the parameter `other` in the mode `inout`
+
+error[E0410]: `b.name` is assigned, but `b` is a borrow that cannot be written through
+  at fail/or_block_place_only_read.cb:31:2
+   |
+29 |     a, b := &both(&rows) or { spare, other }
+   |        ~ `b` is declared here
+   |                                      ~~~~~ the block of the `or` gives this place, which can only be read, where the call lends none
+30 |     a.name = "a"
+31 |     b.name = "b"
+   |     ^^^^^^ this would change what `b` only reads
+   |
+note: what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can
+help: to change what the caller lent, declare the parameter `other` in the mode `inout`
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

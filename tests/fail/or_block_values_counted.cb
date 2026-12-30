@@ -1,0 +1,32 @@
+package main
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+func at(rows []Row, i int) Row? from rows { return rows[i] }
+
+func parse(s string) (string, int) ! error { return s, 1 }
+
+func field(b []byte) ([]byte, []byte) ! error from b { return b[:1], b[1:] }
+
+func three() (string, int, int) { return "a", 1, 2 }
+
+func none() {}
+
+// The block gives as many values as the call in front of the `or` yields, or it leaves.
+func main() {
+	a, b := parse("a") or { "x" }
+	c, d := parse("a") or { "x", 1, 2 }
+	e, f := parse("a") or { three() }
+	g, h := parse("a") or { none() }
+	i, j := parse("a") or {}
+	k, l := parse("a") or { "x", "y" }
+	line := []byte("line")
+	m, n := field(line) or { line }
+	rows := []Row{}
+	r := at(rows, 0) or { rows[0], rows[1] }
+	s := at(rows, 0) or { none() }
+	println(a, b, c, d, e, f, g, h, i, j, k, l, len(m), len(n), r.name, s.name)
+}

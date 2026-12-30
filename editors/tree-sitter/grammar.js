@@ -547,7 +547,8 @@ module.exports = grammar({
     empty_statement: _ => ';',
 
     // ExpressionStmt = Expression .
-    expression_statement: $ => $._expression,
+    // One expression that ends the block of an "or" is a statement, and no list of one.
+    expression_statement: $ => prec(1, $._expression),
 
     // SendStmt = Expression "<-" Expression .
     send_statement: $ => seq(field('channel', $._expression), '<-', field('value', $._expression)),
@@ -772,7 +773,7 @@ module.exports = grammar({
     go_expression: $ => prec(-1, seq('go', field('call', $._primary_expression))),
 
     // OrExpr = ( PrimaryExpr | ReceiveExpr | GoExpr ) { "or" OrHandler } .
-    // OrHandler = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
+    // OrHandler = "return" | BreakStmt | ContinueStmt | [ identifier ] OrBlock .
     or_expression: $ => seq(
       field('operand', choice($._primary_expression, $.receive_expression, $.go_expression, $.or_expression)),
       'or',
@@ -780,9 +781,22 @@ module.exports = grammar({
         'return',
         seq('break', optional(field('label', $._label_name))),
         seq('continue', optional(field('label', $._label_name))),
-        seq(optional(field('name', name($))), field('handler', $.block)),
+        seq(optional(field('name', name($))), field('handler', alias($.or_block, $.block))),
       ),
     ),
+
+    // OrBlock = "{" StatementList [ OrValues [ ";" ] ] "}" .
+    // OrValues = Expression "," ExpressionList .
+    // It is written with the statements of a list in front, as StatementList is, so that a list of
+    // values is told from a statement only where it begins.
+    or_block: $ => seq('{', optional(choice(
+      $._statement_list,
+      seq(
+        optional(seq($._statement, repeat(seq(terminator($), $._statement)), terminator($))),
+        $.expression_list,
+        optional(terminator($)),
+      ),
+    )), '}'),
 
     // PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
     //               PrimaryExpr Instance | PrimaryExpr Slice | PrimaryExpr Arguments |

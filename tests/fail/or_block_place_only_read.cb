@@ -1,0 +1,34 @@
+package main
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+func open(rows inout []Row, i int) Row? from rows { return rows[i] }
+
+func both(rows inout []Row) (Row, Row) ! error from rows { return rows[0], rows[1] }
+
+func (r inout Row) set(name string) { r.name = name }
+
+// What is found may be `other`, which is lent for reading.
+func named(rows inout []Row, other Row) {
+	r := &open(&rows, 1) or { other }
+	r.name = "x"
+}
+
+func unnamed(rows inout []Row, other Row) {
+	(open(&rows, 1) or { other }).name = "y"
+}
+
+func called(rows inout []Row, other Row) {
+	(open(&rows, 1) or { other }).set("z")
+}
+
+func several(rows inout []Row, spare inout Row, other Row) {
+	a, b := &both(&rows) or { spare, other }
+	a.name = "a"
+	b.name = "b"
+}
+
+func main() {}

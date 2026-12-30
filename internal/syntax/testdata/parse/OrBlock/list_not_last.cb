@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	a, b := parse(s) or {
+		"x", 80
+		println("late")
+	}
+}

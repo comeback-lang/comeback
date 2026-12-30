@@ -101,6 +101,9 @@ type loan struct {
 	// entry is set for the loan that a view parameter holds where the function starts: what
 	// the caller gave the view to borrow.
 	entry bool
+	// part is set where a call that can fail lends several values, which stand together in the
+	// one result that holds the loan: the number of the value that the loan is of, from 1.
+	part int32
 }
 
 // written is the write that makes a loan one for writing: where the function writes
@@ -209,6 +212,7 @@ type loans struct {
 	live    [][]bool   // by block and holder: used later, where the block starts
 	written []bool     // by local: the function writes through it
 	wrote   []written  // by loan: the write that makes it a loan for writing
+	parted  []int32    // the loans of one of several values that a call lends (loan.part)
 }
 
 // resultOf returns the call whose result borrows what a temporary stands for: a call
@@ -904,9 +908,61 @@ func (ls *loans) begins(b int, j int) []loan {
 	return out
 }
 
-// heldBy returns the loans of a result of a call, for one place that the call was lent: what
-// the call lends is a part of that, whichever part, so all of it is borrowed.
+// heldBy returns the loans of a result of a call, for one place that the call was lent. Where
+// the call can fail, the several values that it lends stand together in one result, and each has
+// loans of its own there, as each result of a call that cannot fail has: whoever takes one of
+// them out goes on with the loans of that one (reach).
 func (ls *loans) heldBy(b int, s mir.Stmt) []loan {
+	T := ls.p.Types
+	out := []loan{}
+	several := ls.severalIn(s.Dest)
+	if several == types.Invalid {
+		return ls.heldFor(b, s)
+	}
+	for i := 0; i < T.Count(several); i++ {
+		value := T.At(several, i)
+		if !T.HoldsBorrow(value) {
+			continue
+		}
+		one := s
+		one.Mut = s.Mut && T.LentToWrite(value)
+		for _, l := range ls.heldFor(b, one) {
+			l.part = int32(i) + 1
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// severalIn returns the type of the several values that the local of a place has together, where
+// it holds what a call that can fail returned, and the invalid type for any other place.
+func (ls *loans) severalIn(place mir.Place) types.Type {
+	T := ls.p.Types
+	if place.Global || T.Kind(ls.f.Locals[place.Root].Type) != types.KindResult {
+		return types.Invalid
+	}
+	value := T.Value(ls.f.Locals[place.Root].Type)
+	if T.Kind(value) != types.KindTuple {
+		return types.Invalid
+	}
+	return value
+}
+
+// partOf returns the number of the value, from 1, that a place leads to in a result that has
+// several values which a call lends (loan.part), and 0 for any other place.
+func (ls *loans) partOf(place mir.Place) int32 {
+	if len(place.Proj) < 2 || ls.severalIn(place) == types.Invalid {
+		return 0
+	}
+	if place.Proj[0].Kind != mir.ProjPayload || place.Proj[0].Field != mir.AltPresent || place.Proj[1].Kind != mir.ProjField {
+		return 0
+	}
+	return place.Proj[1].Field + 1
+}
+
+// heldFor returns the loans of one value that a call lends, for one place that the call was
+// lent: what the call lends is a part of that, whichever part, so all of it is borrowed.
+func (ls *loans) heldFor(b int, s mir.Stmt) []loan {
 	out := []loan{}
 	T := ls.p.Types
 	dest := s.Dest.Root
@@ -1046,11 +1102,18 @@ func (ls *loans) writes(b int, j int) []through {
 			out = append(out, through{place: t.A.Place, span: pick(t.A, t.Span)})
 		}
 		if t.Kind == mir.TermReturn {
-			// The caller may write through what it is lent for writing.
+			// The caller may write through what it is lent for writing. Several values stand
+			// together in the one result of a function that can fail, whose own storage is no
+			// part of what they lead to.
 			for _, r := range ls.lends() {
-				if ls.p.Types.LentToWrite(ls.f.Locals[r].Type) {
-					out = append(out, through{place: mir.LocalPlace(r), span: t.Span})
+				if !ls.p.Types.LentToWrite(ls.f.Locals[r].Type) {
+					continue
 				}
+				at := mir.LocalPlace(r)
+				if ls.view(r) {
+					at = mir.Lent(at)
+				}
+				out = append(out, through{place: at, span: t.Span})
 			}
 		}
 		return out
@@ -1950,7 +2013,7 @@ func (ls *loans) back(live []bool, b int, j int) {
 
 // borrows follows the borrows of one function.
 func borrows(p mir.Program, f mir.Func) loans {
-	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}}
+	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}, parted: []int32{}}
 	ls.written = mir.Written(p, f)
 	for i, local := range f.Locals {
 		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam || p.Types.HoldsBorrow(local.Type) {
@@ -1990,6 +2053,9 @@ func borrows(p mir.Program, f mir.Func) loans {
 		}
 	}
 	for id, l := range ls.list {
+		if l.part > 0 {
+			ls.parted = append(ls.parted, int32(id))
+		}
 		if l.where && (l.slot || mir.ViewIn(p, f, l.place) >= 0) {
 			ls.seats[id/64] |= 1 << (uint(id) % 64)
 		}

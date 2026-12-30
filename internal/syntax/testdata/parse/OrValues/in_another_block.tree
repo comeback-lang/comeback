@@ -1,0 +1,28 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+          Ident b
+        right:
+          Or
+            operand: Call
+              function: Ident parse
+              arguments:
+                Ident s
+            handler: Block
+              If
+                condition: Ident a
+                then: Block
+                  Bad
+              Return
+
+error[E0101]: expected `=` or `:=`, found end of line
+  at OrValues/in_another_block.cb:6:11
+  |
+6 |             "x", 80
+  |             ~~~~~~~ this is a list of two expressions
+  |                    ^ a list of expressions must be assigned to, or declared

@@ -2279,8 +2279,9 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 	steps := []Proj{}
 	steps = append(steps, place.Proj...)
 	steps = append(steps, more...)
-	d := c.dep(place)
+	d, result := c.dep(place), int32(-1)
 	if d >= 0 && c.holder(place) {
+		result = c.resultIn(place.Root, steps)
 		// What the borrow in it leads to begins past the step to that. Everything before
 		// the step is storage of the local itself.
 		at := 0
@@ -2353,9 +2354,27 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 				e.made, e.tail = trimmed(through(r.made, d, len(r.place.Proj), r.deep, len(r.tail)), tail)
 			}
 		}
+		if result >= 0 && d == c.dep(place) {
+			e = byResult(e, place.Root, result)
+		}
 		out = append(out, e)
 	}
 	return out, d, true
+}
+
+// resultIn returns which of several results a place leads to, where they stand together in the one
+// that a function which can fail returns, and -1 for any other place. What is borrowed is said of
+// all of them at once there, and each of them is lent a place of its own, as each result of a
+// function that cannot fail is (see oneResult).
+func (c *staleCheck) resultIn(local int32, steps []Proj) int32 {
+	t := c.f.Locals[local].Type
+	if len(steps) < 2 || c.p.Types.Kind(t) != types.KindResult || c.p.Types.Kind(c.p.Types.Value(t)) != types.KindTuple {
+		return -1
+	}
+	if steps[0].Kind != ProjPayload || steps[0].Field != AltPresent || steps[1].Kind != ProjField {
+		return -1
+	}
+	return steps[1].Field
 }
 
 // here returns the position of the statement the walk is at, as one number.
@@ -3538,6 +3557,27 @@ func (c *staleCheck) handsApart() {
 	}
 }
 
+// putApart is handsApart for a function that can fail. Its values are put together into the one
+// result that it returns, and a caller that takes them out again is told the same of them (see
+// resultIn): so it is asked where they are put together.
+func (c *staleCheck) putApart(s Stmt) {
+	T := c.p.Types
+	for i, one := range s.Args {
+		if !one.Reads() || !T.LentToWrite(one.Type) {
+			continue // a value of its own, or one that nothing is written through
+		}
+		for j, other := range s.Args {
+			if j == i || !other.Reads() || !T.HoldsBorrow(other.Type) {
+				continue
+			}
+			if _, met := c.overlap(Lent(one.Place), []Proj{}, Lent(other.Place)); met {
+				c.say("results", "the caller may write through value "+strconv.Itoa(i)+" of the result, and value "+strconv.Itoa(j)+" reaches the same place")
+				return
+			}
+		}
+	}
+}
+
 // lentByClause reports whether what a reach refers to is a part of what From names.
 func (c *staleCheck) lentByClause(r reach) bool {
 	// A slice that was lent by its bits lies in a local of the function.
@@ -3983,6 +4023,9 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 		}
 		c.bind(local, []reach{}, -1, true, false)
+		if s.Rv == RvBuild {
+			c.putApart(s)
+		}
 		// An interface value that is lent a place holds its address, of whatever type
 		// the place is: for writing always, and for reading when it owns no box, which
 		// is what the emitter makes of a statement with Flag.

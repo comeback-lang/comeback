@@ -1,0 +1,110 @@
+package main
+
+type Missing struct{ at int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+func at(rows []Row, i int) Row? from rows { return rows[i] }
+
+func open(rows inout []Row, i int) Row? from rows { return rows[i] }
+
+func cells(r inout Row) []int? from r { return r.cells }
+
+func field(b []byte) ([]byte, []byte) ! Missing from b { return b[:1], b[1:] }
+
+// The call lends a place that stays where it is, and so does the block that stands in for it.
+func values(rows inout []Row, line []byte) {
+	a := at(rows, 1) or { Row{"new", []int{}} }
+	b := &open(&rows, 1) or { Row{"new", []int{}} }
+	k, v := field(line) or { []byte("none"), line }
+	println(a.name, b.name, len(k), len(v))
+}
+
+// What the block declares ends with the block.
+func ended(rows []Row, line []byte) {
+	a := at(rows, 1) or {
+		spare := Row{"spare", []int{}}
+		spare
+	}
+	k, v := field(line) or {
+		spare := []byte("spare")
+		spare[:1], line
+	}
+	println(a.name, len(k), len(v))
+}
+
+// The `&` stands in front of the call.
+func amps(rows inout []Row, line []byte, other inout Row) {
+	a := at(rows, 1) or { &rows[0] }
+	b := &open(&rows, 1) or { &other }
+	k, v := field(line) or { &line[:1], line }
+	b.name = a.name
+	println(len(k), len(v))
+}
+
+func types(rows []Row, line []byte) {
+	a := at(rows, 1) or { rows[0].cells }
+	k, v := field(line) or { line, rows[0].cells }
+	println(a.name, len(k), len(v))
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct {
+	side int
+	tags []string
+}
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Names []string
+
+type Table struct {
+	shapes []Shape
+	rows   [][]string
+	def    Square
+}
+
+func (t Table) shape(i int) Shape? from t { return t.shapes[i] }
+
+func (t Table) row(i int) []string? from t { return t.rows[i] }
+
+func fresh() Table {
+	return Table{shapes: []Shape{}, rows: [][]string{}, def: Square{side: 2, tags: []string{}}}
+}
+
+// A value would go to the other type where it is assigned, and a place stays what it is.
+func otherTypes(t Table, names Names) {
+	a := t.shape(0) or { t.def }
+	b := t.row(0) or { names }
+	println(a.Area(), len(b))
+}
+
+// What no variable holds is gone with the statement.
+func madeThere(t Table) {
+	a := t.row(0) or { fresh().rows[0] }
+	b := t.row(0) or { fresh().row(1) or { return } }
+	println(len(a), len(b))
+}
+
+func first[T any](xs []T) T? from xs { return xs[0] }
+
+func slot[T any](xs inout []T) T? from xs { return xs[0] }
+
+// A slice is lent whole where the type of what is lent is a type parameter.
+func windows(rows inout [][]int, other inout var []int) {
+	a := first(rows) or { other[1:] }
+	b := &slot(&rows) or { other[:1] }
+	b = append(b, a[0])
+	c := first(rows) or { other }
+	println(len(c))
+}
+
+func main() {}

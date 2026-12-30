@@ -1,0 +1,43 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+          Ident b
+        right:
+          Or
+            operand: Call
+              function: Ident parse
+              arguments:
+                Ident s
+            handler: Block
+              Values
+                String "x"
+                Call
+                  function: Ident f
+                  arguments:
+                    Int 1
+                    Int 2
+      Assign :=
+        left:
+          Ident c
+          Ident d
+          Ident e
+        right:
+          Or
+            operand: Call
+              function: Ident three
+            handler: Block
+              Values
+                Selector
+                  operand: Ident p
+                  name: Ident x
+                Unary *
+                  Ident q
+                Binary +
+                  Unary -
+                    Ident n
+                  Int 1

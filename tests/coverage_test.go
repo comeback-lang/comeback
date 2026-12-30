@@ -114,9 +114,9 @@ var rules = []rule{
 		fails: []string{"or_without_braces", "or_break_with_wrong_label", "prefix_operator_before_or", "prefix_operator_before_or_return", "or_on_pointer_to_optional_under_dereference", "value_of_type_after_or_read_as_name_of_error", "or_block_followed_by_a_part", "or_block_followed_by_a_part_that_is_written"},
 	},
 	{
-		section: absence, rule: "How an `or` block ends: it leaves, or ends in the fallback value, or simply ends where no value is wanted; on (A, B) ! E it must leave",
-		runs:  []use{{"or_forms", "or { continue outer }"}, {"or_break_and_continue", "check(i) or break"}, {"or_break_with_label", "a := find(j) or continue outer"}, {"or_forms", "println(\"nothing there\")"}, {"panic_in_or_block", "panic("}, {"error_values", "a, b := pair(true) or { return }"}},
-		fails: []string{"or_block_without_value", "or_break_outside_loop", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type", "or_block_value_inside_if", "or_block_under_borrow_does_not_leave", "error_looked_at_where_value_is_needed"},
+		section: absence, rule: "How an `or` block ends: it leaves, or ends in the fallback value, or simply ends where no value is wanted; on (A, B) ! E it leaves, or ends in a list with a value for each",
+		runs:  []use{{"or_forms", "or { continue outer }"}, {"or_block_gives_several_values", "or { \"localhost\", 80 }"}, {"or_block_gives_several_values", "or { parse(\"\") or { \"inner\", 1 } }"}, {"or_break_and_continue", "check(i) or break"}, {"or_break_with_label", "a := find(j) or continue outer"}, {"or_forms", "println(\"nothing there\")"}, {"panic_in_or_block", "panic("}, {"error_values", "a, b := pair(true) or { return }"}},
+		fails: []string{"or_block_without_value", "or_break_outside_loop", "or_block_empty", "or_block_for_two_values", "or_block_value_of_wrong_type", "or_block_value_inside_if", "or_block_under_borrow_does_not_leave", "error_looked_at_where_value_is_needed", "or_block_values_counted", "or_block_values_unused", "or_block_values_elsewhere"},
 	},
 	{
 		section: absence, rule: "Testing without a fallback: the name is in scope in the first block only, `err` in the else block of a result, a present false enters the first block",

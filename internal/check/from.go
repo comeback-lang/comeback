@@ -847,7 +847,7 @@ func (c *checker) clauseResults(fi int32, f Func, results []types.Type, names []
 		named = named || c.tree.ListLen(c.tree.Node(c.tree.ListAt(sig.B, i)).A) > 0
 	}
 	if several && !named {
-		at, ok := c.severalLent(fi, results, names, sig.C != 0 || f.Fails, remove)
+		at, ok := c.severalLent(fi, results, names, remove)
 		if !ok {
 			return 0, false, false
 		}
@@ -1200,7 +1200,7 @@ func (c *checker) stringWithout(fi int32, f Func, result types.Type, names []cla
 // severalLent looks at the results of a function that returns several and has a clause. It
 // returns the first of them that borrows, or reports the ones that cannot stand there: names is
 // what the clause names.
-func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName, fails bool, remove diag.Fix) (int, bool) {
+func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName, remove diag.Fix) (int, bool) {
 	T := &c.info.Types
 	clause := c.tree.Node(c.tree.Node(c.info.Funcs[fi].Decl).B).E
 	at, waits, self := c.span(clause), int32(-1), false
@@ -1256,11 +1256,6 @@ func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName
 			Notes:   []string{"among several results, one whose type is copied is a value of the caller's own, and a view or a value of any other type borrows from what the clause names"},
 			Fixes:   []diag.Fix{remove},
 		})
-		return 0, false
-	}
-	if fails {
-		c.info.Funcs[fi].Waits = waits
-		c.notYet(at, "`from` clauses on several results of a function which can fail", together)
 		return 0, false
 	}
 	return first, true

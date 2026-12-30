@@ -1,0 +1,106 @@
+package main
+
+// Behind a call that lends a place, the block of an `or` gives a place too: it is used where it is, for
+// as long as what the call lends would be.
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+func at(rows []Row, i int) Row? from rows {
+	if i >= len(rows) {
+		return none
+	}
+	return rows[i]
+}
+
+func mut(rows inout []Row, i int) Row? from rows {
+	if i >= len(rows) {
+		return none
+	}
+	return rows[i]
+}
+
+type Missing struct {
+	i int
+}
+
+func (m Missing) Error() string {
+	return "missing"
+}
+
+func field(b []byte) ([]byte, []byte) ! Missing from b {
+	for i, c := range b {
+		if c == '=' {
+			return b[:i], b[i+1:]
+		}
+	}
+	return Missing{len(b)}
+}
+
+type Two struct {
+	a []int
+	b []int
+	n int
+}
+
+func split(t inout Two, ok bool) ([]int, []int) ! Missing from t {
+	if !ok {
+		return Missing{t.n}
+	}
+	return t.a, t.b
+}
+
+func show(k []byte, v []byte) {
+	println(string(k), "=", string(v))
+}
+
+func rest(b []byte) []byte ! Missing from b {
+	if len(b) < 2 {
+		return Missing{len(b)}
+	}
+	return b[2:]
+}
+
+func main() {
+	rows := []Row{{"a", []int{1}}, {"b", []int{2, 3}}}
+	other := Row{"other", []int{9, 9, 9}}
+	r := at(rows, 1) or { other }
+	println(r.name, len(r.cells))
+	r = at(rows, 5) or { other }
+	println(r.name, len(r.cells))
+	w := &mut(&rows, 7) or { other }
+	w.name = "changed"
+	w.cells = append(w.cells, 4)
+	println(other.name, len(other.cells))
+	v := &mut(&rows, 0) or { rows[1] }
+	v.name = "first"
+	println(rows[0].name, rows[1].name)
+	line := []byte("abcdef")
+	b := rest(line) or { line[:0] }
+	println(len(b))
+	c := rest(line[:1]) or { line[:3] }
+	println(len(c), string(c))
+	println(len((at(rows, 9) or { other }).cells))
+	several()
+}
+
+func several() {
+	line := []byte("key=value")
+	k, v := field(line) or { line[:0], line[:0] }
+	show(k, v)
+	bare := []byte("bare")
+	k, v = field(bare) or { bare, line[:3] }
+	show(k, v)
+	k, v = field(bare) or e { line[4:], bare[e.i-1:] }
+	show(k, v)
+	show(field(bare) or { bare[:], bare[1:] })
+	one, two := Two{[]int{1}, []int{2}, 1}, Two{[]int{3}, []int{4}, 2}
+	x, y := &split(&one, false) or { two.a, two.b }
+	x[0], y[0] = 30, 40
+	println(two.a[0], two.b[0], len(two.a))
+	x, y = &split(&one, true) or { two.a, two.b }
+	x[0] = 10
+	println(one.a[0], two.a[0], len(y))
+}

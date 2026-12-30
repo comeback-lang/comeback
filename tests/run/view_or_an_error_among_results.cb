@@ -1,0 +1,60 @@
+package main
+
+// Views among the results of a function that can fail. What a view borrows from is found as it is for a
+// function that cannot fail, where the signature does not name it.
+
+type Missing struct{ n int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Part view struct {
+	b []byte
+	n int
+}
+
+func (p Part) first() byte { return p.b[0] }
+
+func cut(b []byte, at int) (Part, int) ! Missing {
+	if at >= len(b) {
+		return Missing{n: at}
+	}
+	return Part{b: b[:at], n: at}, at + 1
+}
+
+func two(b []byte, at int) (int, Part, Part) ! Missing {
+	if at >= len(b) {
+		return Missing{n: at}
+	}
+	return at, Part{b: b[:at], n: at}, Part{b: b[at:], n: at}
+}
+
+func on(b []byte) (Part, int) ! Missing {
+	p, n := cut(b, 2) or return
+	return p, n * 10
+}
+
+func again(b []byte) (Part, int) ! Missing { return cut(b, 3) }
+
+func pass(b []byte) (Part, int) ! Missing { return cut(b, 4) or return }
+
+func main() {
+	line := []byte("hello world")
+	p, n := cut(line, 5) or { return }
+	println(string(p.b), p.n, n, string(p.first()))
+	i, a, z := two(line, 6) or { return }
+	println(i, string(a.b), string(z.b))
+	p, n = on(line) or { return }
+	println(string(p.b), n)
+	p, n = again(line) or { return }
+	println(string(p.b), n)
+	p, n = pass(line) or { return }
+	println(string(p.b), n)
+	cut(line, 50) or { println("no", err.n) }
+	if q, m := cut(line, 1) {
+		println(string(q.b), m)
+	} else {
+		println(err.n)
+	}
+	p, n = cut(line, 40) or { Part{b: line[6:], n: 1}, 9 }
+	println(string(p.b), n)
+}

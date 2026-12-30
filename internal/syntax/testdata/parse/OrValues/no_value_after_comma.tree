@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+          Ident b
+        right:
+          Or
+            operand: Call
+              function: Ident parse
+              arguments:
+                Ident s
+            handler: Block
+              Bad
+
+error[E0101]: expected a value after `,`, found `}`
+  at OrValues/no_value_after_comma.cb:4:29
+  |
+4 |     a, b := parse(s) or { "x", }
+  |                              ~ this `,` needs a value on its right
+  |                                ^ this cannot start an expression

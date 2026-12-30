@@ -18,7 +18,8 @@ import (
 // there on the place is lowered like any other.
 
 // lentType returns the type of what a function that lends yields as its result i: the borrow, in
-// the optional or the result that the function is declared to return.
+// the optional or the result that the function is declared to return. Several results stand
+// together in the result of a function that can fail: see resultType.
 func (l *lowerer) lentType(cf check.Func, i int) types.Type {
 	T := &l.info.Types
 	held := l.info.Lent(cf, l.obj(cf.Results[i]).Type)
@@ -26,7 +27,7 @@ func (l *lowerer) lentType(cf check.Func, i int) types.Type {
 	if T.Lends(cf.Sig, i)&types.LendsMaybe != 0 {
 		t = T.Optional(t)
 	}
-	if cf.Fails {
+	if cf.Fails && len(cf.Results) == 1 {
 		t = T.Result(t, l.sub(cf.Err))
 	}
 	return t
@@ -145,8 +146,12 @@ func looks(pass mir.PassKind) bool {
 // place, and whether that is so. For one of several values of a call it says that of the value.
 func (l *lowerer) lentCall(node int32) (check.Func, bool) {
 	if n := l.tree.Node(node); n.Kind == syntax.NodePart {
-		cf := l.info.Funcs[l.callOf(l.strip(n.A)).Func]
-		return cf, l.info.LendsAt(cf, int(n.B))
+		call := l.strip(n.A)
+		if or := l.tree.Node(call); or.Kind == syntax.NodeOr {
+			call = l.strip(or.A)
+		}
+		cf := l.info.Funcs[l.callOf(call).Func]
+		return cf, l.info.LendsAt(cf, int(n.B)) && l.info.Aux[node] != check.OrFallback
 	}
 	if l.tree.Node(node).Kind != syntax.NodeCall {
 		return check.Func{}, false
@@ -293,6 +298,21 @@ func (l *lowerer) lentResult(node int32, cf check.Func, dest int32, span source.
 func (l *lowerer) takenOut(node int32, local int32, t types.Type, alt int, span source.Span) []mir.Operand {
 	T := &l.info.Types
 	holds := mir.Holds(*T, t, alt)
+	if first := l.info.Several[l.strip(node)]; first != 0 && holds != types.Invalid && T.Kind(holds) == types.KindTuple {
+		// Several values, of which some are lent.
+		values := []mir.Operand{}
+		for i := 0; i < T.Count(holds); i++ {
+			from, vt := mir.Field(mir.Payload(local, alt), i), T.At(holds, i)
+			if T.Kind(vt) == types.KindBorrow {
+				values = append(values, l.led(from, vt, l.writesLent(first+int32(i)), span))
+				continue
+			}
+			tmp := mir.LocalPlace(l.temp(vt, span))
+			l.use(tmp, mir.Copy(from, vt), span)
+			values = append(values, mir.Copy(tmp, vt))
+		}
+		return values
+	}
 	if holds == types.Invalid || T.Kind(holds) != types.KindBorrow {
 		return l.taken(local, t, alt, span)
 	}
@@ -328,6 +348,47 @@ func (l *lowerer) returnSeveral(node int32) {
 	l.leave(span)
 }
 
+// returnSeveralOr lowers a `return` of a function that can fail and returns several values, of which
+// some are places that it lends its caller: the values, or the error.
+func (l *lowerer) returnSeveralOr(node int32) {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	cf := l.self(l.returner())
+	res := l.rets()[0]
+	rt := l.f.Locals[res].Type
+	if l.tree.ListLen(n.A) == 1 {
+		l.returnedError(l.tree.ListAt(n.A, 0), res, span)
+		return
+	}
+	values := []mir.Operand{}
+	for i := range cf.Results {
+		value, t := l.tree.ListAt(n.A, i), T.At(T.Value(rt), i)
+		if !l.info.LendsAt(cf, i) {
+			v := l.fix(l.value(value, t), span)
+			v.Type = t
+			values = append(values, v)
+			continue
+		}
+		into, at := mir.LocalPlace(l.temp(t, l.span(value))), l.placeOut(value, t, T.Writes(t))
+		l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: into, Base: at, Mut: T.Writes(t), Span: l.span(value)})
+		values = append(values, mir.Copy(into, t))
+	}
+	l.build(mir.LocalPlace(res), mir.AltPresent, values, span)
+	l.leave(span)
+}
+
+// returnedError lowers the `return` of an error, in a function that lends its caller a place: the
+// error goes through its conversions, and what is returned as a place through none.
+func (l *lowerer) returnedError(value int32, res int32, span source.Span) {
+	o := l.plain(value, types.Invalid)
+	for at := l.info.Conv[value]; at != 0 && l.conv(at).Kind != check.ConvError; at = l.conv(at).Next {
+		o = l.wrapStep(o, l.conv(at), false, false, span)
+	}
+	l.build(mir.LocalPlace(res), mir.AltAbsent, []mir.Operand{l.fix(o, span)}, span)
+	l.leave(span)
+}
+
 // returnLent lowers a `return` of a function that lends its caller a place.
 func (l *lowerer) returnLent(node int32) {
 	T := &l.info.Types
@@ -344,14 +405,8 @@ func (l *lowerer) returnLent(node int32) {
 		l.leave(span)
 		return
 	}
-	if first := l.info.Conv[value]; first != 0 {
-		// The error: what is returned as a place goes through no conversion.
-		o := l.plain(value, types.Invalid)
-		for at := first; at != 0 && l.conv(at).Kind != check.ConvError; at = l.conv(at).Next {
-			o = l.wrapStep(o, l.conv(at), false, false, span)
-		}
-		l.build(mir.LocalPlace(res), mir.AltAbsent, []mir.Operand{l.fix(o, span)}, span)
-		l.leave(span)
+	if l.info.Conv[value] != 0 {
+		l.returnedError(value, res, span)
 		return
 	}
 	if l.opensInto(inner, cf) {

@@ -1,0 +1,63 @@
+package main
+
+type Missing struct{ at int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Two struct {
+	a []int
+	b []int
+}
+
+func both(t inout Two) ([]int, []int) ! Missing from t { return t.a, t.b }
+
+func look(t Two) ([]int, []int) ! Missing from t { return t.a, t.b }
+
+func eat(t sink Two) { println(len(t.a)) }
+
+// Each value borrows what the clause names, until it is used for the last time.
+func changed(t inout Two) {
+	x, y := look(t) or { return }
+	t.a = append(t.a, 1)
+	println(len(x), len(y))
+}
+
+func read(t inout Two) {
+	x, y := &both(&t) or { return }
+	println(t.a[0])
+	x[0], y[0] = 1, 2
+}
+
+func other(t inout Two) {
+	x, y := &both(&t) or { return }
+	println(len(x))
+	println(t.b[0])
+	y[0] = 2
+}
+
+func away() {
+	t := Two{}
+	x, y := look(t) or { return }
+	eat(t)
+	println(len(x), len(y))
+}
+
+func scoped() {
+	kept := []int{}
+	x, y := &kept[:], &kept[:]
+	{
+		t := Two{}
+		x, y = &both(&t) or { return }
+	}
+	println(len(x), len(y))
+}
+
+// The caller could write through both.
+func twice(t inout Two) ([]int, []int) ! Missing from t { return t.a, t.a }
+
+func held(t inout Two) ([]int, []int) ! Missing from t {
+	x, _ := &both(&t) or return
+	return x, x
+}
+
+func main() {}

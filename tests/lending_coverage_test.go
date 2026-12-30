@@ -25,7 +25,7 @@ var lendingRules = []bodyRule{
 		fails: []string{"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place", "lending_clause_refused_is_told_once", "from_without_its_result", "lending_pointer_and_place", "from_on_function_type", "from_on_function_literal", "from_several_parameters"},
 	},
 	{
-		section: lendClause, rule: "Among several results, one whose type is copied is a value of the caller's own, a view borrows, and each other is a place of its own; one of them at least borrows. An optional, an error and a function value do not stand among them yet",
+		section: lendClause, rule: "Among several results, one whose type is copied is a value of the caller's own, a view borrows, and each other is a place of its own; one of them at least borrows. An error may stand behind the list, as `(A, B) ! E`. An optional and a function value do not stand among them yet",
 		accepts: []use{
 			{"lending_several_results", "func (t inout Tree) Sides() (Node, Node) from t { return t.left, t.right }"}, {"lending_several_results", "func (t Tree) Look() (Node, int, []byte) from t { return t.right, t.count, t.bytes[1:] }"},
 			{"lending_several_results", "func (p inout Pair[A, B]) Parts() (A, B) from p { return p.a, p.b }"}, {"lending_several_results", "inout Sides() (Node, Node) from receiver"},
@@ -209,12 +209,15 @@ var lendingRules = []bodyRule{
 		fails: []string{"lending_several_results_misused"},
 	},
 	{
-		section: lendCalls, rule: "What may be absent is taken out where the call is, with `or`, `if` or a loop. The block of an `or` leaves, unless the value is of a copy type. The optional itself is held only where the value is copied",
+		section: lendCalls, rule: "What may be absent is taken out where the call is, with `or`, `if` or a loop. The block of an `or` leaves, or gives another place, which stays lent as the first would: a place that can be written where the name is written through, and one for each value of a call that lends several. Where the value is copied, the block may give a value. The optional itself is held only where the value is copied",
 		accepts: []use{
+			{"or_block_gives_a_place", "r := at(rows, 1) or { other }"}, {"or_block_gives_a_place", "w := &mut(&rows, 7) or { other }"}, {"or_block_gives_a_place", "k, v := field(line) or { line[:0], line[:0] }"},
+			{"or_block_gives_a_place_of_any_kind", "r, n := &pairs(&rows, 7) or { other[1], 100 }"}, {"or_block_gives_a_place_of_any_kind", "k, v := field(two, '=') or { field(two, ':') or { line[:0], line[:0] } }"},
+			{"panic_place_of_an_or_block", "x, y := &p.sides(ok) or {"},
 			{"lending_optional_places", "r := &t.FindRef(\"two\") or { return }"}, {"lending_optional_places", "println(t.Count(\"a\") or { 0 }, t.Count(\"b\") or { 7 })"},
 			{"lending_windows_and_loops", "for r := &p.NextRow() {"},
 		},
-		fails: []string{"lending_not_taken_out", "lending_asked_as_a_condition", "lending_with_a_second_value", "lending_optional_assigned"},
+		fails: []string{"lending_not_taken_out", "lending_asked_as_a_condition", "lending_with_a_second_value", "lending_optional_assigned", "or_block_gives_no_place", "or_block_values_not_to_give", "or_block_place_only_read", "or_block_place_borrowed", "or_block_place_returned"},
 	},
 	{
 		section: lendCalls, rule: "A source that no variable holds, or that is made for the call, lives to the end of the statement: what is lent of it is used there, and no variable is bound to it. A slice that is spread over a `...` parameter is lent where it is",

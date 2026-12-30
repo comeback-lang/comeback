@@ -1,0 +1,143 @@
+error[E0804]: result 2 of `l.word(0)` is a window and cannot be returned
+  at fail/from_several_or_an_error_misused.cb:14:63
+   |
+14 | func bare(l Lines) (string, []string, int) ! Missing { return l.word(0) }
+   |                                                               ^^^^^^^^^ this refers to elements that `l` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: give the values names first: `a, b, c := l.word(0) or return`
+help: to keep the elements, copy them into a slice of their own: `clone(b)`
+help: to lend the caller elements that stay in `l`, say so in the signature
+   |
+14 | func bare(l Lines) (string, []string, int) ! Missing from l { return l.word(0) }
+   |                                                      ++++++
+
+error[E0804]: result 2 of `l.word(0) or { panic("no") }` is a window and cannot be returned
+  at fail/from_several_or_an_error_misused.cb:16:65
+   |
+16 | func behind(l Lines) (string, []string, int) ! Missing { return l.word(0) or { panic("no") } }
+   |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this refers to elements that `l` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: give the values names first: `a, b, c := l.word(0) or { panic("no") }`
+help: to keep the elements, copy them into a slice of their own: `clone(b)`
+help: to lend the caller elements that stay in `l`, say so in the signature
+   |
+16 | func behind(l Lines) (string, []string, int) ! Missing from l { return l.word(0) or { panic("no") } }
+   |                                                        ++++++
+
+error[E1501]: result 2 of `m.word(0)` is no place of `l`, and `among` returns only what it lends from there
+  at fail/from_several_or_an_error_misused.cb:18:80
+   |
+18 | func among(l Lines, m Lines) (string, []string, int) ! Missing from l { return m.word(0) }
+   |                     ~ the parameter `m` is not what the clause names
+   |                                                                ~~~~~~ what `among` returns borrows from `l`
+   |                                                                                ^^^^^^^^^ this is a place of `m`, which the caller lent only while `among` runs
+   |
+note: a result `from l` is lent and not given: the caller uses it where it is, in `l`, and frees nothing. So what is returned is a place of `l`: the parameter itself, or a field, an element or a window of it
+help: to return places of `m` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+18 | func among(l Lines, m Lines) (string, []string, int) ! Missing from (l, m) { return m.word(0) }
+   |                                                                     ~~~~~~
+
+error[E0804]: `b` is a window and cannot be returned
+  at fail/from_several_or_an_error_misused.cb:23:9
+   |
+22 |     _, b, _ := l.word(0) or { return []string{} }
+   |        ~ `b` holds a window
+23 |     return b
+   |            ^ this refers to elements that `l` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+23 |     return clone(b)
+   |            ++++++ +
+
+error[E1502]: `l.word(0)` returns 3 values that borrow from `l`, or an error
+  at fail/from_several_or_an_error_misused.cb:31:11
+   |
+ 9 | func (l Lines) word(i int) (string, []string, int) ! Missing from l {
+   |                                                              ~~~~~~ what `word` returns borrows from `l`
+  ...
+31 |     whole := l.word(0)
+   |              ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are no result of their own: they are not stored together or passed on, and only a function that says `from` itself returns them
+help: say what happens without them: `p, q, r := l.word(0) or { ... }`
+help: or run one block when they are there and another for the error: `if p, q, r := l.word(0) { ... } else { ... }`
+
+error[E0504]: the error of `l.word(0)` is ignored
+  at fail/from_several_or_an_error_misused.cb:32:2
+   |
+ 9 | func (l Lines) word(i int) (string, []string, int) ! Missing from l {
+   |                                                      ~~~~~~~ `word` is declared with this error type
+  ...
+32 |     l.word(0)
+   |     ^^^^^^^^^ this call can fail with a `Missing`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle it here, write `l.word(0) or { ... }`; inside the block the error is named `err`
+help: to discard the error on purpose, assign the result to `_`
+   |
+32 |     _ = l.word(0)
+   |     +++
+
+error[E0411]: `l.word(0) or { return }` returns 3 values, but there are 2 variables on the left
+  at fail/from_several_or_an_error_misused.cb:33:10
+   |
+33 |     a, b := l.word(0) or { return }
+   |     ~~~~ 2 variables
+   |             ^^^^^^^^^^^^^^^^^^^^^^^ returns `(string, []string, int)`
+   |
+help: give every value a place, and use `_` for a value that is not needed
+
+error[E1502]: `l.word(0)` returns 3 values that borrow from `l`, or an error
+  at fail/from_several_or_an_error_misused.cb:34:13
+   |
+ 9 | func (l Lines) word(i int) (string, []string, int) ! Missing from l {
+   |                                                              ~~~~~~ what `word` returns borrows from `l`
+  ...
+34 |     c, d, e := l.word(0)
+   |                ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are no result of their own: they are not stored together or passed on, and only a function that says `from` itself returns them
+help: say what happens without them: `p, q, r := l.word(0) or { ... }`
+help: or run one block when they are there and another for the error: `if p, q, r := l.word(0) { ... } else { ... }`
+
+error[E1502]: `l.word(0)` returns 3 values that borrow from `l`, or an error
+  at fail/from_several_or_an_error_misused.cb:35:7
+   |
+ 9 | func (l Lines) word(i int) (string, []string, int) ! Missing from l {
+   |                                                              ~~~~~~ what `word` returns borrows from `l`
+  ...
+35 |     show(l.word(0))
+   |          ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are no result of their own: they are not stored together or passed on, and only a function that says `from` itself returns them
+help: say what happens without them: `p, q, r := l.word(0) or { ... }`
+help: or run one block when they are there and another for the error: `if p, q, r := l.word(0) { ... } else { ... }`
+
+error[E0428]: `l.word(0) or { return }` returns 3 values, and one is needed here
+  at fail/from_several_or_an_error_misused.cb:36:7
+   |
+36 |     x := l.word(0) or { return }
+   |          ^^^^^^^^^^^^^^^^^^^^^^^ this call yields 3 values: `(string, []string, int)`
+   |
+help: take the values apart first, as in `p, q, r := l.word(0) or { return }`
+
+error[E0410]: `w[0]` is assigned, but `w` is a read only window
+  at fail/from_several_or_an_error_misused.cb:38:2
+   |
+ 9 | func (l Lines) word(i int) (string, []string, int) ! Missing from l {
+   |                                                              ~~~~~~ what `word` returns borrows from `l`
+  ...
+37 |     _, w, _ := l.word(0) or { return }
+   |        ~ `w` is bound to what the call lends without `&`, which is to read it
+38 |     w[0] = "w"
+   |     ^^^^ this would change what `w` only reads
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `word` takes `l` in the default mode, which lends it for reading
+help: to write through `w`, declare the receiver `l` of `word` in the mode `inout`, and bind `w` with `&` in front of the call
+
+cb: found 11 errors; run `cb explain E0804` to read more about the first

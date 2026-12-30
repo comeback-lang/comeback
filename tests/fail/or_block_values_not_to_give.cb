@@ -1,0 +1,55 @@
+package main
+
+type Row struct {
+	name  string
+	cells []int
+	n     int
+}
+
+func lists(n int) ([]int, []int) ! error {
+	return []int{n}, []int{}
+}
+
+func sides(xs []int) ([]int, []int) ! error from xs {
+	return xs[:1], xs[1:]
+}
+
+func count(r inout Row) int? from r {
+	return r.n
+}
+
+// A value of the block is given away, as one that is assigned is.
+func values(rows []Row, xs []int) {
+	a, b := lists(1) or { rows[0].cells, []int{} }
+	c, d := lists(2) or { []int{}, xs[1:] }
+	println(len(a), len(b), len(c), len(d))
+}
+
+// The call in the block hands its values over, and the one in front of it lends places.
+func call(xs []int) {
+	a, b := sides(xs) or { lists(1) or { return } }
+	println(len(a), len(b))
+}
+
+// The `&` asks for the place of a number too.
+func numbers(r inout Row) {
+	n := &count(&r) or { 5 }
+	n = 6
+}
+
+type File struct {
+	id   int
+	tags []string
+}
+
+func pick(files inout []File, i int) File? from files {
+	return files[i]
+}
+
+func (f inout File) cleanup() {
+	files := []File{}
+	other := &pick(&files, 0) or { f }
+	other.id = 0
+}
+
+func main() {}

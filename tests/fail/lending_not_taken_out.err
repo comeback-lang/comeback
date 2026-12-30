@@ -84,15 +84,16 @@ note: an `entry` holds a slice, which makes it a move type, so no copy of it is 
 help: say what happens without it: `c.Find(4) or { ... }`
 help: or run a block only when it is there: `if v := c.Find(4) { ... }`
 
-error[E1502]: the block of this `or` cannot give a value to use instead of what `c.Find(5)` lends
-  at fail/lending_not_taken_out.cb:60:20
+error[E1502]: the block of this `or` has to give a place, as `c.Find(5)` does, and not a value
+  at fail/lending_not_taken_out.cb:60:22
    |
 60 |     e := c.Find(5) or { entry{} }
    |          ~~~~~~~~~ this lends an `entry` that stays where it is
-   |                       ^^^^^^^^^^^ nothing would own the value of this block
+   |                         ^^^^^^^ no variable holds this value, so nothing would own it
    |
-note: an `entry` holds a slice, which makes it a move type, so what is lent is used where it is, and no copy of it is made. Without it, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
-help: to go on with another value where there is none, test for it: `if v := c.Find(5) { ... } else { ... }`
+note: an `entry` holds a slice, which makes it a move type, so what is lent is used where it is, and no copy of it is made
+help: give a place that holds an `entry`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for it, and use the value in the other block: `if v := c.Find(5) { ... } else { ... }`
 help: or keep a value of its own in both ways: `var v entry = ...`, and `if found := c.Find(5) { v = clone(found) }`
 
 cb: found 7 errors; run `cb explain E1502` to read more about the first

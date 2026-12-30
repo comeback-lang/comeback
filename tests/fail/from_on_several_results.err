@@ -50,25 +50,16 @@ error[E0199]: `from` clauses on a function value that is one of several results 
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: declare one result, a `view struct` with a field for each value: a field of a function type refers to the function where it is, and a field that is marked `sink` owns what it holds
 
-error[E0199]: `from` clauses on several results of a function which can fail are not supported yet
-  at fail/from_on_several_results.cb:32:49
-   |
-32 | func (t table) Pair(i int) (row, []int) ! error from t { return t.rows[i], t.rows[i].kids }
-   |                                                 ^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare one result: a `view struct` may have a field for each value that belongs together
-
 error[E0824]: the function type returns nothing that could borrow from `xs`
-  at fail/from_on_several_results.cb:34:37
+  at fail/from_on_several_results.cb:32:37
    |
-34 | type Walk func(xs []int) (int, int) from xs
+32 | type Walk func(xs []int) (int, int) from xs
    |                                     ^^^^^^^ each of the 2 results is copied
    |
 note: among several results, one whose type is copied is a value of the caller's own, and a view or a value of any other type borrows from what the clause names
 help: remove the clause
    |
-34 | type Walk func(xs []int) (int, int) from xs
+32 | type Walk func(xs []int) (int, int) from xs
    |                                     -------
 
-cb: found 7 errors; run `cb explain E1501` to read more about the first
+cb: found 6 errors; run `cb explain E1501` to read more about the first

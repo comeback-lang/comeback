@@ -1,0 +1,10 @@
+error[E0205]: these values are not used
+  at fail/or_block_values_unused.cb:7:18
+  |
+7 |     parse("a") or { "x", 1 }
+  |                     ^^^^^^ values by themselves do nothing
+  |
+note: an `or` that is a statement asks its block for no value: the block may simply end
+help: to use what the `or` gives, declare or assign a variable for each value: `a, b := f() or { x, y }`
+
+cb: found 1 error; run `cb explain E0205` to read more about it

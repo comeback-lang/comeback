@@ -14,7 +14,7 @@ What it brought:
   where it is. With `T?` and `T ! E` as the result, a function lends a place or says that
   there is none. The clause names the receiver, a parameter, a field of one, as in
   `from t.rows`, or several of them, as in `from (a, b)`, and it may stand behind several
-  results.
+  results, also where the function can fail.
 * View structs: `type Row view struct { key []byte; value []byte }`. A field borrows the
   value that it is given, a field marked `sink` owns it, and a number is a number.
 * The clause in the type of a function and in the methods of an interface, where
@@ -101,6 +101,53 @@ reads, as `first` does, is only read by its caller too.
 
 Nothing is inferred. A function that returns a part of what it was lent and has no clause is
 told to add it, or to copy the part with `clone`.
+
+A function may lend several places, or say that there are none. Behind such a call the block
+of an `or` leaves, or gives a place for each of them:
+
+```go
+package main
+
+type Missing struct{ sep byte }
+
+func (m Missing) Error() string {
+	return "no `" + string([]byte{m.sep}) + "` in the line"
+}
+
+// cut lends what stands on the two sides of a separator.
+func cut(line []byte, sep byte) ([]byte, []byte) ! Missing from line {
+	for i, c := range line {
+		if c == sep {
+			return line[:i], line[i+1:]
+		}
+	}
+	return Missing{sep: sep}
+}
+
+func main() {
+	line := []byte("host=local")
+	key, value := cut(line, '=') or { line, line[:0] }
+	println(string(key), string(value))
+
+	flag := []byte("verbose")
+	key, value = cut(flag, '=') or { flag, flag[:0] }
+	println(string(key), len(value))
+
+	cut(flag, ':') or { println(err.Error()) }
+}
+```
+
+```
+$ cb run cut.cb
+host local
+verbose 0
+no `:` in the line
+```
+
+What the block gives is borrowed as what the call lends is: `key` leads into `line` in both
+cases, and `line` stays as it is until the last use of `key`. So the block gives something that
+is there already, a variable or a part of one. Where the value is of a type that is copied,
+any value will do, as in `name, port := parse(s) or { "localhost", 80 }`.
 
 ## View structs
 
@@ -626,7 +673,7 @@ moved cannot be read out of a slice as `stack[len(stack)-1]`, which would leave 
 Each of the following is reported as not supported yet, with a message of its own (E0199):
 
 * Methods of a cursor over a graph with type parameters.
-* A view in a result with a name, and among several results of a function which can fail.
+* A view in a result with a name.
 * A `from` clause that names a field of a view, and one on a result with a name.
 * A view, or a place that is lent to the caller, that is returned from inside the body of a
   loop over a function.

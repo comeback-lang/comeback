@@ -1,0 +1,128 @@
+package main
+
+// Several lent results or an error, from methods, interfaces, function values and generic functions.
+
+type Missing struct{ n int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Pairs interface {
+	At(i int) (string, []int) ! Missing from receiver
+	Two(i int, j int) ([]int, []int) ! error from receiver
+}
+
+type Table struct {
+	names []string
+	rows  [][]int
+}
+
+func (t Table) At(i int) (string, []int) ! Missing from t {
+	if i >= len(t.rows) {
+		return Missing{n: i}
+	}
+	return t.names[i], t.rows[i]
+}
+
+func (t Table) Two(i int, j int) ([]int, []int) ! error from t {
+	if i == j {
+		return Missing{n: i}
+	}
+	return t.rows[i], t.rows[j]
+}
+
+func two[T any](xs []T, i int, j int) (T, T) ! Missing from xs {
+	if i == j || i >= len(xs) || j >= len(xs) {
+		return Missing{n: i}
+	}
+	return xs[i], xs[j]
+}
+
+func call(p Pairs) {
+	name, row := p.At(1) or { return }
+	println(name, len(row))
+	a, b := p.Two(0, 1) or { return }
+	println(a[0], b[0])
+	if a, b := p.Two(1, 1) {
+		println(a[0], b[0])
+	} else {
+		println(err.Error())
+	}
+}
+
+func apply(t Table, f func(t Table, i int) (string, []int) ! Missing from t) {
+	name, row := f(t, 0) or { return }
+	println(name, row[0])
+	name, row = f(t, 5) or { println("five", err.n); return }
+	println(name, row[0])
+}
+
+type Past struct{ why []string }
+
+func (p Past) Error() string { return p.why[0] }
+
+type Lines struct{ text []string }
+
+func (l Lines) word(i int) (string, []string, int) ! Past from l {
+	if i >= len(l.text) {
+		return Past{why: []string{"past", "the end"}}
+	}
+	return l.text[i], l.text[i:], len(l.text)
+}
+
+func walk(l Lines) int ! Past {
+	n := 0
+	for i := 0; ; i++ {
+		w, rest, all := l.word(i) or err {
+			if n > 2 {
+				println("stopped:", err.Error(), len(err.why))
+				break
+			}
+			return err
+		}
+		println(w, len(rest), all)
+		n++
+	}
+	return n
+}
+
+func third(l Lines) (string, []string) ! Past from l {
+	defer println("third")
+	w, rest, _ := l.word(3) or return
+	return w, rest
+}
+
+func calm(l Lines) (n int) {
+	defer func() {
+		if recover() != none {
+			n = -1
+		}
+	}()
+	_, rest, _ := l.word(1) or { panic("none") }
+	println(rest[9])
+	return len(rest)
+}
+
+func main() {
+	t := Table{names: []string{"a", "b"}, rows: [][]int{[]int{1}, []int{2, 3}}}
+	call(t)
+	apply(t, func(t Table, i int) (string, []int) ! Missing from t { return t.At(i) })
+	x, y := two(t.rows, 0, 1) or { return }
+	println(x[0], y[1])
+	s, r := two(t.names, 1, 0) or { return }
+	println(s, r)
+	two(t.names, 1, 1) or { println(err.n) }
+	l := Lines{text: []string{"a", "b", "c"}}
+	println(walk(l) or { 0 })
+	println(walk(Lines{text: []string{"x"}}) or { 0 })
+	if w, rest := third(l) {
+		println(w, len(rest))
+	} else {
+		println(err.Error())
+	}
+	println(calm(l))
+	l.word(7) or { println("no", err.Error()) }
+	_, _, _ = l.word(0) or { return }
+	f := func(m Lines, k int) (string, []string, int) ! Past from m { return m.word(k) }
+	a, _, n := f(l, 2) or { return }
+	println(a, n)
+}

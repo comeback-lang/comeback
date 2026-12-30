@@ -29,8 +29,6 @@ func (t table) Each() (func() int, int) from t {
 	return func() int { return len(t.rows) }, len(t.rows)
 }
 
-func (t table) Pair(i int) (row, []int) ! error from t { return t.rows[i], t.rows[i].kids }
-
 type Walk func(xs []int) (int, int) from xs
 
 func main() {}

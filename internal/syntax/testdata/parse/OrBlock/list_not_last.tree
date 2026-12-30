@@ -1,0 +1,31 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+          Ident b
+        right:
+          Or
+            operand: Call
+              function: Ident parse
+              arguments:
+                Ident s
+            handler: Block
+              Bad
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    String "late"
+
+error[E0101]: expected `=` or `:=`, found end of line
+  at OrBlock/list_not_last.cb:5:10
+  |
+5 |         "x", 80
+  |         ~~~~~~~ this is a list of two expressions
+  |                ^ a list of expressions must be assigned to, or declared
+  |
+help: the values that the block of an `or` gives are its last statement

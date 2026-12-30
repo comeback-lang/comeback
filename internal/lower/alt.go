@@ -199,8 +199,12 @@ func (l *lowerer) exit(span source.Span) {
 func (l *lowerer) resultType(cf check.Func) types.Type {
 	T := &l.info.Types
 	list := []types.Type{}
-	for _, obj := range cf.Results {
-		list = append(list, l.obj(obj).Type)
+	for i, obj := range cf.Results {
+		t := l.obj(obj).Type
+		if len(cf.Results) > 1 && l.info.LendsAt(cf, i) {
+			t = l.lentType(cf, i)
+		}
+		list = append(list, t)
 	}
 	// The signature of a function type that a template writes holds the error as the
 	// template wrote it, with its type parameters.
@@ -236,15 +240,11 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 		l.over(held, span)
 		return values
 	}
-	// The value to go on with, when the block gives one: it outlives the block.
-	fallback := l.info.Aux[node] == check.OrFallback
-	vt := mir.Holds(*T, wt, mir.AltPresent)
-	if T.IsBorrow(wt) {
-		vt = T.Elem(vt) // a copy of what a call lends
-	}
-	result := mir.Place{}
+	// What to go on with, when the block gives that: it outlives the block.
+	fallback, holds := l.goesOn(node), mir.Holds(*T, wt, mir.AltPresent)
+	results := []landing{}
 	if fallback {
-		result = mir.LocalPlace(l.temp(vt, span))
+		results = l.landings(node, holds, span)
 	}
 	end := source.Span{Start: handler.Span.End - 1, End: handler.Span.End}
 	l.open(true)
@@ -256,29 +256,19 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 	count := l.tree.ListLen(handler.A)
 	switch {
 	case fallback:
-		// The last statement of the block is the value to go on with.
 		for i := 0; i < count-1; i++ {
 			l.stmt(l.tree.ListAt(handler.A, i))
 		}
-		last := l.tree.Node(l.tree.ListAt(handler.A, count-1))
-		l.open(false)
-		v := l.value(last.A, vt)
-		v.Type = vt
-		l.use(result, v, last.Span)
-		l.close(last.Span)
+		l.landGiven(results, l.tree.ListAt(handler.A, count-1))
 		l.close(end)
 		join := l.block()
 		l.jump(join, span)
 		l.cur = present
-		if T.IsBorrow(wt) {
-			l.use(result, l.takenOut(n.A, held, wt, mir.AltPresent, span)[0], span)
-		} else {
-			l.use(result, mir.Copy(mir.Payload(held, mir.AltPresent), vt), span)
-		}
+		l.landHeld(results, mir.Payload(held, mir.AltPresent), holds, span)
 		l.over(held, span)
 		l.jump(join, span)
 		l.cur = join
-		return []mir.Operand{mir.Copy(result, vt)}
+		return l.landed(results)
 	case l.info.Aux[node] == check.OrLeaves:
 		l.stmts(handler.A)
 		l.close(end)
@@ -429,6 +419,11 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 	s := l.probe(n.A, write, span)
 	handler := l.tree.Node(n.C)
 	join := int32(-1)
+	given := []landing{}
+	if l.goesOn(node) {
+		// The block gives a place in place of the one that a call lends.
+		given = []landing{l.landing(s.vt, true, l.strip(n.A), span)}
+	}
 	l.cur = s.absent
 	if handler.Kind == syntax.NodeReturn {
 		// The error is passed on as a copy: the checker allows no other under `&`.
@@ -450,7 +445,14 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 		// The statements of the block are no part of the place.
 		outer := l.writes
 		l.writes = false
-		l.stmts(handler.A)
+		if count := l.tree.ListLen(handler.A); len(given) > 0 {
+			for i := 0; i < count-1; i++ {
+				l.stmt(l.tree.ListAt(handler.A, i))
+			}
+			l.landGiven(given, l.tree.ListAt(handler.A, count-1))
+		} else {
+			l.stmts(handler.A)
+		}
 		l.writes = outer
 		l.close(source.Span{Start: handler.Span.End - 1, End: handler.Span.End})
 		if l.info.Aux[node] == check.OrLeaves {
@@ -464,7 +466,10 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 	// What was found is given a local of its own at once: what is known of the test
 	// does not last past the next call.
 	found := s.value
-	if !looked && (len(found.Proj) > 0 || found.Global) {
+	if len(given) > 0 {
+		found = mir.LocalPlace(given[0].local)
+		l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: found, Base: s.value, Mut: given[0].write, Span: span})
+	} else if !looked && (len(found.Proj) > 0 || found.Global) {
 		found = mir.LocalPlace(l.stand(s.value, s.vt, write, span))
 	}
 	if join >= 0 {
@@ -601,10 +606,15 @@ func (l *lowerer) ifPresent(node int32) {
 	}
 	decl := l.tree.Node(n.B)
 	span := decl.Span
-	if inner, ok := l.borrowOf(l.tree.ListAt(decl.B, 0)); ok {
-		l.ifBorrowed(node, inner)
-		return
+	value := l.tree.ListAt(decl.B, 0)
+	if inner, ok := l.borrowOf(value); ok {
+		if l.info.Several[l.strip(inner)] == 0 {
+			l.ifBorrowed(node, inner)
+			return
+		}
+		value = inner // several values that a call lends
 	}
+	several := l.info.Several[l.strip(value)]
 	if l.onlyTested(node) {
 		l.ifThere(node)
 		return
@@ -613,7 +623,7 @@ func (l *lowerer) ifPresent(node int32) {
 		l.ifIs(node, inner)
 		return
 	}
-	x := l.value(l.tree.ListAt(decl.B, 0), types.Invalid)
+	x := l.value(value, types.Invalid)
 	wt := x.Type
 	// The value is taken apart on each way, and is over there.
 	held := l.hold(x, span).Root
@@ -625,9 +635,13 @@ func (l *lowerer) ifPresent(node int32) {
 	if !l.unnamed(decl) || !T.HasCleanup(wt) {
 		// What a value with a cleanup method holds is not taken out of it: the method
 		// finds it whole.
-		values := l.takenOut(l.tree.ListAt(decl.B, 0), held, wt, mir.AltPresent, span)
+		values := l.takenOut(value, held, wt, mir.AltPresent, span)
 		for i, v := range values {
-			if name := l.tree.ListAt(decl.A, i); T.IsBorrow(wt) && !l.blank(name) && borrows(l.obj(l.info.Ref[name])) {
+			lent := T.IsBorrow(wt)
+			if several != 0 {
+				_, lent = l.lentCall(several + int32(i))
+			}
+			if name := l.tree.ListAt(decl.A, i); lent && !l.blank(name) && borrows(l.obj(l.info.Ref[name])) {
 				l.refer(l.info.Ref[name], v.Place, span) // what the call lends stays where it is
 				continue
 			}

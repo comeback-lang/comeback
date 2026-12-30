@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	a, b := parse(s) or { "x", f(1, 2) }
+	c, d, e := three() or { p.x, *q, -n + 1 }
+}

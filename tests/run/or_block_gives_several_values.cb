@@ -1,0 +1,54 @@
+package main
+
+// The block of an `or` gives as many values as the call in front of it: a list of them, or what another
+// call returns.
+
+type Bad struct {
+	why string
+}
+
+func (b Bad) Error() string {
+	return b.why
+}
+
+func parse(s string) (string, int) ! Bad {
+	if s == "" {
+		return Bad{"empty"}
+	}
+	return s, len(s)
+}
+
+func lists(n int) ([]int, []string) ! Bad {
+	if n < 0 {
+		return Bad{"negative"}
+	}
+	return []int{n}, []string{"a", "b"}
+}
+
+func both() (string, int) {
+	return "both", 2
+}
+
+func main() {
+	name, port := parse("") or { "localhost", 80 }
+	println(name, port)
+	name, port = parse("host") or { "localhost", 80 }
+	println(name, port)
+	a, b := parse("") or e {
+		println("failed:", e.why)
+		both()
+	}
+	println(a, b)
+	xs, ys := lists(-1) or { []int{1, 2, 3}, []string{} }
+	println(len(xs), len(ys))
+	zs := []int{7, 8}
+	xs, ys = lists(-1) or { zs, []string{"q"} }
+	println(len(xs), xs[0], len(ys), ys[0])
+	xs, ys = lists(4) or {
+		[]int{},
+		[]string{}
+	}
+	println(len(xs), xs[0], len(ys))
+	c, d := parse("") or { parse("") or { "inner", 1 } }
+	println(c, d)
+}

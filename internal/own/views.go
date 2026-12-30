@@ -201,10 +201,24 @@ func (ls *loans) reach(st *held, set []uint64, id int32) {
 		return
 	}
 	copied := ls.copiesOut(ls.list[id])
+	others := []uint64{}
+	if part := ls.partOf(ls.list[id].place); part > 0 {
+		// One of several values that a call lent: the loans of the others stay with them. The
+		// loans that the result has through another holder are those of every value.
+		others = append(others, make([]uint64, len(set))...)
+		for _, one := range ls.parted {
+			if l := ls.list[one]; l.part != part && l.holder == ls.list[id].place.Root {
+				others[one/64] |= 1 << (uint(one) % 64)
+			}
+		}
+	}
 	for i := range set {
 		held := st.word(through, i)
 		if copied {
 			held &^= ls.seats[i]
+		}
+		if len(others) > 0 {
+			held &^= others[i]
 		}
 		set[i] |= held
 	}

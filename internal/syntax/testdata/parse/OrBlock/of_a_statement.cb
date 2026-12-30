@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	save(path) or {
+		println("lost")
+	}
+}

@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	a, b := parse(s) or {
+		if a {
+			"x", 80
+		}
+		return
+	}
+}

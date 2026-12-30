@@ -1,0 +1,82 @@
+error[E0508]: this `or` block must leave or end in 2 values: `parse("a")` yields as many
+  at fail/or_block_values_counted.cb:20:26
+   |
+20 |     a, b := parse("a") or { "x" }
+   |             ~~~~~~~~~~ `parse("a")` is 2 values, or an error of type `error`, and its value is used
+   |                             ^^^ one value cannot stand for 2
+   |
+help: end the block with a list of 2 values, of the types `string` and `int`, or leave with `return`, `break`, `continue` or `panic`
+
+error[E0508]: this `or` block must leave or end in 2 values: `parse("a")` yields as many
+  at fail/or_block_values_counted.cb:21:26
+   |
+21 |     c, d := parse("a") or { "x", 1, 2 }
+   |             ~~~~~~~~~~ `parse("a")` is 2 values, or an error of type `error`, and its value is used
+   |                             ^^^^^^^^^ 3 values cannot stand for 2
+   |
+help: end the block with a list of 2 values, of the types `string` and `int`, or leave with `return`, `break`, `continue` or `panic`
+
+error[E0508]: this `or` block must leave or end in 2 values: `parse("a")` yields as many
+  at fail/or_block_values_counted.cb:22:26
+   |
+22 |     e, f := parse("a") or { three() }
+   |             ~~~~~~~~~~ `parse("a")` is 2 values, or an error of type `error`, and its value is used
+   |                             ^^^^^^^ 3 values cannot stand for 2
+   |
+help: end the block with a list of 2 values, of the types `string` and `int`, or leave with `return`, `break`, `continue` or `panic`
+
+error[E0508]: this `or` block must leave or end in 2 values: `parse("a")` yields as many
+  at fail/or_block_values_counted.cb:23:26
+   |
+23 |     g, h := parse("a") or { none() }
+   |             ~~~~~~~~~~ `parse("a")` is 2 values, or an error of type `error`, and its value is used
+   |                             ^^^^^^ `none()` returns nothing
+   |
+help: end the block with a list of 2 values, of the types `string` and `int`, or leave with `return`, `break`, `continue` or `panic`
+
+error[E0508]: this `or` block must leave or end in 2 values: `parse("a")` yields as many
+  at fail/or_block_values_counted.cb:24:25
+   |
+24 |     i, j := parse("a") or {}
+   |             ~~~~~~~~~~ `parse("a")` is 2 values, or an error of type `error`, and its value is used
+   |                            ^ the block ends here without a value
+   |
+help: end the block with a list of 2 values, of the types `string` and `int`, or leave with `return`, `break`, `continue` or `panic`
+
+error[E0402]: `"y"` is a string, but value 2 of this `or` expression is `int`
+  at fail/or_block_values_counted.cb:25:31
+   |
+25 |     k, l := parse("a") or { "x", "y" }
+   |                                  ^^^ expected `int`, found a string
+
+error[E0508]: this `or` block must leave or end in 2 values: `field(line)` yields as many
+  at fail/or_block_values_counted.cb:27:27
+   |
+27 |     m, n := field(line) or { line }
+   |             ~~~~~~~~~~~ `field(line)` is 2 values, or an error of type `error`, and its value is used
+   |                              ^^^^ one value cannot stand for 2
+   |
+note: what a call lends is used where it is, so for a value that is lent the block gives a place: a variable or a part of one
+help: end the block with a list of 2 values, of the types `[]byte` and `[]byte`, or leave with `return`, `break`, `continue` or `panic`
+
+error[E0508]: this `or` block must leave or end in a place: what `at(rows, 0)` lends is used where it is
+  at fail/or_block_values_counted.cb:29:24
+   |
+29 |     r := at(rows, 0) or { rows[0], rows[1] }
+   |          ~~~~~~~~~~~ `at(rows, 0)` is a `Row`, or nothing, and its value is used
+   |                           ^^^^^^^^^^^^^^^^ 2 values cannot stand for one
+   |
+help: end the block with a place that holds a `Row`, a variable or a part of one, or leave with `return`, `break`, `continue` or `panic`
+help: or, to go on without it, test for it: `if v := at(rows, 0) { ... } else { ... }`
+
+error[E0508]: this `or` block must leave or end in a place: what `at(rows, 0)` lends is used where it is
+  at fail/or_block_values_counted.cb:30:24
+   |
+30 |     s := at(rows, 0) or { none() }
+   |          ~~~~~~~~~~~ `at(rows, 0)` is a `Row`, or nothing, and its value is used
+   |                           ^^^^^^ `none()` returns nothing
+   |
+help: end the block with a place that holds a `Row`, a variable or a part of one, or leave with `return`, `break`, `continue` or `panic`
+help: or, to go on without it, test for it: `if v := at(rows, 0) { ... } else { ... }`
+
+cb: found 9 errors; run `cb explain E0508` to read more about the first

@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	a, b := one() or { two() or { "x", 1 } }
+	c, d := one() or { find(k) or { 0 }, func() int { return 1 } }
+}

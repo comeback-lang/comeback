@@ -1,0 +1,58 @@
+error[E0701]: `rows[0].cells` cannot be used as the value of an `or` block: that would move it out of the parameter `rows`, which the caller lent
+  at fail/or_block_values_not_to_give.cb:23:24
+   |
+22 | func values(rows []Row, xs []int) {
+   |             ~~~~ `rows` is declared in the default mode, which borrows it from the caller
+23 |     a, b := lists(1) or { rows[0].cells, []int{} }
+   |                           ^^^^^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[0].cells)`
+
+error[E0804]: `xs[1:]` is a window and cannot be used as the value of an `or` block
+  at fail/or_block_values_not_to_give.cb:24:33
+   |
+24 |     c, d := lists(2) or { []int{}, xs[1:] }
+   |                                    ^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+24 |     c, d := lists(2) or { []int{}, clone(xs[1:]) }
+   |                                    ++++++      +
+
+error[E1502]: the block of this `or` has to give a place, as `sides(xs)` does, and not a value
+  at fail/or_block_values_not_to_give.cb:30:25
+   |
+30 |     a, b := sides(xs) or { lists(1) or { return } }
+   |             ~~~~~~~~~ this lends a `[]int` that stays where it is
+   |                            ^^^^^^^^^^^^^^^^^^^^^^ no variable holds this value, so nothing would own it
+   |
+note: a slice is a move type, so what is lent is used where it is, and no copy of it is made
+help: give a place that holds a `[]int`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or leave the block with `return`, `break`, `continue` or `panic`
+
+error[E1502]: the block of this `or` has to give a place, as `count(&r)` does, and not a value
+  at fail/or_block_values_not_to_give.cb:36:23
+   |
+36 |     n := &count(&r) or { 5 }
+   |           ~~~~~~~~~ this lends an `int` that stays where it is
+   |                          ^ no variable holds this value, so nothing would own it
+   |
+note: the `&` borrows what the call lends, where it is. What the block gives is used in its place, and so it is borrowed as well
+help: give a place that holds an `int`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for it, and use the value in the other block: `if v := &count(&r) { ... } else { ... }`
+
+error[E0223]: the cleanup method of `File` cannot lend its receiver `f` whole for writing
+  at fail/or_block_values_not_to_give.cb:51:33
+   |
+49 | func (f inout File) cleanup() {
+   |       ~ `f` is the value that is being cleaned up
+50 |     files := []File{}
+51 |     other := &pick(&files, 0) or { f }
+   |                                    ^ what this `or` finds would borrow `f` whole
+   |
+note: a variable that borrows `f` whole could give it a new value, by an assignment or through a function or a method that the variable is lent to: the value `f` held would then be cleaned up again, which runs this method again, with no end
+help: use `f` and its fields where they are, or borrow a field, as `&f.field`
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

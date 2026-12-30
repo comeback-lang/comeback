@@ -1,0 +1,174 @@
+error[E1502]: the block of this `or` has to give a place, as `at(rows, 1)` does, and not a value
+  at fail/or_block_gives_no_place.cb:22:24
+   |
+22 |     a := at(rows, 1) or { Row{"new", []int{}} }
+   |          ~~~~~~~~~~~ this lends a `Row` that stays where it is
+   |                           ^^^^^^^^^^^^^^^^^^^ no variable holds this value, so nothing would own it
+   |
+note: a `Row` holds a slice, which makes it a move type, so what is lent is used where it is, and no copy of it is made
+help: give a place that holds a `Row`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for it, and use the value in the other block: `if v := at(rows, 1) { ... } else { ... }`
+help: or keep a value of its own in both ways: `var v Row = ...`, and `if found := at(rows, 1) { v = clone(found) }`
+
+error[E1502]: the block of this `or` has to give a place, as `open(&rows, 1)` does, and not a value
+  at fail/or_block_gives_no_place.cb:23:28
+   |
+23 |     b := &open(&rows, 1) or { Row{"new", []int{}} }
+   |           ~~~~~~~~~~~~~~ this lends a `Row` that stays where it is
+   |                               ^^^^^^^^^^^^^^^^^^^ no variable holds this value, so nothing would own it
+   |
+note: the `&` borrows what the call lends, where it is. What the block gives is used in its place, and so it is borrowed as well
+help: give a place that holds a `Row`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for it, and use the value in the other block: `if v := &open(&rows, 1) { ... } else { ... }`
+
+error[E1502]: the block of this `or` has to give a place, as `field(line)` does, and not a value
+  at fail/or_block_gives_no_place.cb:24:27
+   |
+24 |     k, v := field(line) or { []byte("none"), line }
+   |             ~~~~~~~~~~~ this lends a `[]byte` that stays where it is
+   |                              ^^^^^^^^^^^^^^ no variable holds this value, so nothing would own it
+   |
+note: a slice is a move type, so what is lent is used where it is, and no copy of it is made
+help: give a place that holds a `[]byte`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or leave the block with `return`, `break`, `continue` or `panic`
+
+error[E0803]: `spare` is gone when the block of this `or` ends, and cannot be used in place of what `at(rows, 1)` lends
+  at fail/or_block_gives_no_place.cb:32:3
+   |
+31 |         spare := Row{"spare", []int{}}
+   |         ~~~~~ `spare` is a variable of the block
+32 |         spare
+   |         ^^^^^ the place has to be there for as long as it is used
+   |
+note: a variable that a block declares lives until the end of the block
+help: declare `spare` in front of the statement, or give a place that is there already
+
+error[E0803]: `spare[:1]` is gone when the block of this `or` ends, and cannot be used in place of what `field(line)` lends
+  at fail/or_block_gives_no_place.cb:36:3
+   |
+35 |         spare := []byte("spare")
+   |         ~~~~~ `spare` is a variable of the block
+36 |         spare[:1], line
+   |         ^^^^^^^^^ the place has to be there for as long as it is used
+   |
+note: a variable that a block declares lives until the end of the block
+help: declare `spare` in front of the statement, or give a place that is there already
+
+error[E0801]: what the block of an `or` gives has no `&` of its own: it is used as what `at(rows, 1)` lends is
+  at fail/or_block_gives_no_place.cb:43:24
+   |
+43 |     a := at(rows, 1) or { &rows[0] }
+   |          ~~~~~~~~~~~ whether it can be written through is said here
+   |                           ^ this place is lent already
+   |
+help: to write through what the `or` finds, write the `&` in front of the call: `&at(rows, 1) or { ... }`
+help: remove the `&`
+   |
+43 |     a := at(rows, 1) or { &rows[0] }
+   |                           -
+
+error[E0801]: what the block of an `or` gives has no `&` of its own: it is used as what `open(&rows, 1)` lends is
+  at fail/or_block_gives_no_place.cb:44:28
+   |
+44 |     b := &open(&rows, 1) or { &other }
+   |           ~~~~~~~~~~~~~~ whether it can be written through is said here
+   |                               ^ this place is lent already
+   |
+help: remove the `&`
+   |
+44 |     b := &open(&rows, 1) or { &other }
+   |                               -
+
+error[E0801]: what the block of an `or` gives has no `&` of its own: it is used as what `field(line)` lends is
+  at fail/or_block_gives_no_place.cb:45:27
+   |
+45 |     k, v := field(line) or { &line[:1], line }
+   |             ~~~~~~~~~~~ whether it can be written through is said here
+   |                              ^ this place is lent already
+   |
+help: to write through what the `or` finds, write the `&` in front of the call: `&field(line) or { ... }`
+help: remove the `&`
+   |
+45 |     k, v := field(line) or { &line[:1], line }
+   |                              -
+
+error[E0402]: `rows[0].cells` is of type `[]int`, but the value of this `or` expression is `Row`
+  at fail/or_block_gives_no_place.cb:51:24
+   |
+51 |     a := at(rows, 1) or { rows[0].cells }
+   |                           ^^^^^^^^^^^^^ expected `Row`, found `[]int`
+
+error[E0402]: `rows[0].cells` is of type `[]int`, but value 2 of this `or` expression is `[]byte`
+  at fail/or_block_gives_no_place.cb:52:33
+   |
+52 |     k, v := field(line) or { line, rows[0].cells }
+   |                                    ^^^^^^^^^^^^^ expected `[]byte`, found `[]int`
+
+error[E0402]: `t.def` is a `Square`, but the value of this `or` expression is `Shape`
+  at fail/or_block_gives_no_place.cb:85:23
+   |
+85 |     a := t.shape(0) or { t.def }
+   |          ~~~~~~~~~~ this lends a `Shape`
+   |                          ^^^^^ this place is lent as what it is
+   |
+note: what the block gives is borrowed where it is, as what the call lends, and a place has one type: a value goes to another type where it is assigned or converted
+help: declare a variable of type `Shape` in front of the statement, give it the value, and let the block give that variable
+
+error[E0402]: `names` is a `Names`, but the value of this `or` expression is `[]string`
+  at fail/or_block_gives_no_place.cb:86:21
+   |
+86 |     b := t.row(0) or { names }
+   |          ~~~~~~~~ this lends a `[]string`
+   |                        ^^^^^ this place is lent as what it is
+   |
+note: what the block gives is borrowed where it is, as what the call lends, and a place has one type: a value goes to another type where it is assigned or converted
+help: write the conversion: the place itself is lent, seen as a `[]string`
+   |
+86 |     b := t.row(0) or { []string(names) }
+   |                        +++++++++     +
+
+error[E1502]: the block of this `or` has to give a place, as `t.row(0)` does, and not a value
+  at fail/or_block_gives_no_place.cb:92:21
+   |
+92 |     a := t.row(0) or { fresh().rows[0] }
+   |          ~~~~~~~~ this lends a `[]string` that stays where it is
+   |                        ^^^^^^^^^^^^^^^ no variable holds this value, so nothing would own it
+   |
+note: a slice is a move type, so what is lent is used where it is, and no copy of it is made
+help: give a place that holds a `[]string`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for it, and use the value in the other block: `if v := t.row(0) { ... } else { ... }`
+help: or keep a value of its own in both ways: `var v []string = ...`, and `if found := t.row(0) { v = clone(found) }`
+
+error[E0813]: `fresh().row(1)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/or_block_gives_no_place.cb:93:21
+   |
+77 | func (t Table) row(i int) []string? from t { return t.rows[i] }
+   |                                     ~~~~~~ what `row` returns borrows from `t`
+  ...
+93 |     b := t.row(0) or { fresh().row(1) or { return } }
+   |                        ^^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the function with that: `items := fresh()`
+
+error[E0805]: the block of this `or` has to give the place of a slice, as `first(rows)` does, and `other[1:]` is a window
+  at fail/or_block_gives_no_place.cb:103:24
+    |
+103 |     a := first(rows) or { other[1:] }
+    |          ~~~~~~~~~~~ this lends a `[]int` whole, where it is
+    |                           ^^^^^^^^^ this refers to elements that something else owns
+    |
+note: through the place of a slice the slice itself can be changed, and grown where it is lent for writing. A window has no such place: its start and its length are its own
+help: give a variable, a field or an element that holds the slice
+
+error[E0805]: the block of this `or` has to give the place of a slice, as `slot(&rows)` does, and `other[:1]` is a window
+  at fail/or_block_gives_no_place.cb:104:25
+    |
+104 |     b := &slot(&rows) or { other[:1] }
+    |           ~~~~~~~~~~~ this lends a `[]int` whole, where it is
+    |                            ^^^^^^^^^ this refers to elements that something else owns
+    |
+note: through the place of a slice the slice itself can be changed, and grown where it is lent for writing. A window has no such place: its start and its length are its own
+help: give a variable, a field or an element that holds the slice
+
+cb: found 16 errors; run `cb explain E1502` to read more about the first

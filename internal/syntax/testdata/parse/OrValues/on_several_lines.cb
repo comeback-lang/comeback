@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	a, b := parse(s) or {
+		[]int{1, 2},
+		[]string{}
+	}
+}

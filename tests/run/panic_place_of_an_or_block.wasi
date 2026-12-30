@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [1] with length 1
+  at panic_place_of_an_or_block.cb:45:18, in main.work

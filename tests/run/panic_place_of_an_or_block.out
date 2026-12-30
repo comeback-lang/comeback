@@ -1,0 +1,24 @@
+1
+right
+close other 0
+close spare 2
+close left+ 1
+close right 1
+spare
+b
+other
+close other 1
+close spare+ 2
+close left 1
+close right 0
+recovered
+close other 0
+close spare 2
+close left+ 1
+close right 1
+spare
+recovered
+close other 1
+close spare+ 2
+close left 1
+close right 0

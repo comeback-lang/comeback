@@ -64,11 +64,11 @@ func (c *checker) statement(node int32) {
 	label := c.pending
 	c.pending = ""
 	switch n.Kind {
-	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeSend:
+	case syntax.NodeExprStmt, syntax.NodeValues, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeSend:
 		c.stmtEnd = n.Span.End
 	}
 	switch n.Kind {
-	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeSend, syntax.NodeReturn, syntax.NodeDefer, syntax.NodeGo, syntax.NodeVarDecl, syntax.NodeConstDecl:
+	case syntax.NodeExprStmt, syntax.NodeValues, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeSend, syntax.NodeReturn, syntax.NodeDefer, syntax.NodeGo, syntax.NodeVarDecl, syntax.NodeConstDecl:
 		// The names of other packages in a statement without blocks are found
 		// before anything asks what the statement is made of.
 		c.qualify(node)
@@ -80,6 +80,8 @@ func (c *checker) statement(node int32) {
 		c.closeScope()
 	case syntax.NodeExprStmt:
 		c.exprStmt(node)
+	case syntax.NodeValues:
+		c.valuesUnused(node)
 	case syntax.NodeAssign:
 		switch n.Op {
 		case syntax.Define:

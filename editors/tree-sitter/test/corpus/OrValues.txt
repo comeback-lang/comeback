@@ -1,0 +1,74 @@
+==============
+OrValues: list
+==============
+
+package main
+
+func main() {
+	k, v := field(line) or { line[:0], none }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier)
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))
+            (block
+              (expression_list
+                (slice_expression
+                  (identifier)
+                  (int_literal))
+                (identifier)))))))))
+
+================
+OrValues: nested
+================
+
+package main
+
+func main() {
+	a, b := one() or { x, two() or { 1 } }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier)
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list))
+            (block
+              (expression_list
+                (identifier)
+                (or_expression
+                  (call_expression
+                    (identifier)
+                    (argument_list))
+                  (block
+                    (expression_statement
+                      (int_literal))))))))))))

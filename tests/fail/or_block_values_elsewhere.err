@@ -1,0 +1,24 @@
+error[E0101]: expected `=` or `:=`, found end of line
+  at fail/or_block_values_elsewhere.cb:7:9
+  |
+7 |         "x", 1
+  |         ~~~~~~ this is a list of two expressions
+  |               ^ a list of expressions must be assigned to, or declared
+  |
+help: the values that the block of an `or` gives are its last statement
+
+error[E0101]: expected `=` or `:=`, found end of line
+  at fail/or_block_values_elsewhere.cb:12:10
+   |
+12 |             "y", 2
+   |             ~~~~~~ this is a list of two expressions
+   |                   ^ a list of expressions must be assigned to, or declared
+
+error[E0101]: expected `=` or `:=`, found end of line
+  at fail/or_block_values_elsewhere.cb:17:6
+   |
+17 |     a, b
+   |     ~~~~ this is a list of two expressions
+   |         ^ a list of expressions must be assigned to, or declared
+
+cb: found 3 errors; run `cb explain E0101` to read more about the first

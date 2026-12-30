@@ -42,15 +42,16 @@ note: a place that is lent has an owner. When there is none to lend, the block h
 help: to lend another place where `t.by[k]` has none, return that in the block: `or { return ... }`
 help: where there is nothing to lend, return `none`, and declare the result as an optional: `row? from t`
 
-error[E1502]: the block of this `or` cannot give a value to use instead of what `t.Get("a")` lends
-  at fail/lending_or_block_that_does_not_leave.cb:26:21
+error[E1502]: the block of this `or` has to give a place, as `t.Get("a")` does, and not a value
+  at fail/lending_or_block_that_does_not_leave.cb:26:23
    |
 26 |     r := t.Get("a") or { row{} }
    |          ~~~~~~~~~~ this lends a `row` that stays where it is
-   |                        ^^^^^^^^^ nothing would own the value of this block
+   |                          ^^^^^ no variable holds this value, so nothing would own it
    |
-note: a `row` holds a slice, which makes it a move type, so what is lent is used where it is, and no copy of it is made. Without it, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
-help: to go on with another value where there is none, test for it: `if v := t.Get("a") { ... } else { ... }`
+note: a `row` holds a slice, which makes it a move type, so what is lent is used where it is, and no copy of it is made
+help: give a place that holds a `row`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for it, and use the value in the other block: `if v := t.Get("a") { ... } else { ... }`
 help: or keep a value of its own in both ways: `var v row = ...`, and `if found := t.Get("a") { v = clone(found) }`
 
 cb: found 5 errors; run `cb explain E1502` to read more about the first

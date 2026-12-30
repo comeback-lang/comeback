@@ -36,6 +36,10 @@ type parser struct {
 	// noResult is set in the body of a function whose signature has neither a result nor an
 	// error: a `return` there has no value.
 	noResult bool
+	// ofOr is set in front of the block of an `or`, for its statements, and valued in front of
+	// a statement that stands in such a block itself: a list of values may end the block.
+	ofOr   bool
+	valued bool
 	// ofC is set while the signature of an `extern` function is parsed, where a C
 	// programmer writes the last parameter as C does, `...` alone.
 	ofC bool

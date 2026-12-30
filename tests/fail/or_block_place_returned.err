@@ -1,0 +1,73 @@
+error[E1501]: result 1 of `field(b) or { c, c }` is no place of `b`, and `either` returns only what it lends from there
+  at fail/or_block_place_returned.cb:19:76
+   |
+19 | func either(b []byte, c []byte) ([]byte, []byte) ! Missing from b { return field(b) or { c, c } }
+   |                       ~ the parameter `c` is not what the clause names
+   |                                                            ~~~~~~ what `either` returns borrows from `b`
+   |                                                                            ^^^^^^^^^^^^^^^^^^^^ this is a place of `c`, which the caller lent only while `either` runs
+   |                                                                                          ~ the block of the `or` gives a place of `c` here
+   |
+note: a result `from b` is lent and not given: the caller uses it where it is, in `b`, and frees nothing. So what is returned is a place of `b`: the parameter itself, or a field, an element or a window of it
+help: to return places of `c` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+19 | func either(b []byte, c []byte) ([]byte, []byte) ! Missing from (b, c) { return field(b) or { c, c } }
+   |                                                                 ~~~~~~
+
+error[E1501]: `at(&rows, 1) or { spare }` is no place of `rows`, and `one` returns only what it lends from there
+  at fail/or_block_place_returned.cb:21:68
+   |
+21 | func one(rows inout []Row, spare inout Row) Row from rows { return at(&rows, 1) or { spare } }
+   |                            ~~~~~ the parameter `spare` is not what the clause names
+   |                                                 ~~~~~~~~~ what `one` returns borrows from `rows`
+   |                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a place of `spare`, which the caller lent only while `one` runs
+   |                                                                                      ~~~~~ the block of the `or` gives a place of `spare` here
+   |
+note: a result `from rows` is lent and not given: the caller uses it where it is, in `rows`, and frees nothing. So what is returned is a place of `rows`: the parameter itself, or a field, an element or a window of it
+help: to return places of `spare` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+21 | func one(rows inout []Row, spare inout Row) Row from (rows, spare) { return at(&rows, 1) or { spare } }
+   |                                                      ~~~~~~~~~~~~~
+
+error[E1501]: `v` is no place of `b`, and `named` returns only what it lends from there
+  at fail/or_block_place_returned.cb:25:12
+   |
+23 | func named(b []byte, c []byte) ([]byte, []byte) from b {
+   |                      ~ the parameter `c` is not what the clause names
+   |                                                 ~~~~~~ what `named` returns borrows from `b`
+24 |     k, v := field(b) or { b, c }
+25 |     return k, v
+   |               ^ this is a place of `c`, which the caller lent only while `named` runs
+   |
+note: a result `from b` is lent and not given: the caller uses it where it is, in `b`, and frees nothing. So what is returned is a place of `b`: the parameter itself, or a field, an element or a window of it
+help: to return places of `c` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+23 | func named(b []byte, c []byte) ([]byte, []byte) from (b, c) {
+   |                                                      ~~~~~~
+
+error[E0410]: `r.name` is assigned, but `r` is a borrow that cannot be written through
+  at fail/or_block_place_returned.cb:32:2
+   |
+31 |     r := &at(&rows, 1) or { def }
+   |     ~ `r` is declared here
+   |                             ~~~ the block of the `or` gives this place, which can only be read, where the call lends none
+32 |     r.name = "x"
+   |     ^^^^^^ this would change what `r` only reads
+   |
+note: what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can
+help: a package variable is written in the body of an `init` function: let the block give a local variable, which can be written through
+
+error[E1502]: `at(&rows, 0)` lends a `Row` that stays in `&rows`, and it may be absent
+  at fail/or_block_place_returned.cb:37:25
+   |
+12 | func at(rows inout []Row, i int) Row? from rows { return rows[i] }
+   |                                       ~~~~~~~~~ what `at` returns borrows from `rows`
+  ...
+37 |     r := at(&rows, 1) or { at(&rows, 0) }
+   |                            ^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Row` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `at(&rows, 0) or { ... }`
+help: or run a block only when it is there: `if v := at(&rows, 0) { ... }`
+
+cb: found 5 errors; run `cb explain E1501` to read more about the first

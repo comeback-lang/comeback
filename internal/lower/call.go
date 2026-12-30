@@ -273,6 +273,9 @@ func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first 
 	holds := l.deferring != node
 	l.made(term(args, dests), node)
 	if lends && holds && len(callee.Results) > 1 {
+		if callee.Fails {
+			return results // the form around the call takes them out
+		}
 		for i := range results {
 			if l.info.LendsAt(callee, i) {
 				results[i] = l.lentResult(l.info.Several[node]+int32(i), callee, dests[i].Root, span)

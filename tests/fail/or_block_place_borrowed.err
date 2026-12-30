@@ -1,0 +1,71 @@
+error[E0810]: `spare` is changed while `x` borrows from it
+  at fail/or_block_place_borrowed.cb:25:2
+   |
+24 |     x := first(t) or { spare }
+   |                        ~~~~~ `x` borrows `spare` here
+25 |     spare = append(spare, 2)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ `spare` is changed here
+26 |     println(len(x))
+   |                 ~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `spare.a` is changed while `x` borrows from it for writing
+  at fail/or_block_place_borrowed.cb:33:2
+   |
+31 |     x, y := &both(&t, true) or { spare.a, spare.b }
+   |                                  ~~~~~~~ `x` borrows `spare.a` here, to write through it
+32 |     x[0] = 1
+   |     ~~~~~~~~ `x` is written through here, while it borrows `spare.a`
+33 |     spare.a = []int{}
+   |     ^^^^^^^^^^^^^^^^^ `spare.a` is changed here
+34 |     println(len(x), len(y))
+   |                 ~ `x` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0812]: `spare.a` is borrowed for writing while `x` borrows from it for writing
+  at fail/or_block_place_borrowed.cb:40:40
+   |
+40 |     x, y := &both(&t, true) or { spare.a, spare.a }
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `x` is used here, after that
+   |                                  ~~~~~~~ `x` borrows `spare.a` here, to write through it
+   |                                           ^^^^^^^ `spare.a` is borrowed for writing here
+41 |     x[0], y[0] = 1, 2
+   |     ~~~~~~~~~~~~~~~~~ `x` is written through here, while it borrows `spare.a`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0812]: `t` is lent for writing while `x` borrows from it for writing
+  at fail/or_block_place_borrowed.cb:47:15
+   |
+46 |     x, y := &both(&t, true) or { return }
+   |                   ~~ the result of `both(&t, true)` borrows `t` here, to write through it
+47 |     x, y = &both(&t, false) or { x, y }
+   |                  ^^ `t` is lent for writing here
+   |                                  ~ `x` is used here, after that
+48 |     x[0], y[0] = 1, 2
+   |     ~~~~~~~~~~~~~~~~~ `x` is written through here, while it borrows `t`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0811]: `spare` is moved while `x` borrows from it
+  at fail/or_block_place_borrowed.cb:56:6
+   |
+55 |     x, y := &both(&t, false) or { spare.b, spare.a }
+   |                                   ~~~~~~~ `x` borrows from `spare` here
+56 |     eat(spare)
+   |         ^^^^^ `spare` is moved here
+57 |     println(len(x), len(y))
+   |                 ~ `x` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `x` for the last time before `spare` is moved: a borrow ends where it is last used
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

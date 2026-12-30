@@ -31,20 +31,26 @@ type callParts struct {
 	// fresh is set from the check of the call until its first part is taken: a body that is
 	// checked again has the parts in it, and the first of them checks the call again.
 	fresh bool
+	// amp is set where the statement had an `&` in front of the values, for the `or` whose parts
+	// these are: its block then gives places.
+	amp bool
 }
 
-// partsOfCall makes the operands of a call that returns several values of which some borrow. x
+// partsOf makes the operands of a call that returns several values of which some borrow. x
 // is the value that the call would have without the clause, with what it borrows from in
 // lenders. The operand that is returned stands for all of them, where nothing takes them apart.
-func (c *checker) partsOfCall(node int32, x operand) operand {
+//
+// of is the expression that the values are parts of: the call, or the `or` that takes them out of
+// the result of a function that can fail.
+func (c *checker) partsOf(of int32, call int32, x operand) operand {
 	T := &c.info.Types
-	f := c.info.Funcs[c.info.Calls[node].Func]
+	f := c.info.Funcs[c.info.Calls[call].Func]
 	count := T.Count(x.typ)
-	made, known := c.parts[node]
+	made, known := c.parts[of]
 	if !known {
 		made.first = int32(len(c.tree.Nodes))
 		for i := 0; i < count; i++ {
-			c.addNode(syntax.Node{Kind: syntax.NodePart, Span: c.span(node), A: node, B: int32(i)})
+			c.addNode(syntax.Node{Kind: syntax.NodePart, Span: c.span(of), A: of, B: int32(i)})
 		}
 	}
 	made.list, made.fresh = []operand{}, true
@@ -52,14 +58,51 @@ func (c *checker) partsOfCall(node int32, x operand) operand {
 		part := made.first + int32(i)
 		y := operand{mode: modeValue, typ: T.At(x.typ, i), node: part}
 		if len(x.lenders) > 0 && c.info.LendsAt(f, i) {
-			y = c.partLent(node, part, y.typ, c.info.LendsWindow(f, i, y.typ), x.lenders)
+			y = c.partLent(call, part, y.typ, c.info.LendsWindow(f, i, y.typ), x.lenders)
 		}
 		made.list = append(made.list, y)
 	}
-	c.parts[node] = made
-	c.info.Several[node] = made.first
+	c.parts[of] = made
+	c.info.Several[call] = made.first
 	x.parts, x.lenders = made.first, []lender{}
 	return x
+}
+
+// severalIn reports whether a type is the result of a function that returns several values, or an
+// error.
+func (c *checker) severalIn(t types.Type) bool {
+	T := &c.info.Types
+	return t != types.Invalid && T.Under(t) == types.KindResult && T.Kind(T.Value(t)) == types.KindTuple && T.Count(T.Value(t)) > 1
+}
+
+// lendsSeveral reports whether an operand is a call of a function that can fail and returns several
+// values, of which some borrow: what the form around the call takes apart.
+func (c *checker) lendsSeveral(x operand) bool {
+	return x.mode == modeValue && len(x.lenders) > 0 && c.severalIn(x.typ)
+}
+
+// severalOpened makes the operand of a call that returns several values of which some borrow, or an
+// error. Only a form that takes the values out of the result gets them: opened is set for one.
+func (c *checker) severalOpened(node int32, x operand, opened bool) operand {
+	if !opened {
+		T := &c.info.Types
+		c.notOpened(node, x.typ, T.Value(x.typ), x.lenders)
+		c.unopened = node
+		return invalid()
+	}
+	c.info.Aux[node] = CallOpened
+	x.node = node
+	return x
+}
+
+// lentUnder reports whether the operand of a `&` is a call, or an `or` behind one: the names on the
+// left of a statement then borrow what the call lends.
+func (c *checker) lentUnder(value int32) bool {
+	node := c.strip(c.operandOf(value))
+	if c.tree.Node(node).Kind == syntax.NodeOr {
+		node = c.strip(c.tree.Node(node).A)
+	}
+	return c.tree.Node(node).Kind == syntax.NodeCall
 }
 
 // part checks one of the values of a call. The call itself is checked where the first of them
@@ -156,10 +199,11 @@ func (c *checker) partsFor(x operand, count int, names int32, amp int32) (int32,
 func (c *checker) severalFrom(node int32, n syntax.Node, value int32) (operand, bool) {
 	amp := int32(0)
 	if c.isBorrow(value) {
-		if kind := c.tree.Node(c.strip(c.operandOf(value))).Kind; kind == syntax.NodeCall {
+		if c.lentUnder(value) {
 			amp, value = value, c.operandOf(value)
 		}
 	}
+	c.ampBefore(amp, value)
 	x := c.expr(value)
 	parts, ok := c.partsFor(x, c.tree.ListLen(n.A), n.A, amp)
 	if ok {
@@ -172,6 +216,15 @@ func (c *checker) severalFrom(node int32, n syntax.Node, value int32) (operand, 
 		return invalid(), false
 	}
 	return x, false
+}
+
+// ampBefore notes the `&` in front of the value that several names are given: where the value is an
+// `or`, its block gives places too.
+func (c *checker) ampBefore(amp int32, value int32) {
+	c.ampSeveral = 0
+	if amp != 0 {
+		c.ampSeveral = c.strip(value)
+	}
 }
 
 // notLentAnd reports `&` in front of a call that several names are given the values of, where
@@ -261,6 +314,9 @@ func (c *checker) aboutPart(d *diag.Diagnostic) {
 		return
 	}
 	names := c.namesFor(c.info.Types.Count(c.info.TypeOf[call]))
+	if or := c.tree.Node(call); or.Kind == syntax.NodeOr && or.Span == c.span(or.A) {
+		text += " or return" // the `return` hands the error on without a word (see orPassedOn)
+	}
 	first := []string{"give the values names first: `" + names + " := " + text + "`"}
 	first = append(first, help...)
 	d.Fixes, d.Help = fixes, first

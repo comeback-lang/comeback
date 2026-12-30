@@ -1,0 +1,75 @@
+==================
+OrBlock: one value
+==================
+
+package main
+
+func main() {
+	n := find(k) or { 0 }
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))
+            (block
+              (expression_statement
+                (int_literal)))))))))
+
+=========================================
+OrBlock: several values after a statement
+=========================================
+
+package main
+
+func main() {
+	a, b := parse(s) or e {
+		println(e)
+		"x", 80
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier)
+          (identifier))
+        (expression_list
+          (or_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))
+            (identifier)
+            (block
+              (expression_statement
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier))))
+              (expression_list
+                (interpreted_string_literal
+                  (string_content))
+                (int_literal)))))))))

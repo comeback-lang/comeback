@@ -920,10 +920,6 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 			return []types.Source{}, false
 		}
 	}
-	if len(results) > 1 && (sig.C != 0 || f.Fails) {
-		c.notYet(sig.Span, "views among several results of a function which can fail", []string{"declare one result: a `view struct` may have a field for each value that belongs together"})
-		return []types.Source{}, false
-	}
 	found := c.viewSources(f, results)
 	if found.bad {
 		return []types.Source{}, false

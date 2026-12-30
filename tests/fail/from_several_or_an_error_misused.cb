@@ -1,0 +1,40 @@
+package main
+
+type Missing struct{ at int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Lines struct{ text []string }
+
+func (l Lines) word(i int) (string, []string, int) ! Missing from l {
+	return l.text[i], l.text[i:], len(l.text)
+}
+
+// The signature lacks the clause, or names another parameter.
+func bare(l Lines) (string, []string, int) ! Missing { return l.word(0) }
+
+func behind(l Lines) (string, []string, int) ! Missing { return l.word(0) or { panic("no") } }
+
+func among(l Lines, m Lines) (string, []string, int) ! Missing from l { return m.word(0) }
+
+func own() []string {
+	l := Lines{text: []string{"a"}}
+	_, b, _ := l.word(0) or { return []string{} }
+	return b
+}
+
+func show(s string, l []string, n int) { println(s, len(l), n) }
+
+// The values are taken apart where the call is made.
+func main() {
+	l := Lines{text: []string{"a"}}
+	whole := l.word(0)
+	l.word(0)
+	a, b := l.word(0) or { return }
+	c, d, e := l.word(0)
+	show(l.word(0))
+	x := l.word(0) or { return }
+	_, w, _ := l.word(0) or { return }
+	w[0] = "w"
+	println(a, len(b), c, len(d), e, x)
+}

@@ -1,0 +1,54 @@
+package main
+
+// A place that the block of an `or` gives, or that a call lends, is where it was when a panic comes
+// through: its owner cleans it up, once.
+
+type Missing struct {
+	i int
+}
+
+func (m Missing) Error() string { return "missing" }
+
+type File struct {
+	name  string
+	lines []string
+}
+
+func (f inout File) cleanup() { println("close", f.name, len(f.lines)) }
+
+type Pair struct {
+	left  File
+	right File
+}
+
+func (p inout Pair) sides(ok bool) (File, File) ! Missing from p {
+	if !ok {
+		return Missing{2}
+	}
+	return p.left, p.right
+}
+
+func work(ok bool, at int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	p := Pair{File{"left", []string{"1"}}, File{"right", []string{}}}
+	spare, other := File{"spare", []string{"a", "b"}}, File{"other", []string{}}
+	x, y := &p.sides(ok) or {
+		println("spare")
+		spare, other
+	}
+	x.name += "+"
+	y.lines = append(y.lines, "new")
+	println(x.lines[at])
+	println(y.name)
+}
+
+func main() {
+	work(true, 0)
+	work(false, 1)
+	work(true, 1)
+	work(false, 2)
+}

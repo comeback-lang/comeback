@@ -1,0 +1,60 @@
+package main
+
+type Missing struct{ at int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Two struct {
+	a []int
+	b []int
+}
+
+func first(t Two) []int ! Missing from t { return t.a }
+
+func both(t inout Two, ok bool) ([]int, []int) ! Missing from t {
+	if !ok {
+		return Missing{1}
+	}
+	return t.a, t.b
+}
+
+// What the block gives is borrowed for as long as what the call lends would be.
+func read(t Two) {
+	spare := []int{1}
+	x := first(t) or { spare }
+	spare = append(spare, 2)
+	println(len(x))
+}
+
+func written(t inout Two) {
+	spare := Two{}
+	x, y := &both(&t, true) or { spare.a, spare.b }
+	x[0] = 1
+	spare.a = []int{}
+	println(len(x), len(y))
+}
+
+// Each of two places that are written through has to be one of its own.
+func same(t inout Two) {
+	spare := Two{}
+	x, y := &both(&t, true) or { spare.a, spare.a }
+	x[0], y[0] = 1, 2
+}
+
+// The call is made while the block still needs what it gives.
+func kept(t inout Two) {
+	x, y := &both(&t, true) or { return }
+	x, y = &both(&t, false) or { x, y }
+	x[0], y[0] = 1, 2
+}
+
+func eat(t sink Two) { println(len(t.a)) }
+
+func away() {
+	t, spare := Two{}, Two{}
+	x, y := &both(&t, false) or { spare.b, spare.a }
+	eat(spare)
+	println(len(x), len(y))
+}
+
+func main() {}

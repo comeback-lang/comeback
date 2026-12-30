@@ -1,0 +1,97 @@
+package main
+
+// The block of an `or` gives places by the names of borrows. What is written afterwards is what the
+// borrows lead to, whether the call lent its places or the block gave its own.
+
+type Missing struct{}
+
+func (m Missing) Error() string {
+	return "missing"
+}
+
+type Page struct {
+	n    int
+	text []int
+}
+
+type Book struct {
+	first Page
+	last  Page
+	notes []int
+}
+
+func ends(b inout Book, ok bool) (Page, Page) ! Missing from b {
+	if !ok {
+		return Missing{}
+	}
+	return b.first, b.last
+}
+
+func end(b inout Book, ok bool) Page ! Missing from b {
+	if !ok {
+		return Missing{}
+	}
+	return b.last
+}
+
+func notes(b inout Book, ok bool) []int ! Missing from b {
+	if !ok {
+		return Missing{}
+	}
+	return b.notes
+}
+
+func number(p inout Page, n int) {
+	p.n = n
+	p.text = append(p.text, n)
+}
+
+func book() Book {
+	return Book{first: Page{1, []int{1}}, last: Page{2, []int{2}}, notes: []int{3, 4}}
+}
+
+func both(b, spare inout Book, ok bool) {
+	v, w := &spare.first, &spare.last
+	x, y := &ends(&b, ok) or { v, w }
+	x.n = 10
+	number(&y, 20)
+	println(x.n, y.n, len(y.text))
+}
+
+func crossed(b, spare inout Book, ok bool) {
+	v, w := &spare.first, &spare.last
+	x, _ := &ends(&b, ok) or { w, v }
+	number(&x, 30)
+}
+
+func throughAnother(b, spare inout Book, ok bool) {
+	v := &spare.first
+	u := &v
+	x := &end(&b, ok) or { u }
+	number(&x, 40)
+}
+
+func window(b, spare inout Book, ok bool) {
+	w := &spare.notes[1:]
+	x := &notes(&b, ok) or { w }
+	x[0] = 50
+}
+
+func show(b Book) {
+	println(b.first.n, len(b.first.text), b.last.n, len(b.last.text), b.notes[0], b.notes[1])
+}
+
+func main() {
+	for _, ok := range []bool{true, false} {
+		b, spare := book(), book()
+		both(&b, &spare, ok)
+		show(b)
+		show(spare)
+		b, spare = book(), book()
+		crossed(&b, &spare, ok)
+		throughAnother(&b, &spare, ok)
+		window(&b, &spare, ok)
+		show(b)
+		show(spare)
+	}
+}

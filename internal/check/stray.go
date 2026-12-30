@@ -130,6 +130,11 @@ func (c *checker) strayIn(s *strayFinds, node int32, does string) {
 			if last.Kind == syntax.NodeExprStmt {
 				c.strayIn(s, last.A, does)
 			}
+			if last.Kind == syntax.NodeValues {
+				for i := 0; i < c.tree.ListLen(last.A); i++ {
+					c.strayIn(s, c.tree.ListAt(last.A, i), does)
+				}
+			}
 		}
 		return
 	case syntax.NodeCall:

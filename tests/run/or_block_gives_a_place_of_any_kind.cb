@@ -1,0 +1,130 @@
+package main
+
+// The block of an `or` gives a place of any kind: of a type parameter, a pointer, a package variable that
+// is only read, what the variables of the program borrow, of another `or`, or seen through a conversion.
+
+type Missing struct{ n int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+type Table struct {
+	rows  []Row
+	spare *Row
+	def   Row
+	by    map[string]Row
+}
+
+func pair[T any](xs []T, i int, j int) (T, T) ! Missing from xs {
+	if i == j || i >= len(xs) || j >= len(xs) {
+		return Missing{n: i}
+	}
+	return xs[i], xs[j]
+}
+
+func pairs[T any](xs inout []T, i int) (T, int) ! Missing from xs {
+	if i >= len(xs) {
+		return Missing{n: i}
+	}
+	return xs[i], i
+}
+
+func first[T any](xs []T) T? from xs {
+	if len(xs) == 0 {
+		return none
+	}
+	return xs[0]
+}
+
+func longest[T any](xs []T, ys []T) (T, T) from (xs, ys) {
+	a, b := pair(xs, 0, 5) or { ys[0], ys[1] }
+	return a, b
+}
+
+func (t inout Table) at(i int) Row? from t {
+	if i < len(t.rows) {
+		return t.rows[i]
+	}
+	return none
+}
+
+func (t inout Table) get(i int) Row from t {
+	return t.at(i) or { return t.def }
+}
+
+func field(b []byte, sep byte) ([]byte, []byte) ! Missing from b {
+	for i := range b {
+		if b[i] == sep {
+			return b[:i], b[i+1:]
+		}
+	}
+	return Missing{n: len(b)}
+}
+
+var spares = []Row{Row{"p0", []int{}}, Row{"p1", []int{4}}}
+
+func main() {
+	rows := []Row{Row{"a", []int{1}}, Row{"b", []int{2, 3}}}
+	other := []Row{Row{"c", []int{}}, Row{"d", []int{9}}}
+	x, y := longest(rows, other)
+	println(x.name, y.name)
+	r, n := &pairs(&rows, 7) or { other[1], 100 }
+	r.cells[0] = 10
+	println(other[1].cells[0], n)
+	p := new(Row{"heap", []int{5}})
+	w, n2 := &pairs(&rows, 8) or { *p, n }
+	w.name = "changed"
+	println(p.name, n2)
+	nothing := []Row{}
+	q := first(nothing) or { spares[1] }
+	println(q.name)
+	t := Table{rows: []Row{}, spare: new(Row{"spare", []int{}}), def: Row{"def", []int{}}, by: map[string]Row{}}
+	d := &t.get(3)
+	d.cells = append(d.cells, 1)
+	println(len(t.def.cells))
+	s := &first(rows) or { return }
+	println(s.name)
+	z := &t.at(9) or { rows[1] }
+	z.cells = append(z.cells, 7)
+	println(len(rows[1].cells))
+	line, two := []byte("k=v"), []byte("a:b")
+	k, v := field(two, '=') or { field(two, ':') or { line[:0], line[:0] } }
+	println(string(k), string(v))
+	k, v = field(line, ';') or { field(two, ';') or { line[:1], line[2:] } }
+	println(string(k), string(v))
+	pick := func(b []byte) int {
+		l, m := field(b, '=') or { line, two }
+		return len(l)*10 + len(m)
+	}
+	println(pick(line), pick(two))
+	for i := range 3 {
+		a, b := field(line, '=') or { break }
+		c, _ := field(two, '=') or {
+			if i == 1 {
+				continue
+			}
+			a, b
+		}
+		println(i, string(c))
+	}
+	names, none := Names{"a", "b"}, [][]string{}
+	e := &first(none) or { []string(names) }
+	println(len(e), e[1])
+	g := &longer(&none) or { []string(names) }
+	g[0] = "written"
+	println(names[0])
+}
+
+// The place itself is lent, seen as another type of the same form.
+type Names []string
+
+func longer(rows inout [][]string) []string? from rows {
+	if len(rows) > 0 {
+		return rows[0]
+	}
+	return none
+}
