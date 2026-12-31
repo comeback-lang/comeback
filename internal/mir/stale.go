@@ -379,15 +379,24 @@ func withUnknown(made []stand, d int32) []stand {
 // several places at once. Where the steps are not kept that the place gave up, the list no
 // longer says where its borrows stood.
 func byAny(r reach, gaveUp bool, d int32) []stand {
+	if gaveUp {
+		return withAside(onlyBy(r.made), d)
+	}
 	out := []stand{}
-	for _, b := range r.made {
-		if gaveUp {
+	out = append(out, r.made...)
+	return withAside(out, d)
+}
+
+// onlyBy returns the list of a place whose steps are given up: the borrows that it was reached
+// through as they stand, and nothing of where they stood.
+func onlyBy(made []stand) []stand {
+	out := []stand{}
+	for _, b := range made {
+		if b.back == 0 || bare(b) {
 			out = withAside(out, b.d)
-		} else {
-			out = append(out, b)
 		}
 	}
-	return withAside(out, d)
+	return out
 }
 
 // withAside returns a list that says of a borrow that the place was reached through it, and
@@ -807,6 +816,8 @@ func madeBefore(made []stand, d int32, anew bool, at int32) ([]stand, bool) {
 	other := false
 	for _, b := range made {
 		switch {
+		case b.d == d && b.aside:
+			other = true // a write to the place is no write through the borrow as it stands now
 		case b.d != d || b.back == unknownBack:
 			out = append(out, b)
 		case b.back < maxStands:
@@ -2133,6 +2144,7 @@ func loose(r reach, k int) reach {
 	}
 	tail = append(tail, r.tail...)
 	if len(tail) > maxTail {
+		out.made = onlyBy(r.made)
 		return out
 	}
 	made := []stand{}
@@ -2734,6 +2746,8 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 			// are kept beside it.
 			if tail, short := further(r.tail, steps[taken:]); short {
 				e.made, e.tail = trimmed(through(r.made, d, len(r.place.Proj), r.deep, len(r.tail)), tail)
+			} else {
+				e.made = byAny(r, true, d)
 			}
 		}
 		if result >= 0 && d == c.dep(place) {

@@ -478,6 +478,8 @@ func TestListOnceABorrowIsGivenAnotherPlace(t *testing.T) {
 			[]stand{{d: 4, back: unknownBack}, anew(stand{d: 4, back: farBack}), anew(then(4, 2, 1, 2)), anew(then(4, 3, 0, 1)), now(7, 1, 0)}, true},
 		{"where it stood before it started anew", []stand{anew(then(4, 2, 1, 2))}, false, []stand{anew(then(4, 2, 1, 3))}, true},
 		{"another borrow", []stand{now(7, 1, 0), then(7, 0, 0, 1)}, false, []stand{now(7, 1, 0), then(7, 0, 0, 1)}, false},
+		{"that the place was reached through it", withAside([]stand{now(7, 1, 0)}, 4), false, []stand{now(7, 1, 0)}, true},
+		{"that the place was reached through another one", withAside([]stand{}, 7), false, withAside([]stand{}, 7), false},
 	}
 	for _, c := range cases {
 		got, other := madeBefore(c.made, 4, c.anew, 10)
@@ -708,6 +710,17 @@ func TestPlaceThatIsGivenUp(t *testing.T) {
 		if !sameMade(l.made, c.made) || !sameSteps(l.tail, c.tail) || len(l.tail) != len(c.tail) || !sameNumbers(l.facts, r.facts) {
 			t.Errorf("%s: list %v, tail of %d steps, facts %v", c.name, l.made, len(l.tail), l.facts)
 		}
+	}
+	// With more steps than a tail keeps, the list says through which borrows the place was reached, as they stand now.
+	long := reach{place: fieldsOf(0, 1, 4), made: []stand{now(2, 1, 0), then(3, 1, 0, 1), {d: 5, back: farBack}}, tail: steps(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)}
+	if l := loose(long, 0); !sameMade(l.made, withAside(withAside([]stand{}, 2), 5)) || len(l.tail) != 0 {
+		t.Errorf("more steps than a tail keeps: list %v, tail of %d steps", l.made, len(l.tail))
+	}
+	if made := byAny(long, true, 9); !sameMade(made, withAside(withAside(withAside([]stand{}, 2), 5), 9)) {
+		t.Errorf("steps that are given up: list %v", made)
+	}
+	if made := byAny(long, false, 9); len(made) != 4 || !sameMade(made[:3], long.made) {
+		t.Errorf("steps that are kept: list %v", made)
 	}
 	if l := loose(reach{place: fieldsOf(0, 1, 4), made: []stand{}}, 0); len(l.made) != 0 || len(l.tail) != 0 {
 		t.Errorf("a reach that no borrow tells anything of: list %v, tail of %d steps", l.made, len(l.tail))

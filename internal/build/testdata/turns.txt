@@ -25,6 +25,7 @@ func refresh(b inout var []byte) { b = bytes(9) }
 func row(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
 func rrow(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
 func say(x item) { println("say", x.name, len(x.list)) }
+func same(n inout Limb) Limb from n { return n }
 func second(n inout Node) item from n { return n.it }
 func show(xs []int) { t := 0; for i := range xs { t = t*10 + xs[i] }; println("show", len(xs), t) }
 func show2(b []byte) { println(string(b)) }
@@ -788,7 +789,7 @@ E0810 + no func f(b []byte) { os := items(); x := Rest{at: os[1:]}; for v := ran
 
 # What a view is given through a borrow is borrowed by every borrow that leads to it.
 
-E0812 - no func f(a []byte, b inout var []byte, k int) { bs := [][]byte{bytes(1), bytes(2)}; rs := []Row{Row{Key: bs[1], n: 1}, Row{Key: bs[1], n: 2}, Row{Key: bs[1], n: 3}}; w := &rs[:]; v := w; w = &rs[1:]; v[1].Key = bs[0]; bs[0] = bytes(3); showr(w[0]) }
+E0812 + no func f(a []byte, b inout var []byte, k int) { bs := [][]byte{bytes(1), bytes(2)}; rs := []Row{Row{Key: bs[1], n: 1}, Row{Key: bs[1], n: 2}, Row{Key: bs[1], n: 3}}; w := &rs[:]; v := w; w = &rs[1:]; v[1].Key = bs[0]; bs[0] = bytes(3); showr(w[0]) }
 E0810 + no func f(a []byte, b inout var []byte, k int) { bs := [][]byte{bytes(1), bytes(2)}; rs := []Row{Row{Key: bs[1], n: 1}, Row{Key: bs[1], n: 2}, Row{Key: bs[1], n: 3}}; w := &rs[:]; v := w; v[1].Key = bs[0]; bs[0] = bytes(3); showr(w[0]) }
 E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; q.Key = b; b = bytes(2); showr(cur) }
 ok - ok func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; b = bytes(2); q.Key = a; showr(cur) }
@@ -799,6 +800,14 @@ E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a,
 E1507 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; for v := range upTo(3) { q := &cur; if v == k { q.Key = b } }; b = bytes(2); showr(cur) }
 E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; for v := range 3 { q := &cur; if v == k { q.Key = b } }; b = bytes(2); showr(cur) }
 E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; o := &q; o.Key = b; b = bytes(2); showr(q) }
+
+# A borrow is led down a tree through a function that lends what it is given, so that no list says any more where it stands, and
+# is then given another place.
+
+ok - ok func f(n inout Limb, k int) { p := &n; v := &p; for range 2 { v = &same(&v.kids[0]) }; println(v.it.name); v = &p.kids[0]; more(&v.it); say(p.it) }
+ok - ok func f(n inout Limb, k int) { p := &n; v := &p; for len(v.kids) > 0 { v = &same(&v.kids[0]) }; say(v.it); v = &p.kids[0]; v.it.name = "first"; say(p.it) }
+E0812 - no func f(n inout Limb, k int) { p := &n; v := &p; for len(v.kids) > 0 { v = &same(&v.kids[0]) }; say(p.it); more(&v.it) }
+E0812 + no func f(n inout Limb, k int) { p := &n; v := &p; for len(v.kids) > 0 { v = &same(&v.kids[0]) }; more(&p.it); say(v.it) }
 
 # A call that is put off reads one view of a list, and another one borrows what changes before the call runs.
 
