@@ -429,8 +429,15 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 	join := int32(-1)
 	given := []landing{}
 	if l.goesOn(node) {
-		// The block gives a place in place of the one that a call lends.
-		given = []landing{l.landing(s.vt, true, l.strip(n.A), span)}
+		// The block gives a place in place of the one that a call lends, or that is found here.
+		lent := l.info.Found[node]
+		if lent == 0 {
+			lent = l.info.Implicit[l.strip(n.A)]
+		}
+		given = []landing{l.landing(s.vt, true, lent, span)}
+		// The place is lent for reading to a variable that the body of a loop over a function gives it, where nothing
+		// is written through that variable from there on.
+		given[0].write = given[0].write && write
 	}
 	l.cur = s.absent
 	if handler.Kind == syntax.NodeReturn {

@@ -1,0 +1,107 @@
+package main
+
+// A borrow made with `&o or { d }` is of one of two places, and which one is known only when the
+// program runs: so both stay lent for as long as the borrow is used.
+
+type Row struct{ cells []int }
+
+func row(n int) Row { return Row{cells: []int{n}} }
+
+func some(n int) Row? {
+	if n > 0 {
+		return row(n)
+	}
+	return none
+}
+
+func eat(r sink Row) {}
+
+func readOther() {
+	o, d := some(1), row(2)
+	x := &o or { d }
+	x.cells[0] = 1
+	println(d.cells[0])
+	x.cells[0] = 2
+}
+
+func readFirst() {
+	o, d := some(1), row(2)
+	x := &o or { d }
+	x.cells[0] = 1
+	println(o == none)
+	x.cells[0] = 2
+}
+
+func changed() {
+	o, d := some(1), row(2)
+	x := &o or { d }
+	d = row(3)
+	println(x.cells[0])
+}
+
+func firstChanged() {
+	o, d := some(1), row(2)
+	x := &o or { d }
+	o = none
+	println(x.cells[0])
+}
+
+func given() {
+	o, d := some(1), row(2)
+	x := &o or { d }
+	eat(d)
+	println(x.cells[0])
+}
+
+func firstTaken() {
+	o, d := some(1), row(2)
+	x := &o or { d }
+	r := take(&o)
+	println(x.cells[0], r == none)
+}
+
+func givenBefore() {
+	o, d := some(1), row(2)
+	eat(d)
+	x := &o or { d }
+	println(x.cells[0])
+}
+
+func givenInBlock() {
+	o, d := some(1), row(2)
+	x := &o or {
+		eat(d)
+		d
+	}
+	println(x.cells[0])
+}
+
+func inTurns() {
+	xs, d := [](Row?){none, none}, row(2)
+	x := &d
+	for i := range len(xs) {
+		y := &xs[i] or { d }
+		y.cells[0] = i
+		x.cells[0] = i
+	}
+}
+
+func atOnce() {
+	o, p, d := some(1), some(0), row(2)
+	x, y := &o or { d }, &p or { d }
+	x.cells[0] = 1
+	y.cells[0] = 1
+}
+
+func main() {
+	readOther()
+	readFirst()
+	changed()
+	firstChanged()
+	given()
+	firstTaken()
+	givenBefore()
+	givenInBlock()
+	inTurns()
+	atOnce()
+}

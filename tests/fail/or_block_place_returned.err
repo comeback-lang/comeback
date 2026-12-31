@@ -53,7 +53,7 @@ error[E0410]: `r.name` is assigned, but `r` is a borrow that cannot be written t
 32 |     r.name = "x"
    |     ^^^^^^ this would change what `r` only reads
    |
-note: what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can
+note: what is used after the `or` is the place that is found in front of it, or the one that the block gives: it can be written through where both can
 help: a package variable is written in the body of an `init` function: let the block give a local variable, which can be written through
 
 error[E1502]: `at(&rows, 0)` lends a `Row` that stays in `&rows`, and it may be absent

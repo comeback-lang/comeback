@@ -2964,6 +2964,11 @@ Behind a call that yields several values the block ends in a list of them, or in
 yields as many:
 
     name, port := parse(text) or { "localhost", 80 }
+
+Under an & the block ends in a place, a variable or a part of one, which is borrowed where
+the first place holds nothing:
+
+    entry := &cache[key] or { spare }
 `},
 	{IndistinctResult, "a result type whose value and error cannot be told apart", `
 Wherever a T ! E is expected, a value of type T means success and a value of type E means
@@ -3973,6 +3978,12 @@ Borrow the value where it is, with a block that leaves, or give it a name first:
 
     p := &page or { return }     p := page or { Page{} }
     fill(&p.rows)                fill(&p.rows)
+
+The block may also name another place, which is borrowed where the first one holds nothing.
+It names a variable or a part of one, and no value, which nothing would own:
+
+    p := &page or { spare }
+    fill(&p.rows)
 
 What an interface value holds can be borrowed where it is, under the type it was stored
 with or under an interface type that is a set of methods:

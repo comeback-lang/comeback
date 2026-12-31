@@ -453,6 +453,9 @@ func (c *checker) lostReport(node int32, or int32, v string, then string, d diag
 		return
 	}
 	d.Help = []string{"to change the value where it is, borrow it first, `" + v + " := &" + c.text(n.A) + " or { ... }` with a block that leaves, and " + then}
+	if c.endsInPlace(or) {
+		d.Help = []string{"to change the value where it is, borrow it first, `" + v + " := &" + shortened(c.text(or)) + "`, and " + then}
+	}
 	if !c.leavesAhead(n.C) {
 		d.Help = append(d.Help, "to use the changed value, give it a name first, `"+v+" := "+shortened(c.text(or))+"`, and "+then)
 	}
@@ -550,6 +553,16 @@ func (c *checker) whyTaken(or int32, t types.Type) []string {
 	return c.whyOut(or, t)
 }
 
+// noted reports whether a message has a note already.
+func noted(d diag.Diagnostic, note string) bool {
+	for _, n := range d.Notes {
+		if n == note {
+			return true
+		}
+	}
+	return false
+}
+
 // whyOut is whyTaken for an `or` that is known to take what it finds out.
 func (c *checker) whyOut(or int32, t types.Type) []string {
 	T := &c.info.Types
@@ -557,6 +570,8 @@ func (c *checker) whyOut(or int32, t types.Type) []string {
 	held := "what `" + c.text(n.A) + "` holds"
 	moved := T.Under(t) == types.KindResult && !T.IsCopy(T.Err(t))
 	switch {
+	case c.endsInPlace(or):
+		return []string{"what this `or` gives is a value of its own, which is taken out of `" + c.text(n.A) + "`, or out of the place that the block names. With an `&` right in front, as in `v := &" + shortened(c.text(or)) + "`, each of the two stays where it is"}
 	case !c.leavesAhead(n.C) && moved:
 		return []string{"the block of this `or` gives a value to use instead, and that is in no place: so " + held + " is taken out as well. It stays where it is in `v := &" + c.text(n.A) + " or { ... }`, with a block that leaves with `return`, `break`, `continue` or a call of `panic`"}
 	case !c.leavesAhead(n.C):
@@ -794,6 +809,30 @@ func (c *checker) convertedAhead(node int32) types.Type {
 	t := c.typ(to)
 	c.typesAhead[to] = t
 	return t
+}
+
+// endsInPlace reports whether the block of an `or` ends in a place that is there without the block, and
+// that holds what the `or` gives: under an `&` it is borrowed, like what the `or` finds. A window is none.
+func (c *checker) endsInPlace(or int32) bool {
+	h := c.tree.Node(c.tree.Node(or).C)
+	if h.Kind != syntax.NodeBlock || c.tree.ListLen(h.A) == 0 {
+		return false
+	}
+	last := c.tree.Node(c.tree.ListAt(h.A, c.tree.ListLen(h.A)-1))
+	if last.Kind != syntax.NodeExprStmt {
+		return false
+	}
+	at, wanted := c.strip(last.A), c.inside(c.info.TypeOf[c.strip(c.tree.Node(or).A)])
+	if c.windowValue(at) {
+		return false
+	}
+	if name := c.tree.Node(at); name.Kind == syntax.NodeIdent && c.info.Ref[at] == 0 && c.tree.ListLen(h.A) == 1 {
+		// The block is checked later: its one statement names what stands in front of it.
+		o := c.info.Objects[c.lookup(c.tree.Name(at))]
+		return o.Kind == ObjVar && o.Type == wanted
+	}
+	o := c.info.Objects[c.rootOf(at)]
+	return o.Kind == ObjVar && c.info.TypeOf[at] == wanted && (c.span(o.Ident).Start < h.Span.Start || c.span(o.Ident).Start >= h.Span.End)
 }
 
 // leavesAhead reports whether the handler of an `or` leaves, as far as that shows before it is

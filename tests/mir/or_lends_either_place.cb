@@ -1,0 +1,16 @@
+package main
+
+// The borrow is bound on both ways: to what the optional holds, and to the place of the block.
+
+type Row struct{ cells []int }
+
+func first(o inout Row?, d inout Row) int {
+	x := &o or { d }
+	x.cells = append(x.cells, 1)
+	return len(x.cells)
+}
+
+func main() {
+	o, d := Row?(none), Row{cells: []int{}}
+	println(first(&o, &d))
+}

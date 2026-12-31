@@ -1,0 +1,282 @@
+package main
+
+// Under `&` the block of an `or` may give another place: the variable borrows what the first one
+// holds, and the other one where it holds nothing. What is written through the borrow is written
+// there, and both places stay where they are.
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+type Hold struct {
+	first Row?
+	spare Row
+}
+
+type File struct{ n int }
+
+func (f inout File) cleanup() { println("closed", f.n) }
+
+type Bad struct{ why string }
+
+func (b Bad) Error() string { return b.why }
+
+func row(n int) Row { return Row{name: "row", cells: []int{n, n + 1}} }
+
+func some(n int) Row? {
+	if n > 0 {
+		return row(n)
+	}
+	return none
+}
+
+func load(n int) (Row ! Bad) {
+	if n > 0 {
+		return row(n)
+	}
+	return Bad{"nothing to load"}
+}
+
+func open(n int) File? {
+	if n > 0 {
+		return File{n}
+	}
+	return none
+}
+
+func numbers(n int) (([]int)?) {
+	if n > 0 {
+		return []int{n}
+	}
+	return none
+}
+
+func upTo(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func grow(r inout Row) { r.cells = append(r.cells, 77) }
+
+// variables: one is written, and the other keeps what it had.
+func variables(n int) {
+	o, d := some(n), row(9)
+	x := &o or { d }
+	x.cells[0] += 10
+	println(d.cells[0], (o or { row(0) }).cells[0])
+}
+
+func fields(n int) {
+	h, d := Hold{first: some(n), spare: row(7)}, row(9)
+	x := &h.first or { h.spare }
+	x.name = "changed"
+	y := &h.first or { d }
+	println(y.name, h.spare.name)
+}
+
+func entries(n int) {
+	m, d := map[string]Row{"b": row(4)}, row(9)
+	key := "a"
+	if n > 0 {
+		key = "b"
+	}
+	x := &m[key] or { d }
+	x.cells = append(x.cells, 77)
+	println(len(x.cells), x.cells[0])
+	println(len(d.cells), len(m))
+}
+
+func elements(n int) {
+	xs, d := [](Row?){some(n), none}, []Row{row(9), row(20)}
+	for i := range len(xs) {
+		x := &xs[i] or { d[i] }
+		x.cells[0] += 10
+	}
+	println(d[0].cells[0], d[1].cells[0])
+}
+
+func assertions(n int) {
+	var v any = 3
+	if n > 0 {
+		v = row(n)
+	}
+	d := row(9)
+	x := &v.(Row) or { d }
+	x.cells[0] += 1
+	println(x.cells[0])
+	println(d.cells[0])
+}
+
+// arguments: the function changes the place that is found.
+func arguments(n int) {
+	o, d := some(n), row(9)
+	grow(&o or { d })
+	grow(&(o or { d }))
+	println(len(d.cells))
+}
+
+func loops(n int) {
+	d, p := []int{1, 2}, numbers(n)
+	for _, v := range &(p or { d }) {
+		v += 1
+	}
+	for _, v := range &p or { d } {
+		print(v, " ")
+	}
+	println(d[0])
+}
+
+// nested: the block of an `or` names a borrow, or holds another `or`.
+func nested(n int) {
+	o, p, d := some(n), some(5-n), row(9)
+	q := &p or { d }
+	x := &o or { q }
+	x.cells[0] += 1
+	println(x.cells[0])
+	y := &o or { p or { d } }
+	y.cells[0] += 1
+	println(y.cells[0])
+	println(d.cells[0])
+}
+
+func copied(n int) {
+	c, d := int?(none), 5
+	if n > 0 {
+		c = 8
+	}
+	x := &c or { d }
+	x += 1
+	println(d, c or { 0 })
+}
+
+func errors(n int) {
+	r, d := load(n), row(9)
+	x := &r or e {
+		println(e.Error())
+		d
+	}
+	x.cells[0] += 1
+	println(x.cells[0])
+}
+
+// cleaned: each of the two files is closed once, by the variable that holds it.
+func cleaned(n int) {
+	o, d := open(n), File{9}
+	x := &o or { d }
+	x.n += 1
+	println("end", x.n)
+}
+
+// changed: the block may change both places before it names one.
+func changed(n int) {
+	o, d := some(n), row(9)
+	x := &o or {
+		o = row(3)
+		d = row(30)
+		d
+	}
+	x.cells[0] += 1
+	println(x.cells[0])
+	println((o or { return }).cells[0], d.cells[0])
+}
+
+func put[T any](o inout T?, d inout T, v sink T) {
+	x := &o or { d }
+	x = v
+}
+
+func generic(n int) {
+	o, d := some(n), row(9)
+	put(&o, &d, row(50))
+	println(d.cells[0], (o or { row(0) }).cells[0])
+	c, k := int?(none), 4
+	put(&c, &k, 7)
+	println(k, c == none)
+}
+
+// either lends the caller one of two places, and its clause names both.
+func either(o inout Row?, d inout Row) (Row from (o, d)) {
+	x := &o or { d }
+	x.name = "either"
+	return x
+}
+
+func returned(n int) {
+	o, d := some(n), row(9)
+	r := &either(&o, &d)
+	r.cells[0] += 1
+	println(d.name, d.cells[0])
+}
+
+// literals: a function literal that is called at once, and the body of a loop over a function.
+func literals(n int) {
+	o, d := some(n), row(9)
+	func() {
+		x := &o or { d }
+		x.cells[0] += 1
+	}()
+	for i := range upTo(3) {
+		x := &o or {
+			if i == 2 {
+				break
+			}
+			d
+		}
+		x.cells[0] += 10
+	}
+	println(d.cells[0])
+}
+
+// elsewhere: a borrow that is there already goes on with either place.
+func elsewhere(n int) {
+	o, d, e := some(n), row(9), row(8)
+	x := &e
+	for i := range 3 {
+		if i == 1 {
+			x = &o or { d }
+		}
+		x.cells[0] += 1
+	}
+	println(d.cells[0], e.cells[0])
+}
+
+// inABody: the borrow was written before the loop, and the body of a loop over a function gives it either place.
+func inABody(n int) {
+	o, d, e := some(n), row(9), row(8)
+	x, y := &e, &d
+	x.cells[0] += 1
+	for v := range upTo(2) {
+		x = &o or { y }
+		println(v)
+	}
+	x.cells[0] += 10
+	println(d.cells[0], e.cells[0])
+}
+
+func main() {
+	for _, n := range []int{0, 5} {
+		variables(n)
+		fields(n)
+		entries(n)
+		elements(n)
+		assertions(n)
+		arguments(n)
+		loops(n)
+		nested(n)
+		copied(n)
+		errors(n)
+		cleaned(n)
+		changed(n)
+		generic(n)
+		returned(n)
+		literals(n)
+		elsewhere(n)
+		inABody(n)
+	}
+}

@@ -161,11 +161,11 @@ func (c *checker) valuesUnused(node int32) {
 // `&` into its tree, for the passes that follow.
 func (c *checker) placeGivenFor(node int32, x operand, i int, e int32, held types.Type, context string, first int32) (gift, bool) {
 	T := &c.info.Types
-	call := c.strip(c.tree.Node(node).A)
-	f := c.info.Funcs[c.info.Calls[call].Func]
-	window := c.info.LendsWindow(f, i, held)
+	window := c.callFinds(node) && c.info.LendsWindow(c.info.Funcs[c.info.Calls[c.strip(c.tree.Node(node).A)].Func], i, held)
 	if c.isBorrow(e) {
-		c.ampInBlock(node, e, x)
+		if told := len(c.diags); c.borrowed(e).mode != modeInvalid || len(c.diags) == told {
+			c.ampInBlock(node, e, x)
+		}
 		return gift{}, false
 	}
 	at := c.addNode(syntax.Node{Kind: syntax.NodeUnary, Op: syntax.And, Span: c.span(e), A: e})
@@ -212,6 +212,24 @@ func (c *checker) toldNoPlace(since int) bool {
 	return len(c.diags) == since+1 && c.diags[since].Code == diag.NotBorrowable
 }
 
+// callFinds reports whether a call stands in front of an `or`, which lends the place that is found.
+func (c *checker) callFinds(or int32) bool {
+	at := c.strip(c.tree.Node(or).A)
+	return c.tree.Node(at).Kind == syntax.NodeCall && c.info.Calls[at].Kind != CallConversion
+}
+
+// foundOr returns the object for what an `or` under `&` finds, where its block gives a place to go on with: that of the
+// call which lends the first one, or one that is made here, since a variable goes on without the place of the block.
+func (c *checker) foundOr(or int32, x operand, value types.Type) int32 {
+	if c.callFinds(or) {
+		return x.root
+	}
+	at := c.tree.Node(or).A
+	obj := c.add(Object{Kind: ObjVar, Name: c.text(at), Type: value, Func: c.fn, Borrow: true, ReadOnly: c.sealed(x.root, at), From: at, Source: x.root, raw: x.root == 0, Used: true, found: or, state: resolved})
+	c.info.Found[or] = obj
+	return obj
+}
+
 // lentToo makes what a call lends stand for the place that the block of the `or` behind it gives as
 // well. obj is the object of what is lent.
 func (c *checker) lentToo(obj int32, g gift) {
@@ -222,7 +240,7 @@ func (c *checker) lentToo(obj int32, g gift) {
 	c.standsFor(obj, g.at)
 	if g.ro && !c.info.Objects[obj].ReadOnly {
 		c.info.Objects[obj].ReadOnly = true
-		c.readGiven[c.info.Objects[obj].call] = g.at
+		c.readGiven[c.info.Objects[obj].call+c.info.Objects[obj].found] = g.at
 	}
 	if g.ro {
 		c.sealedTold(g.root)
@@ -258,7 +276,7 @@ func (c *checker) ampInBlock(node int32, e int32, x operand) {
 	at, text := c.span(c.strip(e)), c.text(c.tree.Node(node).A)
 	d := diag.Diagnostic{
 		Code:    diag.BorrowMisplaced,
-		Message: "what the block of an `or` gives has no `&` of its own: it is used as what `" + text + "` lends is",
+		Message: "what the block of an `or` gives has no `&` of its own: it is " + pick(c.callFinds(node), "used as what `"+text+"` lends is", "borrowed as what `"+text+"` holds is"),
 		Primary: diag.Label{Span: source.Span{Start: at.Start, End: at.Start + 1}, Text: "this place is lent already"},
 		Related: []diag.Label{{Span: c.span(c.tree.Node(node).A), Text: "whether it can be written through is said here"}},
 		Fixes:   []diag.Fix{{Span: source.Span{Start: at.Start, End: c.span(c.operandOf(e)).Start}, Replacement: "", Text: "remove the `&`"}},
@@ -279,6 +297,20 @@ func (c *checker) ampedOr(node int32, x operand) bool {
 func (c *checker) valueNotPlace(node int32, e int32, x operand, held types.Type) {
 	n := c.tree.Node(node)
 	text := c.text(n.A)
+	if !c.callFinds(node) {
+		c.report(diag.Diagnostic{
+			Code:    diag.NotBorrowable,
+			Message: "under `&`, the block of this `or` has to give a place, and not a value",
+			Primary: diag.Label{Span: c.span(e), Text: "no variable holds this value, so there is nothing to borrow"},
+			Related: []diag.Label{{Span: c.ampSpan(n.A), Text: "the `&` borrows what `" + text + "` holds, where it is"}},
+			Notes:   []string{"a borrow needs a place to refer to. Where `" + text + "` holds no value, the block gives another place, or it leaves with `return`, `break`, `continue` or a call of `panic`"},
+			Help: []string{
+				"give a place that holds " + c.a(held) + ", a variable or a part of one: the block may declare none, since what it declares is gone when it ends",
+				"or test for the value, and use another one where there is none: `if v := &" + text + " { ... } else { ... }`",
+			},
+		})
+		return
+	}
 	several := c.severalIn(c.info.TypeOf[c.strip(n.A)])
 	d := diag.Diagnostic{
 		Code:    diag.LentNotOpened,
@@ -313,8 +345,8 @@ func (c *checker) placeOfOther(node int32, e int32, found types.Type, held types
 		Code:    diag.WrongType,
 		Message: "`" + c.text(e) + "` is " + c.a(found) + ", but " + context + " is `" + c.typeName(held) + "`",
 		Primary: diag.Label{Span: c.span(e), Text: "this place is lent as what it is"},
-		Related: []diag.Label{{Span: c.span(c.tree.Node(node).A), Text: "this lends " + c.a(held)}},
-		Notes:   []string{"what the block gives is borrowed where it is, as what the call lends, and a place has one type: a value goes to another type where it is assigned or converted"},
+		Related: []diag.Label{{Span: c.span(c.tree.Node(node).A), Text: "this " + pick(c.callFinds(node), "lends ", "holds ") + c.a(held)}},
+		Notes:   []string{"what the block gives is borrowed where it is, as what " + pick(c.callFinds(node), "the call lends", "is found in front of the `or`") + ", and a place has one type: a value goes to another type where it is assigned or converted"},
 	}
 	switch {
 	case !T.HasCleanup(found) && !T.HasCleanup(held) && !T.IsCopy(found) && !T.IsDynamic(held) && c.tree.Node(c.strip(e)).Kind != syntax.NodeOr:
@@ -333,7 +365,7 @@ func (c *checker) windowNotPlace(node int32, e int32, held types.Type) {
 		Code:    diag.OwnerOrWindow,
 		Message: "the block of this `or` has to give the place of a slice, as `" + text + "` does, and `" + c.text(e) + "` is a window",
 		Primary: diag.Label{Span: c.span(e), Text: "this refers to elements that something else owns"},
-		Related: []diag.Label{{Span: c.span(c.tree.Node(node).A), Text: "this lends " + c.a(held) + " whole, where it is"}},
+		Related: []diag.Label{{Span: c.span(c.tree.Node(node).A), Text: "this " + pick(c.callFinds(node), "lends ", "holds ") + c.a(held) + pick(c.callFinds(node), " whole, where it is", ", and the `&` borrows it whole, where it is")}},
 		Notes:   []string{"through the place of a slice the slice itself can be changed, and grown where it is lent for writing. A window has no such place: its start and its length are its own"},
 		Help:    []string{"give a variable, a field or an element that holds the slice"},
 	})
@@ -345,7 +377,7 @@ func (c *checker) goneWithBlock(node int32, e int32, root int32) {
 	o := c.info.Objects[root]
 	d := diag.Diagnostic{
 		Code:    diag.NotBorrowable,
-		Message: "`" + c.text(e) + "` is gone when the block of this `or` ends, and cannot be used in place of what `" + c.text(c.tree.Node(node).A) + "` lends",
+		Message: "`" + c.text(e) + "` is gone when the block of this `or` ends, and cannot be used in place of what `" + c.text(c.tree.Node(node).A) + "` " + pick(c.callFinds(node), "lends", "holds"),
 		Primary: diag.Label{Span: c.span(e), Text: "the place has to be there for as long as it is used"},
 		Notes:   []string{"a variable that a block declares lives until the end of the block"},
 		Help:    []string{"declare `" + o.Name + "` in front of the statement, or give a place that is there already"},

@@ -1,0 +1,137 @@
+error[E0812]: `d.cells` is read while `x` borrows from it for writing
+  at fail/borrow_with_fallback_place_changed.cb:23:10
+   |
+21 |     x := &o or { d }
+   |                  ~ `x` borrows from `d.cells` here, to write through it
+22 |     x.cells[0] = 1
+   |     ~~~~~~~~~~~~~~ `x` is written through here, while it borrows from `d.cells`
+23 |     println(d.cells[0])
+   |             ^^^^^^^^^^ `d.cells` is read here
+24 |     x.cells[0] = 2
+   |     ~~~~~~~~~~ `x` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0812]: `o` is read while `x` borrows from it for writing
+  at fail/borrow_with_fallback_place_changed.cb:31:10
+   |
+29 |     x := &o or { d }
+   |           ~~~~~~~~~~ `x` borrows `o` here, to write through it
+30 |     x.cells[0] = 1
+   |     ~~~~~~~~~~~~~~ `x` is written through here, while it borrows `o`
+31 |     println(o == none)
+   |             ^^^^^^^^^ `o` is read here
+32 |     x.cells[0] = 2
+   |     ~~~~~~~~~~ `x` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0810]: `d` is changed while `x` borrows from it
+  at fail/borrow_with_fallback_place_changed.cb:38:2
+   |
+37 |     x := &o or { d }
+   |                  ~ `x` borrows `d` here
+38 |     d = row(3)
+   |     ^^^^^^^^^^ `d` is changed here
+39 |     println(x.cells[0])
+   |             ~~~~~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `o` is changed while `x` borrows from it
+  at fail/borrow_with_fallback_place_changed.cb:45:2
+   |
+44 |     x := &o or { d }
+   |           ~~~~~~~~~~ `x` borrows `o` here
+45 |     o = none
+   |     ^^^^^^^^ `o` is changed here
+46 |     println(x.cells[0])
+   |             ~~~~~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `d` is moved while `x` borrows from it
+  at fail/borrow_with_fallback_place_changed.cb:52:6
+   |
+51 |     x := &o or { d }
+   |                  ~ `x` borrows `d` here
+52 |     eat(d)
+   |         ^ `d` is moved here
+53 |     println(x.cells[0])
+   |             ~~~~~~~~~~ `x` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `x` for the last time before `d` is moved: a borrow ends where it is last used
+
+error[E0810]: `o` is changed while `x` borrows from it
+  at fail/borrow_with_fallback_place_changed.cb:59:7
+   |
+58 |     x := &o or { d }
+   |           ~~~~~~~~~~ `x` borrows `o` here
+59 |     r := take(&o)
+   |          ^^^^^^^^ `o` is changed here
+60 |     println(x.cells[0], r == none)
+   |             ~~~~~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0703]: `d` is used after it was moved
+  at fail/borrow_with_fallback_place_changed.cb:66:15
+   |
+65 |     eat(d)
+   |         ~ `d` is moved here
+66 |     x := &o or { d }
+   |                  ^ `d` holds no value here
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `d`, move a copy of it: `clone(d)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `d` with its caller
+
+error[E0703]: `d` is used after it was moved
+  at fail/borrow_with_fallback_place_changed.cb:74:3
+   |
+73 |         eat(d)
+   |             ~ `d` is moved here
+74 |         d
+   |         ^ `d` holds no value here
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `d`, move a copy of it: `clone(d)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `d` with its caller
+
+error[E0812]: `d` is borrowed for writing while `x` borrows from it for writing
+  at fail/borrow_with_fallback_place_changed.cb:83:20
+   |
+81 |     x := &d
+   |          ~~ `x` borrows `d` here, to write through it
+82 |     for i := range len(xs) {
+83 |         y := &xs[i] or { d }
+   |                          ^ `d` is borrowed for writing here
+84 |         y.cells[0] = i
+85 |         x.cells[0] = i
+   |         ~~~~~~~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+error[E0812]: `d` is borrowed for writing while `x` borrows from it for writing
+  at fail/borrow_with_fallback_place_changed.cb:91:31
+   |
+91 |     x, y := &o or { d }, &p or { d }
+   |                     ~ `x` borrows `d` here, to write through it
+   |                                  ^ `d` is borrowed for writing here
+92 |     x.cells[0] = 1
+   |     ~~~~~~~~~~~~~~ `x` is written through here, while it borrows `d`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+
+cb: found 10 errors; run `cb explain E0812` to read more about the first

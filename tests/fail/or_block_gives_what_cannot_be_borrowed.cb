@@ -1,0 +1,50 @@
+package main
+
+// What an optional that is only lent holds is not taken out. Where the block gives a place, the way out is to borrow the
+// one or the other. Where it gives a value, or a window of a slice, the block has to leave, or to end in another place.
+
+type Row struct {
+	cells []int
+	n     int
+}
+
+func row(n int) Row {
+	return Row{cells: []int{n}, n: n}
+}
+
+func place(o Row?, d Row) int {
+	v := o or { d }
+	return v.n
+}
+
+func value(o Row?) int {
+	v := o or { row(1) }
+	return v.n
+}
+
+func after(o Row?) int {
+	v := o or {
+		println("none")
+		row(1)
+	}
+	return v.n
+}
+
+func window(o ([]int)?, d []int) int {
+	v := o or { d }
+	return v[0]
+}
+
+func windowOfEach(o ([]int)?, rows [][]int) int {
+	n := 0
+	for _, r := range &rows {
+		v := o or { r }
+		n += v[0]
+	}
+	return n
+}
+
+func main() {
+	println(place(none, row(1)), value(none), after(none))
+	println(window(none, []int{1}), windowOfEach(none, [][]int{[]int{1}}))
+}

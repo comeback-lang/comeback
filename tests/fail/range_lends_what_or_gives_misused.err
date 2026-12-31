@@ -48,16 +48,16 @@ error[E0428]: `several(n)` returns 2 values, and one is needed here
    |
 help: take the values apart first, as in `p, q := several(n)`
 
-error[E0803]: under `&`, the block of this `or` cannot give a value to use instead
-  at fail/range_lends_what_or_gives_misused.cb:54:27
+error[E0803]: under `&`, the block of this `or` has to give a place, and not a value
+  at fail/range_lends_what_or_gives_misused.cb:54:29
    |
 54 |     for _, b := range &(o or { []Buf{} }) {
    |                       ~~ the `&` borrows what `o` holds, where it is
-   |                              ^^^^^^^^^^^ a borrow of `o` cannot refer to the value of this block
+   |                                ^^^^^^^ no variable holds this value, so there is nothing to borrow
    |
-note: a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
-help: leave the block with `return`, `break`, `continue` or `panic`
-help: or, to go on with another value where `o` has none, test for it: `if v := &o { ... } else { ... }`
+note: a borrow needs a place to refer to. Where `o` holds no value, the block gives another place, or it leaves with `return`, `break`, `continue` or a call of `panic`
+help: give a place that holds a `[]Buf`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for the value, and use another one where there is none: `if v := &o { ... } else { ... }`
 
 error[E0803]: `bufs(n)` is a value that no variable holds, so there is nothing to borrow
   at fail/range_lends_what_or_gives_misused.cb:60:7

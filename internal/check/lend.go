@@ -160,6 +160,9 @@ func (c *checker) lentAt(node int32) int32 {
 			return obj
 		}
 	case syntax.NodeOr:
+		if obj := c.info.Found[node]; obj != 0 && c.info.Aux[node] == int32(OrPlace) {
+			return obj
+		}
 		inner := c.strip(n.A)
 		if c.tree.Node(inner).Kind != syntax.NodeCall {
 			return 0
@@ -1847,15 +1850,7 @@ func (c *checker) frozenCall(node int32, root int32, action string) {
 		return
 	}
 	if at := c.readGiven[call]; at != 0 {
-		text := c.text(at)
-		c.report(diag.Diagnostic{
-			Code:    diag.ReadOnly,
-			Message: action + ", but the place may be `" + text + "`, which can only be read",
-			Primary: diag.Label{Span: c.span(node), Text: "this would change what `" + text + "` holds"},
-			Related: []diag.Label{{Span: c.span(at), Text: "the block of the `or` gives this place where the call lends none"}},
-			Notes:   []string{givenBoth},
-			Help:    c.givenToWrite(at),
-		})
+		c.frozenGiven(node, root, at, action)
 		return
 	}
 	d := diag.Diagnostic{
@@ -1865,6 +1860,32 @@ func (c *checker) frozenCall(node int32, root int32, action string) {
 	}
 	c.callReads(&d, call, c.resultLent(c.info.Objects[root]))
 	c.report(d)
+}
+
+// frozenGiven reports a write to what an `or` goes on with, where the block gives a place that can only be read.
+func (c *checker) frozenGiven(node int32, root int32, at int32, action string) {
+	text := c.text(at)
+	c.report(diag.Diagnostic{
+		Code:    diag.ReadOnly,
+		Message: action + ", but the place may be `" + text + "`, which can only be read",
+		Primary: diag.Label{Span: c.span(node), Text: "this would change what `" + text + "` holds"},
+		Related: []diag.Label{{Span: c.span(at), Text: c.givenWhere(c.info.Objects[root])}},
+		Notes:   []string{givenBoth},
+		Help:    c.givenToWrite(at),
+	})
+}
+
+// givenBeside returns the object that stands for what is found in front of an `or` whose block gives a place too, for a
+// variable that is bound to that.
+func (c *checker) givenBeside(root int32) Object {
+	for steps := 0; root != 0 && steps < len(c.info.Objects); steps++ {
+		o := c.info.Objects[root]
+		if o.call != 0 || o.found != 0 || !o.Borrow && !o.Window {
+			return o
+		}
+		root = o.Source
+	}
+	return Object{}
 }
 
 // lentGrown returns the help for `append` with a window that a call lends: the slice grows
@@ -1996,8 +2017,16 @@ func (c *checker) resultRead(root int32) int {
 	return 0
 }
 
-// givenBoth says what may be done to a place that a call lends or the block of an `or` gives.
-const givenBoth = "what is used after the `or` is the place that the call lends, or the one that the block gives: it can be written through where both can"
+// givenBoth says what may be done to a place that is found in front of an `or`, or that its block gives.
+const givenBoth = "what is used after the `or` is the place that is found in front of it, or the one that the block gives: it can be written through where both can"
+
+// givenWhere labels what the block of an `or` gives, for an object that stands for what is found in front of the `or`.
+func (c *checker) givenWhere(o Object) string {
+	if o.found != 0 {
+		return "the block of the `or` gives this place where `" + o.Name + "` holds none"
+	}
+	return "the block of the `or` gives this place where the call lends none"
+}
 
 // givenToWrite returns the help for a write through what the block of an `or` gives at a node, where it
 // can only be read.
@@ -2017,8 +2046,8 @@ func (c *checker) givenToWrite(at int32) []string {
 func (c *checker) givenToRead(root int32) int32 {
 	for steps := 0; root != 0 && steps < len(c.info.Objects); steps++ {
 		o := c.info.Objects[root]
-		if o.call != 0 {
-			return c.readGiven[o.call]
+		if o.call != 0 || c.readGiven[o.found] != 0 {
+			return c.readGiven[o.call+o.found]
 		}
 		if !o.Borrow && !o.Window {
 			return 0

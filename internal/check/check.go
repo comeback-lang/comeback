@@ -250,6 +250,9 @@ type Object struct {
 	// field is set for what a field of a view borrows: the selector that reads the field. No
 	// name declares such an object either (see fieldRead).
 	field int32
+	// found is set for what an `or` under `&` goes on with, where its block gives a place in place of the
+	// one that a variable or a part of one holds: the `or`. No name declares such an object either.
+	found int32
 	// behind is set for the place that a call lends where that is a part of what a view
 	// borrows, and none of the view: the view may end before the place does.
 	behind bool
@@ -690,6 +693,9 @@ type Info struct {
 	// assertion before such an `or`. The `or` that stands under the `&` itself is not one of
 	// them.
 	InPlace map[int32]bool
+	// Found has, for each `or` under `&` whose block gives a place in place of what a variable or a part of one
+	// holds, the object that stands for the two. Where a call lends the first one, that is the object of the call.
+	Found map[int32]int32
 	// Drained has the loops that take over what they range over, as `y := x` does: the elements are of a
 	// move type, and each turn gives one of them to the variable of the loop.
 	Drained map[int32]bool
@@ -1459,7 +1465,7 @@ type checker struct {
 	gifts      []gift
 	ampMade    map[int32]bool
 	ampSeveral int32
-	// readGiven has, by the call that lends a place, what the block of the `or` behind it gives
+	// readGiven has, by the call that lends a place or by the `or` (see Object.found), what the block of the `or` gives
 	// that can only be read, where the call lends its place for writing.
 	readGiven map[int32]int32
 	nth       int
@@ -1729,6 +1735,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		Opened:     map[int32]bool{},
 		Within:     map[int32]bool{},
 		InPlace:    map[int32]bool{},
+		Found:      map[int32]int32{},
 		Drained:    map[int32]bool{},
 		Goes:       map[int32][]int32{},
 		GoesRead:   map[int32]bool{},

@@ -1,0 +1,144 @@
+error[E0803]: under `&`, the block of this `or` has to give a place, and not a value
+  at fail/borrow_with_fallback_place_misused.cb:30:15
+   |
+30 |     x := &o or { row(1) }
+   |          ~ the `&` borrows what `o` holds, where it is
+   |                  ^^^^^^ no variable holds this value, so there is nothing to borrow
+   |
+note: a borrow needs a place to refer to. Where `o` holds no value, the block gives another place, or it leaves with `return`, `break`, `continue` or a call of `panic`
+help: give a place that holds a `Row`, a variable or a part of one: the block may declare none, since what it declares is gone when it ends
+help: or test for the value, and use another one where there is none: `if v := &o { ... } else { ... }`
+
+error[E0803]: `d` is gone when the block of this `or` ends, and cannot be used in place of what `o` holds
+  at fail/borrow_with_fallback_place_misused.cb:37:3
+   |
+36 |         d := row(1)
+   |         ~ `d` is a variable of the block
+37 |         d
+   |         ^ the place has to be there for as long as it is used
+   |
+note: a variable that a block declares lives until the end of the block
+help: declare `d` in front of the statement, or give a place that is there already
+
+error[E0801]: what the block of an `or` gives has no `&` of its own: it is borrowed as what `o` holds is
+  at fail/borrow_with_fallback_place_misused.cb:43:15
+   |
+43 |     x := &o or { &d }
+   |           ~ whether it can be written through is said here
+   |                  ^ this place is lent already
+   |
+help: remove the `&`
+   |
+43 |     x := &o or { &d }
+   |                  -
+
+error[E0402]: `n` is of type `int`, but the value of this `or` expression is `Row`
+  at fail/borrow_with_fallback_place_misused.cb:48:15
+   |
+48 |     x := &o or { n }
+   |                  ^ expected `Row`, found `int`
+
+error[E0402]: `d` is of type `Line`, but the value of this `or` expression is `Row`
+  at fail/borrow_with_fallback_place_misused.cb:53:15
+   |
+53 |     x := &o or { d }
+   |                  ^ expected `Row`, found `Line`
+
+error[E0402]: `d` is a `Dog`, but the value of this `or` expression is `Namer`
+  at fail/borrow_with_fallback_place_misused.cb:58:15
+   |
+58 |     x := &o or { d }
+   |           ~ this holds a `Namer`
+   |                  ^ this place is lent as what it is
+   |
+note: what the block gives is borrowed where it is, as what is found in front of the `or`, and a place has one type: a value goes to another type where it is assigned or converted
+help: declare a variable of type `Namer` in front of the statement, give it the value, and let the block give that variable
+
+error[E0805]: the block of this `or` has to give the place of a slice, as `o` does, and `d[1:]` is a window
+  at fail/borrow_with_fallback_place_misused.cb:63:15
+   |
+63 |     x := &o or { d[1:] }
+   |           ~ this holds a `[]int`, and the `&` borrows it whole, where it is
+   |                  ^^^^^ this refers to elements that something else owns
+   |
+note: through the place of a slice the slice itself can be changed, and grown where it is lent for writing. A window has no such place: its start and its length are its own
+help: give a variable, a field or an element that holds the slice
+
+error[E0410]: `x.cells[0]` is assigned, but `x` is a borrow that cannot be written through
+  at fail/borrow_with_fallback_place_misused.cb:69:2
+   |
+68 |     x := &o or { d }
+   |     ~ `x` is declared here
+   |                  ~ the block of the `or` gives this place, which can only be read, where `o` holds none
+69 |     x.cells[0] = 1
+   |     ^^^^^^^^^^ this would change what `x` only reads
+   |
+note: what is used after the `or` is the place that is found in front of it, or the one that the block gives: it can be written through where both can
+help: to change what the caller lent, declare the parameter `d` in the mode `inout`
+
+error[E0410]: `x.cells[0]` is assigned, but `x` is a borrow that cannot be written through
+  at fail/borrow_with_fallback_place_misused.cb:74:2
+   |
+73 |     x := &o or { zero }
+   |     ~ `x` is declared here
+   |                  ~~~~ the block of the `or` gives this place, which can only be read, where `o` holds none
+74 |     x.cells[0] = 1
+   |     ^^^^^^^^^^ this would change what `x` only reads
+   |
+note: what is used after the `or` is the place that is found in front of it, or the one that the block gives: it can be written through where both can
+help: a package variable is written in the body of an `init` function: let the block give a local variable, which can be written through
+
+error[E0410]: `x.cells[0]` is assigned, but `x` is a borrow that cannot be written through
+  at fail/borrow_with_fallback_place_misused.cb:79:2
+   |
+78 |     x := &o or { d }
+   |     ~ `x` borrows from the parameter `o`, which the caller lent for reading
+79 |     x.cells[0] = 1
+   |     ^^^^^^^^^^ this would change what `x` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `o` in the mode `inout`
+
+error[E0508]: this `or` block must leave or end in a place: what `o` holds is borrowed where it is
+  at fail/borrow_with_fallback_place_misused.cb:89:2
+   |
+83 |     x := &o or {
+   |          ~ the `&` borrows what `o` holds, where it is
+  ...
+89 |     }
+   |     ^ the block ends here without a value
+   |
+help: end the block with a place that holds a `Row`, a variable or a part of one, or leave with `return`, `break`, `continue` or `panic`
+help: or, to go on without it, test for it: `if v := &o { ... } else { ... }`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent for writing
+  at fail/borrow_with_fallback_place_misused.cb:94:9
+   |
+93 | func behind(o inout Row?, d inout Row) {
+   |             ~ `o` is declared in the mode `inout`, which borrows it from the caller
+94 |     fill(&(o or { d }).cells)
+   |            ^ a `Row?` is moved, not copied
+   |
+note: a `Row?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: what this `or` gives is a value of its own, which is taken out of `o`, or out of the place that the block names. With an `&` right in front, as in `v := &o or { d }`, each of the two stays where it is
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &o or { ... }`, and use `v`
+
+error[E1501]: `x` is no place of `o`, and `returned` returns only what it lends from there
+  at fail/borrow_with_fallback_place_misused.cb:99:9
+   |
+97 | func returned(o inout Row?, d inout Row) (Row from o) {
+   |                             ~ the parameter `d` is not what the clause names
+   |                                               ~~~~~~ result 1 of `returned` borrows from `o`
+98 |     x := &o or { d }
+99 |     return x
+   |            ^ this is a place of `d`, which the caller lent only while `returned` runs
+   |
+note: a result `from o` is lent and not given: the caller uses it where it is, in `o`, and frees nothing. So what is returned is a place of `o`: the parameter itself, or a field, an element or a window of it
+help: to return places of `d` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+97 | func returned(o inout Row?, d inout Row) (Row from (o, d)) {
+   |                                                    ~~~~~~
+
+cb: found 13 errors; run `cb explain E0803` to read more about the first

@@ -223,7 +223,11 @@ func (l *lowerer) partOf(node int32) mir.Operand {
 // writesLent reports whether what a call lends is written through. The checker found it from
 // everything that is done to the place.
 func (l *lowerer) writesLent(call int32) bool {
-	obj := l.info.Implicit[l.strip(call)]
+	return l.writesTo(l.info.Implicit[l.strip(call)])
+}
+
+// writesTo is writesLent for the object that stands for the place.
+func (l *lowerer) writesTo(obj int32) bool {
 	if obj != 0 && l.obj(obj).ReadOnly {
 		// A function that is called there, in a place that is lent for reading, is one that
 		// changes nothing it captured.

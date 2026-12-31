@@ -1,0 +1,120 @@
+package main
+
+// Under `&` the block of an `or` leaves, or it names a place that is there without the block, that
+// holds what is borrowed, and that can be written.
+
+type Row struct{ cells []int }
+
+func row(n int) Row { return Row{cells: []int{n}} }
+
+func some(n int) Row? {
+	if n > 0 {
+		return row(n)
+	}
+	return none
+}
+
+type Line Row
+
+type Namer interface{ name() string }
+
+type Dog struct{ n int }
+
+func (d Dog) name() string { return "dog" }
+
+var zero = row(0)
+
+func fill(xs inout []int) { xs[0] = 1 }
+
+func value(o inout Row?) {
+	x := &o or { row(1) }
+	x.cells[0] = 1
+}
+
+func declared(o inout Row?) {
+	x := &o or {
+		d := row(1)
+		d
+	}
+	x.cells[0] = 1
+}
+
+func marked(o inout Row?, d inout Row) {
+	x := &o or { &d }
+	x.cells[0] = 1
+}
+
+func otherType(o inout Row?, n inout int) {
+	x := &o or { n }
+	x.cells[0] = 1
+}
+
+func otherName(o inout Row?, d inout Line) {
+	x := &o or { d }
+	x.cells[0] = 1
+}
+
+func behindInterface(o inout Namer?, d inout Dog) {
+	x := &o or { d }
+	println(x.name())
+}
+
+func window(o inout ([]int)?, d inout []int) {
+	x := &o or { d[1:] }
+	x[0] = 1
+}
+
+func onlyRead(o inout Row?, d Row) {
+	x := &o or { d }
+	x.cells[0] = 1
+}
+
+func ofThePackage(o inout Row?) {
+	x := &o or { zero }
+	x.cells[0] = 1
+}
+
+func firstOnlyRead(o Row?, d inout Row) {
+	x := &o or { d }
+	x.cells[0] = 1
+}
+
+func noEnd(o inout Row?, d inout Row, e inout Row, n int) {
+	x := &o or {
+		if n > 0 {
+			d
+		} else {
+			e
+		}
+	}
+	x.cells[0] = 1
+}
+
+func behind(o inout Row?, d inout Row) {
+	fill(&(o or { d }).cells)
+}
+
+func returned(o inout Row?, d inout Row) (Row from o) {
+	x := &o or { d }
+	return x
+}
+
+func main() {
+	o, d, e, n := some(1), row(2), row(3), 4
+	value(&o)
+	declared(&o)
+	marked(&o, &d)
+	otherType(&o, &n)
+	l := Line{cells: []int{1}}
+	otherName(&o, &l)
+	namer, dog := Namer?(none), Dog{1}
+	behindInterface(&namer, &dog)
+	list, xs := ([]int)?(none), []int{1, 2}
+	window(&list, &xs)
+	onlyRead(&o, d)
+	ofThePackage(&o)
+	firstOnlyRead(o, &d)
+	noEnd(&o, &d, &e, n)
+	behind(&o, &d)
+	println(returned(&o, &d).cells[0])
+}

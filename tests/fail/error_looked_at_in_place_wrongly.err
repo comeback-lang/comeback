@@ -68,15 +68,14 @@ error[E0208]: `&r or ...` yields no value
    |
 help: to look at the error where it is, use it as a statement: `&r or { ... }`
 
-error[E0508]: under `&`, this `or` block must leave
+error[E0508]: this `or` block must leave or end in a place: what `v` holds is borrowed where it is
   at fail/error_looked_at_in_place_wrongly.cb:49:15
    |
 49 |     y := &v or { println(err.name) }
    |          ~ the `&` borrows what `v` holds, where it is
-   |                  ^^^^^^^^^^^^^^^^^ the block ends after this, without leaving
+   |                  ^^^^^^^^^^^^^^^^^ `println(err.name)` returns nothing
    |
-note: a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
-help: leave the block with `return`, `break`, `continue` or `panic`
-help: or, to go on with another value where `v` has none, test for it: `if v := &v { ... } else { ... }`
+help: end the block with a place that holds a `[]int`, a variable or a part of one, or leave with `return`, `break`, `continue` or `panic`
+help: or, to go on without it, test for it: `if v := &v { ... } else { ... }`
 
 cb: found 8 errors; run `cb explain E0701` to read more about the first

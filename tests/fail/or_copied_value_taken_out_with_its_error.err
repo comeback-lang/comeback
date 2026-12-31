@@ -92,7 +92,6 @@ error[E0701]: `h.r` cannot be unwrapped as a value: that would move what it hold
    |
 note: a `Point ! Bad` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &h.r or { ... }` the block borrows the error, and what `h.r` holds stays where it is
-note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &h.r or { ... }` the block borrows the error, and what `h.r` holds stays where it is
 help: to store a copy of its own, write `clone(h.r)`
 help: to look at the value where it is, borrow it in a variable of its own, `v := &h.r or { ... }`, and use `v`
 

@@ -1,0 +1,70 @@
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/or_block_gives_what_cannot_be_borrowed.cb:16:7
+   |
+15 | func place(o Row?, d Row) int {
+   |            ~ `o` is declared in the default mode, which borrows it from the caller
+16 |     v := o or { d }
+   |          ^ a `Row?` is moved, not copied
+   |
+note: a `Row?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+16 |     v := &o or { d }
+   |          +
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/or_block_gives_what_cannot_be_borrowed.cb:21:7
+   |
+20 | func value(o Row?) int {
+   |            ~ `o` is declared in the default mode, which borrows it from the caller
+21 |     v := o or { row(1) }
+   |          ^ a `Row?` is moved, not copied
+   |
+note: a `Row?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it, `&o or { ... }`: the block then has to leave, or to end in the place of another `Row`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/or_block_gives_what_cannot_be_borrowed.cb:26:7
+   |
+25 | func after(o Row?) int {
+   |            ~ `o` is declared in the default mode, which borrows it from the caller
+26 |     v := o or {
+   |          ^ a `Row?` is moved, not copied
+   |
+note: a `Row?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it, `&o or { ... }`: the block then has to leave, or to end in the place of another `Row`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/or_block_gives_what_cannot_be_borrowed.cb:34:7
+   |
+33 | func window(o ([]int)?, d []int) int {
+   |             ~ `o` is declared in the default mode, which borrows it from the caller
+34 |     v := o or { d }
+   |          ^ a `[]int?` is moved, not copied
+   |
+note: a `[]int?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it, `&o or { ... }`: the block then has to leave, or to end in the place of another `[]int`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/or_block_gives_what_cannot_be_borrowed.cb:41:8
+   |
+38 | func windowOfEach(o ([]int)?, rows [][]int) int {
+   |                   ~ `o` is declared in the default mode, which borrows it from the caller
+  ...
+41 |         v := o or { r }
+   |              ^ a `[]int?` is moved, not copied
+   |
+note: a `[]int?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it, `&o or { ... }`: the block then has to leave, or to end in the place of another `[]int`
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

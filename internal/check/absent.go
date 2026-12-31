@@ -1991,7 +1991,9 @@ func (c *checker) orExpr(node int32) operand {
 	if looks && !amp && len(c.diags) == told+1 && c.diags[told].Code == diag.MovedOutOfPlace {
 		// Another block, or another error, would have left it where it is.
 		c.toPlace[node] = true
-		c.diags[told].Notes = append(c.diags[told].Notes, c.whyTaken(node, c.info.TypeOf[c.strip(n.A)])...)
+		if why := c.whyTaken(node, c.info.TypeOf[c.strip(n.A)]); len(why) > 0 && !noted(c.diags[told], why[0]) {
+			c.diags[told].Notes = append(c.diags[told].Notes, why...)
+		}
 		c.toPlace[node] = false
 	}
 	x.amp = amp
@@ -2003,6 +2005,8 @@ func (c *checker) orExpr(node int32) operand {
 		wants, amped := []bool{}, c.ampSeveral == node || c.parts[node].amp
 		if x.mode != modeInvalid && !statement && (several || lent && !(amp && lends)) {
 			wants = c.placesWanted(c.strip(n.A), value, several, amp || several && amped)
+		} else if x.mode != modeInvalid && !statement && amp && borrows && !lent && !lends && T.Kind(value) != types.KindTuple {
+			wants = append(wants, true)
 		}
 		fine := c.orBlock(node, x, value, failing, statement, wants)
 		c.ampSeveral = 0
@@ -2034,6 +2038,9 @@ func (c *checker) orExpr(node int32) operand {
 				Help:    []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on with another value where `" + c.text(n.A) + "` has none, test for it: `if v := &" + c.text(n.A) + " { ... } else { ... }`"},
 			})
 			return invalid()
+		}
+		if obj := c.info.Found[node]; obj != 0 && c.info.Aux[node] == int32(OrPlace) {
+			return operand{mode: modeVar, typ: value, root: obj, reach: reachInside}
 		}
 		// What is left is the value where it is.
 		return operand{mode: modeVar, typ: value, root: x.root, reach: reachInside, window: lent && c.info.Objects[x.root].Window}
@@ -2354,7 +2361,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 			gifts, nodes, fine := c.blockGives(node, x, value, wants, []int32{e}, first)
 			if fine {
 				c.tree.Nodes[last].A = nodes[0]
-				c.lentToo(x.root, gifts[0])
+				c.lentToo(c.foundOr(node, x, value), gifts[0])
 				ends = OrPlace
 			}
 			c.info.Aux[node] = int32(ends)
@@ -2512,9 +2519,12 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 		c.report(d)
 		return
 	}
-	if x.called != 0 && (x.amp || !T.IsCopy(value)) {
-		// What a call lends is used where it is, and so is what the block gives.
-		d.Message = "this `or` block must leave or end in a place: what `" + c.text(n.A) + "` lends is used where it is"
+	if x.called != 0 && (x.amp || !T.IsCopy(value)) || x.amp && !c.lookedInto[node] {
+		// What is lent is used where it is, and so is what the block gives.
+		d.Message = "this `or` block must leave or end in a place: what `" + c.text(n.A) + "` " + pick(x.called != 0, "lends is used", "holds is borrowed") + " where it is"
+		if x.called == 0 {
+			d.Related = []diag.Label{{Span: c.ampSpan(n.A), Text: "the `&` borrows what `" + c.text(n.A) + "` holds, where it is"}}
+		}
 		d.Help = []string{
 			"end the block with a place that holds " + c.a(value) + ", a variable or a part of one, or leave with `return`, `break`, `continue` or `panic`",
 			"or, to go on without it, test for it: `if v := " + pick(x.amp, "&", "") + c.text(n.A) + " { ... } else { ... }`",
@@ -2527,16 +2537,6 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 		d.Message = "this `or` block must leave: what `" + c.text(n.A) + "` holds is read where it is"
 		d.Primary.Text = "the block ends after this, without leaving"
 		d.Related = []diag.Label{{Span: c.span(n.A), Text: "what `" + c.text(n.A) + "` holds stays here, and is only read"}}
-		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on with another value where `" + c.text(n.A) + "` has none, test for it: `if v := &" + c.text(n.A) + " { ... } else { ... }`"}
-		c.report(d)
-		return
-	}
-	if x.amp {
-		// Under `&` the block has no value to give: the borrow refers to a place.
-		d.Message = "under `&`, this `or` block must leave"
-		d.Primary.Text = "the block ends after this, without leaving"
-		d.Related = []diag.Label{{Span: c.ampSpan(n.A), Text: "the `&` borrows what `" + c.text(n.A) + "` holds, where it is"}}
-		d.Notes = []string{"a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`"}
 		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on with another value where `" + c.text(n.A) + "` has none, test for it: `if v := &" + c.text(n.A) + " { ... } else { ... }`"}
 		c.report(d)
 		return

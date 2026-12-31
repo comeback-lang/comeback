@@ -37,7 +37,7 @@ func (l *lowerer) landings(node int32, holds types.Type, span source.Span) []lan
 	T := &l.info.Types
 	operand := l.strip(l.tree.Node(node).A)
 	if T.Kind(holds) != types.KindTuple {
-		return []landing{l.landing(holds, l.info.Aux[node] == check.OrPlace, operand, span)}
+		return []landing{l.landing(holds, l.info.Aux[node] == check.OrPlace, l.info.Implicit[operand], span)}
 	}
 	out := []landing{}
 	first := l.info.Several[operand]
@@ -46,7 +46,7 @@ func (l *lowerer) landings(node int32, holds types.Type, span source.Span) []lan
 		if first != 0 {
 			part = first + int32(i)
 		}
-		to := l.landing(T.At(holds, i), part != 0 && l.info.Aux[part] == check.OrPlace, part, span)
+		to := l.landing(T.At(holds, i), part != 0 && l.info.Aux[part] == check.OrPlace, l.info.Implicit[part], span)
 		if to.place {
 			// All the values are found where the first of them is asked for, and what is done to
 			// that one says nothing of the others.
@@ -58,8 +58,8 @@ func (l *lowerer) landings(node int32, holds types.Type, span source.Span) []lan
 	return out
 }
 
-// landing makes the local for one value of the type t. lent is the call that lends it, or the part of
-// one.
+// landing makes the local for one value of the type t. lent is the object of the place that a call lends, or that is
+// found in front of the `or`.
 func (l *lowerer) landing(t types.Type, place bool, lent int32, span source.Span) landing {
 	T := &l.info.Types
 	if T.IsBorrow(t) {
@@ -68,11 +68,11 @@ func (l *lowerer) landing(t types.Type, place bool, lent int32, span source.Span
 	if !place {
 		return landing{local: l.temp(t, span), typ: t}
 	}
-	bits := l.obj(l.info.Implicit[lent]).Window
+	bits := l.obj(lent).Window
 	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Ref: !bits, Dependent: true, Span: span})
 	local := int32(len(l.f.Locals) - 1)
 	l.leads[local] = true
-	return landing{local: local, typ: t, place: true, write: l.writesLent(lent)}
+	return landing{local: local, typ: t, place: true, write: l.writesTo(lent)}
 }
 
 // landed returns the values of an `or` where its two ways have met.

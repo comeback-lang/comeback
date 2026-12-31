@@ -3616,6 +3616,8 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			// Nothing to add.
 		} else if or := c.unwrappedIn(x.node); how == unwrapping && or != 0 && c.lendable != or {
 			d.Help = append(d.Help, throughVariable+"`v := &"+c.unwrappedText(or)+"`, and use `v`")
+		} else if how == unwrapping && or != 0 && !c.leavesAhead(c.tree.Node(or).C) && !c.endsInPlace(or) {
+			d.Help = append(d.Help, "to look at the value where it is, borrow it, `&"+c.unwrappedText(or)+"`: the block then has to leave, or to end in the place of another `"+c.typeName(c.inside(x.typ))+"`")
 		} else {
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the value where it is, borrow it"}}
 		}
@@ -4292,6 +4294,16 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		c.frozenField(node, root, action)
 		return
 	}
+	if at := c.readGiven[o.found]; o.found != 0 && at != 0 {
+		c.frozenGiven(node, root, at, action)
+		return
+	} else if o.found != 0 {
+		c.frozen(node, o.Source, action)
+		return
+	}
+	if o.Source != 0 && c.info.Objects[o.Source].found != 0 && c.readGiven[c.info.Objects[o.Source].found] == 0 {
+		o.Source = c.info.Objects[o.Source].Source
+	}
 	c.sealedTold(root)
 	// The write is what the variable was for: it is not reported as unused as well.
 	c.info.Objects[root].Used = true
@@ -4308,7 +4320,7 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 	case at != 0:
 		d.Related = []diag.Label{
 			{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"},
-			{Span: c.span(at), Text: "the block of the `or` gives this place, which can only be read, where the call lends none"},
+			{Span: c.span(at), Text: strings.Replace(c.givenWhere(c.givenBeside(root)), "place where", "place, which can only be read, where", 1)},
 		}
 		d.Notes, d.Help = []string{givenBoth}, c.givenToWrite(at)
 	case o.reads:
