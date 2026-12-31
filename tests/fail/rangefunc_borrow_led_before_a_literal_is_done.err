@@ -1,0 +1,116 @@
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_before_a_literal_is_done.cb:25:8
+   |
+22 |     show := func() { println(p.name) }
+   |                              ~~~~~~ the function literal uses `p.name` here
+  ...
+25 |             p = &b
+   |                 ^^ `p` is given another place here
+26 |             show()
+   |             ~~~~ `show` is used here, after that
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `show` for the last time before this
+help: or declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_before_a_literal_is_done.cb:38:8
+   |
+35 |     show := func() { println(p.name) }
+   |                              ~~~~~~ the function literal uses `p.name` here
+  ...
+38 |             p = &b
+   |                 ^^ `p` is given another place here
+  ...
+43 |         show()
+   |         ~~~~ `show` is used here, after that
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `show` for the last time before this
+help: or declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_before_a_literal_is_done.cb:54:8
+   |
+50 |     show := func() { println(p.name) }
+   |                              ~~~~~~ the function literal uses `p.name` here
+51 |     for v := range upTo(3) {
+52 |         show()
+   |         ~~~~ `show` is used here again, in the next turn of the loop
+53 |         if v == 1 {
+54 |             p = &b
+   |                 ^^ `p` is given another place here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: do this after the loop, where `show` is no longer used
+help: or declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_before_a_literal_is_done.cb:70:8
+   |
+66 |     show := func() { println(p.name) }
+   |                              ~~~~~~ the function literal uses `p.name` here
+67 |     for v := range upTo(3) {
+68 |         again := func() { show() }
+   |                           ~~~~ `show` is captured here, and cb does not follow when it is called from there
+69 |         if v == 1 {
+70 |             p = &b
+   |                 ^^ `p` is given another place here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_before_a_literal_is_done.cb:84:8
+   |
+80 |     show := func() { println(p.name) }
+   |                              ~~~~~~ the function literal uses `p.name` here
+81 |     for v := range upTo(3) {
+82 |         defer func() { show() }()
+   |                        ~~~~ `show` is captured here, and cb does not follow when it is called from there
+83 |         if v == 1 {
+84 |             p = &b
+   |                 ^^ `p` is given another place here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_before_a_literal_is_done.cb:101:9
+    |
+ 93 |     show := func() { println(p.name) }
+    |                              ~~~~~~ the function literal uses `p.name` here
+   ...
+ 98 |                 show()
+    |                 ~~~~ `show` is used here again, in the next turn of the loop
+   ...
+101 |                 p = &b
+    |                     ^^ `p` is given another place here
+    |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: do this after the loop, where `show` is no longer used
+help: or declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `rest` is given another value while `count` captures it
+  at fail/rangefunc_borrow_led_before_a_literal_is_done.cb:114:4
+    |
+111 |     count := func() { println(len(rest)) }
+    |                                   ~~~~ the function literal uses `rest` here
+   ...
+114 |             rest = &rest[1:]
+    |             ^^^^ `rest` is given another value here
+115 |             count()
+    |             ~~~~~ `count` is used here, after that
+    |
+note: a function literal, and a deferred call, reach a variable where it is, and borrow what the variable holds where they are written: what the variable is given later was never lent to them, and may be gone before they run
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `count` for the last time before this
+help: or declare a second variable for the other value, and leave `rest` as it is
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

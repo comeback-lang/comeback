@@ -1,0 +1,131 @@
+// The body of a loop over a function gives a borrow another place while a function literal has it, which is called once more:
+// later in that turn, in the turns that come, by a deferred call, or by what the body made of it.
+package main
+
+type page struct {
+	name  string
+	lines []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func laterInTheTurn(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		if v == 1 {
+			p = &b
+			show()
+			break
+		}
+	}
+	println(p.name)
+}
+
+func onOneWay(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		if v == 1 {
+			p = &b
+			if len(a.name) == 1 {
+				break
+			}
+		}
+		show()
+	}
+	println(p.name)
+}
+
+func inTurnsToCome(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		show()
+		if v == 1 {
+			p = &b
+			continue
+		}
+		if v == 2 {
+			break
+		}
+	}
+	println(p.name)
+}
+
+func byWhatWasMade(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		again := func() { show() }
+		if v == 1 {
+			p = &b
+			again()
+			break
+		}
+	}
+	println(p.name)
+}
+
+func deferred(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		defer func() { show() }()
+		if v == 1 {
+			p = &b
+			break
+		}
+	}
+	println(p.name)
+}
+
+func whileTheLiteralLoops(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		if v == 1 {
+			for u := range func(yield func(int) bool) {
+				yield(1)
+				show()
+			} {
+				println(u)
+				p = &b
+			}
+			break
+		}
+	}
+	println(p.name)
+}
+
+func window(lines []int) {
+	rest := &lines[:]
+	count := func() { println(len(rest)) }
+	for v := range upTo(3) {
+		if v == 1 {
+			rest = &rest[1:]
+			count()
+			break
+		}
+	}
+	println(len(rest))
+}
+
+func main() {
+	a, b := page{name: "a", lines: []int{1, 2, 3}}, page{name: "b"}
+	laterInTheTurn(a, b)
+	onOneWay(a, b)
+	inTurnsToCome(a, b)
+	byWhatWasMade(a, b)
+	deferred(a, b)
+	whileTheLiteralLoops(a, b)
+	window(a.lines)
+}

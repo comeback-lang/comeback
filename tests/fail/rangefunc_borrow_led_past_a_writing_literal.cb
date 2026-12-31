@@ -1,0 +1,107 @@
+// The body of a loop over a function gives a borrow another place in the turn that leaves the loop, once the function
+// literal that has the borrow was called for the last time. Where the literal writes through the borrow, or something
+// else is written through it later, the loop and the literal cannot both have it.
+package main
+
+type page struct {
+	name  string
+	lines []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func theLiteralWrites(a inout page, b inout page) {
+	p := &a
+	mark := func() { p.name += "!" }
+	for v := range upTo(3) {
+		mark()
+		if v == 1 {
+			p = &b
+			break
+		}
+	}
+	println(p.name)
+}
+
+func writtenBehindTheLoop(a inout page, b inout page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		show()
+		if v == 1 {
+			p = &b
+			break
+		}
+	}
+	p.name += "!"
+}
+
+func writtenInTheLoop(a inout page, b inout page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(3) {
+		show()
+		if v == 1 {
+			p = &b
+			p.name += "!"
+			break
+		}
+	}
+}
+
+func theLiteralWritesTheWindow(lines inout []int) {
+	rest := &lines[:]
+	mark := func() { rest[0] = 9 }
+	for v := range upTo(3) {
+		mark()
+		if v == 1 {
+			rest = &rest[1:]
+			break
+		}
+	}
+	println(len(rest))
+}
+
+func usedBehindTheLoop(a inout page, b inout page) {
+	p := &a
+	mark := func() { p.name += "!" }
+	for v := range upTo(3) {
+		if v == 1 {
+			p = &b
+			break
+		}
+	}
+	mark()
+}
+
+func calledAfterThatToo(a inout page, b inout page) {
+	p := &a
+	mark := func() { p.name += "!" }
+	for v := range upTo(3) {
+		mark()
+		if v == 1 {
+			p = &b
+			mark()
+			break
+		}
+	}
+	println(p.name)
+}
+
+func main() {
+	a, b := page{name: "a", lines: []int{1, 2, 3}}, page{name: "b"}
+	theLiteralWrites(&a, &b)
+	writtenBehindTheLoop(&a, &b)
+	writtenInTheLoop(&a, &b)
+	theLiteralWritesTheWindow(&a.lines)
+	usedBehindTheLoop(&a, &b)
+	calledAfterThatToo(&a, &b)
+}

@@ -3,6 +3,7 @@ package mir
 import (
 	"strconv"
 
+	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -248,6 +249,160 @@ func (f Func) GoesOn(b int, j int) bool {
 		}
 	}
 	return false
+}
+
+// Behind says what the body of a loop over a function does with a function value that it captured once it has given a slot
+// another borrow.
+type Behind uint8
+
+const (
+	// BehindNothing: the body called the value for the last time before that.
+	BehindNothing Behind = iota
+	// BehindCall: the value is called in the same turn, or is lent to a call.
+	BehindCall
+	// BehindTurn: the loop may have another turn.
+	BehindTurn
+	// BehindKept: neither of these, but the body made something that has the value, as another function literal, and nothing
+	// is known of when that is called.
+	BehindKept
+	// BehindDone: the body called the value for the last time before that, and the value or the loop needs what the borrow
+	// leads to alone, while the other one has it as well.
+	BehindDone
+)
+
+// UsedBehind returns what the body of a loop does with a captured function value once it has given a slot another borrow, and
+// where, for a call and for what has the value. Both are numbers among the parameters of the body.
+func (p Program) UsedBehind(body int32, value int, slot int) (Behind, source.Span) {
+	f := p.Funcs[body]
+	at, to := f.Params[value], f.Params[slot]
+	whole := func(place Place, list []bool) bool {
+		return !place.Global && len(place.Proj) == 0 && list[place.Root]
+	}
+	// A turn begins with what the slot has in a variable of the body, and gives the slot what the variable has where it ends.
+	first, back, holds := make([]bool, len(f.Locals)), make([]bool, len(f.Locals)), make([]bool, len(f.Locals))
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == StmtAssign && s.Rv == RvUse && !s.Dest.Global && s.Dest.Root == to && s.A.Reads() && !s.A.Place.Global {
+				back[s.A.Place.Root] = true
+			}
+			if s.Kind == StmtBorrow && !s.Dest.Global && !s.Base.Global && s.Base.Root == to {
+				first[s.Dest.Root] = true
+			}
+		}
+	}
+	some := false
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == StmtBorrow && whole(s.Dest, back) && !s.Base.Global && len(s.Base.Proj) == 0 {
+				holds[s.Base.Root], some = true, true
+			}
+		}
+	}
+	led := [][2]int{}
+	called, spans, has, kept := p.hasOf(f, at)
+	for b, block := range f.Blocks {
+		for j, s := range block.Stmts {
+			begins := s.Kind == StmtBorrow && !s.Base.Global && s.Base.Root == to || s.Kind == StmtAssign && s.Rv == RvUse && s.A.Reads() && whole(s.A.Place, first)
+			gives := s.Kind != StmtEnd && whole(s.Dest, holds) && !begins
+			// The body of a loop in this one is handed the variable, to give it another borrow as well.
+			hands := s.Kind == StmtBorrow && whole(s.Base, holds) && !whole(s.Dest, back) && f.Locals[s.Dest.Root].Kind == LocalTemp
+			if gives || hands {
+				led = append(led, [2]int{b, j})
+			}
+		}
+		end := [2]int{b, len(block.Stmts)}
+		uses := make([]int, len(f.Locals))
+		block.Term.mentions(uses)
+		if uses[at] > 0 {
+			from := []Operand{block.Term.A, block.Term.X, block.Term.Y}
+			for _, arg := range block.Term.Args {
+				from = append(from, arg.Value)
+			}
+			span := spanOf(at, from, block.Term.Span)
+			span.End = min(span.End, span.Start+len(f.Locals[at].Name)) // the name alone, where it is what is called
+			called = append(called, end)
+			spans = append(spans, span)
+		}
+		for _, dest := range block.Term.Dests {
+			if whole(dest, holds) {
+				led = append(led, end)
+			}
+		}
+	}
+	again := !some
+	for _, from := range led {
+		again = again || f.GoesOn(from[0], from[1])
+		for i, use := range called {
+			if f.Reaches(from, use) {
+				return BehindCall, spans[i]
+			}
+		}
+	}
+	if again {
+		return BehindTurn, source.Span{}
+	}
+	if has {
+		return BehindKept, kept
+	}
+	return BehindNothing, source.Span{}
+}
+
+// hasOf returns where a function makes something that has the value of a local. The body of a loop is called by that loop
+// alone, which is made and has ended before the function does anything else: with it come the places where such a body is
+// made, and where in the text each has the value. The last two say whether anything else has it, and where.
+func (p Program) hasOf(f Func, at int32) ([][2]int, []source.Span, bool, source.Span) {
+	loops, spans, has, kept := [][2]int{}, []source.Span{}, false, source.Span{}
+	inner := make([]bool, len(f.Locals))
+	for b, block := range f.Blocks {
+		for j, s := range block.Stmts {
+			uses := make([]int, len(f.Locals))
+			s.mentions(uses)
+			if uses[at] == 0 {
+				continue
+			}
+			list := []Operand{s.A, s.B}
+			list = append(list, s.Args...)
+			span := spanOf(at, list, s.Span)
+			only := s.Kind == StmtAssign && s.Rv == RvClosure && s.Func >= 0 && p.Funcs[s.Func].Loop && !s.Dest.Global && len(s.Dest.Proj) == 0
+			if only {
+				for i, arg := range s.Args {
+					if arg.Reads() && !arg.Place.Global && arg.Place.Root == at {
+						_, _, more, _ := p.hasOf(p.Funcs[s.Func], p.Funcs[s.Func].Params[i])
+						only = only && !more
+					}
+				}
+			}
+			if !only {
+				has, kept = true, span
+				continue
+			}
+			inner[s.Dest.Root] = true
+			loops = append(loops, [2]int{b, j})
+			spans = append(spans, span)
+		}
+	}
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			uses := make([]int, len(f.Locals))
+			s.mentions(uses)
+			for local, is := range inner {
+				if is && uses[local] > 0 && !(s.Kind == StmtAssign && s.Rv == RvClosure && s.Dest.Root == int32(local)) {
+					has, kept = true, s.Span
+				}
+			}
+		}
+	}
+	return loops, spans, has, kept
+}
+
+// spanOf returns where the first of some operands stands that reads a local, or the span that is given where none has one.
+func spanOf(local int32, from []Operand, span source.Span) source.Span {
+	for _, o := range from {
+		if o.Reads() && !o.Place.Global && o.Place.Root == local && o.Span.End > o.Span.Start {
+			return o.Span
+		}
+	}
+	return span
 }
 
 // GoesOnWith reports whether the loop that a function is the body of may have another turn with what a statement has

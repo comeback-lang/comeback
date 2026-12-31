@@ -751,11 +751,21 @@ func (ls *loans) ledWhileCaptured(found []clash, full *held, later []bool, b int
 			if l.via != viaClosure || l.loop || l.place.Global || l.place.Root != at || !ls.f.Locals[at].Ref && !l.where {
 				continue
 			}
-			use, user := ls.duringLoop(s, full, int32(id), b)
+			use, user, behind := ls.duringLoop(s, k, full, int32(id), b)
+			if general := ls.handedWhole(found, arg.Value.Place.Root, int32(id), b); general >= 0 {
+				if user < 0 {
+					// The literal is done by then, and one of the two writes: both have the place while the loop runs.
+					use, user = ls.capturedBy(s, full, int32(id))
+					behind = mir.BehindDone
+				}
+				if user >= 0 {
+					found = without(found, general)
+				}
+			}
 			if user < 0 {
 				continue
 			}
-			found = append(found, clash{kind: clashLoan, acc: access{place: mir.LocalPlace(at), how: accWrite, span: span}, loan: int32(id), block: int32(b), stmt: int32(j), use: use, user: user, again: ls.f.Locals[at].Ref, turned: true})
+			found = append(found, clash{kind: clashLoan, acc: access{place: mir.LocalPlace(at), how: accWrite, span: span}, loan: int32(id), block: int32(b), stmt: int32(j), use: use, user: user, again: ls.f.Locals[at].Ref, turned: true, behind: behind})
 			told = true
 			break
 		}
@@ -764,6 +774,43 @@ func (ls *loans) ledWhileCaptured(found []clash, full *held, later []bool, b int
 		}
 	}
 	return found
+}
+
+// handedWhole returns the number of a clash of a block, or -1: that a borrow or a window is lent to the body of a loop, in a
+// slot, while a loan of what it leads to is in use.
+func (ls *loans) handedWhole(found []clash, slot int32, id int32, b int) int {
+	for i, x := range found {
+		if x.kind != clashLoan || x.loan != id || x.block != int32(b) || x.turned {
+			continue
+		}
+		if s, ok := ls.stmtAt(b, int(x.stmt)); ok && s.Kind == mir.StmtBorrow && !s.Dest.Global && s.Dest.Root == slot {
+			return i
+		}
+	}
+	return -1
+}
+
+// without returns a list of clashes that one of them is left out of.
+func without(found []clash, at int) []clash {
+	out := []clash{}
+	for i, x := range found {
+		if i != at {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// capturedBy returns the function value with a loan that the body of a loop has captured, and where the body uses it first.
+func (ls *loans) capturedBy(body mir.Stmt, full *held, id int32) (source.Span, int32) {
+	for _, arg := range body.Passed() {
+		if o := arg.Value; o.Reads() && !o.Place.Global {
+			if row := ls.number[o.Place.Root]; row >= 0 && full.has(row, id) {
+				return o.Span, o.Place.Root
+			}
+		}
+	}
+	return source.Span{}, -1
 }
 
 // rangedOver reports whether the call that ends a block, which a loop over a function is, calls a function literal that the
@@ -798,21 +845,28 @@ func (ls *loans) inSlot(slot mir.Place, b int, j int) (int32, source.Span) {
 }
 
 // duringLoop finds a function value with a loan that is used while a loop over a function runs, and where: by the body,
-// which has captured it, or by the call that the loop is.
-func (ls *loans) duringLoop(body mir.Stmt, full *held, id int32, b int) (source.Span, int32) {
-	for _, arg := range body.Passed() {
+// which has captured it and is not done with it when it gives the slot another borrow, or by the call that the loop is. It says
+// what the body does with it then.
+func (ls *loans) duringLoop(body mir.Stmt, slot int, full *held, id int32, b int) (source.Span, int32, mir.Behind) {
+	for i, arg := range body.Passed() {
 		if o := arg.Value; o.Reads() && !o.Place.Global {
 			if row := ls.number[o.Place.Root]; row >= 0 && full.has(row, id) {
-				return o.Span, o.Place.Root
+				switch behind, at := ls.p.UsedBehind(body.Func, i, slot); behind {
+				case mir.BehindNothing:
+				case mir.BehindTurn:
+					return o.Span, o.Place.Root, behind
+				default:
+					return at, o.Place.Root, behind
+				}
 			}
 		}
 	}
 	for _, a := range ls.accesses(b, len(ls.f.Blocks[b].Stmts)) {
 		if h := ls.used(a); h >= 0 && !a.place.Global && full.has(ls.number[a.place.Root], id) {
-			return a.span, a.place.Root
+			return a.span, a.place.Root, mir.BehindNothing
 		}
 	}
-	return source.Span{}, -1
+	return source.Span{}, -1, mir.BehindNothing
 }
 
 // changedBy returns what the body of a loop changes of what it leads a view to. Where that is what another view or

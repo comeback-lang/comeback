@@ -1,0 +1,89 @@
+// The body of a loop over a function gives a borrow another place in the turn that leaves the loop, once the function
+// literal that has the borrow was called for the last time: the literal is over then, as in every loop.
+package main
+
+type page struct {
+	name  string
+	lines []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func run(f func()) {
+	f()
+}
+
+func leaving(a, b page) {
+	p := &a
+	show := func() { println("the literal has", p.name) }
+	for v := range upTo(4) {
+		show()
+		if v == 1 {
+			p = &b
+			break
+		}
+	}
+	println(p.name)
+}
+
+func returning(a, b page) {
+	p := &a
+	show := func() { println("the literal has", p.name) }
+	for v := range upTo(4) {
+		if v == 2 {
+			run(show)
+			p = &b
+			println(p.name)
+			return
+		}
+		show()
+	}
+	println("not here")
+}
+
+func window(lines []int) {
+	rest := &lines[:]
+	count := func() { println("the literal has", len(rest)) }
+	for v := range upTo(4) {
+		count()
+		if v == 1 {
+			rest = &rest[2:]
+			break
+		}
+	}
+	println(len(rest))
+}
+
+func inLoopOfTheBody(a, b page) {
+	p := &a
+	show := func() { println("the literal has", p.name) }
+	for v := range upTo(4) {
+		for i := range v {
+			println(v, i)
+			show()
+		}
+		if v == 2 {
+			for range upTo(2) {
+				p = &b
+			}
+			break
+		}
+	}
+	println(p.name)
+}
+
+func main() {
+	a, b := page{name: "a", lines: []int{1, 2, 3}}, page{name: "b"}
+	leaving(a, b)
+	returning(a, b)
+	window(a.lines)
+	inLoopOfTheBody(a, b)
+}

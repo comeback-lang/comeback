@@ -60,16 +60,17 @@ var rangeFuncRules = []bodyRule{
 		},
 	},
 	{
-		section: rangeFuncs, rule: "The body gives a borrow or a window of the function around the loop another place, as the body of every loop does: a place that is still there when the turn ends. The loop is handed the borrow where it begins and hands it back at the end of each turn, so that of a borrow and one that is made from it, one of them for writing, only one goes on; a function literal, in the body or around the loop, gives it no other place",
+		section: rangeFuncs, rule: "The body gives a borrow or a window of the function around the loop another place, as the body of every loop does: a place that is still there when the turn ends. The loop is handed the borrow where it begins and hands it back at the end of each turn, so that of a borrow and one that is made from it, one of them for writing, only one goes on; a function literal, in the body or around the loop, gives it no other place, and one that has the borrow was called for the last time before the body gives it another",
 		accepts: []use{
 			{"rangefunc_body_leads_borrows", "cur = &*cur.next or { break }"}, {"rangefunc_body_leads_borrows", "xs = xs[1:]"}, {"rangefunc_body_leads_borrows", "a, b = ends(ns, i+1)"},
 			{"rangefunc_body_leads_borrows", "e = &m[key] or { break }"}, {"rangefunc_body_leads_borrows_to_write", "p = &at(&xs, i+1)"}, {"rangefunc_body_leads_borrows_to_write", "v.n += v.rest[0]"},
 			{"rangefunc_body_leads_borrows_and_panics", "return \"stopped at \" + p.name"}, {"rangefunc_borrow_led_by_the_last_turn", "w = &p.list[:]"},
 			{"rangefunc_borrow_led_by_the_last_turn", "p = &q"}, {"rangefunc_borrow_led_before_the_loop", "last = &xs[1]"},
+			{"rangefunc_borrow_led_on_past_a_literal", "show()\n\t\tif v == 1 {\n\t\t\tp = &b\n\t\t\tbreak"},
 		},
 		fails: []string{
 			"rangefunc_borrow_around_given_another_place_in_body", "rangefunc_borrow_led_to_what_is_changed", "rangefunc_two_borrows_go_past_a_turn",
-			"rangefunc_borrow_led_in_literal_in_body", "rangefunc_borrow_led_that_deferred_call_uses", "rangefunc_borrow_led_while_a_literal_has_it", "rangefunc_borrows_led_together_beside_a_deferred_literal", "rangefunc_borrow_led_to_a_package_variable", "rangefunc_borrow_for_writing_led_to_what_is_read",
+			"rangefunc_borrow_led_in_literal_in_body", "rangefunc_borrow_led_that_deferred_call_uses", "rangefunc_borrow_led_while_a_literal_has_it", "rangefunc_borrow_led_before_a_literal_is_done", "rangefunc_borrow_led_past_a_writing_literal", "rangefunc_borrows_led_together_beside_a_deferred_literal", "rangefunc_borrow_led_to_a_package_variable", "rangefunc_borrow_for_writing_led_to_what_is_read",
 			"rangefunc_borrows_change_places",
 		},
 	},

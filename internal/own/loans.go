@@ -2549,8 +2549,9 @@ type clash struct {
 	// literal that was written before still uses what it referred to.
 	again bool
 	// turned is set where the body of a loop over a function gives a borrow another place, and a function literal which has
-	// the borrow is used while the loop runs.
+	// the borrow is used while the loop runs. behind says what the body does with the literal then, if it does anything.
 	turned bool
+	behind mir.Behind
 	// led is set for a view that a deferred call reaches where it is, and that the body of a loop gives something else to
 	// borrow. The place of other is what the body changes of that. before is set where that is what another view borrowed
 	// when the loop began: the number of its loan, from 1.

@@ -1,0 +1,82 @@
+error[E0812]: `p` is given another place while `mark` captures it for writing
+  at fail/rangefunc_borrow_led_past_a_writing_literal.cb:27:8
+   |
+23 |     mark := func() { p.name += "!" }
+   |                      ~~~~~~ the function literal writes `p.name` here
+24 |     for v := range upTo(3) {
+25 |         mark()
+   |         ~~~~ `mark` is used here, by the body that gives `p` another place
+26 |         if v == 1 {
+27 |             p = &b
+   |                 ^^ `p` is given another place here
+   |
+note: a loop over a function has a borrow that its body gives another place from where the loop begins to where it ends. What is written through `p`, there or after the loop, or by `mark`, needs the value alone, so `mark` cannot be used in that loop, not even before `p` is given the other place
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_past_a_writing_literal.cb:40:8
+   |
+36 |     show := func() { println(p.name) }
+   |                              ~~~~~~ the function literal uses `p.name` here
+37 |     for v := range upTo(3) {
+38 |         show()
+   |         ~~~~ `show` is used here, by the body that gives `p` another place
+39 |         if v == 1 {
+40 |             p = &b
+   |                 ^^ `p` is given another place here
+   |
+note: a loop over a function has a borrow that its body gives another place from where the loop begins to where it ends. What is written through `p`, there or after the loop, or by `show`, needs the value alone, so `show` cannot be used in that loop, not even before `p` is given the other place
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: declare a second variable for the other place, and leave `p` as it is
+
+error[E0812]: `rest` is given another value while `mark` captures it for writing
+  at fail/rangefunc_borrow_led_past_a_writing_literal.cb:66:4
+   |
+62 |     mark := func() { rest[0] = 9 }
+   |                      ~~~~ the function literal writes `rest` here
+63 |     for v := range upTo(3) {
+64 |         mark()
+   |         ~~~~ `mark` is used here, by the body that gives `rest` another value
+65 |         if v == 1 {
+66 |             rest = &rest[1:]
+   |             ^^^^ `rest` is given another value here
+   |
+note: a loop over a function has a window that its body gives another value from where the loop begins to where it ends. What is written through `rest`, there or after the loop, or by `mark`, needs the value alone, so `mark` cannot be used in that loop, not even before `rest` is given the other value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: declare a second variable for the other value, and leave `rest` as it is
+
+error[E0812]: `p` is given another place while `mark` captures it for writing
+  at fail/rangefunc_borrow_led_past_a_writing_literal.cb:78:4
+   |
+75 |     mark := func() { p.name += "!" }
+   |                      ~~~~~~ the function literal writes `p.name` here
+  ...
+78 |             p = &b
+   |             ^ `p` is given another place here
+  ...
+82 |     mark()
+   |     ~~~~~~ `mark` is used here, after that
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `mark` for the last time before this
+help: or declare a second variable for the other place, and leave `p` as it is
+
+error[E0812]: `p` is given another place while `mark` captures it for writing
+  at fail/rangefunc_borrow_led_past_a_writing_literal.cb:91:8
+   |
+87 |     mark := func() { p.name += "!" }
+   |                      ~~~~~~ the function literal writes `p.name` here
+  ...
+91 |             p = &b
+   |                 ^^ `p` is given another place here
+92 |             mark()
+   |             ~~~~ `mark` is used here, after that
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `mark` for the last time before this
+help: or declare a second variable for the other place, and leave `p` as it is
+
+cb: found 5 errors; run `cb explain E0812` to read more about the first

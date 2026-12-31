@@ -792,6 +792,16 @@ func (c *checker) breaks(ls loans, x clash) {
 	if runs && !inBody {
 		used.Text = "the loop uses " + it + " here, and runs its body from inside that use"
 	}
+	other, kind := "value", "window"
+	if x.again {
+		other, kind = "place", "borrow"
+	}
+	switch x.behind {
+	case mir.BehindKept:
+		used.Text = it + " is captured here, and cb does not follow when it is called from there"
+	case mir.BehindDone:
+		used.Text = it + " is used here, by the body that gives " + what + " another " + other
+	}
 	if c.turnEnds(x.use) {
 		used.Text = it + goesOn
 	}
@@ -1073,6 +1083,9 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Notes = []string{againNote}
 		d.Help = []string{"use " + whose + " for the last time before this", "or declare a second variable for the other place, and leave " + what + " as it is"}
 	}
+	if x.behind == mir.BehindDone {
+		d.Notes = []string{"a loop over a function has a " + kind + " that its body gives another " + other + " from where the loop begins to where it ends. What is written through " + what + ", there or after the loop, or by " + whose + ", needs the value alone, so " + whose + " cannot be used in that loop, not even before " + what + " is given the other " + other}
+	}
 	// A declaration of several borrows, as `a, b := &p, &q`, gives them to their variables at its
 	// end: where the message shows a write through one of them, that is the use to tell of.
 	declaring := len(d.Related) > 1 && l.span != x.acc.span && around(x.use, l.span) && around(x.use, x.acc.span)
@@ -1148,8 +1161,9 @@ func (c *checker) breaks(ls loans, x clash) {
 			}
 		}
 	}
-	if runs && !inBody && len(d.Help) == 2 {
-		// The loop itself calls the literal, so there is no use of it that could come first.
+	if runs && (!inBody || x.behind == mir.BehindKept || x.behind == mir.BehindDone) && len(d.Help) == 2 {
+		// The loop itself calls the literal, or something else has it that the body made, or it is done already: there is
+		// no use of it that could come first.
 		d.Help = []string{strings.TrimPrefix(d.Help[1], "or ")}
 	}
 	if (x.now || (before && !looped)) && l.via == viaClosure && holder == "" {
