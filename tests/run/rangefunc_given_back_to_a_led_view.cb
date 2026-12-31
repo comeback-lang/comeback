@@ -1,0 +1,150 @@
+package main
+
+// The body of a loop over a function leads a borrow from one view to another. What it takes from the view behind the borrow is
+// used in that turn, given back to the same view, or read by a literal that the body puts off and that comes to the borrow.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+func (r Row) print() {
+	println(string(r.key), r.n)
+}
+
+func tail(k []byte) []byte from k {
+	return k[1:]
+}
+
+func show(k []byte) {
+	println(string(k))
+}
+
+func givenBack(b []byte) {
+	c := []byte("another text")
+	one, two := Row{key: b, n: 0}, Row{key: c, n: 0}
+	cur := &one
+	for v := range upTo(2) {
+		cur.key = cur.key[v+1:]
+		cur.n = v
+		cur = &two
+	}
+	one.print()
+	two.print()
+}
+
+func inSteps(b []byte) {
+	c := []byte("another text")
+	one, two := Row{key: b, n: 0}, Row{key: c, n: 0}
+	cur := &one
+	for v := range upTo(2) {
+		k := tail(cur.key)
+		show(k)
+		if len(k) > v {
+			cur.key = k[v:]
+		}
+		cur = Row{key: tail(cur.key), n: v}
+		cur = &two
+	}
+	one.print()
+	two.print()
+}
+
+func elements(b []byte) {
+	rows := []Row{Row{key: b, n: 0}, Row{key: b[1:], n: 1}, Row{key: b[2:], n: 2}}
+	w := &rows[:]
+	for v := range upTo(2) {
+		w[0].key = w[0].key[1:]
+		w[0].n = v + 5
+		w = &w[1:]
+	}
+	for _, r := range rows {
+		r.print()
+	}
+}
+
+func ofItsRows(b []byte) {
+	rows := []Row{Row{key: b[3:], n: 0}, Row{key: b[4:], n: 1}}
+	one, two := Page{rows: rows, key: b}, Page{rows: rows, key: b}
+	cur := &one
+	for v := range upTo(2) {
+		cur.key = cur.rows[v].key
+		cur = &two
+	}
+	show(one.key)
+	show(two.key)
+}
+
+func inTheTurn(b []byte) {
+	c := []byte("another text")
+	one, two := Row{key: b, n: 0}, Row{key: c, n: 1}
+	cur := &one
+	for v := range upTo(3) {
+		here := cur
+		at := &here
+		at.n += v
+		at.print()
+		func() {
+			show(tail(at.key))
+		}()
+		cur = &two
+	}
+	c = []byte("a third text")
+	show(c)
+}
+
+func ledFirst(b []byte) {
+	c := []byte("another text")
+	one, two, last := Row{key: b, n: 0}, Row{key: c, n: 1}, Row{key: b, n: 2}
+	cur := &two
+	for v := range upTo(2) {
+		println(cur.n, v)
+		cur = &one
+		last.key = cur.key[v:]
+		cur = &two
+	}
+	c = []byte("a third text")
+	last.print()
+	show(c)
+}
+
+func putOff(b []byte) {
+	one, two := Row{key: b, n: 0}, Row{key: b[5:], n: 1}
+	cur := &one
+	for v := range upTo(3) {
+		if v == 1 {
+			defer func() {
+				show(cur.key)
+			}()
+			break
+		}
+		cur = &two
+	}
+	println("putOff", two.n)
+}
+
+func main() {
+	b := []byte("some text")
+	givenBack(b)
+	inSteps(b)
+	elements(b)
+	ofItsRows(b)
+	inTheTurn(b)
+	ledFirst(b)
+	putOff(b)
+}

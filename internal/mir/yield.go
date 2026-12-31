@@ -42,6 +42,8 @@ type Yield struct {
 	// function around the loop returns then (see Lead.Returns).
 	Span    source.Span
 	Returns bool
+	// Behind is set where the body of a loop leads a slot to a view that borrows the place (see Lead.Behind).
+	Behind bool
 }
 
 // About reports whether result i of the callee borrows from the argument.
@@ -162,6 +164,9 @@ type Lead struct {
 	Global bool
 	// Within is set where the place is a slice, and only elements of it are borrowed.
 	Within bool
+	// Behind is set for a slot of a borrow of a view, where the borrow does not lead to the place: the view that it leads to
+	// borrows it. A list of the view's own type may be the one as well as the other, and has a lead for each then.
+	Behind bool
 	// Last is set where the loop has no other turn with what the body gave the borrow, or the view: no turn begins with
 	// it, but for the first one where the borrow led there before the loop. Clashes is set beside it where the body
 	// does something to the place that it could not do then, as long as it uses what the borrow led to.
@@ -191,6 +196,47 @@ func (l Lead) Root(f Func) Place {
 func (p *Program) LedView(f Func, local int32) bool {
 	at := f.Locals[local]
 	return f.Loop && at.Kind == LocalParam && at.Ref && !at.ReadOnly && p.Types.HoldsBorrow(at.Type) && p.Types.Kind(at.Type) != types.KindBorrow && f.Captured(local)
+}
+
+// OfViews reports whether the body of a loop is handed a borrow of a view, or a window of views, as the parameter with a
+// number: what the views there borrow is told apart from where the borrow leads (see Lead.Behind).
+func (p *Program) OfViews(f Func, slot int) bool {
+	T, t := p.Types, f.Locals[f.Params[slot]].Type
+	return T.IsBorrow(t) && T.HoldsBorrow(T.Elem(T.Borrowed(t)))
+}
+
+// NeverThere reports whether the body of a loop cannot lead a slot of views itself to the place of a lead: the slot is for
+// writing, and the body only reads the place, or that is what a variable borrows to read it.
+func (p *Program) NeverThere(f Func, lead Lead) bool {
+	T := p.Types
+	if lead.Global || !p.OfViews(f, lead.Slot) || !T.LentToWrite(f.Locals[f.Params[lead.Slot]].Type) {
+		return false
+	}
+	from := f.Locals[f.Params[lead.From.At]]
+	if lead.From.Self || !T.HoldsBorrow(from.Type) {
+		return from.ReadOnly
+	}
+	return !T.IsBorrow(from.Type) && !T.LentToWrite(from.Type)
+}
+
+// Onward returns what follows from two leads of the body of a loop where the second one gives something to the slot, or the
+// variable, that the first one names: the slot of the first one may lead there as well, or the view behind it borrow that.
+func (p *Program) Onward(f Func, lead Lead, next Lead) []Lead {
+	from := f.Locals[f.Params[lead.From.At]].Type
+	next.Slot, next.Last, next.Returns = lead.Slot, lead.Last, lead.Returns
+	if !p.OfViews(f, lead.Slot) {
+		next.Behind = false
+		return []Lead{next}
+	}
+	// The view in a variable to which the slot is led borrows what the variable is given.
+	next.Behind = next.Behind || lead.Behind || lead.From.Self
+	if next.Behind || p.Types.IsBorrow(from) {
+		return []Lead{next}
+	}
+	// The slot is led to something that a variable borrows, which may be what the variable is given, or lie further on.
+	behind := next
+	behind.Behind = true
+	return []Lead{next, behind}
 }
 
 // ledBy returns what the borrows that an argument of a call is lent in slots may refer to after the
@@ -242,7 +288,7 @@ func (p *Program) Led(s Stmt) []Holding {
 			} else {
 				from, given = body.Locals[body.Params[lead.From.At]].Type, held[lead.From.At]
 			}
-			h.From = append(h.From, Yield{Arg: -1, Given: given, Path: lead.From.Path, Param: from, Viewed: p.Types.HoldsBorrow(from), Self: lead.From.Self, Whole: !lead.Within, Name: body.Name, Span: lead.Span, Returns: lead.Returns})
+			h.From = append(h.From, Yield{Arg: -1, Given: given, Path: lead.From.Path, Param: from, Viewed: p.Types.HoldsBorrow(from), Self: lead.From.Self, Whole: !lead.Within, Name: body.Name, Span: lead.Span, Returns: lead.Returns, Behind: lead.Behind})
 		}
 		if len(h.From) > 0 {
 			out = append(out, h)

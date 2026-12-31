@@ -292,7 +292,7 @@ func (l *lowerer) sayHeld(now mir.Program, list []mir.Holding, over source.Span)
 			} else if at.End > at.Start {
 				span = at
 			}
-			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: held.Dest, Part: held.Part, Base: callee.Named(), Mut: now.Types.LentToWrite(held.Type), Flag: held.Adds || held.Dest.Root == last, Span: span})
+			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: held.Dest, Part: held.Part, Base: callee.Named(), Mut: now.Types.LentToWrite(held.Type) && !callee.Behind, Behind: callee.Behind, Flag: held.Adds || held.Dest.Root == last, Span: span})
 			last = held.Dest.Root
 		}
 	}

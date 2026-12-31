@@ -177,7 +177,11 @@ func FuncText(p Program, f Func) string {
 		}
 	}
 	for _, lead := range f.Leads {
-		b.WriteString("leads _" + strconv.Itoa(int(f.Params[lead.Slot])) + " to " + leadText(f, lead) + " ")
+		slot := "_" + strconv.Itoa(int(f.Params[lead.Slot]))
+		if lead.Behind {
+			slot += ".^" // the view there borrows it
+		}
+		b.WriteString("leads " + slot + " to " + leadText(f, lead) + " ")
 	}
 	for _, slot := range f.Through {
 		b.WriteString("through _" + strconv.Itoa(int(f.Params[slot])) + " ")
@@ -353,6 +357,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 		}
 		if s.Mut {
 			by += "mut "
+		}
+		if s.Behind {
+			by = ".^" + by
 		}
 		if s.Part > 0 {
 			by = " value " + strconv.Itoa(int(s.Part)-1) + by

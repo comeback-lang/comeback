@@ -196,6 +196,19 @@ func (c *checker) borrowed() {
 		case clashDeferred:
 			c.deferredClash(ls, x)
 		case clashForeign:
+			if !x.returned && ls.behindLed(x.loan) {
+				// Told where it is given, and once more at the end of a turn only if it was not.
+				at, again := [3]int32{x.block, x.stmt, -1}, false
+				for _, y := range kept {
+					again = again || y.kind == clashForeign && y.loan == x.loan && y.user == x.user && int(y.stmt) < len(c.f.Blocks[y.block].Stmts)
+				}
+				if atEnd := int(x.stmt) == len(c.f.Blocks[x.block].Stmts); given[at] || atEnd && (again || led[[2]int32{x.loan, x.user}]) {
+					continue
+				}
+				given[at], led[[2]int32{x.loan, x.user}] = true, true
+				c.takenFromBehind(ls, x)
+				continue
+			}
 			if !x.returned && ls.slot(x.user) {
 				c.strayed(ls, x)
 				continue

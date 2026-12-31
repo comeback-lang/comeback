@@ -1,0 +1,123 @@
+package main
+
+// What stands behind a `return`, a `break` or a `continue` in the body of a loop over a function never runs. The
+// function around the loop takes nothing of it into account: neither what it would write, nor what it would put off.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Item struct {
+	name string
+	list []int
+}
+
+type View view struct {
+	at []int
+	n  int
+}
+
+func more(x inout Item) {
+	x.list = append(x.list, 5)
+}
+
+func show(xs []int) {
+	println("deferred", len(xs))
+}
+
+func behindReturn(xs inout []Item, ys []Item) View from (xs, ys) {
+	last := View{at: ys[1].list, n: 0}
+	for v := range upTo(2) {
+		for u := range upTo(3) {
+			if u == 1 {
+				last = View{at: xs[1].list, n: v}
+				defer show(last.at)
+			}
+			if u == 2 {
+				return last
+				more(&xs[1])
+			}
+		}
+	}
+	return last
+}
+
+func deferredNever(xs inout []Item) {
+	p := &xs[0]
+	for v := range upTo(3) {
+		println(v)
+		if v == 1 {
+			break
+			defer func() { p.list = []int{v} }()
+		}
+		p = &xs[v+1]
+	}
+	println(p.name, len(p.list))
+}
+
+func replacedNever(b inout var []byte) {
+	for v := range upTo(2) {
+		if v == 0 {
+			continue
+			defer func() { b = []byte("other") }()
+		}
+		println(v, string(b))
+	}
+}
+
+// The function stops no panic: the call of `recover` is never put off.
+func recoverNever(k int) {
+	for v := range upTo(3) {
+		if v == k {
+			return
+			defer func() { _ = recover() }()
+		}
+		println(v)
+	}
+}
+
+func loopNever(k int) int {
+	for v := range upTo(3) {
+		if v == k {
+			return v
+			for u := range upTo(2) {
+				own := Item{name: "own", list: []int{u}}
+				defer func() { println(own.name) }()
+				break
+			}
+		}
+	}
+	return -1
+}
+
+// A turn that never ends leaves its variables where they are, and the call that it puts off never runs.
+func neverEnds(k int) {
+	for v := range upTo(3) {
+		own := Item{name: "own", list: []int{v}}
+		if v == k {
+			defer func() { println(own.name) }()
+			for {
+				println("on and on")
+			}
+		}
+	}
+	println("ended")
+}
+
+func main() {
+	xs := []Item{{name: "x", list: []int{1}}, {name: "y", list: []int{1, 2}}}
+	ys := []Item{{name: "z", list: []int{}}, {name: "w", list: []int{}}}
+	println(behindReturn(&xs, ys).n)
+	deferredNever(&xs)
+	b := []byte("bytes")
+	replacedNever(&b)
+	recoverNever(1)
+	println(loopNever(2))
+	neverEnds(3)
+}

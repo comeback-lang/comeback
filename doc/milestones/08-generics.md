@@ -1007,8 +1007,8 @@ Each of the following is reported as not supported yet, with a message of its ow
   by a loop, or handed on to another function.
 * A `from` clause on a function value that is one of several results or has a name, on one
   that is returned by a function which can fail, and on an optional of a function value; an
-  adapter that is written as a method whose receiver is given with `sink`; and a value that
-  borrows which is returned from inside the body of a loop over a function.
+  adapter that is written as a method whose receiver is given with `sink`; and a function
+  value that borrows, returned from inside the body of a loop over a function.
 * The packages of the standard library that are written with generics, such as `slices`
   and `maps`: the standard library is not there yet.
 

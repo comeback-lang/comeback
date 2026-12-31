@@ -1,0 +1,127 @@
+package main
+
+// Loops over functions inside of each other lead one borrow from view to view, and a view that is led to is given its list
+// and its text in the turn. What the borrow leads to in the end is used behind both loops.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+func (r Row) print() {
+	println(string(r.key), r.n)
+}
+
+func (p Page) print() {
+	println(string(p.key), len(p.rows), string(p.rows[0].key))
+}
+
+func inEachOther(b []byte) {
+	one, two := Row{key: b, n: 1}, Row{key: b[1:], n: 2}
+	cur := &one
+	for v := range upTo(3) {
+		cur.n += v
+		for u := range upTo(3) {
+			if u > v {
+				break
+			}
+			cur.key = cur.key[1:]
+			cur = &two
+		}
+	}
+	cur.n = 9
+	one.print()
+	two.print()
+}
+
+func largest(b []byte) {
+	rows := []Row{Row{key: b, n: 3}, Row{key: b[2:], n: 8}, Row{key: b[4:], n: 5}}
+	best := &rows[0]
+	for v := range upTo(2) {
+		most := 0
+		for u := range upTo(3) {
+			best = &rows[u]
+			if best.n > most {
+				most = best.n
+				best.n -= v
+				best.key = best.key[1:]
+			}
+		}
+		println(v, most)
+	}
+	best.key = best.key[1:]
+	for _, r := range rows {
+		r.print()
+	}
+}
+
+func pages(b []byte) {
+	rows := []Row{Row{key: b, n: 0}, Row{key: b[1:], n: 1}, Row{key: b[2:], n: 2}}
+	all := []Page{Page{rows: rows, key: b}, Page{rows: rows, key: b}}
+	cur := &all[1]
+	for v := range upTo(3) {
+		part := rows[v:]
+		all[0] = Page{rows: part, key: b[v:]}
+		all = append(all, Page{rows: rows[v:], key: b})
+		cur = &all[v]
+	}
+	cur.key = cur.key[3:]
+	cur.print()
+	for _, page := range all {
+		page.print()
+	}
+}
+
+func inOneTurn(b []byte) {
+	one, two := Row{key: b, n: 1}, Row{key: b, n: 2}
+	cur := &one
+	for v := range upTo(3) {
+		if v == 1 {
+			two = Row{key: b[5:], n: 3}
+			cur = &two
+		}
+		cur.n += v
+	}
+	cur.key = cur.key[1:]
+	one.print()
+	two.print()
+}
+
+func ofTheCaller(rows inout []Row) {
+	cur := &rows[0]
+	other := cur
+	other.n = 7
+	for v := range upTo(3) {
+		if v == 1 {
+			cur = &other
+		}
+	}
+	cur.key = cur.key[1:]
+	other.print()
+	rows[0].print()
+}
+
+func main() {
+	b := []byte("some text")
+	inEachOther(b)
+	largest(b)
+	pages(b)
+	inOneTurn(b)
+	rows := []Row{Row{key: b, n: 0}}
+	ofTheCaller(&rows)
+}

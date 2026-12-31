@@ -120,6 +120,9 @@ func (ls *loans) alongside(made []loan) []loan {
 	out := made
 	for _, l := range made {
 		if !l.adds {
+			if !leads(l.place) && ls.p.Types.HoldsBorrow(ls.typeOf(l.place)) {
+				l.place = mir.Lent(l.place) // the views at a place do not borrow the place where they are
+			}
 			l.second = true
 			out = append(out, l)
 		}
@@ -331,11 +334,11 @@ func (ls *loans) views() [][]int32 {
 	for changed := true; changed; {
 		changed = false
 		for _, l := range ls.list {
-			if l.place.Global || l.second || leads(l.place) || ls.number[l.holder] < 0 || ls.number[l.place.Root] < 0 {
+			if l.place.Global || l.second || ls.number[l.holder] < 0 || ls.number[l.place.Root] < 0 {
 				continue
 			}
 			h, at := ls.number[l.holder], ls.number[l.place.Root]
-			if ls.beside[h] < 0 {
+			if ls.beside[h] < 0 || leads(l.place) && ls.beside[at] < 0 {
 				continue
 			}
 			more := []int32{at}
@@ -494,6 +497,7 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		if t.Kind != mir.TermReturn {
 			return found
 		}
+		found = ls.leftWith(found, st, b, j)
 		at := clash{kind: clashForeign, block: int32(b), stmt: int32(j), returned: true, held: -1}
 		for i, r := range ls.f.Results {
 			if h := ls.number[r]; h >= 0 && len(ls.each[h]) > 0 {
@@ -517,12 +521,12 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		return found
 	}
 	if s := ls.f.Blocks[b].Stmts[j]; ls.fills(s) {
-		set := make([]uint64, ls.words)
-		for _, id := range ls.made[b][j] {
-			ls.reach(st, set, id)
-		}
-		if id := ls.strays(s.Dest.Root, set); id >= 0 {
-			found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[id].place, span: ls.ledSpan(id, s.Span)}, loan: id, block: int32(b), stmt: int32(j), user: s.Dest.Root, given: s.Dest, held: -1})
+		first, second := ls.put(st, b, j)
+		for i, set := range [][]uint64{first, second} {
+			if id := ls.strays(s.Dest.Root, set, i == 1); id >= 0 {
+				found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[id].place, span: ls.ledSpan(id, s.Span)}, loan: id, block: int32(b), stmt: int32(j), user: s.Dest.Root, given: s.Dest, held: -1})
+				break
+			}
 		}
 		return found
 	}
@@ -542,7 +546,7 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		led := ls.p.LedView(ls.f, local)
 		for _, at := range ls.origins(set) {
 			// A view of the function around a loop is given nothing that the body does not say (see saysOf).
-			if l, self := ls.list[at], ls.within(at, local); self || led && !ls.saysOf(local, at) {
+			if l, self := ls.list[at], ls.within(at, local); self || led && !ls.saysOf(local, at, false) {
 				if l.holder == local {
 					span = l.span
 				}
@@ -567,11 +571,14 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 			// The view itself, or a parameter that stands for one of the caller.
 			callers, led := ls.f.Locals[l.holder].Ref, ls.p.LedView(ls.f, l.holder)
 			for _, at := range from {
-				if own := ls.within(at, l.holder); own || callers && !ls.lentBy(at, l.holder, false) && !(led && ls.saysOf(l.holder, at)) {
+				if own := ls.within(at, l.holder); own || callers && !ls.lentBy(at, l.holder, false) && !(led && ls.saysOf(l.holder, at, false)) {
 					tell(at, -1, own)
 					break
 				}
 			}
+			continue
+		}
+		if mir.FromItself(ls.p, ls.f, b, j, l.into.Root) {
 			continue
 		}
 		set = make([]uint64, ls.words)
@@ -579,7 +586,7 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 			set[i] = st.word(h, i)
 		}
 		told := false
-		for _, view := range ls.origins(set) {
+		for _, view := range ls.whereLed(set, ls.viewGiven(l.into)) {
 			for _, at := range from {
 				if told || ls.borrowsAlready(st, ls.list[view].place, at) {
 					continue
@@ -592,6 +599,40 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		}
 	}
 	return found
+}
+
+// whereLed returns the loans of a set that say where a borrow leads through which a view of a type is given something. A
+// borrow that the body of a loop led on has there what the views borrow too. No such view may lie in that, or it is lent
+// for reading, while the view was lent for writing.
+func (ls *loans) whereLed(set []uint64, given types.Type) []int32 {
+	out, writes := []int32{}, false
+	for _, id := range ls.origins(set) {
+		l := ls.list[id]
+		if !ls.mayBe(l.place, given) || writes && l.kind != loanExcl {
+			continue
+		}
+		if l.kind == loanExcl && !writes {
+			out, writes = []int32{}, true
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// viewGiven returns the type of the view that is given what goes into a place: the one of which a
+// field there borrows, or what lies at the place.
+func (ls *loans) viewGiven(into mir.Place) types.Type {
+	T, at, given := ls.p.Types, mir.RootType(ls.p, ls.f, into), types.Invalid
+	for _, step := range into.Proj {
+		if step.Kind == mir.ProjField && T.IsView(at) && T.IsBorrow(mir.Step(T, at, step)) {
+			given = at
+		}
+		at = mir.Step(T, at, step)
+	}
+	if given == types.Invalid {
+		return at
+	}
+	return given
 }
 
 // borrowsAlready reports whether the view at a place borrows what a loan is of, so that it

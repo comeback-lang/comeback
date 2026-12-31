@@ -1,0 +1,96 @@
+package main
+
+// A borrow or a window of views is declared in front of a loop over a function, and the body of the loop gives a view behind
+// it something else to borrow. The variable that holds the view knows nothing of that, as in any other loop.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Pick view struct {
+	at Item
+	n  int
+}
+
+func item(name string) Item {
+	return Item{name: name, list: []int{1, 2}}
+}
+
+func through(old Item) {
+	cur := item("cur")
+	picks := []Pick{Pick{at: old, n: 0}}
+	w := &picks[:]
+	for v := range upTo(2) {
+		w[0].at = cur
+		println(v)
+	}
+	cur = item("new")
+	println(picks[0].at.name)
+}
+
+func borrowed(old Item) {
+	cur := item("cur")
+	pick := Pick{at: old, n: 0}
+	p := &pick
+	for v := range upTo(2) {
+		if v == 1 {
+			p.at = cur
+			return
+		}
+	}
+	println(pick.at.name)
+}
+
+func grown(old Item) {
+	cur := item("cur")
+	picks := []Pick{Pick{at: old, n: 0}}
+	all := &picks
+	for v := range upTo(2) {
+		all = append(all, Pick{at: cur, n: v})
+	}
+	println(picks[0].at.name)
+}
+
+func nested(old Item) {
+	cur := item("cur")
+	picks := []Pick{Pick{at: old, n: 0}}
+	for _, p := range &picks {
+		for v := range upTo(2) {
+			for u := range upTo(v) {
+				p.at = cur
+				println(u)
+			}
+		}
+	}
+	println(picks[0].at.name)
+}
+
+func ofTheCaller(picks inout []Pick) {
+	own := item("own")
+	w := &picks[:]
+	for v := range upTo(2) {
+		w[0] = Pick{at: own, n: v}
+	}
+}
+
+func main() {
+	old := item("old")
+	through(old)
+	borrowed(old)
+	grown(old)
+	nested(old)
+	picks := []Pick{Pick{at: old, n: 0}}
+	ofTheCaller(&picks)
+	println(picks[0].at.name)
+}

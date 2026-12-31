@@ -1,0 +1,129 @@
+package main
+
+// A view may borrow a list of views of its own type. A loop over a function leads a borrow of such a view elsewhere, and what
+// is taken out of the view behind the borrow is the list itself: it is not changed while that is used.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Twig view struct {
+	kids []Twig
+	key  []byte
+}
+
+type Folder view struct {
+	files []File
+	name  []byte
+}
+
+type File view struct {
+	folder Folder
+	size   int
+}
+
+func show(kids []Twig) {
+	for _, kid := range kids {
+		println(string(kid.key), len(kid.kids))
+	}
+}
+
+func behindTheLoop(b []byte) {
+	none := []Twig{}
+	list := []Twig{Twig{kids: none, key: b}}
+	one := Twig{kids: none, key: b}
+	cur := &one
+	for v := range upTo(2) {
+		println(v, len(cur.kids))
+		one.kids = list
+		cur = &one
+	}
+	kids := cur.kids
+	list = []Twig{Twig{kids: none, key: b[5:]}}
+	show(kids)
+}
+
+func inTheNextTurn(b []byte) {
+	none := []Twig{}
+	list := []Twig{Twig{kids: none, key: b}}
+	one := Twig{kids: none, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		kids := cur.kids
+		one = Twig{kids: none, key: b}
+		list = []Twig{Twig{kids: none, key: b[v:]}}
+		show(kids)
+		one.kids = list
+		cur = &one
+	}
+}
+
+func writtenThrough(b []byte) {
+	none := []Twig{}
+	list := []Twig{Twig{kids: none, key: b}}
+	one := Twig{kids: none, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		println(v)
+		one = Twig{kids: none, key: b}
+		list = append(list, Twig{kids: none, key: b[v:]})
+		one.kids = list
+		cur = &one
+	}
+	cur.key = b[1:]
+	kids := cur.kids
+	one = Twig{kids: none, key: b}
+	list = append(list, Twig{kids: none, key: b})
+	show(kids)
+}
+
+func intoTheListToo(b []byte) {
+	none := []Twig{}
+	list := []Twig{Twig{kids: none, key: b}}
+	one := Twig{kids: none, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		if v == 1 {
+			cur = &list[0]
+		} else {
+			one.kids = list
+			cur = &one
+		}
+	}
+	kids := cur.kids
+	list = []Twig{}
+	show(kids)
+}
+
+func byWayOfAnotherView(b []byte) {
+	none := []File{}
+	files := []File{File{folder: Folder{files: none, name: b}, size: 1}}
+	folder := Folder{files: none, name: b}
+	both := [2]Folder{Folder{files: none, name: b}, Folder{files: none, name: b}}
+	cur := &both[0]
+	for v := range upTo(4) {
+		folder.files = files
+		both[v%2] = folder
+		cur = &both[v%2]
+	}
+	found := cur.files
+	folder = Folder{files: none, name: b}
+	both = [2]Folder{Folder{files: none, name: b}, Folder{files: none, name: b}}
+	files = append(files, File{folder: folder, size: 2})
+	println(found[0].size)
+}
+
+func main() {
+	b := []byte("some text")
+	behindTheLoop(b)
+	inTheNextTurn(b)
+	writtenThrough(b)
+	intoTheListToo(b)
+	byWayOfAnotherView(b)
+}

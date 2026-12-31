@@ -231,7 +231,7 @@ b12:
     _16 = leave deferred _6
     return
 b13:
-    goto b10
+    unreachable
 b14:
     unreachable
 b15:

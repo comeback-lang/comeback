@@ -377,6 +377,9 @@ type Func struct {
 	// Leads has, for the body of a loop over a function, the names in it by which it gives a
 	// borrow or a window of a function around the loop another place.
 	Leads []int32
+	// Renews has, for a function literal, the variables from outside of it of which it, or a literal in it, may give a
+	// part something else to borrow, as the body of a loop does with `w.rows = append(w.rows, r)`.
+	Renews []int32
 	// Undecided is set with Once while the body is looked at, where nothing else says that the
 	// literal is called at most once: the body does, by what it gives away.
 	Undecided bool

@@ -71,6 +71,9 @@ const ledBefore = -1
 func (c *staleCheck) slotsAtEntry() {
 	for _, p := range c.slots() {
 		c.add(&c.st[c.number[p]], reach{place: Lent(LocalPlace(p)), deep: true, any: true})
+		if d := c.beside[c.number[p]]; d >= 0 {
+			c.add(&c.st[d], reach{place: Lent(Lent(LocalPlace(p))), deep: true, any: true})
+		}
 	}
 	for i, lead := range c.f.Leads {
 		if lead.Last {
@@ -88,7 +91,19 @@ func (c *staleCheck) slotsAtEntry() {
 				place = Field(place, int(field))
 			}
 		}
-		c.add(&c.st[c.number[c.f.Params[lead.Slot]]], reach{place: place, deep: true, any: true, turn: turn, way: way})
+		slot := c.f.Params[lead.Slot]
+		c.add(&c.st[c.number[slot]], reach{place: place, deep: true, any: true, turn: turn, way: way, behind: lead.Behind})
+		if d := c.beside[c.number[slot]]; d >= 0 && c.slot(slot) {
+			// What the views there borrow: of a variable that holds one, all that the variable does. What the view
+			// behind the slot borrows it does by itself, with what lies in it.
+			if lead.Behind {
+				c.add(&c.st[d], reach{place: place, deep: true, any: true, turn: turn, way: way})
+			}
+			if c.slot(place.Root) || !crosses(place) && c.p.Types.HoldsBorrow(PlaceType(c.p, c.f, place)) {
+				place = Lent(place)
+			}
+			c.add(&c.st[d], reach{place: place, deep: true, any: true, turn: turn, way: way})
+		}
 	}
 	for _, p := range c.goingOn() {
 		c.st[c.number[p]].many = len(c.st[c.number[p]].reach) > 1
@@ -99,7 +114,7 @@ func (c *staleCheck) slotsAtEntry() {
 // last turn alone. The body says of some that it could be begun so (Lead.Clashes), and is held to that, with what the
 // turns after the first give on from there. What the function around the loop returns is empty whenever a turn
 // begins (Local.Out). Beside it stands which of the leads are of that kind; there is none where the body is as it was.
-func (f Func) begunWith() (Func, []bool) {
+func (p *Program) begunWith(f Func) (Func, []bool) {
 	out, marks, is := []Lead{}, []bool{}, false
 	for _, lead := range f.Leads {
 		mark := lead.Last && !lead.Clashes && !f.Locals[f.Params[lead.Slot]].Out
@@ -118,9 +133,10 @@ func (f Func) begunWith() (Func, []bool) {
 				if lead.Global || other.Last || other.Slot != lead.From.At {
 					continue
 				}
-				other.Slot, other.Last, other.Returns = lead.Slot, lead.Last, lead.Returns
-				if !saidAlready(out, other) {
-					out, marks = append(out, other), append(marks, true)
+				for _, more := range p.Onward(f, lead, other) {
+					if !saidAlready(out, more) {
+						out, marks = append(out, more), append(marks, true)
+					}
 				}
 			}
 		}
@@ -133,7 +149,7 @@ func (f Func) begunWith() (Func, []bool) {
 // saidAlready reports whether a list has a lead, from the first turn on where that is what the lead says.
 func saidAlready(list []Lead, lead Lead) bool {
 	for _, x := range list {
-		same := x.Slot == lead.Slot && (x.Mut || !lead.Mut) && x.Global == lead.Global && x.From.At == lead.From.At && x.From.Self == lead.From.Self && len(x.From.Path) == len(lead.From.Path) && (lead.Last || !x.Last)
+		same := x.Slot == lead.Slot && (x.Mut || !lead.Mut) && x.Global == lead.Global && x.From.At == lead.From.At && x.From.Self == lead.From.Self && x.Behind == lead.Behind && len(x.From.Path) == len(lead.From.Path) && (lead.Last || !x.Last)
 		for i := 0; same && i < len(x.From.Path); i++ {
 			same = x.From.Path[i] == lead.From.Path[i]
 		}
@@ -272,44 +288,158 @@ func (c *staleCheck) ofViews(place Place, places []reach) []reach {
 	}
 	kept := []reach{}
 	for _, r := range places {
-		if c.p.Types.HoldsBorrow(PlaceType(c.p, c.f, r.place)) {
+		if !r.behind && c.mayBe(r.place, c.lentType(place.Root)) {
 			kept = append(kept, r)
 		}
 	}
 	return kept
 }
 
+// lentType returns the type of the place that the borrow in a local leads to.
+func (c *staleCheck) lentType(local int32) types.Type {
+	return c.p.Types.Elem(c.p.Types.Borrowed(c.f.Locals[local].Type))
+}
+
+// mayBe reports whether a borrow of a view, of the given type or of any one, may lead to a place, or into it. Where the place
+// is all that a view borrows, or an element of that, it has the type of the view itself, and what is there may be bytes alone.
+func (c *staleCheck) mayBe(place Place, view types.Type) bool {
+	n := len(place.Proj)
+	for n > 0 && place.Proj[n-1].Kind == ProjIndex {
+		n--
+	}
+	if n > 0 && place.Proj[n-1].Kind == ProjLent {
+		kept := []Proj{}
+		kept = append(kept, place.Proj[:n-1]...)
+		of := place
+		of.Proj = kept
+		if t := PlaceType(c.p, c.f, of); c.p.Types.Borrowed(t) == types.Invalid && c.p.Types.HoldsBorrow(t) {
+			return c.p.Types.MayLend(t, view, false)
+		}
+	}
+	return c.p.Types.MayLend(PlaceType(c.p, c.f, place), view, true)
+}
+
 // strays checks what a slot was just given: the function around the loop goes on with it, so it lies in
 // what the body leads the slot to.
 func (c *staleCheck) strays(slot int32) {
-	d := c.number[slot]
-	if c.st[d].lost {
+	first, second := c.put(slot)
+	if c.st[first].lost || second >= 0 && c.st[second].lost {
 		return
 	}
-	for _, r := range c.st[d].reach {
-		if !c.saysOf(slot, r) {
+	places, views := c.st[first].reach, []reach{}
+	if second >= 0 {
+		views = c.st[second].reach
+	}
+	apart := second >= 0
+	for _, r := range places {
+		if !c.saysOf(slot, r, !apart || r.behind || !c.mayBe(r.place, c.lentType(slot))) {
 			c.say("foreign", "the body of a loop gives a borrow a place that it does not say it does")
+			return
+		}
+	}
+	for _, r := range views {
+		// What a view borrows behind another slot goes with the place of that view, and so does what a view borrowed when
+		// the turn began that the slot is led to.
+		if !c.behindLed(r.place) && !c.saysBehind(slot, r) && !c.goesWithView(slot, r) {
+			c.say("foreign", "the body of a loop gives a borrow of a view that borrows what it does not say")
 			return
 		}
 	}
 }
 
+// leftWith checks, where a turn ends, that no variable of the function around the loop goes on with what the view borrowed
+// behind a slot, nor what that function returns, whichever way they were given it.
+func (c *staleCheck) leftWith() {
+	for _, p := range c.f.Params[:c.f.Captures] {
+		d := c.number[p]
+		if d < 0 || !c.p.LedView(c.f, p) || c.st[d].lost {
+			continue
+		}
+		for _, r := range c.st[d].reach {
+			if c.behindLed(r.place) {
+				c.say("foreign", "a turn of a loop ends with a variable that holds what a view borrowed behind a slot")
+				return
+			}
+		}
+	}
+}
+
+// put returns the dependent locals, by their numbers, that say what a slot was just given: where it leads, and, or -1, what
+// the views there borrow. The two are told apart where the borrow is one of what a variable of the body leads to, as it is
+// at the end of a turn. Elsewhere the slot itself has both.
+func (c *staleCheck) put(slot int32) (int32, int32) {
+	from := c.f.Blocks[c.block].Stmts[c.stmt].A.Place
+	for i := c.stmt - 1; i >= 0 && !from.Global && len(from.Proj) == 0; i-- {
+		made := c.f.Blocks[c.block].Stmts[i]
+		if made.Dest.Global || made.Dest.Root != from.Root {
+			continue
+		}
+		if made.Kind != StmtBorrow || len(made.Dest.Proj) > 0 || made.Base.Global {
+			break
+		}
+		d := c.number[made.Base.Root]
+		if d < 0 || c.beside[d] < 0 || c.f.Locals[made.Base.Root].Kind == LocalParam {
+			break
+		}
+		if crosses(made.Base) {
+			return c.beside[d], -1
+		}
+		return d, c.beside[d]
+	}
+	return c.number[slot], -1
+}
+
+// behindLed reports whether a place is what the view borrowed to which a slot led when the turn began. The body does not know
+// which view that is, and can say of it to nobody that something else refers to that as well.
+func (c *staleCheck) behindLed(place Place) bool {
+	return !place.Global && c.slot(place.Root) && crossings(place) > 1
+}
+
 // saysOf reports whether a place is what a slot, or a variable that holds a view, led to when the loop began, or
-// one that the body of the loop says it leads that to.
-func (c *staleCheck) saysOf(slot int32, r reach) bool {
+// one that the body of the loop says it leads that to. With views a place counts that the view borrows to which the slot is led.
+func (c *staleCheck) saysOf(slot int32, r reach, views bool) bool {
 	if c.begun {
 		return true // asked before, of the body as it is: here more of the slots lead there (see begunWith)
+	}
+	if c.behindLed(r.place) {
+		return false
 	}
 	if !r.place.Global && r.place.Root == slot && crosses(r.place) {
 		return true
 	}
 	for _, lead := range c.f.Leads {
 		from := lead.Root(c.f)
-		if c.f.Params[lead.Slot] != slot || from.Global != r.place.Global || from.Root != r.place.Root || lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot) {
+		if c.f.Params[lead.Slot] != slot || from.Global != r.place.Global || from.Root != r.place.Root || lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot) || lead.Behind && !views && !c.p.NeverThere(c.f, lead) {
 			continue
 		}
 		viewed := !from.Global && c.p.Types.HoldsBorrow(c.f.Locals[from.Root].Type) && !lead.From.Self
 		if viewed == crosses(r.place) && (viewed || Under(r.place, lead.From.Path)) {
+			return true
+		}
+	}
+	return false
+}
+
+// saysBehind is saysOf for what the view borrows to which a slot is led.
+func (c *staleCheck) saysBehind(slot int32, r reach) bool {
+	if c.begun || crosses(r.place) {
+		return c.saysOf(slot, r, true) // what lies further on goes with the place where it was found
+	}
+	for _, lead := range c.f.Leads {
+		if from := lead.Root(c.f); lead.Behind && c.f.Params[lead.Slot] == slot && from.Global == r.place.Global && from.Root == r.place.Root && !(lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot)) && Under(r.place, lead.From.Path) {
+			return true
+		}
+	}
+	return false
+}
+
+// goesWithView reports whether a place is what a view borrows that the body of a loop says it leads a slot to.
+func (c *staleCheck) goesWithView(slot int32, r reach) bool {
+	if r.place.Global || crossings(r.place) != 1 {
+		return false
+	}
+	for _, lead := range c.f.Leads {
+		if from := lead.Root(c.f); c.f.Params[lead.Slot] == slot && lead.From.Self && !from.Global && from.Root == r.place.Root && Under(r.place, lead.From.Path) {
 			return true
 		}
 	}
@@ -371,18 +501,32 @@ func (c *staleCheck) leading() []ledSlot {
 	return out
 }
 
+// inSlot reports whether argument j of the function value that is made hands the body of a loop a borrow in a slot.
+func (c *staleCheck) inSlot(j int) bool {
+	if c.making == 0 || int(c.making) > len(c.p.Funcs) || j >= int(c.p.Funcs[c.making-1].Captures) {
+		return false
+	}
+	body := c.p.Funcs[c.making-1]
+	at := body.Locals[body.Params[j]]
+	return body.Loop && at.Ref && c.p.Types.Kind(at.Type) == types.KindBorrow
+}
+
 // ledThen reports whether argument j of the function value that is made is a view which the body of a loop gives something
 // else to borrow, and all that it borrows now of argument i, which the body writes, is what the body says it
-// gives it. So the body knows from its start that the view may borrow that, and is held to it.
+// gives it. So the body knows from its start that the view may borrow that, and is held to it. The same goes for the view that
+// the borrow in a slot leads to: where the borrow itself leads is asked where the loop begins (see begins).
 func (c *staleCheck) ledThen(args []Arg, i int, j int) bool {
 	if c.making == 0 || int(c.making) > len(c.p.Funcs) {
 		return false
 	}
 	body := c.p.Funcs[c.making-1]
-	if j >= int(body.Captures) || !c.p.LedView(body, body.Params[j]) {
+	behind := Lent(args[j].Value.Place)
+	if c.inSlot(j) {
+		behind = Lent(behind)
+	} else if j >= int(body.Captures) || !c.p.LedView(body, body.Params[j]) {
 		return false
 	}
-	made, _, ok := c.resolve(Lent(args[j].Value.Place), []Proj{})
+	made, _, ok := c.resolve(behind, []Proj{})
 	given, _, fine := c.resolve(args[i].Value.Place, []Proj{})
 	if !ok || !fine {
 		return false
@@ -395,6 +539,9 @@ func (c *staleCheck) ledThen(args []Arg, i int, j int) bool {
 		place := args[i].Value.Place
 		for _, field := range lead.From.Path {
 			place = Field(place, int(field))
+		}
+		if !lead.From.Self && c.p.Types.HoldsBorrow(body.Locals[body.Params[lead.From.At]].Type) {
+			place = Lent(place) // what the variable borrows, and nothing of its own
 		}
 		if to, _, known := c.resolve(place, []Proj{}); known {
 			said = append(said, to...)

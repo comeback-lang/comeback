@@ -1,0 +1,101 @@
+package main
+
+// Loops over functions lead a borrow of a view elsewhere. What a view is given through the borrow behind the loop has to be
+// something that every view borrows which it may lead to by then, and a list that one of them borrows is not changed.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Twig view struct {
+	kids []Twig
+	key  []byte
+}
+
+func show(key []byte) {
+	println(string(key))
+}
+
+func neither(b []byte) {
+	c := []byte("other")
+	one, two := Row{key: b, n: 1}, Row{key: b, n: 2}
+	cur := &one
+	for v := range upTo(3) {
+		cur.n = v
+		cur = &two
+	}
+	cur.key = c
+	show(cur.key)
+}
+
+func onlyTheFirst(b []byte) {
+	c := []byte("other")
+	one, two := Row{key: c, n: 1}, Row{key: b, n: 2}
+	cur := &one
+	for v := range upTo(3) {
+		cur.n = v
+		cur = &two
+	}
+	cur.key = c
+	show(two.key)
+}
+
+func changedThen(b []byte) {
+	c := []byte("other")
+	one, two := Row{key: c, n: 1}, Row{key: c, n: 2}
+	cur := &one
+	for v := range upTo(3) {
+		cur.n = v
+		cur = &two
+	}
+	cur.key = c[1:]
+	c[1] = 'x'
+	show(two.key)
+}
+
+func intoTheList(b []byte) {
+	none := []Twig{}
+	low := []Twig{Twig{kids: none, key: b}}
+	all := []Twig{Twig{kids: low, key: b}}
+	cur := &all[0]
+	for v := range upTo(3) {
+		kids := cur.kids
+		low = []Twig{Twig{kids: none, key: b[v:]}}
+		show(kids[0].key)
+		cur = &low[0]
+	}
+}
+
+func listOfTheTurnBefore(b []byte) {
+	none := []Twig{}
+	low := []Twig{Twig{kids: none, key: b}}
+	one, two := Twig{kids: none, key: b}, Twig{kids: none, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		two.kids = low
+		cur = &two
+		println(v)
+	}
+	low[0].key = b[1:]
+	show(cur.kids[0].key)
+}
+
+func main() {
+	b := []byte("some text")
+	neither(b)
+	onlyTheFirst(b)
+	changedThen(b)
+	intoTheList(b)
+	listOfTheTurnBefore(b)
+}

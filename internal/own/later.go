@@ -75,7 +75,7 @@ func Lends(p mir.Program, f mir.Func) []mir.Lead {
 					for _, id := range ls.heldAtRun(&st, arg.Place) {
 						l := ls.list[id]
 						k, captured := at[l.place.Root]
-						if l.place.Global || !captured || l.place.Root == f.Later-1 {
+						if l.place.Global || !captured || l.place.Root == f.Later-1 || ls.behindLed(id) {
 							continue // of the program itself, or of the body (see outlived), or the list of the calls
 						}
 						lead := ls.leadOf(int(arg.Place.Root), k, l)
@@ -185,6 +185,11 @@ func (ls *loans) outlived(found []clash, st *held, s mir.Stmt, b int, j int) []c
 			continue
 		}
 		for id, l := range ls.list {
+			if st.has(h, int32(id)) && ls.behindLed(int32(id)) && !ls.byAddress(arg.Place.Root, l.place.Root) {
+				at, put := ls.putOff(arg.Place.Root)
+				found = append(found, clash{kind: clashForeign, acc: access{place: l.place, span: at}, loan: int32(id), block: int32(b), stmt: int32(j), user: arg.Place.Root, given: arg.Place, held: -1, putOff: put})
+				continue
+			}
 			if !st.has(h, int32(id)) || l.place.Global || !ls.ofTurn(int32(id)) {
 				continue
 			}
@@ -202,6 +207,39 @@ func (ls *loans) outlived(found []clash, st *held, s mir.Stmt, b int, j int) []c
 		}
 	}
 	return found
+}
+
+// byAddress reports whether a call that the body of a loop puts off has what the view borrows to which a slot led by
+// nothing but the borrow in that slot. The function around the loop knows of such a call that it uses the borrow.
+func (ls *loans) byAddress(calls int32, slot int32) bool {
+	found := false
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || s.Dest.Global || s.Dest.Root != calls {
+				continue
+			}
+			for _, arg := range s.Passed() {
+				if k, reached := mir.ReachedAround(ls.f, arg); reached && k >= 0 && ls.f.Params[k] == slot {
+					found = true
+				} else if !reached && arg.Value.Reads() && (arg.Value.Place.Global || ls.number[arg.Value.Place.Root] >= 0) && !ls.p.Types.IsCopy(arg.Value.Type) {
+					return false // this one may have it as well
+				}
+			}
+		}
+	}
+	return found
+}
+
+// putOff returns the `defer` statement whose calls a local has.
+func (ls *loans) putOff(calls int32) (source.Span, bool) {
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && !s.Dest.Global && s.Dest.Root == calls {
+				return s.Span, true
+			}
+		}
+	}
+	return ls.f.Span, false
 }
 
 // A lateResult names what the body of a loop returns for the function around it, by the number of the body and that of

@@ -1251,6 +1251,10 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	if l := loose(reach{place: fieldsOf(ruleS, 0, 1), made: []stand{}, by: 1, led: 2, back: 2}, 1); l.by != 1 || l.led != 2 || l.back != 2 {
 		t.Errorf("a reach that gave up its steps lost the borrow it was taken by: by %d, led %d, %d places back", l.by, l.led, l.back)
 	}
+	// Nor is it lost that the place is what a view borrows, or that a turn before led there.
+	if l := loose(reach{place: fieldsOf(ruleS, 0, 1), made: []stand{}, behind: true, turn: 3, way: 1}, 1); !l.behind || l.turn != 3 || l.way != 1 {
+		t.Errorf("a reach that gave up its steps lost what the loop says of it: behind %t, turn %d, way %d", l.behind, l.turn, l.way)
+	}
 	// A value that holds several things: the place that is written tells by which
 	// borrow, and the list of what the value was made from does not.
 	c = ruleCheck()

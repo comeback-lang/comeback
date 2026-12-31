@@ -1,0 +1,70 @@
+error[E1507]: `cur` gives `one` a borrow of `c`, which `one` did not borrow before
+  at fail/rangefunc_given_behind_a_led_borrow.cb:38:2
+   |
+33 |     cur := &one
+   |            ~~~~ `cur` refers to `one`
+  ...
+38 |     cur.key = c
+   |     ^^^^^^^^^^^ this may refer to `c`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view: `one.key`
+
+error[E1507]: `cur` gives `two` a borrow of `c`, which `two` did not borrow before
+  at fail/rangefunc_given_behind_a_led_borrow.cb:50:2
+   |
+50 |     cur.key = c
+   |     ^^^^^^^^^^^ this may refer to `c`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view
+
+error[E0810]: `c` is changed while `two` borrows from it
+  at fail/rangefunc_given_behind_a_led_borrow.cb:63:2
+   |
+56 |     one, two := Row{key: c, n: 1}, Row{key: c, n: 2}
+   |                                             ~ `two` borrows `c` here
+  ...
+63 |     c[1] = 'x'
+   |     ^^^^^^^^^^ `c` is changed here
+64 |     show(two.key)
+   |          ~~~~~~~ `two` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `two` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `low` is changed by the body of the loop while `cur` borrows from it
+  at fail/rangefunc_given_behind_a_led_borrow.cb:74:3
+   |
+70 |     all := []Twig{Twig{kids: low, key: b}}
+   |                              ~~~ `all` borrows `low` here
+  ...
+74 |         low = []Twig{Twig{kids: none, key: b[v:]}}
+   |         ^^^ `low` is changed here, by the body of the loop
+75 |         show(kids[0].key)
+76 |         cur = &low[0]
+   |         ~~~ the loop uses `cur` here, and runs its body from inside that use
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `all`: a borrow that is made from another keeps in use what the first one borrowed
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `cur` is no longer used
+
+error[E0810]: `low` is changed while `cur` borrows from it
+  at fail/rangefunc_given_behind_a_led_borrow.cb:90:2
+   |
+86 |         two.kids = low
+   |                    ~~~ `two` borrows `low` here
+  ...
+90 |     low[0].key = b[1:]
+   |     ^^^^^^^^^^^^^^^^^^ `low` is changed here
+91 |     show(cur.kids[0].key)
+   |          ~~~~~~~~ `cur` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `two`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `cur` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 5 errors; run `cb explain E1507` to read more about the first

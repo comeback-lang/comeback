@@ -9102,6 +9102,20 @@ The body of a loop over a function may give such a view another value, as the bo
 loop may. An item that the loop lends to its body is gone when the turn ends, so a view that
 lasts longer is not given it (E0813): keep what tells the item, such as its number, or a
 value that owns its data.
+
+Such a body may move a borrow on from one view to another. In the next turn it does not know
+which view that is, and has no name for what the view borrows. What it takes from there is
+used in the turn, or given back to the same view, and is not kept past the turn:
+
+    cur := &lexers[0]
+    for i := range steps {
+        last = cur                 refused
+        cur.rest = cur.rest[1:]    a part of what that view refers to
+        cur = &lexers[i]
+    }
+
+Behind the loop cur is known again, so last = cur may stand there. In a body that writes
+nothing through cur, last = lexers[i] takes the view from the variable that holds it.
 `},
 	{ViewOfItself, "a view that refers to its own storage", `
 A view may have storage of its own, as an array in a field is, or what a field that is

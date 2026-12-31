@@ -102,15 +102,19 @@ func (l *lowerer) effective(cf check.Func, fi int32) []capture {
 			continue
 		}
 		obj, fields := l.capturedPlace(c.Node)
-		if cf.Loop {
+		if cf.Loop && renews(cf, obj) {
 			fields = l.untilView(obj, fields)
 		}
 		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent, given: c.Given, gave: c.Gave, led: c.Led, toWrite: c.LedToWrite})
 	}
 	l.asLoopsTake(all, cf, fi)
 	for _, c := range all {
-		// A place is taken over with every place that it lies in.
 		for j, other := range all {
+			// The borrow of a view that the body gives another place, where a part of the view is met before that.
+			if c.led != 0 && other.obj == c.obj && sameFields(c.fields, other.fields) {
+				all[j].led, all[j].toWrite = c.led, c.toWrite
+			}
+			// A place is taken over with every place that it lies in.
 			if c.given && other.obj == c.obj && startsWith(c.fields, other.fields) {
 				all[j].given = true
 				if other.gave == 0 {
@@ -151,6 +155,16 @@ func (l *lowerer) effective(cf check.Func, fi int32) []capture {
 	return out
 }
 
+// renews reports whether a literal may give a part of a variable from outside of it something else to borrow.
+func renews(cf check.Func, obj int32) bool {
+	for _, renewed := range cf.Renews {
+		if renewed == obj {
+			return true
+		}
+	}
+	return false
+}
+
 // untilView returns the fields that lead from a variable to the view in which a place lies, where the
 // place may hold a borrow, and the fields as they are for any other place. The body of a loop over a
 // function may give such a part of a view something else to borrow, as in `w.rows = append(w.rows, r)`,
@@ -183,7 +197,7 @@ func (l *lowerer) asLoopsTake(all []capture, cf check.Func, fi int32) {
 				continue
 			}
 			obj, fields := l.capturedPlace(body.Captures[i].Node)
-			for j := range all {
+			for j := 0; j < len(all) && renews(body, obj); j++ {
 				if whole := l.untilView(obj, fields); all[j].obj == obj && startsWith(all[j].fields, whole) {
 					all[j].fields = whole
 				}

@@ -377,6 +377,85 @@ help: or borrow again after the change
 cb: found 1 error; run `cb explain E0810` to read more about it
 ```
 
+In the body of a loop over a function a view is given another value, and is returned, as in
+every loop:
+
+```go
+package main
+
+import "iter"
+
+type Line view struct {
+	text   []byte
+	number int
+}
+
+func Count(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// longest gives its view another line whenever it meets a longer one.
+func longest(texts [][]byte) Line {
+	best := Line{text: texts[0]}
+	for i := range Count(len(texts)) {
+		if len(texts[i]) > len(best.text) {
+			best = Line{text: texts[i], number: i}
+		}
+	}
+	return best
+}
+
+// find returns out of the loop with what the caller lent.
+func find(texts [][]byte, first byte) []byte? from texts {
+	for i := range Count(len(texts)) {
+		if len(texts[i]) > 0 && texts[i][0] == first {
+			return texts[i]
+		}
+	}
+	return none
+}
+
+// trim cuts the first bytes of each line, and goes on to the next line itself.
+func trim(lines inout []Line, n int) {
+	at := &lines[:]
+	for range Count(len(lines)) {
+		at[0].text = at[0].text[n:]
+		at = &at[1:]
+	}
+}
+
+func main() {
+	texts := [][]byte{[]byte("one"), []byte("three"), []byte("four")}
+	best := longest(texts)
+	println(best.number, string(best.text))
+	if t := find(texts, 'f') {
+		println(string(t))
+	}
+	lines := []Line{best, Line{text: texts[2], number: 2}}
+	trim(&lines, 2)
+	println(string(lines[0].text), string(lines[1].text))
+}
+```
+
+```
+$ cb run lines.cb
+1 three
+four
+ree ur
+```
+
+The body is a function that is called once for each turn. Where it moves a borrow of a view
+on, as `trim` does, it does not know in the next turn which view that is, nor what the view
+borrows. What it takes from there is used in that turn, or given back to the same view, and
+is not kept past the turn: `last = at[0]` is refused in the body (E1507), and accepted
+behind the loop.
+
 A view is held by a variable, a parameter, a result or another view, by itself or in a slice,
 an array or an optional. It is never put where it could outlive its source, and the message
 says what to do in its place:
@@ -720,8 +799,6 @@ Each of the following is reported as not supported yet, with a message of its ow
 * A `from` clause that names a field of a view, and one on a result with a name.
 * A clause of its own for a function value, or for a place that may be absent, that is one of
   several results.
-* A view, or a place that is lent to the caller, that is returned from inside the body of a
-  loop over a function.
 
 A value that several owners change needs a lock, and comes with the runtime for goroutines.
 

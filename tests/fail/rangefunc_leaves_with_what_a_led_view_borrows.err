@@ -1,0 +1,62 @@
+error[E1507]: a call that the body of the loop puts off is lent what the view behind `cur` borrows, and the body does not know what that is
+  at fail/rangefunc_leaves_with_what_a_led_view_borrows.cb:34:3
+   |
+34 |         defer show(cur.key)
+   |         ^^^^^^^^^^^^^^^^^^^ this call runs when the function returns, and may use what the view behind `cur` borrows
+35 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or make the call in the body, without `defer`
+
+error[E1507]: a call that the body of the loop puts off is lent what the view behind `cur` borrows, and the body does not know what that is
+  at fail/rangefunc_leaves_with_what_a_led_view_borrows.cb:44:4
+   |
+44 |             defer cur.print()
+   |             ^^^^^^^^^^^^^^^^^ this call runs when the function returns, and may use what the view behind `cur` borrows
+  ...
+47 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or make the call in the body, without `defer`
+
+error[E1507]: `returned` returns what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_leaves_with_what_a_led_view_borrows.cb:57:4
+   |
+57 |             return cur.key
+   |             ^^^^^^^^^^^^^^ this may refer to what the view behind `cur` borrows
+58 |         }
+59 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or leave the loop with `break`, and return it after the loop
+
+error[E1507]: `whole` returns what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_leaves_with_what_a_led_view_borrows.cb:69:4
+   |
+69 |             return cur
+   |             ^^^^^^^^^^ this may refer to what the view behind `cur` borrows
+70 |         }
+71 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or leave the loop with `break`, and return it after the loop
+
+error[E1507]: `inner` returns what the view behind `w` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_leaves_with_what_a_led_view_borrows.cb:82:12
+   |
+82 |                 return w[0].key
+   |                        ^ this may refer to what the view behind `w` borrows
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `w` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `w`
+help: or leave the loop with `break`, and return it after the loop
+
+cb: found 5 errors; run `cb explain E1507` to read more about the first

@@ -173,3 +173,57 @@ func TestViewsBuiltTheSameWay(t *testing.T) {
 		t.Errorf("a view with no other that is built the same way is changed by the back end")
 	}
 }
+
+// TestMayLend pins what a value may lend a place of: a view the elements of a list that it borrows, and not its own
+// fields, and neither of them where what is there holds nothing of the kind.
+func TestMayLend(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	of := func(name string, by Type) Field { return Field{Name: name, Type: by, By: by} }
+	owned := func(name string, by Type) Field { return Field{Name: name, Type: by, By: by, Sink: true} }
+	bytes := T.Slice(Uint8)
+	row := T.ViewStruct([]Field{of("key", bytes), of("n", Int)})
+	rows := T.Slice(row)
+	page := T.ViewStruct([]Field{of("rows", rows), of("key", bytes)})
+	pair := T.ViewStruct([]Field{of("a", row), of("b", row)})
+	item := T.Struct([]Field{{Name: "name", Type: String}, {Name: "list", Type: T.Slice(Int)}})
+	own := T.ViewStruct([]Field{of("key", bytes), owned("rows", rows), owned("it", item)})
+	tree, trunk := T.NewNamed("main.Tree", 1), T.NewNamed("main.Trunk", 2)
+	T.SetUnderlying(tree, T.ViewStruct([]Field{of("kids", T.Slice(tree)), of("key", bytes)}))
+	T.SetUnderlying(trunk, T.ViewStruct([]Field{owned("kids", T.Slice(trunk)), of("rows", rows)}))
+	cases := []struct {
+		name   string
+		x, to  Type
+		within bool // among what the value borrows
+		itself bool // there, or in the value itself
+	}{
+		{"the row of a list that a view borrows", page, row, true, true},
+		{"the list that a view borrows", page, rows, true, true},
+		{"any view of a page", page, Invalid, true, true},
+		{"a view that reads bytes", row, row, false, true},
+		{"any view of what reads bytes", row, Invalid, false, true},
+		{"a page in a row", row, page, false, false},
+		{"the views in a view", pair, row, false, true},
+		{"the rows that a view owns", own, row, false, true},
+		{"a page in what a view owns", own, page, false, false},
+		{"bytes", bytes, row, false, false},
+		{"bytes, for any view", bytes, Invalid, false, false},
+		{"a list of items", T.Slice(item), row, false, false},
+		{"a list of pages", T.Slice(page), row, true, true},
+		{"rows in a row", T.Optional(row), row, false, true},
+		{"a borrow of a page", T.Borrow(page, true, false), page, true, true},
+		{"the rows of a borrowed page", T.Borrow(page, true, false), row, true, true},
+		{"a tree among the trees that it borrows", tree, tree, true, true},
+		{"a row in a tree of trees", tree, row, false, false},
+		{"a tree among those that it owns", trunk, trunk, false, true},
+		{"the rows of a tree that owns the others", trunk, row, true, true},
+	}
+	for _, x := range cases {
+		if got := T.MayLend(x.x, x.to, false); got != x.within {
+			t.Errorf("%s: may be among what the value borrows: %v; want %v", x.name, got, x.within)
+		}
+		if got := T.MayLend(x.x, x.to, true); got != x.itself {
+			t.Errorf("%s: may be there or in the value itself: %v; want %v", x.name, got, x.itself)
+		}
+	}
+}

@@ -76,6 +76,13 @@ var rangeFuncRules = []bodyRule{
 	{
 		section: rangeFuncs, rule: "The body gives a view of the function around the loop another value, a whole one or a field, and returns a view or a place from that function: what these borrow is there when the turn ends, and stays lent from then on. What the body does behind the last turn, or in one that does not return, finds nothing lent by a value that was not returned",
 		accepts: []use{
+			{"rangefunc_loop_that_only_reads_a_view", "t.b.n = 7"}, {"rangefunc_loop_that_only_reads_a_view", "eat(h.it)"}, {"rangefunc_loop_that_only_reads_a_view", "t.a.key = t.a.key[v:]"}, {"rangefunc_index_that_leads_elsewhere", "p = &xs[v]"},
+			{"rangefunc_index_that_leads_elsewhere", "for p := &xs[0]; len(p.list) < 3; grow(&p) {"}, {"rangefunc_view_behind_a_borrow", "w[v].at = old"}, {"rangefunc_view_behind_a_borrow", "w = &more[:]"},
+			{"rangefunc_borrow_of_a_view_led_on", "cur.key = cur.rows[1-v].key"}, {"rangefunc_borrow_of_a_view_led_on", "cur = &own.it"}, {"rangefunc_borrow_of_a_view_led_on", "p = &rows[v%2]"},
+			{"rangefunc_given_back_to_a_led_view", "cur.key = cur.key[v+1:]"}, {"rangefunc_given_back_to_a_led_view", "cur.key = k[v:]"}, {"rangefunc_given_back_to_a_led_view", "here := cur"},
+			{"rangefunc_loops_in_each_other_lead_views", "most = best.n"}, {"rangefunc_loops_in_each_other_lead_views", "all[0] = Page{rows: part, key: b[v:]}"}, {"rangefunc_loops_in_each_other_lead_views", "cur = &other"},
+			{"rangefunc_given_behind_a_led_borrow", "w[0].key = b[2:]"}, {"rangefunc_given_behind_a_led_borrow", "cur.rows = rows[1:]"}, {"rangefunc_given_behind_a_led_borrow", "cur.kids = low"},
+			{"rangefunc_given_behind_a_led_borrow", "low = append(low, Twig{kids: none, key: b[v:]})"},
 			{"rangefunc_body_leads_views", "last = Row{Key: last.Key[1:], n: v}"}, {"rangefunc_body_leads_views", "p.first = b[v:]"}, {"rangefunc_body_leads_views", "at = row(b, v)"},
 			{"rangefunc_body_leads_views", "p = Pick{at: xs[v], seen: v}"}, {"rangefunc_body_returns_views", "return last"}, {"rangefunc_body_returns_places", "return best"},
 			{"rangefunc_body_returns_places", "return at"}, {"rangefunc_body_returns_places", "return xs[j]"},
@@ -84,7 +91,8 @@ var rangeFuncRules = []bodyRule{
 			{"rangefunc_borrow_led_before_the_loop", "b = a"},
 		},
 		fails: []string{
-			"rangefunc_view_led_to_what_ends_with_the_turn", "rangefunc_view_led_to_what_is_changed", "rangefunc_view_led_while_a_function_value_has_it",
+			"rangefunc_led_into_a_view_of_the_turn", "rangefunc_given_behind_a_led_borrow", "rangefunc_list_of_its_own_type_behind_a_led_borrow",
+			"rangefunc_view_led_to_what_ends_with_the_turn", "rangefunc_view_given_through_a_borrow", "rangefunc_list_of_a_view_changed", "rangefunc_taken_from_behind_a_led_borrow", "rangefunc_leaves_with_what_a_led_view_borrows", "rangefunc_view_led_to_what_is_changed", "rangefunc_view_led_while_a_function_value_has_it",
 			"rangefunc_body_returns_what_ends_with_the_turn", "rangefunc_body_returns_no_place_of_the_parameter", "rangefunc_body_returns_a_place_beside_another_use",
 			"rangefunc_view_follows_one_of_what_is_changed", "rangefunc_view_written_through_a_led_borrow",
 		},
@@ -100,6 +108,7 @@ var rangeFuncRules = []bodyRule{
 			{"rangefunc_body_defers_and_the_loop_panics", "defer say(\"behind a break\", len(xs[v:]))"},
 			{"rangefunc_deferred_call_leaves_the_loop", "defer show(b)"}, {"rangefunc_deferred_call_leaves_the_loop", "break outer"},
 			{"rangefunc_deferred_call_leaves_the_loop", "defer sizes(some, 10*i+j)"}, {"rangefunc_deferred_call_uses_led_borrow", "defer mark(&p, 10*i+v)"},
+			{"rangefunc_code_never_reached", "defer func() { p.list = []int{v} }()"}, {"rangefunc_code_never_reached", "more(&xs[1])"}, {"rangefunc_code_never_reached", "defer func() { _ = recover() }()"}, {"rangefunc_code_never_reached", "println(\"on and on\")"},
 			{"rangefunc_deferred_call_in_the_last_turn", "defer grow(&p)"}, {"rangefunc_deferred_call_in_the_last_turn", "defer grow(&q.a)"}, {"rangefunc_window_of_an_outer_turn", "defer set(&w, 70)"},
 		},
 		fails: []string{

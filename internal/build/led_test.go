@@ -683,6 +683,8 @@ func TestVerifierOnLedBorrows(t *testing.T) {
 				p.Funcs[around].Blocks[b].Stmts = kept
 			}
 		}, "the body of a loop gives a borrow a place that it does not say it does"},
+		{"the view behind a borrow of a number is said to borrow something", lead(0, func(l *mir.Lead) { l.Behind = true }), "a borrow of no view is said to lead to one that borrows something"},
+		{"behind the loop the view there is said to borrow the place", held(0, func(s *mir.Stmt) { s.Behind = true }), "is said to borrow from another place than the one that the call lends"},
 		{"the body names a part that is not there", lead(0, func(l *mir.Lead) { l.From.Path = []int32{0} }), "a borrow is led to a part of what has none"},
 		{"the body names a capture that is not there", lead(0, func(l *mir.Lead) { l.From.At = 90 }), "a borrow is led to something that the body of a loop did not capture"},
 		{"the body names something that is no slot", func(p *mir.Program, body int, around int) {
@@ -738,6 +740,84 @@ func TestVerifierOnLedBorrows(t *testing.T) {
 			body, around := ledBody(program)
 			if body < 0 || around < 0 || len(program.Funcs[body].Leads) != 2 {
 				t.Fatalf("no body of a loop leads two borrows elsewhere: %d in %d", body, around)
+			}
+			c.harm(&program, body, around)
+			problems := mir.Verify(program)
+			if len(problems) == 0 {
+				problems = mir.VerifyBorrows(program)
+			}
+			found := strings.Join(problems, "\n")
+			if c.wants == "" && found != "" || !strings.Contains(found, c.wants) {
+				t.Errorf("the verifier says %q, want %q", found, c.wants)
+			}
+		})
+	}
+}
+
+// TestVerifierOnWhatALedViewBorrows breaks what is said of a list that the view behind a led borrow borrows, where the list has
+// views of the very type that the borrow leads to: that the view borrows it and the borrow does not lead there.
+func TestVerifierOnWhatALedViewBorrows(t *testing.T) {
+	t.Parallel()
+	const text = `
+type Twig view struct {
+	kids []Twig
+	key  []byte
+}
+
+func f(b []byte) {
+	none := []Twig{}
+	list := []Twig{Twig{kids: none, key: b}}
+	one := Twig{kids: none, key: b}
+	cur := &one
+	for v := range count(2) {
+		println(v)
+		one.kids = list
+		cur = &one
+	}
+	println(len(cur.kids))
+}
+`
+	// says changes what the body says of its leads, and where both is set what is said of them behind the loop as well.
+	says := func(behind bool, both bool) func(p *mir.Program, body int, around int) {
+		return func(p *mir.Program, body int, around int) {
+			for i, l := range p.Funcs[body].Leads {
+				p.Funcs[body].Leads[i].Behind = behind && p.OfViews(p.Funcs[body], l.Slot)
+			}
+			for b, block := range p.Funcs[around].Blocks {
+				for j, s := range block.Stmts {
+					if both && s.Kind == mir.StmtHeld && p.Types.IsBorrow(p.Funcs[around].Locals[s.Dest.Root].Type) {
+						p.Funcs[around].Blocks[b].Stmts[j].Behind = behind
+					}
+				}
+			}
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		harm  func(p *mir.Program, body int, around int)
+		wants string
+	}{
+		{"the program as it is", func(p *mir.Program, body int, around int) {}, ""},
+		{"the body alone says that the borrow leads to all of them", says(false, false), "is said to borrow from another place than the one that the call lends"},
+		{"the body alone says that the view borrows all of them", says(true, false), "is said to borrow from another place than the one that the call lends"},
+		{"the borrow is said to lead to what the view borrows", says(false, true), "the body of a loop gives a borrow of a view that borrows what it does not say"},
+		{"the view is said to borrow what the borrow leads to", says(true, true), "the body of a loop gives a borrow a place that it does not say it does"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			program := loweredText(t, strings.Replace(ledViewText, "\nfunc main() {}\n", text, 1)+"\nfunc main() {}\n")
+			body, around := ledBody(program)
+			if body < 0 || around < 0 {
+				t.Fatalf("no body of a loop leads a borrow elsewhere: %d in %d", body, around)
+			}
+			behind := 0
+			for _, l := range program.Funcs[body].Leads {
+				if l.Behind {
+					behind++
+				}
+			}
+			if behind == 0 || behind == len(program.Funcs[body].Leads) {
+				t.Fatalf("%d of %d leads are to what a view borrows", behind, len(program.Funcs[body].Leads))
 			}
 			c.harm(&program, body, around)
 			problems := mir.Verify(program)

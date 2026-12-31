@@ -36,16 +36,23 @@ func longer(xs inout var []item) { xs = append(xs, mk(7), mk(8), mk(9)) }
 func parts(xs []item, ys inout []item) { println(xs[0].name); wipes(&ys) }
 func wipes(xs inout []item) { for i := range len(xs) { xs[i] = mk(i) } }
 func wipe(o inout item?) { o = none }
+type Abe view struct { bobs []Bob; key []byte }
 type Bad struct{ n int }
+type Bob view struct { abe Abe; n int }
 type Box struct { it item; o item?; m map[string]item; p *item }
 type Duo view struct { a Row; b Row }
 type Lst view struct { l []int; n int }
 type Node struct { it item; next *Node? }
 type Own view struct { key []byte; rows sink []Row }
+type Page view struct { rows []Row; key []byte }
+type Chest view struct { key []byte; rows sink []Row; it sink item }
 type Pair view struct { a []byte; b []byte }
 type Pick view struct { at item; n int }
 type Row view struct { Key []byte; n int }
 type Two struct { a item; b item }
+type Tree view struct { kids sink []Twig; low []Twig; key []byte }
+type Twig view struct { kids []Twig; key []byte }
+type Twain view struct { a Page; rows sink []Row; c Page }
 type Words view struct { rest []byte; rows sink []Row }
 type Holds[T any] view struct { key []byte; val T }
 type Rest view struct { at []item }
@@ -491,3 +498,124 @@ ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { for v 
 E1507 + no func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { for v := range upTo(2) { t.a = row(b, v) } }(); showr(t.a); showr(t.b) }
 ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { for v := range upTo(2) { t.a.n = v } }(); showr(t.a); showr(t.b) }
 ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { func() { for v := range upTo(2) { t.b.Key = t.b.Key[1:]; println(v) } }() }(); showr(t.a); showr(t.b) }
+ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; size := func() { for v := range upTo(2) { println(v, len(t.a.Key)) } }; size(); t.b.n = 7; size(); println(t.b.n) }
+ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { for v := range upTo(2) { println(v, len(t.a.Key)) }; t.b.n = 2 }(); showr(t.b) }
+ok - ok func f(xs inout []item) { p := &xs[0]; for v := range upTo(3) { println(v); if v == 1 { break; defer func() { p.list = []int{v} }() }; p = &xs[1] }; say(p) }
+ok - ok func f(xs inout []item) { for v := range upTo(3) { if v == 1 { continue; defer func() { xs[0] = item{name: "a"} }() }; println(v) }; say(xs[0]) }
+ok - ok func f(xs inout []item, ys []item) item from (xs, ys) { p := &ys[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer say(p) }; if v == 2 { return p; more(&xs[1]) } }; return p }
+ok - ok func f(b inout var []byte) { for v := range upTo(2) { if v == 0 { continue; defer func() { b = []byte("other") }() }; println(v, string(b)) } }
+E1507 - no func f(b []byte, c []byte) { rs := []Row{row(b, 0)}; w := &rs[:]; for v := range upTo(2) { w[0] = row(c, v) }; showr(rs[0]) }
+E1507 - no func f(b []byte, c []byte) { rs := []Row{row(b, 0)}; w := &rs[:]; for v := range upTo(2) { if v == 1 { w[0].Key = c; return } }; showr(rs[0]) }
+E1507 - no func f(b []byte, c []byte) { rs := []Row{row(b, 0)}; w := &rs; for v := range upTo(2) { w = append(w, row(c, v)) }; showr(rs[0]) }
+E1507 - no func f(b []byte, c []byte) { r := row(b, 0); p := &r; for v := range upTo(2) { p.Key = c; println(v) }; showr(r) }
+E1507 - no func f(b []byte, c []byte) { rs := []Row{row(b, 0)}; for _, r := range &rs { for v := range upTo(2) { for u := range upTo(v) { r.Key = c; println(u) } } }; showr(rs[0]) }
+E1507 + no func f(rs inout []Row, c []byte) { w := &rs[:]; for v := range upTo(2) { w[0] = row(c, v) } }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0)}; w := &rs[:]; for v := range upTo(2) { w[0] = row(b, v) }; showr(rs[0]) }
+ok - ok func f(b []byte) { c := []byte("c"); rs, qs := []Row{row(b, 0)}, []Row{row(c, 0)}; w := &rs[:]; for v := range upTo(2) { showr(w[0]); w = &qs[:]; println(v) }; c = []byte("d"); showr(rs[0]) }
+ok - ok func f(xs inout []item) { for p := &xs[0]; len(p.list) < 4; more(&p) { for v := range upTo(2) { p = &xs[v] } } }
+ok - ok func f(k int) { for v := range upTo(3) { t := item{name: "t"}; if v == k { defer func() { println(t.name) }(); for { println(1) } } } }
+E0813 + no func f(k int) { for v := range upTo(3) { t := item{name: "t"}; defer func() { println(t.name) }(); if v == k { for { println(1) } } } }
+ok - ok func f(k int) { for v := range upTo(3) { if v == k { return; defer func() { _ = recover() }() }; println(v) } }
+ok - ok func f(k int) int { for v := range upTo(3) { if v == k { return 5; for u := range upTo(2) { t := item{name: "t"}; defer func() { println(t.name, u) }(); break } }; println(v) }; return 1 }
+E1507 + no func f(b []byte) { c := []byte("c"); rs := []Row{row(b, 0)}; w := &rs[:]; for v := range upTo(2) { w[0] = row(c, v) }; c = []byte("d"); showr(rs[0]) }
+E1507 + no func f(b []byte) { c := []byte("c"); rs := []Row{row(b, 0)}; w := &rs; for v := range upTo(2) { if v == 1 { w[0].Key = c; break } }; c = []byte("d"); showr(rs[0]) }
+ok - ok func f(xs inout []item, zs []item) { p := &zs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; more(&xs[1]); return }; defer say(p) } }
+E0812 + no func f(xs inout []item, ys inout []item, k int) int { wn := xs[2].list[:]; p := &ys[1]; for v := range upTo(3) { if v == 0 { p = &xs[1] }; wn = xs[1].list[:]; defer more(&p) }; return k }
+E0812 + no func f(xs inout []item, ys inout []item, zs []item, k int) item? from (xs, ys, zs) { a2 := Pick{at: ys[1], n: 1}; for v := range upTo(2) { for range upTo(2) { defer grow(&ys[k%3].list); a2 = Pick{at: ys[0], n: 1} }; for w := range upTo(3) { defer func() { say(replace(&xs[2], mk(6))) }(); if w == 1 { xs[v] = mk(5); return a2.at } } }; return none }
+ok - ok func f(xs inout []item, ys inout []item, k int) item from (xs, ys) { q := &xs[k%3]; for v := range upTo(3) { if v == 0 { q = &xs[1]; defer func() { wipes(&ys[:1]) }(); return q }; q = &ys[2] }; return ys[k%3] }
+ok - ok func f(xs []item, k int) { a2 := mk(2); a := mk(1); v1 := Pick{at: xs[2], n: 0}; defer eat(a); for v := range upTo(3) { if v == 1 { defer say(v1.at); return }; if k == 2 { v1 = Pick{at: a2, n: 1}; return } } }
+E0810 + no func f(b []byte) { rs := []Row{row(b, 0)}; p := Page{rows: rs, key: b}; for v := range upTo(2) { p.key = rs[0].Key; rs = []Row{row(b, v)} }; showr(p.rows[0]) }
+E0810 + no func f(b []byte) { rs := []Row{row(b, 0)}; p := Page{rows: rs, key: b}; for v := range upTo(2) { if v == 9 { p.key = rs[0].Key }; rs = append(rs, row(b, v), row(b, v)) }; showr(p.rows[0]) }
+E0810 + no func f(b []byte) { o := Chest{key: b, rows: []Row{row(b, 0)}, it: mk(1)}; p := Page{rows: o.rows, key: b}; for v := range upTo(2) { p.key = o.key; o.rows = []Row{row(b, v)} }; showr(p.rows[0]) }
+E0810 + no func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; p := Page{rows: rs, key: b}; for v := range upTo(2) { p.key = rs[1].Key; rs[0].n = v }; showr(p.rows[0]) }
+E0812 + no func f(b []byte) { d := Duo{a: row(b, 0), b: row(b, 1)}; cur := &d.b; for v := range upTo(2) { cur.Key = d.a.Key; cur.n = v; showr(d.b) }; showr(d.b) }
+E0812 + ok func f(b []byte) { d := Duo{a: row(b, 0), b: row(b, 1)}; cur := &d.b; for v := range upTo(2) { cur.Key = d.a.Key; cur.n = v }; showr(d.b) }
+ok - ok func f(b []byte) { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(3) { cur.n += v; cur.Key = cur.Key[:]; if v == 1 { cur = &y } }; showr(x); showr(y) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; p := &rs[0]; for v := range upTo(3) { p.n = v; p = &rs[v%2] }; showr(rs[1]) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0)}; x, y := Page{rows: rs, key: b}, Page{rows: rs, key: b}; cur := &x; for v := range upTo(1) { cur.key = cur.rows[v].Key; cur = &y }; showr(x.rows[0]) }
+ok - ok func f(b []byte) { o := Chest{key: b, rows: []Row{row(b, 0)}, it: mk(1)}; z := mk(2); cur := &z; for v := range upTo(2) { cur = &o.it; o.key = b[v:] }; cur.name = "new"; say(z) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0)}; t := Page{rows: rs, key: b}; r := row(b, 1); for v := range upTo(1) { t.key = b[v:]; r = t.rows[v] }; showr(r) }
+E1507 + ok func f(b []byte) { r := row(b, 0); cur := &r; for v := range upTo(2) { cur.Key = b[v:]; cur = &cur }; showr(r) }
+E1507 + ok func f(b []byte) { d := Duo{a: row(b, 0), b: row(b, 1)}; cur := &d; for v := range upTo(2) { cur.a.Key = b[v:]; cur = &cur }; showr(d.a) }
+E1507 + no func f(b []byte) { c := []byte("c"); x, r := row(c, 0), row(b, 0); cur := &x; for v := range upTo(2) { r.Key = cur.Key; cur = &x; println(v) }; c = []byte("d"); showr(r) }
+E1507 + ok func f(b []byte) { x, y, r := row(b, 0), row(b, 1), row(b, 0); cur := &x; for v := range upTo(2) { if v == 1 { r = cur }; cur = &y }; showr(r) }
+E1507 + ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; w, r := &rs[:], row(b, 2); for v := range upTo(2) { r = w[0]; w = &w[1:]; println(v) }; showr(r) }
+E1507 + ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; w, k := &rs[:], b[1:]; for v := range upTo(2) { for u := range upTo(2) { if u == v { k = w[0].Key } }; w = &w[1:] }; println(len(k)) }
+E1507 + ok func f(b []byte) []byte from b { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(2) { if v == 1 { return cur.Key }; cur = &y }; return b }
+E1507 + ok func f(b []byte) []byte from b { rs := []Row{row(b, 0), row(b, 1)}; w := &rs[:]; for v := range upTo(2) { for u := range upTo(2) { if u == v { return w[0].Key } }; w = &w[1:] }; return b }
+E1507 + ok func f(b []byte) { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(2) { defer showr(cur); cur = &y; println(v) } }
+ok - ok func f(b []byte) { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(2) { if v == 1 { defer func() { showr(cur) }(); break }; cur = &y } }
+ok - ok func f(b []byte) { c := []byte("c"); x, y := row(b, 0), row(c, 1); cur := &x; for v := range upTo(2) { cur.Key = cur.Key[v:]; cur = &y }; showr(x); showr(y) }
+ok - ok func f(b []byte) { c := []byte("c"); x, y := row(b, 0), row(c, 1); cur := &x; for v := range upTo(2) { k := cur.Key; if len(k) > 9 { k = k[1:] }; for u := range upTo(2) { k = k[u:] }; cur.Key = k; cur = &y; println(v) }; showr(x) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; w := &rs[:]; for v := range upTo(1) { w[0].Key = w[v].Key[1:]; swap(&w[0], &w[1]); w = &w[1:] }; showr(rs[0]) }
+E1507 + no func f(b []byte) { c := []byte("c"); x, r := row(b, 0), row(c, 1); cur := &x; for v := range upTo(2) { t := cur; swap(&t, &r); cur.Key = t.Key; println(v); cur = &x }; c = []byte("d"); showr(x) }
+E1507 + no func f(b []byte) { c := []byte("c"); x := row(b, 0); cur := &x; t := cur; _ = replace(&t, row(c, 1)); cur.Key = t.Key; for v := range upTo(2) { println(v) }; c = []byte("d"); showr(x) }
+ok - ok func f(b []byte) { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(3) { here := cur; here.n = v; here.Key = here.Key[v:]; showr(here); cur = &y } }
+E1507 + ok func f(b []byte) { x, r := row(b, 0), row(b, 1); cur := &x; for v := range upTo(2) { t := row(cur.Key, v); swap(&t, &r); showr(t); cur = &x }; showr(r) }
+ok - ok func f(b []byte) { one := row(b, 0); o := Chest{key: b, rows: []Row{row(b, 1)}, it: mk(1)}; po := &o; for v := range upTo(2) { if v == 1 { po = &o } }; cur := &one; cur = po.rows[0]; showr(one) }
+E1507 - no func f(b []byte, c []byte) { one := row(b, 0); o := Chest{key: b, rows: []Row{row(c, 1)}, it: mk(1)}; po := &o; for v := range upTo(2) { if v == 1 { po = &o } }; cur := &one; cur = po.rows[0]; showr(one) }
+E1507 + ok func f(b []byte) { one := row(b, 0); o := Chest{key: b, rows: []Row{row(b, 1)}, it: mk(1)}; po := &o; cur := &one; for v := range upTo(3) { for j := range upTo(2) { if j == 1 { po = &o } }; cur = &one; cur = po.rows[0]; cur.n = v }; showr(one) }
+ok - ok func f(b []byte) { one, two := row(b, 0), row(b, 1); cur := &one; for v := range upTo(3) { r := cur; r.n = v; cur.Key = r.Key[1:]; cur = &two }; showr(one) }
+ok - ok func f(b []byte) { d := Duo{a: row(b, 0), b: row(b, 1)}; cur := &d; for v := range upTo(3) { swap(&cur.a, &cur.b); cur.a.n = v; cur = &d }; showr(d.a) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0)}; ps := []Page{Page{rows: rs, key: b}, Page{rows: rs, key: b}}; cur := &ps[1]; for v := range upTo(3) { ps[0] = Page{rows: rs, key: b}; cur = &ps[0]; println(v) }; cur.key = cur.key[1:]; showr(cur.rows[0]) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0)}; x, y := Page{rows: rs, key: b}, Page{rows: rs, key: b}; cur := &x; for v := range upTo(3) { if v == 1 { y = Page{rows: rs[:1], key: b[1:]}; cur = &y } }; cur.key = cur.key[1:]; showr(rs[0]) }
+E0810 + no func f(b []byte) { rs, us := []Row{row(b, 0)}, []Row{row(b, 1)}; x, y := Page{rows: rs, key: b}, Page{rows: rs, key: b}; cur := &x; for v := range upTo(3) { println(v); y.rows = us; cur = &y }; us[0] = row(b, 2); cur.key = cur.key[1:]; showr(cur.rows[0]) }
+E0813 + no func f(b []byte) { rs := []Row{row(b, 0)}; x := row(b, 0); cur := &x; for v := range upTo(3) { y := Chest{key: b, rows: []Row{row(b, v)}, it: mk(1)}; println(len(rs), len(y.key)); cur = &y.rows[0] }; cur.n = 3; showr(cur) }
+ok - ok func f(b []byte) { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(3) { if v == 1 { y = row(b[1:], 2); cur = &y } }; cur.Key = cur.Key[1:]; showr(cur) }
+ok - ok func f(b []byte) { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(3) { for u := range upTo(2) { if u == v { break }; cur = &y } }; cur.Key = cur.Key[1:]; showr(cur) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; cur := &rs[0]; for v := range upTo(3) { cur.n = v; for u := range upTo(2) { cur = &rs[u]; cur.Key = cur.Key[1:] } }; showr(rs[0]) }
+E1507 + ok func f(b []byte) { x, y, last := row(b, 0), row(b, 1), row(b, 2); cur := &x; for v := range upTo(3) { for u := range upTo(2) { if u == v { last = cur; break }; cur = &y } }; showr(last) }
+E0813 + no func f(b []byte) { x := row(b, 0); cur := &x; for v := range upTo(3) { y := row(b, v); for u := range upTo(2) { y.n = u; cur = &y } }; showr(cur) }
+ok - ok func f(xs inout []Row) { cur := &xs[0]; x := cur; for v := range upTo(3) { if v == 1 { cur = &x } }; cur.n = 4; cur.Key = cur.Key[1:]; showr(cur) }
+E0813 + no func f(b []byte) { x := row(b, 0); cur := &x; for v := range upTo(2) { k := cur.Key; defer func() { println(string(k)) }(); println(v) } }
+ok - ok func f(b []byte) { x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(3) { println(v); cur = &y }; cur.Key = b[2:]; showr(cur) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1), row(b, 2)}; w := &rs[:]; for v := range upTo(2) { println(v); w = &w[1:] }; w[0].Key = b; showr(rs[2]) }
+ok - ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; x, y := Page{rows: rs, key: b}, Page{rows: rs, key: b}; cur := &x; for v := range upTo(3) { println(v); y.rows = rs; cur = &y }; cur.rows = rs[1:]; cur.key = b[1:]; showr(cur.rows[0]) }
+E1507 - no func f(b []byte) { c := bytes(1); x, y := row(b, 0), row(b, 1); cur := &x; for v := range upTo(3) { println(v); cur = &y }; cur.Key = c; showr(cur) }
+E1507 - no func f(b []byte) { c := bytes(1); x, y := row(c, 0), row(b, 1); cur := &x; for v := range upTo(3) { println(v); cur = &y }; cur.Key = c; showr(y) }
+E0810 + no func f(b []byte) { c := bytes(1); x, y := row(c, 0), row(c, 1); cur := &x; for v := range upTo(3) { println(v); cur = &y }; cur.Key = c[1:]; c[0] = 1; showr(y) }
+E1507 - no func f(b []byte) { c := bytes(1); rs, us := []Row{row(b, 0), row(b, 1)}, []Row{row(c, 0), row(c, 1)}; w := &us[:]; for v := range upTo(2) { println(v); w = &rs[1:] }; w[0].Key = c[1:]; showr(rs[1]) }
+E0810 + no func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; x, y := Page{rows: rs, key: b}, Page{rows: rs, key: b}; cur := &x; for v := range upTo(2) { println(v); cur = &y }; cur.rows = rs[1:]; rs[0] = row(b, 2); showr(y.rows[0]) }
+ok - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x, y := Twig{kids: ws, key: b}, Twig{kids: ws, key: b}; cur := &x; for v := range upTo(3) { println(v, len(ws)); y.kids = ws; cur = &y; cur.key = cur.key[1:] }; cur.key = b; cur.kids = ws; println(len(y.kids)) }
+ok - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; us := []Twig{Twig{kids: ws, key: b}}; x := Twig{kids: ws, key: b}; cur := &x; for v := range upTo(3) { println(v); us[0].kids = ws; cur = &us[0] }; cur.key = cur.key[1:]; println(len(us[0].kids)) }
+ok - ok func f(b []byte, k int) { no := []Twig{}; ts := []Twig{Twig{kids: no, key: b}}; ws := []Twig{Twig{kids: ts, key: b}, Twig{kids: no, key: b}}; x := Twig{kids: ts, key: b}; cur := &x; for v := range upTo(3) { println(v); x.kids = ws; cur = &x; cur.kids = x.kids[k:] }; z := cur.kids; cur.kids = z; println(len(z)) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws, us := []Twig{Twig{kids: no, key: b}}, []Twig{Twig{kids: no, key: b}}; x, y := Twig{kids: ws, key: b}, Twig{kids: ws, key: b}; cur := &x; for v := range upTo(3) { println(v); y.kids = us; cur = &y }; us[0].key = b[1:]; println(len(cur.kids[0].key)) }
+E0812 + no func f(b []byte) { no := []Twig{}; ws, us := []Twig{Twig{kids: no, key: b}}, []Twig{Twig{kids: no, key: b}}; x := Twig{kids: ws, key: b}; cur := &x; for v := range upTo(3) { println(v); cur = &us[0] }; cur.key = b[1:]; us[0].key = b; cur.key = b }
+E0810 + no func f(b []byte) { no := []Twig{}; ts := []Twig{Twig{kids: no, key: b}, Twig{kids: no, key: b}}; ws := []Twig{Twig{kids: ts, key: b}, Twig{kids: no, key: b}}; cur := &ws[0]; for v := range upTo(3) { println(v); k := cur.kids; ts = []Twig{Twig{kids: no, key: b[1:]}, Twig{kids: no, key: b}}; println(len(k[0].key)); cur = &ts[0] } }
+E0810 + no func f(b []byte) { rs := []Row{row(b, 0)}; two := Twain{a: Page{rows: rs, key: b}, rows: []Row{row(b, 1)}, c: Page{rows: rs, key: b}}; q := Page{rows: two.rows, key: b}; cur := &q; for v := range upTo(3) { println(v); k := cur.rows; two.rows = []Row{row(b, v)}; showr(k[0]); cur = &two.a } }
+E0810 + no func f(b []byte) { c := []byte("other"); no := []Twig{}; ws := []Twig{Twig{kids: no, key: c}}; y := Twig{kids: ws, key: b}; k := y.kids[0].key; c[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { c := []byte("other"); no := []Twig{}; ws := []Twig{Twig{kids: no, key: c}}; y := Twig{kids: ws, key: b}; cur := &y; k := cur.kids[0].key; c[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { c := []byte("other"); rs := []Row{Row{Key: c, n: 1}}; y := Page{rows: rs, key: b}; cur := &y; k := cur.rows[0].Key; c[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { c := []byte("other"); rs := []Row{Row{Key: c, n: 1}}; x := Page{rows: rs, key: b}; y := Page{rows: rs, key: b}; cur := &x; for v := range upTo(1) { println(v); cur = &y }; k := cur.rows[0].Key; c[0] = 1; show2(k) }
+E0810 + no func f(b []byte) { c := []byte("other"); no := []Twig{}; ws := []Twig{Twig{kids: no, key: c}}; x := Twig{kids: ws, key: b}; y := Twig{kids: ws, key: b}; cur := &x; for v := range upTo(1) { println(v); cur = &y }; k := cur.kids[0].key; c[0] = 1; show2(k) }
+E0810 + no func f(b []byte) { c := []byte("other"); no := []Twig{}; ws := []Twig{Twig{kids: no, key: c}}; x := Twig{kids: ws, key: b}; y := Twig{kids: ws, key: b}; cur := &x; for v := range upTo(1) { println(v); cur = &y }; ks := cur.kids; k := ks[0].key; c[0] = 1; show2(k) }
+E0810 - no func f(b []byte) { c, d := []byte("other"), []byte("more"); rs := []Row{Row{Key: c, n: 1}}; y := Page{rows: rs, key: d}; cur := &y; k := cur.rows[0].Key; d[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { c, d := []byte("other"), []byte("more"); no := []Twig{}; ts := []Twig{Twig{kids: no, key: c}}; ws := []Twig{Twig{kids: ts, key: d}}; y := Twig{kids: ws, key: b}; cur := &y; k := cur.kids[0].kids[0].key; c[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 - no func f(b []byte) { c, d := []byte("other"), []byte("more"); no := []Twig{}; ts := []Twig{Twig{kids: no, key: c}}; ws := []Twig{Twig{kids: ts, key: d}}; y := Twig{kids: ws, key: b}; cur := &y; k := cur.kids[0].kids[0].key; d[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { c := []byte("other"); rs := []Row{Row{Key: c, n: 1}}; y := Page{rows: rs, key: b}; cur := &y; k := cur.rows[0].Key; rs[0].Key = b; c[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { c := []byte("other"); rs := []Row{Row{Key: b, n: 1}}; rs[0].Key = c; y := Page{rows: rs, key: b}; k := b; for v := range upTo(2) { println(v); k = y.rows[0].Key }; c[0] = 1; show2(k) }
+E0810 + no func f(b []byte) { c := []byte("other"); rs := []Row{Row{Key: c, n: 1}}; y := Page{rows: rs, key: b}; ps := []Page{Page{rows: rs, key: b}}; k := b; for v := range upTo(2) { println(v); k = ps[0].rows[0].Key }; c[0] = 1; show2(k); println(len(y.rows)) }
+E0810 + no func f(b []byte) { c := []byte("other"); rs := []Row{Row{Key: c, n: 1}}; y := Page{rows: rs, key: b}; cur := &y; q := cur.rows[0:1]; k := q[0].Key; c[0] = 1; show2(k); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { c := []byte("other"); rs := []Row{Row{Key: c, n: 1}}; y := Page{rows: rs, key: b}; cur := &y; q := Page{rows: cur.rows, key: cur.key}; r := q.rows[0]; c[0] = 1; show2(r.Key); for v := range upTo(1) { println(v) } }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(2) { println(v, len(cur.kids)); x.kids = ws; cur = &x }; ks := cur.kids; ws = []Twig{Twig{kids: no, key: b[1:]}}; show2(ks[0].key) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(3) { ks := cur.kids; x = Twig{kids: no, key: b}; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(v, len(ks)); x.kids = ws; cur = &x } }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(3) { ks := cur.kids; x = Twig{kids: no, key: b}; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(v, len(ks)); x.kids = ws; cur = &x }; cur.key = b[2:]; show2(x.key) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(3) { println(v); x = Twig{kids: no, key: b}; ws = append(ws, Twig{kids: no, key: b}); x.kids = ws; cur = &x }; ks := cur.kids; cur.key = b; x = Twig{kids: no, key: b}; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(len(ks)) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(3) { println(v); if v == 1 { cur = &ws[0] } else { x.kids = ws; cur = &x } }; ks := cur.kids; ws = []Twig{}; println(len(ks)) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(3) { println(v); if v == 5 { cur = &ws[0] } else { x.kids = ws; cur = &x } }; cur.key = b; ks := cur.kids; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(len(ks)) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; y := Twig{kids: no, key: b}; for v := range upTo(3) { println(v); if v == 5 { cur = &y }; x.kids = ws; if v == 5 { cur = &ws[0] } else { cur = &x } }; cur.key = b; ks := cur.kids; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(len(ks)) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; ar := [2]Twig{Twig{kids: no, key: b}, Twig{kids: no, key: b}}; cur := &ar[0]; for v := range upTo(3) { ks := cur.kids; ar = [2]Twig{Twig{kids: no, key: b}, Twig{kids: no, key: b}}; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(len(ks)); ar[0].kids = ws; cur = &ar[v%2] } }
+E0810 - no func f(b []byte) { no := []Bob{}; ts := []Bob{Bob{abe: Abe{bobs: no, key: b}, n: 1}}; y := Abe{bobs: no, key: b}; ar := [2]Abe{Abe{bobs: no, key: b}, Abe{bobs: no, key: b}}; cur := &ar[0]; for v := range upTo(4) { println(v); y.bobs = ts; ar[0] = y; cur = &ar[0] }; z := cur.bobs; y = Abe{bobs: no, key: b}; ar[0] = Abe{bobs: no, key: b}; ts = append(ts, ts[0]); println(z[0].n) }
+E0810,E1507 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(2) { for w := range upTo(2) { println(v, w); x.kids = ws; cur = &x } }; ks := cur.kids; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(len(ks)) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(2) { println(v); x.kids = ws; cur = &x; if v == 1 { break } }; ks := cur.kids[:]; ws = []Twig{Twig{kids: no, key: b[1:]}}; println(len(ks)) }
+ok - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(2) { println(v, len(cur.kids)); x.kids = ws; cur = &x }; ks := cur.kids; show2(ks[0].key); ws = []Twig{Twig{kids: no, key: b[1:]}}; println(len(ws)) }
+ok - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; ts := []Twig{Twig{kids: no, key: b}}; for v := range upTo(2) { println(v); x.kids = ws; cur = &x }; ks := cur.kids; ts = []Twig{}; println(len(ks), len(ts)) }
+ok - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(2) { println(v); x.kids = ws; cur = &x }; cur.key = b[1:]; ks := cur.kids; println(len(ks)); cur.kids = no; show2(x.key) }
+ok - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(3) { ks := cur.kids; println(v, len(ks)); x = Twig{kids: no, key: b}; ws = []Twig{Twig{kids: no, key: b[1:]}}; x.kids = ws; cur = &x }; println(len(cur.kids)) }
+E1507 - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}}; x := Twig{kids: no, key: b}; cur := &x; for v := range upTo(2) { for w := range upTo(2) { println(v, w); x.kids = ws; cur = &x } }; println(len(cur.kids)) }
+# A list of the view's own type beside the one that the borrow leads into, in two loops
+# inside of each other: the borrow leads to more places than the second net follows one
+# by one, and what it says of them for the loop has to outlast that.
+ok - ok func f(b []byte) { no := []Twig{}; low := []Twig{Twig{kids: no, key: b}}; x := Tree{kids: []Twig{Twig{kids: no, key: b}}, low: no, key: b}; cur := &x.kids[0]; for v := range upTo(3) { cur = &x.kids[0]; for u := range upTo(2) { println(v, u); x = Tree{kids: []Twig{Twig{kids: no, key: b}}, low: low, key: b}; cur = &x.kids[0] } }; println(string(cur.key), len(x.low)) }
+E0810 - no func f(b []byte) { no := []Twig{}; low := []Twig{Twig{kids: no, key: b}}; x := Tree{kids: []Twig{Twig{kids: no, key: b}}, low: no, key: b}; cur := &x.kids[0]; for v := range upTo(3) { cur = &x.kids[0]; for u := range upTo(2) { println(v, u); x = Tree{kids: []Twig{Twig{kids: no, key: b}}, low: low, key: b}; cur = &x.kids[0] } }; x = Tree{kids: []Twig{}, low: no, key: b}; println(string(cur.key)) }
+E0810 + no func f(b []byte) { no := []Twig{}; low := []Twig{Twig{kids: no, key: b}}; x := Tree{kids: []Twig{Twig{kids: no, key: b}}, low: no, key: b}; cur := &x.kids[0]; for v := range upTo(3) { cur = &x.kids[0]; for u := range upTo(2) { println(v, u); x = Tree{kids: []Twig{Twig{kids: no, key: b}}, low: low, key: b}; cur = &x.kids[0] } }; low = []Twig{}; println(string(cur.key), len(x.low)) }

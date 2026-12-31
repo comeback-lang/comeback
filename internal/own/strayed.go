@@ -131,9 +131,10 @@ func (c *checker) goOn(x clash, l loan, variable int32, what string, maker strin
 
 // ledCrosswise reports whether a loan says of a borrow that the body of a loop over a function may have given it what
 // another borrow of the function referred to when the loop began, where the body gives that one another place too. It
-// is asked in that function and in the body, and returns where the body stands.
+// is asked in that function and in the body, and returns where the body stands. A variable that is borrowed itself, a list
+// for example, stays where it is, whatever it was given.
 func (c *checker) ledCrosswise(ls loans, l loan) (int, bool) {
-	if !l.led || l.place.Global {
+	if !l.led || l.place.Global || !c.p.Types.IsBorrow(c.f.Locals[l.place.Root].Type) && !leads(l.place) {
 		return 0, false
 	}
 	if c.f.Loop && ls.slot(l.holder) && ls.slot(l.place.Root) {

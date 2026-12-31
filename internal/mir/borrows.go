@@ -346,7 +346,7 @@ func (v *verifier) borrows() {
 				writes = T.LentToWrite(h.Type) // see ledElsewhere
 			}
 			for k, callee := range h.From {
-				says = append(says, saying{of: h, callee: callee, writes: writes, again: k > 0 || h.Adds || i > 0 && samePlace(held[i-1].Dest, h.Dest)})
+				says = append(says, saying{of: h, callee: callee, writes: writes && !callee.Behind, again: k > 0 || h.Adds || i > 0 && samePlace(held[i-1].Dest, h.Dest)})
 			}
 		}
 		for _, say := range says {
@@ -360,7 +360,7 @@ func (v *verifier) borrows() {
 			// A function that takes a view over hands on what the view borrowed.
 			arg := callee.Given
 			over := callee.Viewed && arg.Pass == PassMove && arg.Value.Kind == OperandMove
-			if !samePlace(s.Dest, say.of.Dest) || s.Part != say.of.Part || arg.Value.Kind != OperandCopy && !over || !samePlace(s.Base, callee.Named()) || s.Flag != say.again || s.Mut != say.writes {
+			if !samePlace(s.Dest, say.of.Dest) || s.Part != say.of.Part || arg.Value.Kind != OperandCopy && !over || !samePlace(s.Base, callee.Named()) || s.Flag != say.again || s.Mut != say.writes || s.Behind != callee.Behind {
 				v.fail("the result of " + callee.Name + " is said to borrow from another place than the one that the call lends")
 			}
 			stmt++
@@ -433,8 +433,12 @@ func (v *verifier) ledElsewhere() {
 		if t == types.Invalid || lead.From.Self && !(viewed && !T.IsBorrow(from.Type)) || lead.Within && (viewed || v.kind(t) != types.KindSlice) {
 			v.fail("a borrow is led to a part of what has none")
 		}
-		// A place without a view in it is what a view was given, which the ownership checker tells.
-		inView := !slot.Out && T.IsBorrow(slot.Type) && T.HoldsBorrow(T.Elem(T.Underlying(slot.Type))) && !T.HoldsBorrow(t)
+		// A place that has no such view in it is what a view was given, which the ownership checker tells.
+		inView := !slot.Out && T.IsBorrow(slot.Type) && T.HoldsBorrow(T.Elem(T.Underlying(slot.Type))) && !T.MayLend(t, T.Elem(T.Underlying(slot.Type)), true)
+		inView = inView || !slot.Out && lead.Behind
+		if lead.Behind && !v.p.OfViews(f, lead.Slot) {
+			v.fail("a borrow of no view is said to lead to one that borrows something")
+		}
 		if T.LentToWrite(slot.Type) && !inView && !v.ledToWrite(slot, from, viewed && !lead.From.Self) {
 			v.fail("a borrow for writing is led to what the body of a loop only reads")
 		}

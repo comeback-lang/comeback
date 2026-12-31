@@ -213,6 +213,13 @@ func (f Func) Reaches(from [2]int, to [2]int) bool {
 	return from[0] == to[0] && from[1] < to[1] || behind(f, from[0])[to[0]]
 }
 
+// Entered returns to which blocks of a function control may come.
+func (f Func) Entered() []bool {
+	entered := behind(f, 0)
+	entered[0] = true
+	return entered
+}
+
 // PanicComes reports whether a panic alone comes to a block.
 func (f Func) PanicComes(b int) bool {
 	seen, next := map[int32]bool{}, []int32{}
@@ -456,7 +463,7 @@ func (f Func) LendsOnward() []Lead {
 			if lead.Last || lead.Slot != lend.From.At {
 				continue
 			}
-			lead.Slot, lead.Mut, lead.Returns = lend.Slot, lend.Mut, false
+			lead.Slot, lead.Mut, lead.Returns, lead.Behind = lend.Slot, lend.Mut, false, false
 			if !saidAlready(out, lead) {
 				out = append(out, lead)
 			}
@@ -490,7 +497,7 @@ func (p Program) PutsOffAgain(f Func, call int32) bool {
 // variable of the body stands for where a turn begins, or -1. The body reads a slot nowhere else.
 func BoundTo(f Func, local int32) int {
 	slot := func(p Place) int {
-		if p.Global || !p.Leads() {
+		if p.Global || !p.Leads() || len(p.Proj) > 1 {
 			return -1
 		}
 		for k := 0; k < int(f.Captures); k++ {
@@ -615,8 +622,7 @@ func (v *verifier) putsOff() {
 		}
 	}
 	// Nothing needs to be said of a loop that control never comes to.
-	runs := behind(f, 0)
-	runs[0] = true
+	runs := f.Entered()
 	for b, block := range f.Blocks {
 		for j, s := range block.Stmts {
 			if !runs[b] || s.Kind != StmtAssign || s.Func < 0 || int(s.Func) >= len(v.p.Funcs) {

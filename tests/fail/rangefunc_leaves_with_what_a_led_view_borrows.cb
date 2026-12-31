@@ -1,0 +1,97 @@
+package main
+
+// What the view behind a borrow borrows does not leave the turn with a call that the body puts off, nor as the result of the
+// function, where the body of a loop over a function leads that borrow from one view to another.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+func (r Row) print() {
+	println(string(r.key), r.n)
+}
+
+func show(k []byte) {
+	println(string(k))
+}
+
+func putOff(b []byte) {
+	one, two := Row{key: b, n: 0}, Row{key: b, n: 1}
+	cur := &one
+	for v := range upTo(2) {
+		println(v)
+		defer show(cur.key)
+		cur = &two
+	}
+}
+
+func method(b []byte) {
+	one, two := Row{key: b, n: 0}, Row{key: b, n: 1}
+	cur := &one
+	for v := range upTo(3) {
+		if v == 1 {
+			defer cur.print()
+			break
+		}
+		cur = &two
+	}
+	println(two.n)
+}
+
+func returned(b []byte) []byte from b {
+	one, two := Row{key: b, n: 0}, Row{key: b, n: 1}
+	cur := &one
+	for v := range upTo(3) {
+		if v == 1 {
+			return cur.key
+		}
+		cur = &two
+	}
+	return b
+}
+
+func whole(b []byte) Row from b {
+	one, two := Row{key: b, n: 0}, Row{key: b, n: 1}
+	cur := &one
+	for v := range upTo(3) {
+		if v == 1 {
+			return cur
+		}
+		cur = &two
+	}
+	return one
+}
+
+func inner(b []byte) []byte from b {
+	rows := []Row{Row{key: b, n: 0}, Row{key: b, n: 1}}
+	w := &rows[:]
+	for v := range upTo(2) {
+		for u := range upTo(2) {
+			if u == v {
+				return w[0].key
+			}
+		}
+		w = &w[1:]
+	}
+	return b
+}
+
+func main() {
+	b := []byte("some text")
+	putOff(b)
+	method(b)
+	show(returned(b))
+	whole(b).print()
+	show(inner(b))
+}

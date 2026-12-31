@@ -1029,6 +1029,9 @@ type Stmt struct {
 	// result of a function which can fail and whose results have clauses of their own: the
 	// place of the value among them, from 1.
 	Part int32
+	// Behind is set for a StmtHeld behind a loop over a function, about a borrow of a view: the view that the borrow leads
+	// to by now holds borrows of parts of Base, and the borrow does not lead there (see Lead.Behind).
+	Behind bool
 	// Fresh is set by lowering on an assignment that stores the first value of a
 	// place: a field or an element of a value that is being built, a new element at
 	// the end of a slice, the value of an entry whose old value was given up, a

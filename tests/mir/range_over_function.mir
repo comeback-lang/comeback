@@ -127,7 +127,7 @@ b10:
     _9 = _3 == _0
     branch _9, b12, b13
 b11:
-    goto b10
+    unreachable
 b12:
     _10 = _3 * 2
     _7 = _10
@@ -142,11 +142,9 @@ b13:
     _4 = false
     return
 b14:
-    goto b13
+    unreachable
 b15:
-    _1 = 0
-    _4 = true
-    return
+    unreachable
 b16:
     unreachable
 }

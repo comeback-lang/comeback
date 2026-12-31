@@ -3918,12 +3918,26 @@ func (c *checker) changes(obj int32, node int32, how uint8) {
 				part = 0
 			}
 			c.litParts[fi] = append(c.litParts[fi], part)
+			if how <= changeLend && c.renews(node) {
+				c.info.Funcs[fi].Renews = append(c.info.Funcs[fi].Renews, root)
+			}
 			if !c.info.Funcs[fi].Mutates {
 				c.info.Funcs[fi].Mutates = true
 				c.info.Funcs[fi].MutatesAt, c.info.Funcs[fi].MutatesWhat, c.info.Funcs[fi].MutatesHow = node, root, how
 			}
 		}
 	}
+}
+
+// renews reports whether a write to the place at a node may give a view something else to borrow: the place is a field
+// that borrows, or holds a view.
+func (c *checker) renews(node int32) bool {
+	at := c.strip(node)
+	if _, lent := c.borrowingField(at); lent {
+		return true
+	}
+	t := c.info.TypeOf[at]
+	return t == types.Invalid || c.info.Types.HoldsBorrow(t)
 }
 
 // sees reports whether what the function fi declares is known to the code being checked:

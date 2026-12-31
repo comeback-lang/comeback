@@ -38,7 +38,7 @@ func VerifyBorrowsBut(p Program, skip []bool) []string {
 		c := newStaleCheck(p, f)
 		c.names = names
 		c.run()
-		if begun, marks := f.begunWith(); len(marks) > 0 && len(c.problems) == 0 {
+		if begun, marks := p.begunWith(f); len(marks) > 0 && len(c.problems) == 0 {
 			c = newStaleCheck(p, begun)
 			c.names, c.begun, c.marks = names, true, marks
 			c.run()
@@ -161,6 +161,9 @@ type reach struct {
 	// function which was called knows. The local holds to all of the place, whichever part
 	// it is, so a write to any part of it makes the local stale.
 	any bool
+	// behind is set for what a borrow of a view refers to because the view there borrows it: the borrow does not lead
+	// there itself. That tells the two apart where the place has views of that type in it (see also Program.Behind).
+	behind bool
 	// sum is set for a reach that stands for more reaches of its place than the local
 	// keeps apart. Its list has the borrows that tell the same of all of them, and every
 	// reach of the place that comes after becomes one with it.
@@ -950,7 +953,7 @@ func struck(target reach, r reach) bool {
 		// Two owners and no borrow that ties them, as with most pairs: hits would say no at the end.
 		return false
 	}
-	if apart(target, r) || crosses(target.place) != crosses(r.place) {
+	if apart(target, r) || crossings(target.place) != crossings(r.place) {
 		// What a view of the caller borrows is no part of the view.
 		return false
 	}
@@ -1835,7 +1838,7 @@ func samePlaces(a Place, b Place) bool {
 
 // sameOwner reports whether two reaches start at one owner and are of one kind.
 func sameOwner(a *reach, b *reach) bool {
-	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot && a.turn == b.turn && a.way == b.way
+	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot && a.behind == b.behind && a.turn == b.turn && a.way == b.way
 }
 
 // alikeSteps returns how many of their first steps two places of one owner have alike.
@@ -1858,7 +1861,7 @@ func alikeSteps(a Place, b Place) int {
 // followed to its end: a write to the place, or to what it is a part of, changes it,
 // and of a write to a part of it the pass does not say that it does.
 func loose(r reach, k int) reach {
-	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, within: r.within, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, kin: r.kin, some: r.some, part: r.part, sides: r.sides, made: []stand{}, tail: []Proj{}}
+	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, within: r.within, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, behind: r.behind, turn: r.turn, way: r.way, facts: r.facts, kin: r.kin, some: r.some, part: r.part, sides: r.sides, made: []stand{}, tail: []Proj{}}
 	for i := 0; i < k && i < len(r.place.Proj); i++ {
 		out.place.Proj = append(out.place.Proj, r.place.Proj[i])
 	}
@@ -2403,18 +2406,33 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 	elements := d == c.dep(place) && len(steps) > 0 && steps[0].Kind == ProjIndex && c.lentSlice(place.Root)
 	out := []reach{}
 	views := d == c.dep(place) && len(steps) > 0 && c.lendsViews(place.Root)
+	crossed := crosses(Place{Proj: steps})
 	for _, r := range c.st[d].reach {
 		if leaves && c.seat(r) {
 			continue // the element of a slice that a view holds is not in the view
 		}
-		if views && !c.p.Types.HoldsBorrow(PlaceType(c.p, c.f, r.place)) {
+		if views && (r.behind || !c.mayBe(r.place, c.lentType(place.Root))) {
 			continue // what the view borrows, which has no part of the view
+		}
+		if crossed && !c.mayBe(r.place, types.Invalid) {
+			continue // another field of the view borrows it: nothing in it borrows on
 		}
 		if result >= 0 && r.part > 0 && r.part != result+1 {
 			continue // what another of the values borrows that stand together
 		}
+		if crossed {
+			if on, ok := c.onward(r, steps); ok {
+				for _, e := range on {
+					if result < 0 {
+						e.part = r.part
+					}
+					out = append(out, e)
+				}
+				continue
+			}
+		}
 		// What is reached through the hold of a loop is a borrow like any other.
-		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot, turn: r.turn, way: r.way}, steps)
+		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot, behind: r.behind && len(steps) == 0, turn: r.turn, way: r.way}, steps)
 		taken := len(e.place.Proj) - len(r.place.Proj)
 		if r.any && elements {
 			// Whichever window it is that a call lent of a slice, its elements are among
@@ -2450,6 +2468,39 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 		out = c.takenBy(out, place, d)
 	}
 	return out, d, true
+}
+
+// onward returns what lies past the step to what a borrow leads to, from a place in a variable of the function that holds
+// views itself: what those borrow is what the variable refers to, as where the variable is named. ok is false for any other
+// place, and where the pass has given up on the variable.
+func (c *staleCheck) onward(r reach, steps []Proj) ([]reach, bool) {
+	if r.place.Global || crosses(r.place) || !c.view(r.place.Root) || c.refersToViews(r.place.Root) {
+		return []reach{}, false
+	}
+	d := c.number[r.place.Root]
+	if d < 0 || c.st[d].lost {
+		return []reach{}, false
+	}
+	at := 0
+	for steps[at].Kind != ProjLent {
+		at++
+	}
+	past := []Proj{}
+	past = append(past, steps[at+1:]...)
+	crossed := crosses(Place{Proj: past})
+	out := []reach{}
+	for _, q := range c.st[d].reach {
+		if crossed && !c.mayBe(q.place, types.Invalid) {
+			continue
+		}
+		e := extend(reach{place: q.place, deep: q.deep, any: q.any, slot: q.slot, turn: r.turn, way: r.way}, past)
+		e.facts, e.kin, e.some = r.facts, q.kin, q.some
+		if keepsSteps(past) {
+			e.sides = q.sides
+		}
+		out = append(out, e)
+	}
+	return out, true
 }
 
 // resultIn returns which of several results a place leads to, where they stand together in the one
@@ -3452,7 +3503,9 @@ func (c *staleCheck) alone(args []Arg, called bool, later bool, whole func(i int
 					found = true // the variable itself, named twice
 				}
 			} else {
-				_, found = c.overlap(arg.Value.Place, more, other.Value.Place)
+				if !c.inSlot(j) {
+					_, found = c.overlap(arg.Value.Place, more, other.Value.Place)
+				}
 				found = found || !waits && c.reachesBehind(arg.Value.Place, more, other.Value) && !c.ledThen(args, i, j)
 			}
 			if found {
@@ -3906,6 +3959,10 @@ func (c *staleCheck) stmtStep(s Stmt) {
 				made[i].writes = true
 			}
 		}
+		writes := c.lendsViews(s.Dest.Root) && T.LentToWrite(c.f.Locals[s.Dest.Root].Type)
+		if s.Behind {
+			made = behindViews(made)
+		}
 		way := c.wayOf(s.Base, turn)
 		c.saidTo(made, turn, way)
 		more, by, fine := []reach{}, int32(-1), true
@@ -3913,14 +3970,17 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// The variable that holds a view was lent: the result may refer to what the
 			// view borrows as well.
 			more, by, fine = c.resolve(Lent(s.Base), []Proj{})
+			if writes {
+				more = behindViews(more) // which a view only reads
+			}
 			c.saidTo(more, turn, way)
 		}
-		if s.Flag && c.view(s.Dest.Root) && c.f.Locals[s.Dest.Root].Ref {
-			// The body of a loop gave it to a view that the function was handed itself, or has a borrow of.
-			if len(more) > 0 || !fine {
-				made, through, ok = more, by, fine
-			}
+		if s.Flag && c.view(s.Dest.Root) && (c.f.Locals[s.Dest.Root].Ref || c.beside[c.number[s.Dest.Root]] >= 0) {
+			// The body of a loop gave it to a view that the function was handed itself, or has a borrow or a window of.
 			c.give(s.Dest, c.oneResult(s.Dest.Root, anyPart(made)), through, ok)
+			if len(more) > 0 || !fine {
+				c.give(s.Dest, c.oneResult(s.Dest.Root, anyPart(more)), by, fine)
+			}
 			return
 		}
 		if s.Flag {
@@ -3934,6 +3994,13 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			c.also(s.Dest.Root, c.oneResult(s.Dest.Root, c.forPart(s.Dest.Root, anyPart(more), s.Part)), by, fine)
 		}
 		if !c.lendsViews(s.Dest.Root) {
+			return
+		}
+		if s.Behind {
+			// The view that the borrow leads to borrows the place itself, and what the views in the place do.
+			beside := c.beside[c.wholeDep(s.Dest)]
+			c.alsoAt(beside, c.oneResult(s.Dest.Root, anyPart(made)), through, ok)
+			c.alsoAt(beside, c.oneResult(s.Dest.Root, anyPart(more)), by, fine)
 			return
 		}
 		if !ViewsLent(c.p, c.f, c.block, s) {
@@ -4280,6 +4347,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		for _, slot := range c.goingOnFrom(c.block) {
 			c.use(LocalPlace(slot))
 		}
+		c.leftWith()
 		c.handsApart()
 	case TermGoto:
 		edge(t.Then)
@@ -4890,7 +4958,7 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 			r, found := &b.reach[i], false
 			for j := 0; j < len(a.reach) && !found; j++ {
 				o := &a.reach[j]
-				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.within == r.within && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.turn == r.turn && o.way == r.way && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.within == r.within && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.behind == r.behind && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.turn == r.turn && o.way == r.way && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false

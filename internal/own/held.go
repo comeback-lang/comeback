@@ -111,7 +111,13 @@ func (ls *loans) askedBefore(later []bool, b int, j int) {
 		}
 	}
 	for _, id := range ls.made[b][j] {
-		if h := ls.holder(ls.list[id].place); h >= 0 {
+		l := ls.list[id]
+		if h := ls.holder(l.place); h >= 0 {
+			later[h] = true
+		}
+		if h := ls.number[l.holder]; l.adds && ls.beside[h] >= 0 {
+			// What is given goes to the views that the holder refers to here (see foreign), also where nothing names the
+			// holder again: the body of a loop gave it through a borrow of the function around the loop.
 			later[h] = true
 		}
 	}

@@ -1,0 +1,52 @@
+error[E1507]: `w` gives `picks` a borrow of `cur`, which `picks` did not borrow before
+  at fail/rangefunc_view_given_through_a_borrow.cb:35:13
+   |
+35 |         w[0].at = cur
+   |                   ^^^ this may refer to `cur`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view
+
+error[E1507]: `p` gives `pick` a borrow of `cur`, which `pick` did not borrow before
+  at fail/rangefunc_view_given_through_a_borrow.cb:48:11
+   |
+45 |     p := &pick
+   |          ~~~~~ `p` refers to `pick`
+  ...
+48 |             p.at = cur
+   |                    ^^^ this may refer to `cur`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view: `pick`
+
+error[E1507]: `all` gives `picks` a borrow of `cur`, which `picks` did not borrow before
+  at fail/rangefunc_view_given_through_a_borrow.cb:60:30
+   |
+58 |     all := &picks
+   |            ~~~~~~ `all` refers to `picks`
+59 |     for v := range upTo(2) {
+60 |         all = append(all, Pick{at: cur, n: v})
+   |                                    ^^^ this may refer to `cur`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view: `picks`
+
+error[E1507]: `p` gives `picks` a borrow of `cur`, which `picks` did not borrow before
+  at fail/rangefunc_view_given_through_a_borrow.cb:71:12
+   |
+71 |                 p.at = cur
+   |                        ^^^ this may refer to `cur`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view
+
+error[E1507]: `ofTheCaller` stores a borrow of `own` in `w`, and it is gone when the function returns
+  at fail/rangefunc_view_given_through_a_borrow.cb:83:19
+   |
+83 |         w[0] = Pick{at: own, n: v}
+   |                         ^^^ this may refer to `own`
+   |
+note: the caller holds the views that `w` stands for, and it goes by the signature, where no word says that they borrow more after the call: what is stored beside them refers to what they borrow already
+help: let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+cb: found 5 errors; run `cb explain E1507` to read more about the first

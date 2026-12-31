@@ -103,20 +103,24 @@ func (c *checker) ledWrites() {
 
 // turnsFrom returns where the outermost loop begins that a name stands in and that begins behind the declaration
 // of a variable: the first place in the text that may run after what stands at the name. A call and an assignment run after all
-// that is written in them, so one that the name stands in counts as such a loop does, but for those around a literal.
+// that is written in them, so one that the name stands in counts as such a loop does, but for those around a literal. Where the
+// head of a `for` declares the variable, its condition and what ends a turn stand behind the declaration, and run after the body.
 func (c *checker) turnsFrom(obj int32, node int32) int {
 	declared, at, literal := c.span(c.info.Objects[obj].Ident).Start, c.span(node), 0
+	first := at.Start
 	for _, n := range c.tree.Nodes {
 		if n.Kind == syntax.NodeFuncLit && n.Flag&syntax.FlagLoop == 0 && n.Span.Start <= at.Start && at.End <= n.Span.End {
 			literal = max(literal, n.Span.Start)
 		}
+		if n.Kind == syntax.NodeFor && n.A != 0 && c.span(n.A).Start <= declared && declared < c.span(n.A).End && c.span(n.A).End <= at.Start && at.End <= n.Span.End {
+			first = c.span(n.A).End
+		}
 	}
-	first := at.Start
 	for _, n := range c.tree.Nodes {
 		if n.Span.Start <= declared || n.Span.Start >= first || at.End > n.Span.End {
 			continue
 		}
-		if n.Kind == syntax.NodeFor || n.Kind == syntax.NodeRange || n.Span.Start > literal && (n.Kind == syntax.NodeCall || n.Kind == syntax.NodeAssign) {
+		if n.Kind == syntax.NodeFor || n.Kind == syntax.NodeRange || n.Span.Start > literal && (n.Kind == syntax.NodeCall || n.Kind == syntax.NodeAssign || n.Kind == syntax.NodeIncDec) {
 			first = n.Span.Start
 		}
 	}

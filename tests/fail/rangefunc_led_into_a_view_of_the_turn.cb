@@ -1,0 +1,109 @@
+package main
+
+// Loops over functions lead a borrow from view to view. What ends with a turn, of the inner loop or of the outer one, holds
+// nothing that the borrow goes on with, and a list that a view was given in the body stays lent behind the loop.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+type Book view struct {
+	all  []Row
+	rows sink []Row
+}
+
+func show(r Row) {
+	println(string(r.key), r.n)
+}
+
+func ownRows(b []byte) {
+	all := []Row{Row{key: b, n: 1}}
+	one := Row{key: b, n: 2}
+	cur := &one
+	for v := range upTo(3) {
+		book := Book{all: all, rows: []Row{Row{key: b, n: v}}}
+		cur = &book.rows[0]
+	}
+	cur.n = 3
+	show(one)
+}
+
+func outerTurn(b []byte) {
+	one := Row{key: b, n: 1}
+	cur := &one
+	for v := range upTo(3) {
+		here := Row{key: b, n: v}
+		for u := range upTo(2) {
+			here.n += u
+			cur = &here
+		}
+	}
+	show(cur)
+}
+
+func innerTurn(b []byte) {
+	one, two := Row{key: b, n: 1}, Row{key: b, n: 2}
+	last := one
+	cur := &one
+	for v := range upTo(3) {
+		for u := range upTo(3) {
+			if u == v {
+				last = cur
+				break
+			}
+			cur = &two
+		}
+	}
+	show(last)
+}
+
+func putOff(b []byte) {
+	one := Row{key: b, n: 1}
+	cur := &one
+	for v := range upTo(2) {
+		println(v)
+		text := cur.key
+		defer func() {
+			println(string(text))
+		}()
+	}
+}
+
+func changed(b []byte) {
+	rows, more := []Row{Row{key: b, n: 1}}, []Row{Row{key: b, n: 2}}
+	one, two := Page{rows: rows, key: b}, Page{rows: rows, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		println(v)
+		two.rows = more
+		cur = &two
+	}
+	more[0] = Row{key: b, n: 3}
+	cur.key = cur.key[1:]
+	show(cur.rows[0])
+}
+
+func main() {
+	b := []byte("some text")
+	ownRows(b)
+	outerTurn(b)
+	innerTurn(b)
+	putOff(b)
+	changed(b)
+}

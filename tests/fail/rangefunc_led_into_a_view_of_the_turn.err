@@ -1,0 +1,72 @@
+error[E0813]: `book.rows` does not live as long as the borrow of it
+  at fail/rangefunc_led_into_a_view_of_the_turn.cb:41:9
+   |
+41 |         cur = &book.rows[0]
+   |               ^^^^^^^^^^^^^ `cur` borrows `book.rows` here
+42 |     }
+   |     ~ `book.rows` is freed here, where its scope ends
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used
+note: `cur` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+help: declare `book.rows` where `cur` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+help: or declare `cur` in the body of the loop, where it is not used past the turn
+
+error[E0813]: `here` does not live as long as the borrow of it
+  at fail/rangefunc_led_into_a_view_of_the_turn.cb:54:10
+   |
+54 |             cur = &here
+   |                   ^^^^^ `cur` borrows `here` here
+55 |         }
+56 |     }
+   |     ~ `here` is freed here, where its scope ends
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used
+note: `cur` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+help: declare `here` where `cur` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+help: or declare `cur` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `last` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_led_into_a_view_of_the_turn.cb:67:12
+   |
+67 |                 last = cur
+   |                        ^^^ this may refer to what the view behind `cur` borrows
+  ...
+70 |             cur = &two
+   |                   ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E0813]: `text` does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_led_into_a_view_of_the_turn.cb:83:19
+   |
+83 |             println(string(text))
+   |                            ^^^^ a deferred call uses `text` here, and it runs when the function returns
+84 |         }()
+85 |     }
+   |     ~ `text` ends here, with the block that declares it
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable ends where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0810]: `more` is changed while `cur` borrows from it
+  at fail/rangefunc_led_into_a_view_of_the_turn.cb:97:2
+   |
+94 |         two.rows = more
+   |                    ~~~~ `two` borrows `more` here
+  ...
+97 |     more[0] = Row{key: b, n: 3}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `more` is changed here
+98 |     cur.key = cur.key[1:]
+   |               ~~~~~~~ `cur` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `two`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `cur` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 5 errors; run `cb explain E0813` to read more about the first

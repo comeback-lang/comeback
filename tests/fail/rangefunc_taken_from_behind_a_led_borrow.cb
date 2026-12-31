@@ -1,0 +1,170 @@
+package main
+
+// The body of a loop over a function leads a borrow from one view to another. In a later turn the body does not know which view
+// is behind the borrow, nor what that view borrows, so it can give that to nothing that goes on past the turn.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+func (r Row) print() {
+	println(string(r.key), r.n)
+}
+
+func tail(k []byte) []byte from k {
+	return k[1:]
+}
+
+func show(k []byte) {
+	println(string(k))
+}
+
+func field(b []byte) {
+	c := []byte("another text")
+	one, two, last := Row{key: c, n: 0}, Row{key: c, n: 0}, Row{key: b, n: 0}
+	cur := &one
+	for v := range upTo(2) {
+		last.key = cur.key
+		last.n = v
+		cur = &two
+	}
+	c = []byte("a third text")
+	last.print()
+}
+
+func whole(b []byte) {
+	c := []byte("another text")
+	one, two, last := Row{key: c, n: 0}, Row{key: c, n: 0}, Row{key: b, n: 0}
+	cur := &one
+	for v := range upTo(2) {
+		if v == 1 {
+			last = cur
+		}
+		cur = &two
+	}
+	c = []byte("a third text")
+	last.print()
+}
+
+func element(b []byte) {
+	c := []byte("another text")
+	rows := []Row{Row{key: c, n: 0}, Row{key: c, n: 1}}
+	last := Row{key: b, n: 0}
+	w := &rows[:]
+	for v := range upTo(2) {
+		println(v)
+		last = w[0]
+		w = &w[1:]
+	}
+	c = []byte("a third text")
+	last.print()
+}
+
+func window(b []byte) {
+	c := []byte("another text")
+	one, two, k := Row{key: c, n: 0}, Row{key: c, n: 0}, b[1:]
+	cur := &one
+	for v := range upTo(2) {
+		k = tail(cur.key)[v:]
+		cur = &two
+	}
+	c = []byte("a third text")
+	show(k)
+}
+
+func appended(b []byte) {
+	c := []byte("another text")
+	one, two, kept := Row{key: c, n: 0}, Row{key: c, n: 0}, []Row{Row{key: b, n: 0}}
+	cur := &one
+	for v := range upTo(2) {
+		kept = append(kept, Row{key: cur.key, n: v})
+		cur = &two
+	}
+	c = []byte("a third text")
+	kept[1].print()
+}
+
+func nested(b []byte) {
+	c := []byte("another text")
+	one, two, last := Row{key: c, n: 0}, Row{key: c, n: 0}, Row{key: b, n: 0}
+	cur := &one
+	for v := range upTo(2) {
+		for u := range upTo(2) {
+			last = Row{key: cur.key, n: u + v}
+		}
+		cur = &two
+	}
+	c = []byte("a third text")
+	last.print()
+}
+
+func another(b []byte) {
+	c := []byte("another text")
+	one, two, last := Row{key: c, n: 0}, Row{key: c, n: 0}, Row{key: b, n: 0}
+	cur, at := &one, &last
+	for v := range upTo(2) {
+		at.key = cur.key
+		at.n = v
+		cur, at = &two, &last
+	}
+	c = []byte("a third text")
+	last.print()
+}
+
+func exchanged(b []byte) {
+	c := []byte("another text")
+	one, two, last := Row{key: c, n: 0}, Row{key: c, n: 0}, Row{key: b, n: 0}
+	cur := &one
+	for v := range upTo(2) {
+		next := Row{key: cur.key, n: v}
+		swap(&last, &next)
+		next.print()
+		cur = &two
+	}
+	c = []byte("a third text")
+	last.print()
+}
+
+func behindIt(b []byte) {
+	rows := []Row{Row{key: b, n: 0}, Row{key: b, n: 1}}
+	one, two := Page{rows: rows, key: b}, Page{rows: rows, key: b}
+	others := []Row{Row{key: b, n: 2}}
+	w := others[:]
+	cur := &one
+	for v := range upTo(2) {
+		println(v)
+		w = cur.rows[1:]
+		cur = &two
+	}
+	rows = []Row{}
+	w[0].print()
+}
+
+func main() {
+	b := []byte("some text")
+	field(b)
+	whole(b)
+	element(b)
+	window(b)
+	appended(b)
+	nested(b)
+	another(b)
+	exchanged(b)
+	behindIt(b)
+}

@@ -1080,6 +1080,24 @@ func (ls *loans) heldFor(b int, s mir.Stmt) []loan {
 		if ls.view(dest) {
 			// The body gave the variable where it is another view, or something else for a part of one.
 			l.adds, l.into = true, s.Dest
+		} else if h := ls.number[dest]; ls.beside[h] >= 0 && s.Behind {
+			// The borrow does not lead there: a view that it leads to by now borrows the place, to read it, and with it
+			// what the views in the place borrow.
+			l.kind = loanShared
+			held := []loan{l}
+			if !leads(l.place) && T.HoldsBorrow(ls.typeOf(l.place)) {
+				more := l
+				more.place = mir.Lent(l.place)
+				held = append(held, more)
+			}
+			for _, one := range held {
+				if ls.lendsViews(dest) {
+					out = append(out, one) // see alsoLent
+				}
+				one.second = true
+				out = append(out, one)
+			}
+			return out
 		}
 		out = append(out, l)
 		return out
@@ -2384,13 +2402,29 @@ func borrows(p mir.Program, f mir.Func) loans {
 			if l.made > 0 {
 				break // the loans that hold where the function starts come first
 			}
-			if l.holder == local {
+			if l.holder == local && !l.second {
 				set[id/64] |= 1 << (uint(id) % 64)
 				some = true
 			}
 		}
 		if some {
 			ls.entry.holders = append(ls.entry.holders, int32(h))
+			ls.entry.sets = append(ls.entry.sets, set...)
+		}
+	}
+	for h, local := range ls.holders {
+		set, some := make([]uint64, w), false
+		for id, l := range ls.list {
+			if l.made > 0 {
+				break
+			}
+			if l.holder == local && l.second {
+				set[id/64] |= 1 << (uint(id) % 64)
+				some = true
+			}
+		}
+		if some {
+			ls.entry.holders = append(ls.entry.holders, ls.beside[h])
 			ls.entry.sets = append(ls.entry.sets, set...)
 		}
 	}
@@ -2527,6 +2561,8 @@ type clash struct {
 	// atReturn is set for a clashLoan whose access is what a deferred call does when
 	// the function returns, while a borrow is still in use after that.
 	atReturn bool
+	// putOff is set for a clashForeign about what the body of a loop lends a call that it puts off.
+	putOff bool
 	// For a clashForeign user is the parameter that the clause names, or the local through
 	// which a view is given what it does not borrow. returned is set for what the function
 	// returns, given is the place that is given a value otherwise, and self is set where a

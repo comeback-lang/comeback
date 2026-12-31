@@ -1,0 +1,112 @@
+package main
+
+// A literal takes over the parts of a view that it names, also where they are read by the body of a loop over a function
+// in it. The other parts stay with the function: they are written, and given away. A whole view is taken over only where
+// a body gives a part of it something else to borrow.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Item struct {
+	name string
+	list []int
+}
+
+func (x inout Item) Each(yield func(int) bool) {
+	for i := range len(x.list) {
+		x.list[i]++
+		if !yield(x.list[i]) {
+			return
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Two view struct {
+	a Row
+	b Row
+}
+
+type Held view struct {
+	row Row
+	it  sink Item
+}
+
+func eat(x sink Item) {
+	println("eaten", x.name)
+}
+
+func twice(f func(), g mutating func()) {
+	f()
+	g()
+	f()
+}
+
+func writesBeside(b []byte) {
+	t := Two{a: Row{key: b, n: 0}, b: Row{key: b[1:], n: 1}}
+	size := func() {
+		for v := range upTo(2) {
+			println(v, len(t.a.key))
+		}
+	}
+	size()
+	t.b.n = 7
+	size()
+	twice(func() {
+		for range upTo(1) {
+			println(string(t.a.key))
+		}
+	}, func() { t.b.n++ })
+	println(t.b.n)
+}
+
+func givesAwayBeside(b []byte) {
+	h := Held{row: Row{key: b, n: 1}, it: Item{name: "held"}}
+	size := func() {
+		for v := range upTo(2) {
+			println(v, len(h.row.key))
+		}
+	}
+	size()
+	eat(h.it)
+	size()
+}
+
+func changesBeside(b []byte) {
+	h := Held{row: Row{key: b, n: 1}, it: Item{name: "walked", list: []int{1, 2}}}
+	for v := range h.it.Each {
+		println(v, len(h.row.key))
+	}
+	println(h.it.name, h.it.list[0])
+}
+
+func leads(b []byte) {
+	t := Two{a: Row{key: b, n: 0}, b: Row{key: b[1:], n: 1}}
+	cut := func() {
+		for v := range upTo(2) {
+			t.a.key = t.a.key[v:]
+			t.a.n++
+		}
+	}
+	cut()
+	println(string(t.a.key), t.a.n, string(t.b.key))
+}
+
+func main() {
+	b := []byte("abc")
+	writesBeside(b)
+	givesAwayBeside(b)
+	changesBeside(b)
+	leads(b)
+}

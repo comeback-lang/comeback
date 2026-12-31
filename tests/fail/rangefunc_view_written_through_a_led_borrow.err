@@ -14,13 +14,14 @@ error[E0812]: `x.n` is borrowed while `v` borrows from it for writing
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `v` for the last time before this, or reach the value through `v` until then
 
-error[E1507]: `v` gives the view that it refers to a borrow of `two`, which that view did not borrow before
+error[E1507]: `v` gives the view that it refers to a borrow of `two`, and the body of the loop does not know whether that view borrows it already
   at fail/rangefunc_view_written_through_a_led_borrow.cb:41:3
    |
 41 |         v.rest = two[1:]
    |         ^^^^^^^^^^^^^^^^ this may refer to `two`
    |
 note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
-help: give it by the name of the variable that holds the view
+note: the body gives `v` another place too, so the view behind it may be another one in each turn: all that is known to be borrowed there is what is taken from `v` itself
+help: give it by the name of the variable that holds the view, or take it from the view that `v` refers to
 
 cb: found 2 errors; run `cb explain E0812` to read more about the first

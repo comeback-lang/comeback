@@ -1,0 +1,112 @@
+error[E1507]: `last` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:43:3
+   |
+43 |         last.key = cur.key
+   |         ^^^^^^^^^^^^^^^^^^ this may refer to what the view behind `cur` borrows
+44 |         last.n = v
+45 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `last` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:57:11
+   |
+57 |             last = cur
+   |                    ^^^ this may refer to what the view behind `cur` borrows
+58 |         }
+59 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `last` is given what the view behind `w` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:72:10
+   |
+72 |         last = w[0]
+   |                ^^^^ this may refer to what the view behind `w` borrows
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `w` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `w`
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `k` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:84:12
+   |
+84 |         k = tail(cur.key)[v:]
+   |                  ^^^ this may refer to what the view behind `cur` borrows
+85 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `k` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `kept` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:96:3
+   |
+96 |         kept = append(kept, Row{key: cur.key, n: v})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what the view behind `cur` borrows
+97 |         cur = &two
+   |               ~~~~ the body gives `cur` another place here
+   |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `kept` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `last` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:109:20
+    |
+109 |             last = Row{key: cur.key, n: u + v}
+    |                             ^^^ this may refer to what the view behind `cur` borrows
+110 |         }
+111 |         cur = &two
+    |               ~~~~ the body gives `cur` another place here
+    |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `at` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:122:3
+    |
+122 |         at.key = cur.key
+    |         ^^^^^^^^^^^^^^^^ this may refer to what the view behind `cur` borrows
+123 |         at.n = v
+124 |         cur, at = &two, &last
+    |                   ~~~~ the body gives `cur` another place here
+    |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `at` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `last` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:136:3
+    |
+136 |         swap(&last, &next)
+    |         ^^^^^^^^^^^^^^^^^^ this may refer to what the view behind `cur` borrows
+137 |         next.print()
+138 |         cur = &two
+    |               ~~~~ the body gives `cur` another place here
+    |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E1507]: `w` is given what the view behind `cur` borrows, and the body of the loop does not know what that is
+  at fail/rangefunc_taken_from_behind_a_led_borrow.cb:152:7
+    |
+152 |         w = cur.rows[1:]
+    |             ^^^ this may refer to what the view behind `cur` borrows
+153 |         cur = &two
+    |               ~~~~ the body gives `cur` another place here
+    |
+note: the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind `cur` may be another one in each turn
+help: take it from the view by the name of the variable that holds it, and not through `cur`
+help: or declare `w` in the body of the loop, where it is not used past the turn
+
+cb: found 9 errors; run `cb explain E1507` to read more about the first

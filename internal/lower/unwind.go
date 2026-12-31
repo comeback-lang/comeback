@@ -157,6 +157,8 @@ func (l *lowerer) unwinds() {
 	deferred := mir.Stmt{}
 	if len(l.order) > 0 {
 		deferred = l.running(l.f.Span)
+	} else {
+		l.f.Stops = false // the literal that calls `recover` stands where control never comes, in the body of a loop
 	}
 	// A function with deferred calls takes over what the body of a loop over a
 	// function handed it (see takeOver), in locals that are ended like any other.

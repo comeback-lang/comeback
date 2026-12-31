@@ -1,0 +1,110 @@
+package main
+
+// The body of a loop over a function changes a list that a view borrows. What the view is given out of that list reads from the
+// text behind it and not from the list, so it says nothing of the list itself, which stays lent to the view.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Pair view struct {
+	a Row
+	b Row
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Own view struct {
+	key  []byte
+	rows sink []Row
+	it   sink Item
+}
+
+func item(name string) Item {
+	return Item{name: name, list: []int{1, 2}}
+}
+
+func list(b []byte, n int) []Row from b {
+	return []Row{Row{key: b, n: n}, Row{key: b[1:], n: n + 1}}
+}
+
+func replaced(b []byte) {
+	rows := list(b, 1)
+	p := Page{rows: rows, key: b}
+	for v := range upTo(2) {
+		p.key = rows[0].key
+		rows = list(b, v+7)
+	}
+	println(p.rows[0].n, string(p.key))
+}
+
+func grown(b []byte) {
+	rows := list(b, 1)
+	p := Page{rows: rows, key: b}
+	for v := range upTo(2) {
+		if v == 9 {
+			p.key = rows[0].key
+		}
+		rows = append(rows, Row{key: b, n: v}, Row{key: b, n: v})
+	}
+	println(p.rows[0].n, string(p.key))
+}
+
+func owned(b []byte) {
+	own := Own{key: b, rows: list(b, 1), it: item("it")}
+	p := Page{rows: own.rows, key: b}
+	for v := range upTo(2) {
+		p.key = own.key
+		own.rows = list(b, v+7)
+	}
+	println(p.rows[0].n, string(p.key))
+}
+
+func element(b []byte) {
+	rows := list(b, 1)
+	p := Page{rows: rows, key: b}
+	for v := range upTo(2) {
+		p.key = rows[1].key
+		rows[0].n = v
+	}
+	println(p.rows[0].n, string(p.key))
+}
+
+func beside(b []byte) {
+	pair := Pair{a: Row{key: b, n: 1}, b: Row{key: b, n: 2}}
+	cur := &pair.b
+	for v := range upTo(2) {
+		cur.key = pair.a.key
+		cur.n = v
+		println(pair.b.n)
+	}
+	println(pair.b.n)
+}
+
+func main() {
+	b := []byte("some text")
+	replaced(b)
+	grown(b)
+	owned(b)
+	element(b)
+	beside(b)
+}

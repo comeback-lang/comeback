@@ -1,0 +1,68 @@
+package main
+
+// A loop over a function writes to views through a borrow or a window that is declared in front of it. What a view borrows
+// already it may be given again, and the borrow itself may go on to another place.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Pick view struct {
+	at Item
+	n  int
+}
+
+func item(name string) Item {
+	return Item{name: name, list: []int{1, 2}}
+}
+
+func again(old Item) {
+	picks := []Pick{Pick{at: old, n: 0}, Pick{at: old, n: 1}}
+	w := &picks[:]
+	for v := range upTo(2) {
+		w[v].at = old
+		println("again", v)
+	}
+	println(picks[1].at.name)
+}
+
+func exchanged(a Item, b Item) {
+	picks := [2]Pick{Pick{at: a, n: 0}, Pick{at: b, n: 1}}
+	w := &picks[:]
+	for v := range upTo(3) {
+		w[0], w[1] = w[1], w[0]
+		println(v, "turns")
+	}
+	println(picks[0].at.name, picks[1].at.name)
+}
+
+func elsewhere(a Item) {
+	other := item("other")
+	picks, more := []Pick{Pick{at: a, n: 0}}, []Pick{Pick{at: other, n: 1}}
+	w := &picks[:]
+	for v := range upTo(2) {
+		println(w[0].at.name, v)
+		w = &more[:]
+	}
+	println(w[0].at.name)
+	other = item("changed")
+	println(picks[0].at.name, other.name)
+}
+
+func main() {
+	a, b := item("a"), item("b")
+	again(a)
+	exchanged(a, b)
+	elsewhere(a)
+}

@@ -38,18 +38,30 @@ func (c *staleCheck) laterAtEntry() {
 // statement, since the list of the calls may refer to more places than are followed (see maxReach).
 func (c *staleCheck) putOff(s Stmt) {
 	for _, arg := range s.Passed() {
-		if arg.Value.Reads() && c.lentOfFrame(arg) {
+		if arg.Value.Reads() && c.lentOfFrame(arg) && c.isLeft() {
 			c.say("foreign", "a deferred call is lent what ends with the body of the loop")
 			return
 		}
 	}
 	inFrame := InFrame(c.p, c.f)
 	for _, arg := range s.Args {
-		if arg.Reads() && !arg.Place.Global && inFrame[arg.Place.Root] {
+		if arg.Reads() && !arg.Place.Global && inFrame[arg.Place.Root] && c.isLeft() {
 			c.say("foreign", "a deferred call is given a function value that ends with the body of the loop")
 			return
 		}
 	}
+}
+
+// isLeft reports whether the function may be left from where the walk is, by a return or by a panic. Where a turn of a loop
+// never ends, as in front of a `for {}`, its frame stays, and the calls that it put off never run.
+func (c *staleCheck) isLeft() bool {
+	ways := behind(c.f, c.block)
+	for b, block := range c.f.Blocks {
+		if t := block.Term; (b == c.block || ways[b]) && (t.Kind == TermReturn || t.Kind == TermResume || t.MayPanic() && t.Unwind == 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // lentOfFrame reports whether an argument refers to something in the frame of the function: a local that is no
@@ -196,6 +208,28 @@ func (c *staleCheck) givesBy(local int32, slot int) bool {
 	return false
 }
 
+// byAddress reports whether the calls held by a local have what a view borrows behind a slot by nothing but the borrow in
+// that slot, which they reach where it is.
+func (c *staleCheck) byAddress(holder int32, slot int) bool {
+	found := false
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != StmtAssign || s.Rv != RvDefer || s.Dest.Global || s.Dest.Root != holder {
+				continue
+			}
+			for _, arg := range s.Passed() {
+				at, reached := ReachedAround(c.f, arg)
+				if reached && at == slot {
+					found = true
+				} else if !reached && arg.Value.Reads() && (arg.Value.Place.Global || c.number[arg.Value.Place.Root] >= 0) && !c.p.Types.IsCopy(arg.Value.Type) {
+					return false // this one may have it as well
+				}
+			}
+		}
+	}
+	return found
+}
+
 // toldOf reports whether the body of a loop says of a place that the calls held by a local may refer to it.
 func (c *staleCheck) toldOf(holder int32, r reach) bool {
 	k := -1
@@ -204,7 +238,7 @@ func (c *staleCheck) toldOf(holder int32, r reach) bool {
 			k = i
 		}
 	}
-	if k < 0 {
+	if k < 0 || c.behindLed(r.place) && !c.byAddress(holder, k) {
 		return false
 	}
 	for _, lead := range c.f.Lends {
@@ -222,7 +256,7 @@ func (c *staleCheck) toldOf(holder int32, r reach) bool {
 			}
 			for _, arg := range s.Passed() {
 				at, reached := ReachedAround(c.f, arg)
-				if reached && at >= 0 && at != k && c.p.Types.Kind(c.f.Locals[c.f.Params[at]].Type) == types.KindBorrow && c.saysOf(c.f.Params[at], r) {
+				if reached && at >= 0 && at != k && c.p.Types.Kind(c.f.Locals[c.f.Params[at]].Type) == types.KindBorrow && c.saysOf(c.f.Params[at], r, true) {
 					return true // the borrow leads there, as the body says of its slot
 				}
 				if !reached || at != k {

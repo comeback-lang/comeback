@@ -1190,6 +1190,49 @@ func (t Table) holdsBorrow(x Type, seen map[Type]bool) bool {
 	return false
 }
 
+// MayLend reports whether what a value of x borrows may have a view of the type to in it, as the list of a view does that is
+// a `[]Row` for a `Row`, and not the bytes that a view reads. With lent it is asked of the value itself as well. With Invalid
+// it is asked of any view, and for a slice of its elements, which a window is of.
+func (t Table) MayLend(x Type, to Type, lent bool) bool {
+	for to != Invalid && t.Under(to) == KindSlice {
+		to = t.Elem(t.Underlying(to))
+	}
+	return t.mayLend(x, to, lent, map[Type]bool{})
+}
+
+// mayLend is MayLend with the types that were met on the way, once for each of the two questions.
+func (t Table) mayLend(x Type, to Type, lent bool, seen map[Type]bool) bool {
+	u := t.Underlying(x)
+	if lent && (to == Invalid && t.HoldsBorrow(u) || to != Invalid && u == t.Underlying(to)) {
+		return true
+	}
+	if seen[u] || !t.HoldsBorrow(u) {
+		return false
+	}
+	seen[u] = true
+	switch t.Kind(u) {
+	case KindBorrow:
+		if !lent {
+			seen = map[Type]bool{}
+		}
+		return t.mayLend(t.Elem(u), to, true, seen)
+	case KindOptional, KindArray, KindSlice:
+		return t.mayLend(t.Elem(u), to, lent, seen)
+	case KindStruct:
+		for i := 0; i < t.NumFields(u); i++ {
+			f, met := t.Field(u, i), seen
+			if t.Lent(f) && !lent {
+				met = map[Type]bool{}
+			}
+			if t.mayLend(f.Type, to, lent || t.Lent(f), met) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
 // IsBorrow reports whether x is a borrow, or an optional or a result of one: what a function
 // that lends its caller a place yields. A view, which holds borrows, is a value like another.
 func (t Table) IsBorrow(x Type) bool {

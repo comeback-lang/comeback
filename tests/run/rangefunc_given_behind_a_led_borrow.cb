@@ -1,0 +1,150 @@
+package main
+
+// A loop over a function leads a borrow of a view, or a window of views, elsewhere. Behind the loop the views there are given
+// something through it that all of them borrow already, as behind any other loop. A list may hold views of the very type that
+// the borrow leads to: that a view borrows such a list does not mean that the borrow leads into it.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+type Twig view struct {
+	kids []Twig
+	key  []byte
+}
+
+func (r Row) print() {
+	println(string(r.key), r.n)
+}
+
+func (t Twig) print() {
+	println(string(t.key), len(t.kids))
+	for _, kid := range t.kids {
+		println(" ", string(kid.key), len(kid.kids))
+	}
+}
+
+func row(b []byte) {
+	one, two := Row{key: b, n: 1}, Row{key: b[1:], n: 2}
+	cur := &one
+	for v := range upTo(3) {
+		cur.n += v
+		cur = &two
+	}
+	cur.key = b[5:]
+	one.print()
+	two.print()
+}
+
+func window(b []byte) {
+	rows := []Row{Row{key: b, n: 0}, Row{key: b, n: 1}, Row{key: b, n: 2}}
+	w := &rows[:]
+	for v := range upTo(2) {
+		w[0].n += v * 10
+		w = &w[1:]
+	}
+	w[0].key = b[2:]
+	w[0].n = 9
+	for _, r := range rows {
+		r.print()
+	}
+}
+
+func page(b []byte) {
+	rows := []Row{Row{key: b, n: 0}, Row{key: b[3:], n: 1}}
+	one, two := Page{rows: rows, key: b}, Page{rows: rows, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		two.rows = rows[v%2:]
+		cur = &two
+	}
+	cur.rows = rows[1:]
+	cur.key = b[4:]
+	println(string(one.key), len(one.rows), string(two.key), len(two.rows))
+	two.rows[0].print()
+}
+
+func twig(b []byte) {
+	none := []Twig{}
+	low := []Twig{Twig{kids: none, key: b[1:]}, Twig{kids: none, key: b[2:]}}
+	one, two := Twig{kids: low[1:], key: b}, Twig{kids: none, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		println(v, len(low))
+		two.kids = low[v%2:]
+		cur = &two
+		cur.key = cur.key[1:]
+	}
+	cur.print()
+	cur.key = b
+	cur.kids = low
+	one.print()
+	two.print()
+}
+
+func inAList(b []byte) {
+	none := []Twig{}
+	low := []Twig{Twig{kids: none, key: b[1:]}}
+	all := []Twig{Twig{kids: none, key: b}, Twig{kids: none, key: b}}
+	first := Twig{kids: none, key: b}
+	cur := &first
+	for v := range upTo(2) {
+		all[v].kids = low
+		cur = &all[v]
+	}
+	cur.key = b[4:]
+	first.print()
+	for _, t := range all {
+		t.print()
+	}
+}
+
+func changedLater(b []byte) {
+	none := []Twig{}
+	low, other := []Twig{Twig{kids: none, key: b[1:]}}, []Twig{Twig{kids: none, key: b}}
+	one := Twig{kids: none, key: b}
+	cur := &one
+	for v := range upTo(3) {
+		kids := cur.kids
+		println(v, len(kids))
+		one = Twig{kids: none, key: b}
+		low = append(low, Twig{kids: none, key: b[v:]})
+		one.kids = low
+		cur = &one
+	}
+	cur.key = b[5:]
+	kids := cur.kids
+	other = []Twig{}
+	for _, kid := range kids {
+		kid.print()
+	}
+	cur.kids = none
+	one.print()
+	println(len(low), len(other))
+}
+
+func main() {
+	b := []byte("some text")
+	row(b)
+	window(b)
+	page(b)
+	twig(b)
+	inAList(b)
+	changedLater(b)
+}

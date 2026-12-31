@@ -1,0 +1,80 @@
+error[E0810]: `rows` is changed by the body of the loop while `p` borrows from it
+  at fail/rangefunc_list_of_a_view_changed.cb:54:11
+   |
+52 |     p := Page{rows: rows, key: b}
+   |                     ~~~~ `p` borrows `rows` here
+53 |     for v := range upTo(2) {
+54 |         p.key = rows[0].key
+   |                 ^^^^ `rows` is changed here, by the body of the loop
+  ...
+57 |     println(p.rows[0].n, string(p.key))
+   |             ~~~~~~ the loop uses `p` here, and runs its body from inside that use
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `p` is no longer used
+
+error[E0810]: `rows` is changed by the body of the loop while `p` borrows from it
+  at fail/rangefunc_list_of_a_view_changed.cb:65:12
+   |
+62 |     p := Page{rows: rows, key: b}
+   |                     ~~~~ `p` borrows `rows` here
+  ...
+65 |             p.key = rows[0].key
+   |                     ^^^^ `rows` is changed here, by the body of the loop
+  ...
+69 |     println(p.rows[0].n, string(p.key))
+   |             ~~~~~~ the loop uses `p` here, and runs its body from inside that use
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `p` is no longer used
+
+error[E0810]: `own` is changed by the body of the loop while `p` borrows from it
+  at fail/rangefunc_list_of_a_view_changed.cb:76:11
+   |
+74 |     p := Page{rows: own.rows, key: b}
+   |                     ~~~~~~~~ `p` borrows from `own` here
+75 |     for v := range upTo(2) {
+76 |         p.key = own.key
+   |                 ^^^ `own` is changed here, by the body of the loop
+  ...
+79 |     println(p.rows[0].n, string(p.key))
+   |             ~~~~~~ the loop uses `p` here, and runs its body from inside that use
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `p` is no longer used
+
+error[E0810]: `rows` is changed by the body of the loop while `p` borrows from it
+  at fail/rangefunc_list_of_a_view_changed.cb:86:11
+   |
+84 |     p := Page{rows: rows, key: b}
+   |                     ~~~~ `p` borrows `rows` here
+85 |     for v := range upTo(2) {
+86 |         p.key = rows[1].key
+   |                 ^^^^ `rows` is changed here, by the body of the loop
+  ...
+89 |     println(p.rows[0].n, string(p.key))
+   |             ~~~~~~ the loop uses `p` here, and runs its body from inside that use
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `p` is no longer used
+
+error[E0812]: `pair` is used by the body of the loop while `cur` borrows from it for writing
+  at fail/rangefunc_list_of_a_view_changed.cb:96:13
+   |
+94 |     cur := &pair.b
+   |            ~~~~~~~ `cur` borrows from `pair` here, to write through it
+95 |     for v := range upTo(2) {
+   |                            ~ `cur` is written through in the body of this loop
+96 |         cur.key = pair.a.key
+   |         ~~~ the loop uses `cur` here, and runs its body from inside that use
+   |                   ^^^^^^ `pair` is used here, by the body of the loop
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `cur` is no longer used
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

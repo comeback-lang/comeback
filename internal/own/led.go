@@ -91,8 +91,11 @@ func ledTo(p mir.Program, f mir.Func, lead mir.Lead) mir.Place {
 func (ls *loans) ledEntries() {
 	T := ls.p.Types
 	for _, slot := range ls.slots() {
-		at := ls.f.Locals[slot]
-		ls.list = append(ls.list, loan{kind: kindOf(T.Writes(at.Type)), place: mir.Lent(mir.LocalPlace(slot)), holder: slot, span: at.Span, entry: true})
+		at, place := ls.f.Locals[slot], mir.Lent(mir.LocalPlace(slot))
+		ls.list = append(ls.list, loan{kind: kindOf(T.Writes(at.Type)), place: place, holder: slot, span: at.Span, entry: true})
+		if ls.beside[ls.number[slot]] >= 0 {
+			ls.list = append(ls.list, loan{kind: loanShared, place: mir.Lent(place), holder: slot, span: at.Span, entry: true, second: true})
+		}
 	}
 	for _, lead := range ls.f.Leads {
 		if lead.Last {
@@ -100,8 +103,91 @@ func (ls *loans) ledEntries() {
 		}
 		place := ledTo(ls.p, ls.f, lead)
 		slot := ls.f.Params[lead.Slot]
-		ls.list = append(ls.list, loan{kind: kindOf(T.LentToWrite(ls.f.Locals[slot].Type)), place: place, holder: slot, span: lead.Span, led: true, entry: leads(place)})
+		views := ls.beside[ls.number[slot]] >= 0 && ls.slot(slot)
+		if !views || !lead.Behind {
+			ls.list = append(ls.list, loan{kind: kindOf(T.LentToWrite(ls.f.Locals[slot].Type)), place: place, holder: slot, span: lead.Span, led: true, entry: leads(place)})
+		}
+		if views {
+			// What the views there borrow: of a variable that holds one, all that the variable does. What the view
+			// behind the slot borrows it does by itself, and may have views in it that borrow further things.
+			if lead.Behind {
+				ls.list = append(ls.list, loan{kind: loanShared, place: place, holder: slot, span: lead.Span, led: true, entry: leads(place), second: true})
+			}
+			if ls.slot(place.Root) || !leads(place) && T.HoldsBorrow(mir.PlaceType(ls.p, ls.f, place)) {
+				place = mir.Lent(place)
+			} else if lead.Behind {
+				continue
+			}
+			ls.list = append(ls.list, loan{kind: loanShared, place: place, holder: slot, span: lead.Span, led: true, entry: leads(place), second: true})
+		}
 	}
+}
+
+// mayBe reports whether a borrow of a view of the given type may lead to a place that the body of a loop leads it to, or into
+// it. The body names with the place what the view there borrows as well, and that may be bytes.
+func (ls *loans) mayBe(place mir.Place, view types.Type) bool {
+	T := ls.p.Types
+	if place.Global || ls.slot(place.Root) {
+		return true
+	}
+	if leads(place) {
+		return T.MayLend(ls.f.Locals[place.Root].Type, view, false)
+	}
+	return T.MayLend(mir.PlaceType(ls.p, ls.f, place), view, true)
+}
+
+// neverThere reports whether a slot of views cannot be led itself to the place of a lead, which is what the view there borrows.
+func (ls *loans) neverThere(lead mir.Lead) bool {
+	T := ls.p.Types
+	return ls.p.OfViews(ls.f, lead.Slot) && (ls.p.NeverThere(ls.f, lead) || !ls.mayBe(ledTo(ls.p, ls.f, lead), T.Elem(T.Borrowed(ls.f.Locals[ls.f.Params[lead.Slot]].Type))))
+}
+
+// put returns what a slot is given by the statement that fills it: where it is led, and what the views there borrow. The two
+// are told apart where the borrow is one of what a variable of the body leads to, as it is at the end of a turn. Elsewhere
+// both may be anything that the slot is given.
+func (ls *loans) put(st *held, b int, j int) ([]uint64, []uint64) {
+	first, second := make([]uint64, ls.words), make([]uint64, ls.words)
+	from := ls.f.Blocks[b].Stmts[j].A.Place
+	for i := j - 1; i >= 0 && !from.Global && len(from.Proj) == 0; i-- {
+		made := ls.f.Blocks[b].Stmts[i]
+		if made.Dest.Global || made.Dest.Root != from.Root {
+			continue
+		}
+		if made.Kind != mir.StmtBorrow || len(made.Dest.Proj) > 0 || made.Base.Global {
+			break
+		}
+		h := ls.number[made.Base.Root]
+		if h < 0 || ls.beside[h] < 0 || ls.f.Locals[made.Base.Root].Kind == mir.LocalParam {
+			break
+		}
+		behind := false
+		for _, step := range made.Base.Proj {
+			behind = behind || step.Kind == mir.ProjLent
+		}
+		for w := range first {
+			first[w], second[w] = st.word(h, w), st.word(ls.beside[h], w)
+			if behind {
+				first[w] = second[w]
+			}
+		}
+		return first, second
+	}
+	for _, id := range ls.made[b][j] {
+		ls.reach(st, first, id)
+	}
+	if ls.beside[ls.number[ls.f.Blocks[b].Stmts[j].Dest.Root]] >= 0 {
+		second = []uint64{}
+		second = append(second, first...)
+	}
+	return first, second
+}
+
+// behindLed reports whether a loan is of what the view borrowed to which a slot led when the turn began. The body does not
+// know which view that is, and has no name for it, so it can give that to nothing that goes on past the turn, but for the
+// view itself (see mir.FromItself).
+func (ls *loans) behindLed(id int32) bool {
+	l := ls.list[id]
+	return l.entry && !l.place.Global && len(l.place.Proj) == 2 && ls.slot(l.place.Root) && leads(l.place)
 }
 
 // Leads returns what the body of a loop leads the borrows to that it is handed in slots, in the order of
@@ -119,10 +205,13 @@ func Leads(p mir.Program, f mir.Func) ([]mir.Lead, []int32) {
 	}
 	leaves, bound := ls.leaves()
 	st := ls.nothing()
-	// leadsTo adds what the origins of some loans say of a slot.
-	leadsTo := func(slot int, set []uint64, last bool, returns bool) {
+	// leadsTo adds what the origins of some loans say of a slot, or, with behind, of the views that it is led to.
+	leadsTo := func(slot int, set []uint64, behind bool, last bool, returns bool) {
 		for _, from := range ls.origins(set) {
 			l := ls.list[from]
+			if ls.behindLed(from) {
+				continue // which cannot be said (see strays), and goes with the view where the slot is led to that
+			}
 			k, captured := at[l.place.Root]
 			if l.place.Global {
 				k = int(l.place.Root)
@@ -131,6 +220,7 @@ func Leads(p mir.Program, f mir.Func) ([]mir.Lead, []int32) {
 			}
 			lead := ls.leadOf(slot, k, l)
 			lead.Last, lead.Returns = last, returns
+			lead.Behind = behind || ls.neverThere(lead)
 			found = ledAlso(found, lead)
 		}
 	}
@@ -140,15 +230,21 @@ func Leads(p mir.Program, f mir.Func) ([]mir.Lead, []int32) {
 		}
 		st.load(ls.in[b])
 		for j, s := range block.Stmts {
+			if to := s.Dest.Root; ls.fills(s) {
+				last := !f.GoesOnWith(b, j, to)
+				first, second := ls.put(&st, b, j)
+				leadsTo(at[to], first, false, last, last && f.LeavesOnly(b))
+				leadsTo(at[to], second, true, last, last && f.LeavesOnly(b))
+			}
 			for _, id := range ls.made[b][j] {
 				to := ls.list[id].holder
-				if !ls.fills(s) && !p.LedView(f, to) {
+				if ls.fills(s) || !p.LedView(f, to) {
 					continue
 				}
 				set := make([]uint64, ls.words)
 				ls.reach(&st, set, id)
 				last := !f.GoesOnWith(b, j, to)
-				leadsTo(at[to], set, last, last && f.LeavesOnly(b))
+				leadsTo(at[to], set, false, last, last && f.LeavesOnly(b))
 			}
 			ls.step(&st, b, j)
 		}
@@ -163,11 +259,15 @@ func Leads(p mir.Program, f mir.Func) ([]mir.Lead, []int32) {
 				continue
 			}
 			k := mir.BoundTo(f, local)
-			set := make([]uint64, ls.words)
+			set, views := make([]uint64, ls.words), make([]uint64, ls.words)
 			for i := range set {
 				set[i] = st.word(int32(h), i)
+				if ls.beside[h] >= 0 {
+					views[i] = st.word(ls.beside[h], i)
+				}
 			}
-			leadsTo(k, set, true, true)
+			leadsTo(k, set, false, true, true)
+			leadsTo(k, views, true, true, true)
 		}
 	}
 	found = ls.ledOnward(found)
@@ -208,15 +308,18 @@ func (ls *loans) ledOnward(found []mir.Lead) []mir.Lead {
 			if from := ls.f.Params[lead.From.At]; !ls.slot(from) && !ls.p.LedView(ls.f, from) {
 				continue
 			}
+			if lead.From.Self && !ls.p.Types.HoldsBorrow(mir.PlaceType(ls.p, ls.f, ledTo(ls.p, ls.f, lead))) {
+				continue // a part of the view that is its own, and borrows nothing
+			}
 			for _, other := range found {
 				if other.Slot != lead.From.At || other.Last {
 					continue
 				}
-				before := len(found)
-				more := other
-				more.Slot, more.Last, more.Returns = lead.Slot, lead.Last, lead.Returns
-				if now := ledAlso(found, more); len(now) != before || !sameLeads(now, found) {
-					found, changed = now, true
+				for _, more := range ls.p.Onward(ls.f, lead, other) {
+					more.Behind = more.Behind || ls.neverThere(more)
+					if now := ledAlso(found, more); len(now) != len(found) || !sameLeads(now, found) {
+						found, changed = now, true
+					}
 				}
 			}
 		}
@@ -324,12 +427,12 @@ func (ls *loans) leadOf(slot int, k int, l loan) mir.Lead {
 	return lead
 }
 
-// ledAlso adds a lead to a list. There is one for each slot and each captured place: two of them become
-// one for the part of the place that both lie in.
+// ledAlso adds a lead to a list. There is one for each slot and each captured place, and one more for the views behind the
+// slot: two of them become one for the part of the place that both lie in.
 func ledAlso(list []mir.Lead, more mir.Lead) []mir.Lead {
 	out := []mir.Lead{}
 	for _, lead := range list {
-		if lead.Slot != more.Slot || lead.Global != more.Global || lead.From.At != more.From.At || lead.From.Self != more.From.Self {
+		if lead.Slot != more.Slot || lead.Global != more.Global || lead.From.At != more.From.At || lead.From.Self != more.From.Self || lead.Behind != more.Behind {
 			out = append(out, lead)
 			continue
 		}
@@ -356,7 +459,7 @@ func sameLeads(a []mir.Lead, b []mir.Lead) bool {
 	for _, x := range a {
 		same := false
 		for _, y := range b {
-			same = same || x.Slot == y.Slot && x.Global == y.Global && x.From.At == y.From.At && x.From.Self == y.From.Self && x.Within == y.Within && x.Last == y.Last && x.Returns == y.Returns && x.Clashes == y.Clashes && len(x.From.Path) == len(y.From.Path)
+			same = same || x.Slot == y.Slot && x.Global == y.Global && x.From.At == y.From.At && x.From.Self == y.From.Self && x.Behind == y.Behind && x.Within == y.Within && x.Last == y.Last && x.Returns == y.Returns && x.Clashes == y.Clashes && len(x.From.Path) == len(y.From.Path)
 		}
 		if !same {
 			return false
@@ -367,20 +470,79 @@ func sameLeads(a []mir.Lead, b []mir.Lead) bool {
 
 // strays returns the loan of what a slot is given that the function around the loop cannot go on with: a
 // place of the body itself, or one that the Leads of the body do not name. It returns -1 where
-// there is none.
-func (ls *loans) strays(slot int32, set []uint64) int32 {
+// there is none. With second it is asked of what the views borrow to which the slot is led: that goes with the views.
+func (ls *loans) strays(slot int32, set []uint64, second bool) int32 {
 	for _, id := range ls.origins(set) {
-		if !ls.saysOf(slot, id) {
+		if ls.behindLed(id) && (second || !ls.mayHave(ls.list[id].place.Root, slot)) {
+			continue
+		}
+		if !ls.saysOf(slot, id, second) {
 			return id
 		}
 	}
 	return -1
 }
 
+// mayHave reports whether what the view behind one slot borrows may be, or have in it, what the other slot leads to. A slot
+// of a view that the body has back from a loop of its own holds what the views there borrow among its places too, and that
+// is asked of what it holds of the views.
+func (ls *loans) mayHave(from int32, to int32) bool {
+	T := ls.p.Types
+	if ls.beside[ls.number[to]] < 0 {
+		return true
+	}
+	return T.MayLend(T.Elem(T.Borrowed(ls.f.Locals[from].Type)), T.Elem(T.Borrowed(ls.f.Locals[to].Type)), false)
+}
+
+// leftWith adds what goes on past a turn that ends in a block, a variable of the function around the loop or its result,
+// with what the view borrowed behind a slot. It is looked for in what these hold by then, whichever way they were given it.
+func (ls *loans) leftWith(found []clash, st *held, b int, j int) []clash {
+	for _, p := range ls.f.Params[:ls.f.Captures] {
+		h := ls.number[p]
+		if h < 0 || !ls.p.LedView(ls.f, p) {
+			continue // a slot is given all by one statement at the end (see strays)
+		}
+		set := make([]uint64, ls.words)
+		for w := range set {
+			set[w] = st.word(h, w)
+		}
+		for _, id := range ls.origins(set) {
+			if ls.behindLed(id) {
+				found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[id].place, span: ls.givenAt(h, id)}, loan: id, block: int32(b), stmt: int32(j), user: p, given: mir.LocalPlace(p), held: -1})
+				break
+			}
+		}
+	}
+	return found
+}
+
+// givenAt returns where a holder is first given what a loan is of.
+func (ls *loans) givenAt(h int32, id int32) source.Span {
+	st := ls.nothing()
+	for b, block := range ls.f.Blocks {
+		if !ls.reached[b] {
+			continue
+		}
+		st.load(ls.in[b])
+		for j, s := range block.Stmts {
+			before := st.has(h, id)
+			ls.step(&st, b, j)
+			if !before && st.has(h, id) && s.Span.End > s.Span.Start {
+				return s.Span
+			}
+		}
+	}
+	return ls.f.Span
+}
+
 // saysOf reports whether a loan is of what a slot, or a variable that holds a view, referred to when the turn began,
-// or of a place that the body of the loop says it leads that to.
-func (ls *loans) saysOf(slot int32, id int32) bool {
+// or of a place that the body of the loop says it leads that to. With behind it is asked of what the views borrow to which
+// the slot is led. A slot that the body has back from a loop of its own has that among its places too.
+func (ls *loans) saysOf(slot int32, id int32, behind bool) bool {
 	l := ls.list[id]
+	if ls.behindLed(id) {
+		return false
+	}
 	if l.entry && !l.place.Global && l.place.Root == slot {
 		return true
 	}
@@ -388,8 +550,18 @@ func (ls *loans) saysOf(slot int32, id int32) bool {
 		if ls.f.Params[lead.Slot] != slot {
 			continue
 		}
-		if rel := relate(ledTo(ls.p, ls.f, lead), l.place); rel == same || rel == contains {
+		place := ledTo(ls.p, ls.f, lead)
+		if behind && !lead.Behind && !leads(place) {
+			place = mir.Lent(place) // what lies there is borrowed by the views there, and not the place
+		}
+		if rel := relate(place, l.place); (rel == same || rel == contains) && (behind || !lead.Behind || ls.neverThere(lead)) {
 			return true
+		}
+		if l.led && l.second && lead.From.Self {
+			// What the view there borrowed when the turn began goes with the place.
+			if rel := relate(mir.Lent(place), l.place); rel == same || rel == contains {
+				return true
+			}
 		}
 	}
 	return false
@@ -420,8 +592,8 @@ func (ls *loans) ledThere(full *held, later []bool, defs []int32, accs []access,
 	if !ok || s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || !a.captured || len(ls.p.Funcs[s.Func].Leads) == 0 {
 		return false
 	}
-	body, passed := ls.p.Funcs[s.Func], s.Passed()
-	covered := func(holder int32) bool {
+	T, body, passed := ls.p.Types, ls.p.Funcs[s.Func], s.Passed()
+	covered := func(holder int32, second bool) bool {
 		for _, lead := range body.Leads {
 			if passed[lead.Slot].Value.Place.Root != holder || lead.Clashes {
 				continue // or the body may not be begun with the borrow there
@@ -432,6 +604,20 @@ func (ls *loans) ledThere(full *held, later []bool, defs []int32, accs []access,
 			}
 			for _, field := range lead.From.Path {
 				from = mir.Field(from, int(field))
+			}
+			at := lead.Root(body)
+			if !at.Global && !lead.From.Self && T.HoldsBorrow(body.Locals[at.Root].Type) {
+				from = mir.Lent(from) // what the variable borrows, and nothing of its own
+			}
+			if h := ls.number[holder]; h >= 0 && ls.beside[h] >= 0 && T.IsBorrow(ls.f.Locals[holder].Type) {
+				// A turn begins with the borrow at the place, and beside it with what the views there borrow (see
+				// ledEntries): each is asked for itself.
+				if !second && lead.Behind {
+					continue
+				}
+				if second && !lead.Behind && (!at.Global && T.IsBorrow(body.Locals[at.Root].Type) || !leads(from) && T.HoldsBorrow(mir.PlaceType(ls.p, ls.f, from))) {
+					from = mir.Lent(from)
+				}
 			}
 			if rel := relate(from, ls.list[id].place); rel == same || rel == contains {
 				return true
@@ -454,7 +640,7 @@ func (ls *loans) ledThere(full *held, later []bool, defs []int32, accs []access,
 		if full.word(row, int(id)/64)&(uint64(1)<<(uint(id)%64)) == 0 || !used[h] && (!later[h] || given) {
 			continue
 		}
-		if !covered(ls.holders[h]) {
+		if !covered(ls.holders[h], row == ls.beside[h]) {
 			return false
 		}
 	}
@@ -532,7 +718,7 @@ func (ls *loans) ledYield(t mir.Term, held mir.Stmt) (mir.Yield, bool) {
 			continue
 		}
 		for _, y := range h.From {
-			if relate(y.Named(), held.Base) == same {
+			if y.Behind == held.Behind && relate(y.Named(), held.Base) == same {
 				return y, true
 			}
 		}

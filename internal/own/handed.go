@@ -496,6 +496,59 @@ func (c *checker) returnedElse(ls loans, x clash) {
 	c.diags = append(c.diags, d)
 }
 
+// takenFromBehind reports what goes on past a turn of a loop over a function and is taken from what the view borrows behind
+// a borrow that the body gives another place.
+func (c *checker) takenFromBehind(ls loans, x clash) {
+	slot := ls.list[x.loan].place.Root
+	from, led := "a borrow", source.Span{}
+	for i, local := range c.f.Locals {
+		if k := mir.BoundTo(c.f, int32(i)); k >= 0 && c.f.Params[k] == slot && local.Name != "" {
+			from = "`" + local.Name + "`"
+		}
+	}
+	for _, lead := range c.f.Leads {
+		if c.f.Params[lead.Slot] == slot && lead.Span.End > lead.Span.Start && (led.End == led.Start || lead.Span.Start < led.Start) {
+			led = lead.Span
+		}
+	}
+	name := c.madeFor(x.user)
+	if k := mir.BoundTo(c.f, x.user); name == "" && ls.slot(x.user) {
+		for i, local := range c.f.Locals {
+			if to := mir.BoundTo(c.f, int32(i)); to >= 0 && c.f.Params[to] == x.user {
+				name = local.Name
+			}
+		}
+	} else if name == "" && k >= 0 {
+		name = c.f.Locals[x.user].Name
+	}
+	what := "what the view behind " + from + " borrows"
+	d := diag.Diagnostic{
+		Code:    diag.ViewGiven,
+		Message: "`" + name + "` is given " + what + ", and the body of the loop does not know what that is",
+		Primary: diag.Label{Span: x.acc.span, Text: "this may refer to " + what},
+		Related: []diag.Label{},
+		Notes: []string{
+			"the function that is ranged over calls the body once for each turn. What goes on past the turn is known to the function around the loop by the name of what it borrows, and the view behind " + from + " may be another one in each turn",
+		},
+		Help: []string{"take it from the view by the name of the variable that holds it, and not through " + from},
+	}
+	switch {
+	case x.putOff:
+		d.Message = "a call that the body of the loop puts off is lent " + what + ", and the body does not know what that is"
+		d.Primary.Text = "this call runs when the function returns, and may use " + what
+		d.Help = append(d.Help, "or make the call in the body, without `defer`")
+	case name == "" || c.f.Locals[x.user].Out:
+		d.Message = c.aroundLoop() + " returns " + what + ", and the body of the loop does not know what that is"
+		d.Help = append(d.Help, "or leave the loop with `break`, and return it after the loop")
+	default:
+		d.Help = append(d.Help, "or declare `"+name+"` in the body of the loop, where it is not used past the turn")
+	}
+	if led.End > led.Start {
+		d.Related = append(d.Related, diag.Label{Span: led, Text: "the body gives " + from + " another place here"})
+	}
+	c.diags = append(c.diags, d)
+}
+
 // givenElse reports a view of the caller, or one that is reached through a borrow, that is
 // given a borrow of something that it did not borrow before.
 func (c *checker) givenElse(ls loans, x clash) {
@@ -537,9 +590,9 @@ func (c *checker) givenElse(ls loans, x clash) {
 	}
 	if c.f.Loop && mir.BoundTo(c.f, x.user) >= 0 {
 		// The body of a loop has a borrow of a view that the function around the loop holds.
-		d.Message = name + " gives the view that it refers to a borrow of " + what + ", which that view did not borrow before"
-		d.Notes = []string{"what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already"}
-		d.Help = []string{"give it by the name of the variable that holds the view"}
+		d.Message = name + " gives the view that it refers to a borrow of " + what + ", and the body of the loop does not know whether that view borrows it already"
+		d.Notes = []string{"what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already", "the body gives " + name + " another place too, so the view behind it may be another one in each turn: all that is known to be borrowed there is what is taken from " + name + " itself"}
+		d.Help = []string{"give it by the name of the variable that holds the view, or take it from the view that " + name + " refers to"}
 		c.diags = append(c.diags, d)
 		return
 	}

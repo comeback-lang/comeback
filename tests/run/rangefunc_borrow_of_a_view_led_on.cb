@@ -1,0 +1,129 @@
+package main
+
+// The body of a loop over a function leads a borrow from one view to another and writes through it, or gives a view what
+// another one borrows.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Pair view struct {
+	a Row
+	b Row
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Own view struct {
+	key  []byte
+	rows sink []Row
+	it   sink Item
+}
+
+func item(name string) Item {
+	return Item{name: name, list: []int{1, 2}}
+}
+
+func list(b []byte, n int) []Row from b {
+	return []Row{Row{key: b, n: n}, Row{key: b[1:], n: n + 1}}
+}
+
+func onward(b []byte) {
+	one, two := Row{key: b, n: 0}, Row{key: b, n: 0}
+	cur := &one
+	for v := range upTo(4) {
+		cur.n += v
+		cur.key = cur.key[:]
+		if v == 1 {
+			cur = &two
+		}
+	}
+	println("onward", one.n, two.n, string(two.key))
+}
+
+func among(b []byte) {
+	rows := list(b, 1)
+	p := &rows[0]
+	for v := range upTo(4) {
+		p.n = v
+		p = &rows[v%2]
+	}
+	println("among", rows[0].n, rows[1].n, string(rows[1].key))
+}
+
+func fields(b []byte) {
+	pair := Pair{a: Row{key: b, n: 1}, b: Row{key: b[5:], n: 2}}
+	cur := &pair.a
+	for v := range upTo(3) {
+		cur.n = v
+		if v == 1 {
+			cur = &pair.b
+		}
+	}
+	println("fields", pair.a.n, pair.b.n, string(pair.b.key))
+}
+
+func ofTheViewBehind(b []byte) {
+	rows := list(b, 1)
+	next := Page{rows: rows, key: b}
+	first := Page{rows: rows, key: b}
+	cur := &first
+	for v := range upTo(2) {
+		cur.key = cur.rows[1-v].key
+		cur = &next
+	}
+	println("behind", string(first.key), string(next.key))
+}
+
+func ownedByIt(b []byte) {
+	own := Own{key: b, rows: list(b, 1), it: item("it")}
+	other := item("other")
+	cur := &other
+	for v := range upTo(2) {
+		cur = &own.it
+		own.key = b[v:]
+	}
+	cur.name = "new"
+	println("owned", other.name, own.it.name, string(own.key))
+}
+
+func twice(b []byte) {
+	rows := list(b, 1)
+	t := Page{rows: rows, key: b}
+	r := Row{key: b, n: 0}
+	for v := range upTo(2) {
+		t.key = b[v:]
+		r = t.rows[v]
+		t.key = t.rows[1].key[v:]
+	}
+	println("twice", string(t.key), string(r.key), r.n)
+}
+
+func main() {
+	b := []byte("some text")
+	onward(b)
+	among(b)
+	fields(b)
+	ofTheViewBehind(b)
+	ownedByIt(b)
+	twice(b)
+}

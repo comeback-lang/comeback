@@ -274,7 +274,7 @@ b10:
     _14 = len(_2)
     check index _13 < _14 -> b12
 b11:
-    goto b10
+    unreachable
 b12:
     _9 = &mut _2[_13]
     _3 = 0
@@ -355,7 +355,7 @@ b11:
     end _10
     return
 b12:
-    goto b11
+    unreachable
 b13:
     unreachable
 b14:

@@ -75,8 +75,18 @@ func (c *staleCheck) withViews(local int32, more aside) {
 	c.bindAt(beside, more.made, more.through, more.ok, false)
 	c.st[beside].many = more.through >= 0 && c.st[more.through].many
 	if c.lendsViews(local) && (len(more.made) > 0 || !more.ok) {
-		c.also(local, anyPart(more.made), more.through, more.ok)
+		c.also(local, behindViews(anyPart(more.made)), more.through, more.ok)
 	}
+}
+
+// behindViews marks places as what the views borrow to which a borrow leads (see reach.behind).
+func behindViews(made []reach) []reach {
+	out := []reach{}
+	for _, r := range made {
+		r.behind = true
+		out = append(out, r)
+	}
+	return out
 }
 
 // besideAll is withViews for a local whose value is a borrow, where nothing says which of the
@@ -121,12 +131,19 @@ func (c *staleCheck) viewed(place Place) bool {
 
 // crosses reports whether a place lies past a step to what a borrow leads to.
 func crosses(place Place) bool {
+	return crossings(place) > 0
+}
+
+// crossings returns how many steps of a place go to what a borrow leads to. Behind a borrow of a view the first goes to
+// the view, and the second to what the view borrows.
+func crossings(place Place) int {
+	n := 0
 	for _, step := range place.Proj {
 		if step.Kind == ProjLent {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // lentAtEntry gives the view parameters what the caller gave them to borrow.
@@ -190,6 +207,9 @@ func (c *staleCheck) give(place Place, made []reach, through int32, ok bool) {
 		}
 		to = append(to, r.place.Root)
 	}
+	if FromItself(c.p, c.f, c.block, c.stmt, place.Root) {
+		return // the view has that already
+	}
 	for _, local := range to {
 		c.given(local, made, through, ok)
 	}
@@ -203,7 +223,7 @@ func (c *staleCheck) given(local int32, made []reach, through int32, ok bool) {
 	callers := c.f.Locals[local].Ref
 	if c.p.LedView(c.f, local) {
 		for _, r := range made {
-			if !c.saysOf(local, r) {
+			if !c.saysOf(local, r, true) {
 				c.say("foreign", "the body of a loop gives a view something to borrow that it does not say it does")
 				return
 			}

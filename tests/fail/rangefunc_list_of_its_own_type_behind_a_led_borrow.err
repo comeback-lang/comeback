@@ -1,0 +1,80 @@
+error[E0810]: `list` is changed while `kids` borrows from it
+  at fail/rangefunc_list_of_its_own_type_behind_a_led_borrow.cb:48:2
+   |
+44 |         one.kids = list
+   |                    ~~~~ `cur` borrows `list` here
+  ...
+48 |     list = []Twig{Twig{kids: none, key: b[5:]}}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `list` is changed here
+49 |     show(kids)
+   |          ~~~~ `kids` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `kids` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `kids` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `kids` borrows from it
+  at fail/rangefunc_list_of_its_own_type_behind_a_led_borrow.cb:60:3
+   |
+60 |         list = []Twig{Twig{kids: none, key: b[v:]}}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `list` is changed here
+61 |         show(kids)
+   |              ~~~~ `kids` is used here, after that
+62 |         one.kids = list
+   |                    ~~~~ `cur` borrows `list` here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `kids` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `kids` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `kids` borrows from it
+  at fail/rangefunc_list_of_its_own_type_behind_a_led_borrow.cb:82:2
+   |
+76 |         one.kids = list
+   |                    ~~~~ `one` borrows `list` here
+  ...
+82 |     list = append(list, Twig{kids: none, key: b})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `list` is changed here
+83 |     show(kids)
+   |          ~~~~ `kids` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `kids` was made from `one`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `kids` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `kids` borrows from it
+  at fail/rangefunc_list_of_its_own_type_behind_a_led_borrow.cb:100:2
+    |
+ 95 |             one.kids = list
+    |                        ~~~~ `cur` borrows `list` here
+   ...
+100 |     list = []Twig{}
+    |     ^^^^^^^^^^^^^^^ `list` is changed here
+101 |     show(kids)
+    |          ~~~~ `kids` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `kids` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `kids` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `files` is changed while `found` borrows from it
+  at fail/rangefunc_list_of_its_own_type_behind_a_led_borrow.cb:118:2
+    |
+111 |         folder.files = files
+    |                        ~~~~~ `folder` borrows `files` here
+   ...
+118 |     files = append(files, File{folder: folder, size: 2})
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `files` is changed here
+119 |     println(found[0].size)
+    |             ~~~~~~~~ `found` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `found` was made from `folder`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `found` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

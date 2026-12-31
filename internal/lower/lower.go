@@ -527,8 +527,8 @@ func (l *lowerer) program() mir.Program {
 	for fi := len(info.Funcs) - 1; fi >= 0; fi-- {
 		if info.Funcs[fi].Lit && info.Compiled(int32(fi)) {
 			l.function(int32(fi))
-			l.remaining(int32(fi))
 			l.settleCaptures(int32(fi))
+			l.remaining(int32(fi))
 		}
 	}
 	for fi, cf := range info.Funcs {
@@ -955,7 +955,45 @@ func (l *lowerer) body(fi int32) {
 	l.finish(len(l.f.Results) == 0, end)
 	l.neededLater()
 	l.unwinds()
+	if cf.Loop {
+		l.onlyEntered()
+	}
 	l.prog.Funcs[l.funcAt[fi]] = l.f
+}
+
+// onlyEntered empties the blocks that control never comes to, as those behind a `return`. The function around a loop is told
+// what the body of the loop writes, gives away and puts off, and none of that happens there. A call that is put off there
+// leaves the function that would run it, and a loop over a function its body, which nothing names then: these are emptied
+// as well.
+func (l *lowerer) onlyEntered() {
+	for b, entered := range l.f.Entered() {
+		if entered {
+			continue
+		}
+		l.noneOf(l.f.Blocks[b])
+		l.f.Blocks[b] = never(l.f.Blocks[b])
+	}
+}
+
+// noneOf empties the functions that the statements of a block name alone, where the block never runs.
+func (l *lowerer) noneOf(block mir.Block) {
+	for _, s := range block.Stmts {
+		if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer && s.Rv != mir.RvClosure || s.Rv == mir.RvClosure && !l.prog.Funcs[s.Func].Loop {
+			continue
+		}
+		f := l.prog.Funcs[s.Func]
+		for _, within := range f.Blocks {
+			l.noneOf(within)
+		}
+		f.Blocks = []mir.Block{never(f.Blocks[0])}
+		f.Leads, f.Lends, f.Through, f.Undone, f.Later = []mir.Lead{}, []mir.Lead{}, []int32{}, []int32{}, 0
+		l.prog.Funcs[s.Func] = f
+	}
+}
+
+// never returns a block to which control does not come in the place of another.
+func never(block mir.Block) mir.Block {
+	return mir.Block{Stmts: []mir.Stmt{}, Term: mir.Term{Kind: mir.TermUnreachable, Span: block.Term.Span}}
 }
 
 // prefix returns what the symbols of a package start with: its import path, and the
