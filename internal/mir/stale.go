@@ -2422,6 +2422,14 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 			}
 		}
 	}
+	if d >= 0 && len(steps) > 0 && steps[0].Kind == ProjConcrete && !c.holder(place) {
+		// What an interface value that borrows holds is the place which it was made from: to
+		// look into it is no step of that place, whose fields are named without one
+		// everywhere else.
+		held := []Proj{}
+		held = append(held, steps[1:]...)
+		steps = held
+	}
 	if d < 0 {
 		root := reach{place: Place{Global: place.Global, Root: place.Root, Proj: []Proj{}}}
 		return c.takenBy([]reach{extend(root, steps)}, place, -1), -1, true

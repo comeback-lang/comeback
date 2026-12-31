@@ -1,0 +1,93 @@
+// A borrow that is made through an interface value refers to a part of the value that the
+// interface value was made from: that part is not changed while the borrow is used.
+
+package main
+
+type Grower interface { inout Grow(n int) }
+
+type Inner struct {
+	n  int
+	xs []int
+	ys []int
+}
+
+type Box struct {
+	a  int
+	in Inner
+}
+
+type Pair struct {
+	l Box
+	r Box
+}
+
+func (b inout Box) Grow(n int) { b.in.xs = append(b.in.xs, n) }
+
+func box(n int) Box { return Box{a: n, in: Inner{n: n, xs: []int{n, n + 1}, ys: []int{n}}} }
+
+func window() {
+	b := box(1)
+	var g Grower = &b
+	if held := &g.(Box) {
+		ys := &held.in.ys[:]
+		b.in.ys = []int{}
+		println(len(ys))
+	}
+}
+
+func element() {
+	b := box(1)
+	var g Grower = &b
+	held := &g.(Box) or { return }
+	y := &held.in.ys[0]
+	b.in.ys = []int{}
+	println(y)
+}
+
+func throughABorrow() {
+	b := box(1)
+	p := &b
+	var g Grower = &p
+	held := &g.(Box) or { return }
+	y := &held.in.ys[0]
+	p.in.ys = []int{}
+	println(y)
+}
+
+func ofAField() {
+	pair := Pair{l: box(1), r: box(2)}
+	var g Grower = &pair.r
+	held := &g.(Box) or { return }
+	y := &held.in.ys[0]
+	pair.r.in.ys = []int{}
+	println(y)
+}
+
+func ofAnElement() {
+	bs := []Box{box(1), box(2)}
+	var g Grower = &bs[1]
+	held := &g.(Box) or { return }
+	y := &held.in.ys[0]
+	bs[1].in.ys = []int{}
+	println(y)
+}
+
+func inALiteral() {
+	b := box(1)
+	var g Grower = &b
+	if held := &g.(Box) {
+		ys := &held.in.ys[:]
+		f := func() { println(len(ys)) }
+		b.in.ys = []int{}
+		f()
+	}
+}
+
+func main() {
+	window()
+	element()
+	throughABorrow()
+	ofAField()
+	ofAnElement()
+	inALiteral()
+}

@@ -1,0 +1,97 @@
+error[E0810]: `b.in.ys` is changed while `ys` borrows from it
+  at fail/borrow_made_through_interface_value_and_field_changed.cb:33:3
+   |
+30 |     var g Grower = &b
+   |                    ~~ `g` borrows from `b.in.ys` here
+  ...
+33 |         b.in.ys = []int{}
+   |         ^^^^^^^^^^^^^^^^^ `b.in.ys` is changed here
+34 |         println(len(ys))
+   |                     ~~ `ys` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `ys` was made from `g`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `ys` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b.in.ys` is changed while `y` borrows from it
+  at fail/borrow_made_through_interface_value_and_field_changed.cb:43:2
+   |
+40 |     var g Grower = &b
+   |                    ~~ `g` borrows from `b.in.ys` here
+  ...
+43 |     b.in.ys = []int{}
+   |     ^^^^^^^^^^^^^^^^^ `b.in.ys` is changed here
+44 |     println(y)
+   |             ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `y` was made from `g`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p.in.ys` is changed while `y` borrows from it
+  at fail/borrow_made_through_interface_value_and_field_changed.cb:53:2
+   |
+50 |     var g Grower = &p
+   |                    ~~ `g` borrows from `p.in.ys` here
+  ...
+53 |     p.in.ys = []int{}
+   |     ^^^^^^^^^^^^^^^^^ `p.in.ys` is changed here
+54 |     println(y)
+   |             ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `y` was made from `g`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `pair.r.in.ys` is changed while `y` borrows from it
+  at fail/borrow_made_through_interface_value_and_field_changed.cb:62:2
+   |
+59 |     var g Grower = &pair.r
+   |                    ~~~~~~~ `g` borrows from `pair.r.in.ys` here
+  ...
+62 |     pair.r.in.ys = []int{}
+   |     ^^^^^^^^^^^^^^^^^^^^^^ `pair.r.in.ys` is changed here
+63 |     println(y)
+   |             ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `y` was made from `g`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `bs` is changed while `y` borrows from it
+  at fail/borrow_made_through_interface_value_and_field_changed.cb:71:2
+   |
+68 |     var g Grower = &bs[1]
+   |                    ~~~~~~ `g` borrows `bs` here
+  ...
+71 |     bs[1].in.ys = []int{}
+   |     ^^^^^^^^^^^^^^^^^^^^^ `bs` is changed here
+72 |     println(y)
+   |             ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `y` was made from `g`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b.in.ys` is changed while `f` borrows from it
+  at fail/borrow_made_through_interface_value_and_field_changed.cb:81:3
+   |
+77 |     var g Grower = &b
+   |                    ~~ `g` borrows from `b.in.ys` here
+  ...
+81 |         b.in.ys = []int{}
+   |         ^^^^^^^^^^^^^^^^^ `b.in.ys` is changed here
+82 |         f()
+   |         ~~~ `f` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` was made from `g`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `f` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first
