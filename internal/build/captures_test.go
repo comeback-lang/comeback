@@ -59,6 +59,8 @@ func fill(m inout map[string]int) { m["b"] = 2 }
 
 func grow(xs inout var []int) { xs = append(xs, 1) }
 
+func bump(x inout int) { x++ }
+
 func count(n int) (func(func(int) bool)) {
 	return func(yield func(int) bool) {
 		for i := range n {

@@ -40,6 +40,9 @@ func (c *checker) strayed(ls loans, x clash) {
 	}
 	d.Notes = []string{"a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used", turns}
 	d.Help = []string{"declare " + what + " where " + name + " is declared, so that it lives as long", keepOwned, here}
+	if c.p.LedView(c.f, x.user) {
+		d.Help[1] = "or let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied"
+	}
 	local := c.f.Locals[l.place.Root]
 	ends, freed := c.endOf(l.place.Root)
 	if freed {
@@ -122,6 +125,68 @@ func (c *checker) goOn(x clash, l loan, variable int32, what string, maker strin
 		d.Help = append(d.Help, "or declare "+other+" there")
 	} else {
 		d.Help = append(d.Help, "or use "+other+" for the last time before the loop")
+	}
+	c.diags = append(c.diags, d)
+}
+
+// ledCrosswise reports whether a loan says of a borrow that the body of a loop over a function may have given it what
+// another borrow of the function referred to when the loop began, where the body gives that one another place too. It
+// is asked in that function and in the body, and returns where the body stands.
+func (c *checker) ledCrosswise(ls loans, l loan) (int, bool) {
+	if !l.led || l.place.Global {
+		return 0, false
+	}
+	if c.f.Loop && ls.slot(l.holder) && ls.slot(l.place.Root) {
+		return c.f.Span.Start, true
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || !c.p.Funcs[s.Func].Loop {
+				continue
+			}
+			passed, both := s.Passed(), [2]bool{}
+			for _, lead := range c.p.Funcs[s.Func].Leads {
+				at := passed[lead.Slot].Value.Place
+				both[0] = both[0] || !at.Global && at.Root == l.holder
+				both[1] = both[1] || !at.Global && at.Root == l.place.Root
+			}
+			if both[0] && both[1] {
+				return c.p.Funcs[s.Func].Span.Start, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// crosswise reports that two borrows are used past a turn of a loop over a function, or behind the loop, whose body may
+// give one of them what the other one referred to. It is said once for a loop.
+func (c *checker) crosswise(x clash, l loan, loop int, what string, holder string) {
+	other, past := "`"+holder+"`", "the loop, and its body"
+	if c.f.Loop {
+		past = "the turn, and the body of the loop"
+		c.ends[loop] = true
+	} else {
+		c.begins[len(c.diags)] = loop
+	}
+	d := diag.Diagnostic{
+		Code:    diag.ChangedWhileBorrowed,
+		Message: what + " and " + other + " both go on past " + past + " may give " + other + " what " + what + " refers to",
+		Primary: diag.Label{Span: l.span, Text: "the body of the loop gives " + other + " another place here"},
+		Notes: []string{
+			"the body of a loop over a function says of each borrow what it may refer to when a turn has ended. That two of them have changed places is not known there: they may refer to one place",
+			"what is written through one borrow is not reached through another one meanwhile: of " + what + " and " + other + ", only one can go on",
+		},
+		Help: []string{"let the body change two numbers that say which place is meant, and borrow the places after the loop", "or declare one of the two in the body of the loop, where it is not used past the turn"},
+	}
+	if l.kind == loanExcl {
+		d.Code = diag.UsedWhileLent
+	}
+	if x.use.End > x.use.Start && (x.use.End <= l.span.Start || l.span.End <= x.use.Start) {
+		used := other
+		if name := c.madeFor(x.user); name != "" {
+			used = "`" + name + "`"
+		}
+		d.Related = []diag.Label{{Span: x.use, Text: used + " is used here, after that"}}
 	}
 	c.diags = append(c.diags, d)
 }

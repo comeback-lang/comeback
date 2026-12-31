@@ -103,15 +103,15 @@ b1:
     _2 = 1
     _10 = _4
     _11 = len(_0)
-    check low bound _10 <= _11 -> b9
+    check low bound _10 <= _11 -> b9 unwind b11
 b2:
     _9 = _2 == 1
     branch _9, b3, b4
 b3:
-    call runtime.rangeFailed(1) -> b5
+    call runtime.rangeFailed(1) -> b5 unwind b11
 b4:
     _2 = 1
-    call runtime.rangeFailed(0) -> b7
+    call runtime.rangeFailed(0) -> b7 unwind b11
 b5:
     unreachable
 b6:
@@ -130,6 +130,10 @@ b9:
     return
 b10:
     unreachable
+b11:
+    end _14, _13, _11, _10, _9, _8
+    _14 = leave deferred _6, _7
+    resume
 }
 
 func main.main.func1.func1(_0 n ref int, _1 v int) {

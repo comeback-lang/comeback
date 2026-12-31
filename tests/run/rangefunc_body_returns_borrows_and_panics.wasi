@@ -1,0 +1,2 @@
+panic: after the last turn
+  at rangefunc_body_returns_borrows_and_panics.cb:34:6, in main.upToAndMore.func1

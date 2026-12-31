@@ -1,10 +1,29 @@
-error[E0199]: places that are lent to the caller, returned from inside a loop over a function, are not supported yet
-  at fail/lending_returned_from_a_loop_over_a_function.cb:22:11
+error[E1501]: `x` is no place of `s`, and `Find` returns only what it lends from there
+  at fail/lending_returned_from_a_loop_over_a_function.cb:29:11
    |
-22 |             return s.items[i]
-   |                    ^^^^^^^^^^ not supported by this version of cb
+26 | func (s set) Find(name string) item? from s {
+   |                                      ~~~~~~ what `Find` returns borrows from `s`
+27 |     for _, x := range s.All() {
+   |            ~ `x` is what the function that the loop ranges over lends in each turn: nothing says that it is a place of `s`
+28 |         if x.name == name {
+29 |             return x
+   |                    ^ this is lent to the body of the loop, and only while `Find` runs
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: leave the loop first, as with `break`, and return the place after the loop
+note: a result `from s` is lent and not given: the caller uses it where it is, in `s`, and frees nothing. So what is returned is a place of `s`: the receiver itself, or a field, an element or a window of it
+help: to lend an element, return the place of `s` where it is, which its index finds: what the loop hands to its body is lent for one turn
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+error[E1501]: `x.tags[1:]` is no place of `s`, and `Tags` returns only what it lends from there
+  at fail/lending_returned_from_a_loop_over_a_function.cb:48:11
+   |
+45 | func (s set) Tags(name string) []int? from s {
+   |                                       ~~~~~~ what `Tags` returns borrows from `s`
+46 |     for _, x := range s.All() {
+   |            ~ `x` is what the function that the loop ranges over lends in each turn: nothing says that it is a place of `s`
+47 |         if x.name == name {
+48 |             return x.tags[1:]
+   |                    ^^^^^^^^^^ this is lent to the body of the loop, and only while `Tags` runs
+   |
+note: a result `from s` is lent and not given: the caller uses it where it is, in `s`, and frees nothing. So what is returned is a place of `s`: the receiver itself, or a field, an element or a window of it
+help: to lend an element, return the place of `s` where it is, which its index finds: what the loop hands to its body is lent for one turn
+
+cb: found 2 errors; run `cb explain E1501` to read more about the first

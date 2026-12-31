@@ -1,0 +1,151 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type Row view struct {
+	at []item
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func mk(k int) item { return item{name: "item", list: []int{k, k + 1}} }
+
+func items() []item { return []item{mk(1), mk(2), mk(3), mk(4)} }
+
+func grow(it inout item) {
+	it.name += "!"
+	it.list = append(it.list, 7, 8, 9)
+}
+
+func renew(xs inout []item) {
+	for i := range len(xs) {
+		xs[i] = mk(20 + i)
+	}
+}
+
+func longer(xs inout var []item) {
+	for i := range 40 {
+		xs = append(xs, mk(100+i))
+	}
+}
+
+// The borrow leads into the slice before the loop. The turn that puts the call off leads it elsewhere, to what the call
+// leaves alone.
+func led(xs inout []item, k int) item from xs {
+	last := &xs[2]
+	for v := range upTo(3) {
+		if v == k {
+			last = &xs[1]
+			defer grow(&xs[2])
+			break
+		}
+	}
+	return last
+}
+
+// The same with a view, whose last place is in another slice, and with a call that has a window of the slice.
+func seen(xs inout []item, ys []item, k int) Row from (xs, ys) {
+	last := Row{at: xs[2:]}
+	for v := range upTo(3) {
+		if v == 1 && k == 1 {
+			defer renew(&xs[1:])
+			last = Row{at: ys[1:]}
+			break
+		}
+		if v == 2 {
+			last = Row{at: xs[1:]}
+			break
+		}
+	}
+	return last
+}
+
+// One view is given what another one led to before the loop, and is not used any more when the call has run.
+func followed(xs inout var []item, ys []item, k int) int {
+	a, b := Row{at: ys[:1]}, Row{at: ys[1:]}
+	for v := range upTo(4) {
+		if v == k {
+			defer longer(&xs)
+			b = a
+			break
+		}
+		if v == 2 {
+			a = Row{at: xs[1:]}
+			break
+		}
+	}
+	println("followed", len(a.at), a.at[0].list[0], len(b.at), b.at[0].list[0])
+	return len(a.at)
+}
+
+// The function returns in the turn that puts the call off: nothing uses the view then.
+func left(xs inout var []item, ys []item, k int) int {
+	last := Row{at: xs[:1]}
+	for v := range upTo(3) {
+		if v == 1 && k > 0 {
+			defer longer(&xs)
+			return ys[k].list[0]
+		}
+		if v == 2 {
+			last = Row{at: xs[2:]}
+		}
+	}
+	return last.at[0].list[0]
+}
+
+// A view may stay in the part of a slice that the call leaves alone, wherever it was before.
+func beside(xs inout []item, k int) Row from xs {
+	last := Row{at: xs[:1]}
+	for v := range upTo(3) {
+		if v == k {
+			last = Row{at: xs[:v]}
+			defer renew(&xs[v:])
+			break
+		}
+	}
+	return last
+}
+
+func main() {
+	for k := range 4 {
+		xs := items()
+		it := &led(&xs, k)
+		println("led", k, it.name, it.list[0], len(it.list))
+		println("the others", xs[1].name, xs[2].name)
+	}
+	for k := range 2 {
+		xs, ys := items(), items()
+		r := seen(&xs, ys, k)
+		println("seen", k, len(r.at), r.at[0].list[0], r.at[0].name)
+	}
+	for k := range 3 {
+		xs, ys := items(), items()
+		n := followed(&xs, ys, k)
+		println("afterwards", n, len(xs))
+	}
+	for k := range 4 {
+		xs, ys := items(), items()
+		n := left(&xs, ys, k)
+		println("left", k, n, len(xs))
+	}
+	for k := range 4 {
+		xs := items()
+		r := beside(&xs, k)
+		n, first := len(r.at), 0
+		if n > 0 {
+			first = r.at[0].list[0]
+		}
+		println("beside", k, n, first, xs[0].list[0], xs[3].list[0])
+	}
+}

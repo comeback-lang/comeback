@@ -2,38 +2,56 @@ package main
 
 import "iter"
 
-type set struct {
-	items [][]int
+type item struct {
+	name string
+	tags []int
 }
 
-func Upto(n int) iter.Seq[int] {
-	return func(yield func(int) bool) {
-		for i := range n {
-			if !yield(i) {
+type set struct {
+	items []item
+}
+
+// All hands out each item, which it lends for one turn.
+func (s set) All() iter.Seq2[int, item] from s {
+	return func(yield func(int, item) bool) {
+		for i, x := range &s.items {
+			if !yield(i, x) {
 				return
 			}
 		}
 	}
 }
 
-func (s set) Find(n int) []int? from s {
-	for i := range Upto(len(s.items)) {
-		if len(s.items[i]) == n {
+// The item itself is no place of `s`.
+func (s set) Find(name string) item? from s {
+	for _, x := range s.All() {
+		if x.name == name {
+			return x
+		}
+	}
+	return none
+}
+
+// The place at its index is one.
+func (s set) At(name string) item? from s {
+	for i, x := range s.All() {
+		if x.name == name {
 			return s.items[i]
 		}
 	}
 	return none
 }
 
-func (s set) First(n int) []int from s {
-	at := 0
-	for i := range Upto(len(s.items)) {
-		if len(s.items[i]) == n {
-			at = i
-			break
+func (s set) Tags(name string) []int? from s {
+	for _, x := range s.All() {
+		if x.name == name {
+			return x.tags[1:]
 		}
 	}
-	return s.items[at]
+	return none
 }
 
-func main() {}
+func main() {
+	s := set{items: []item{{"a", []int{1}}}}
+	println(s.Find("a") == none, s.At("a") == none, s.Tags("a") == none)
+}

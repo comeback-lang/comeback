@@ -1,10 +1,15 @@
-error[E0199]: views, returned from inside a loop over a function, are not supported yet
+error[E1501]: `named` returns what `k` borrows, and an item of a loop over a function is lent for one turn
   at fail/arena_cursor_of_a_loop_returned.cb:25:11
    |
+23 |     for _, k := range n.kids.All() {
+   |            ~ `k` is an item of the loop
+24 |         if k.name == name {
 25 |             return k
-   |                    ^ not supported by this version of cb
+   |                    ^ this may refer to what `k` borrows
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
 help: loop over the places, and take each cursor with `Get`, which borrows from the graph and not from the turn: `for i := range n.kids.Len() { k := n.kids.Get(i) ... }`
+help: keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+help: or find it again in what the function was lent, by something that outlives the turn, such as its number, and return that
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E1501` to read more about it

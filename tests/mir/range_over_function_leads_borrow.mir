@@ -44,8 +44,8 @@ func main.largest(_0 xs lent []int, _1 ys ref []int) (_2 int) {
     _12 &[]int
     _13 &inout int
     _14 lent mutating func(int) bool
-    _15 lent []int
-    _16 bool
+    _15 bool
+    _16 lent []int
     _17 int
     _18 int
 b0:
@@ -74,15 +74,15 @@ b5:
     _11 held too by _0
     _12 held too by _0
     _13 held too by mut _1
-    _4 = &_11.^
-    _15 = &_12.^
-    _7 = _15
-    _9 = &mut _13.^
-    _16 = _10 == 1
-    branch _16, b6, b7
+    _15 = _10 == 1
+    branch _15, b6, b7
 b6:
     call runtime.rangeFailed(2) -> b8
 b7:
+    _4 = &_11.^
+    _16 = &_12.^
+    _7 = _16
+    _9 = &mut _13.^
     end _10
     _17 = len(_7)
     _18 = _4 + _17

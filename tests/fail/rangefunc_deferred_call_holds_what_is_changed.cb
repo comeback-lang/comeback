@@ -106,6 +106,40 @@ func changedInTheNextRunOfTheLoop() {
 	}
 }
 
+// Of two deferred calls of one turn the one that runs first changes what the other one is lent.
+func firstChanges(xs inout var []int) {
+	for v := range three {
+		if v == 1 {
+			defer count(xs[v:])
+			defer func() { xs = append(xs, 1) }()
+			return
+		}
+	}
+}
+
+// The other order is fine.
+func lastChanges(xs inout var []int) {
+	for v := range three {
+		if v == 1 {
+			defer func() { xs = append(xs, 1) }()
+			defer count(xs[v:])
+			return
+		}
+	}
+}
+
+// The call that is lent the slice is put off by a loop in the body.
+func innerIsLent(xs inout var []int) {
+	for range three {
+		for w := range three {
+			defer count(xs[w:])
+			break
+		}
+		defer func() { xs = append(xs, 1) }()
+		break
+	}
+}
+
 func main() {
 	changedByTheBody()
 	changedBehindTheLoop()
@@ -117,4 +151,8 @@ func main() {
 	ledOnByTheNextTurn()
 	ledOnBehindTheLoop()
 	changedInTheNextRunOfTheLoop()
+	xs := []int{1, 2, 3}
+	firstChanges(&xs)
+	lastChanges(&xs)
+	innerIsLent(&xs)
 }

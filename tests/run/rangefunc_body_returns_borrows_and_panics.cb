@@ -1,0 +1,108 @@
+package main
+
+// The function that is looped over panics after the body has returned: what the body returned is let
+// go of, what it owned is cleaned up, and the panic goes on from the loop.
+
+type item struct {
+	name string
+	tags []int
+}
+
+type file struct {
+	name string
+	tags []int
+}
+
+func (f inout file) cleanup() { println("closed", f.name) }
+
+type Own view struct {
+	key  []byte
+	errs sink []string
+	f    sink file
+}
+
+type Bad struct{ n int }
+
+func (e Bad) Error() string { return "bad" }
+
+func upToAndMore(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				println("left at", i)
+				if i == 2 {
+					panic("after the last turn")
+				}
+				return
+			}
+		}
+	}
+}
+
+func view(b []byte, k int) Own from b {
+	defer println("deferred")
+	for v := range upToAndMore(4) {
+		if v == k {
+			return Own{key: b[v:], errs: []string{"e"}, f: file{name: "in", tags: []int{v}}}
+		}
+	}
+	return Own{key: b, errs: []string{}, f: file{name: "out", tags: []int{}}}
+}
+
+func place(xs []item, k int) item from xs {
+	defer func() { println("deferred", len(xs)) }()
+	for v := range upToAndMore(4) {
+		f := file{name: "turn", tags: []int{v}}
+		println(f.name)
+		if v == k {
+			return xs[v]
+		}
+	}
+	return xs[0]
+}
+
+func several(xs inout []item, k int) (item from xs, file) ! Bad {
+	for v := range upToAndMore(4) {
+		if v == k {
+			return xs[v], file{name: "beside", tags: []int{v}}
+		}
+		if v == 3 {
+			return Bad{n: v}
+		}
+	}
+	return Bad{n: 9}
+}
+
+func try(name string, f func()) {
+	println("begin", name)
+	defer func() { println("end", name, recover() != none) }()
+	f()
+}
+
+func main() {
+	b := []byte("hello")
+	xs := []item{{"a", []int{1}}, {"b", []int{2}}, {"c", []int{3}}, {"d", []int{4}}}
+	try("a view", func() { x := view(b, 1); println(string(x.key), len(x.errs), x.f.name) })
+	try("a view, and a panic", func() { x := view(b, 2); println(string(x.key)) })
+	try("a view behind the loop", func() { x := view(b, 7); println(string(x.key)) })
+	try("a place", func() { println(place(xs, 1).name) })
+	try("a place, and a panic", func() { println(place(xs, 2).name) })
+	try("several", func() {
+		x, f := &several(&xs, 1) or { return }
+		x.name = "new"
+		println(f.name)
+	})
+	println(xs[1].name)
+	try("several, and a panic", func() {
+		x, f := &several(&xs, 2) or { return }
+		println(x.name, f.name)
+	})
+	try("an error", func() {
+		x, f := &several(&xs, 7) or e {
+			println(e.n)
+			return
+		}
+		println(x.name, f.name)
+	})
+	println("done")
+}

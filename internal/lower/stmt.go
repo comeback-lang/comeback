@@ -1274,7 +1274,7 @@ func (l *lowerer) returnStmt(node int32) {
 	n := l.tree.Node(node)
 	span := n.Span
 	count := l.tree.ListLen(n.A)
-	if l.inBody() && count == 0 {
+	if l.inBody() && (count == 0 || l.info.Aux[node] == check.ReturnsStanding) {
 		// The results as they stand, which the function around the loop has.
 		l.handBack(loopBare, false, span)
 		return

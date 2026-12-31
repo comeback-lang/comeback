@@ -1,0 +1,64 @@
+error[E1501]: `ys[v]` is no place of `xs`, and `other` returns only what it lends from there
+  at fail/rangefunc_body_returns_no_place_of_the_parameter.cb:23:11
+   |
+20 | func other(xs, ys []item, k int) item from xs {
+   |                ~~ the parameter `ys` is not what the clause names
+   |                                       ~~~~~~~ what `other` returns borrows from `xs`
+  ...
+23 |             return ys[v]
+   |                    ^^^^^ this is a place of `ys`, which the caller lent only while `other` runs
+   |
+note: a result `from xs` is lent and not given: the caller uses it where it is, in `xs`, and frees nothing. So what is returned is a place of `xs`: the parameter itself, or a field, an element or a window of it
+help: to return places of `ys` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+20 | func other(xs, ys []item, k int) item from (xs, ys) {
+   |                                            ~~~~~~~~
+
+error[E1501]: `mine[0]` is no place of `xs`, and `own` returns only what it lends from there
+  at fail/rangefunc_body_returns_no_place_of_the_parameter.cb:33:11
+   |
+29 | func own(xs []item, k int) item from xs {
+   |                                 ~~~~~~~ what `own` returns borrows from `xs`
+30 |     for v := range upTo(3) {
+31 |         mine := []item{{"mine", []int{v}}}
+   |         ~~~~ `mine` is declared here
+32 |         if v == k {
+33 |             return mine[0]
+   |                    ^^^^^^^ `mine` belongs to `own`, and is gone when the function returns
+   |
+note: a result `from xs` is lent and not given: the caller uses it where it is, in `xs`, and frees nothing. So what is returned is a place of `xs`: the parameter itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `ys[v]` is no place of `xs`, and `crossed` returns only what it lends from there
+  at fail/rangefunc_body_returns_no_place_of_the_parameter.cb:42:11
+   |
+39 | func crossed(xs, ys []item, k int) (item from xs, item from ys) {
+   |                  ~~ the parameter `ys` is not what the clause names
+   |                                          ~~~~~~~ result 1 of `crossed` borrows from `xs`
+  ...
+42 |             return ys[v], xs[v]
+   |                    ^^^^^ this is a place of `ys`, which the caller lent only while `crossed` runs
+   |
+note: a result `from xs` is lent and not given: the caller uses it where it is, in `xs`, and frees nothing. So what is returned is a place of `xs`: the parameter itself, or a field, an element or a window of it
+help: to return places of `ys` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+39 | func crossed(xs, ys []item, k int) (item from (xs, ys), item from ys) {
+   |                                               ~~~~~~~~
+
+error[E1501]: `xs[v]` is no place of `ys`, and `crossed` returns only what it lends from there
+  at fail/rangefunc_body_returns_no_place_of_the_parameter.cb:42:18
+   |
+39 | func crossed(xs, ys []item, k int) (item from xs, item from ys) {
+   |              ~~ the parameter `xs` is not what the clause names
+   |                                                        ~~~~~~~ result 2 of `crossed` borrows from `ys`
+  ...
+42 |             return ys[v], xs[v]
+   |                           ^^^^^ this is a place of `xs`, which the caller lent only while `crossed` runs
+   |
+note: a result `from ys` is lent and not given: the caller uses it where it is, in `ys`, and frees nothing. So what is returned is a place of `ys`: the parameter itself, or a field, an element or a window of it
+help: to return places of `xs` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+39 | func crossed(xs, ys []item, k int) (item from xs, item from (ys, xs)) {
+   |                                                             ~~~~~~~~
+
+cb: found 4 errors; run `cb explain E1501` to read more about the first

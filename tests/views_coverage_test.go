@@ -329,11 +329,13 @@ var viewRules = []bodyRule{
 		fails: []string{"view_function_value_given_to_a_deferred_call"},
 	},
 	{
-		section: viewCalled, rule: "The body of a loop over a function leaves a function that returns a view with `none`, with an error or by `or return`. A view is returned after the loop",
+		section: viewCalled, rule: "The body of a loop over a function returns a view from the function around the loop, as every loop does, and leaves it with `none`, with an error or by `or return`. What an item of the loop borrows is lent for one turn, and is not returned",
 		accepts: []use{
 			{"view_and_a_loop_that_is_left", "for i := range count { if i > n { return none } }"}, {"view_and_a_loop_that_is_left", "x := fail(i) or return"},
+			{"rangefunc_body_returns_views", "return r"}, {"rangefunc_body_returns_views", "return Own{key: b[i:], errs: seen}"},
+			{"rangefunc_body_returns_views", "return Row{Key: b[i:i+j], n: i}"}, {"rangefunc_body_returns_borrows_and_panics", "return Own{key: b[v:], errs: []string{\"e\"}, f: file{name: \"in\", tags: []int{v}}}"},
 		},
-		fails: []string{"view_returned_from_a_loop_over_a_function", "view_item_of_a_loop_returned_or_gathered"},
+		fails: []string{"view_returned_from_a_loop_over_a_function", "view_sequence_gathered_in_a_list", "rangefunc_body_returns_what_ends_with_the_turn"},
 	},
 	{
 		section: viewCalled, rule: "A literal that changes a view of the function around it stores there what the view borrows already, and nothing else: that function is not told what the literal stores",

@@ -38,6 +38,11 @@ func VerifyBorrowsBut(p Program, skip []bool) []string {
 		c := newStaleCheck(p, f)
 		c.names = names
 		c.run()
+		if begun, marks := f.begunWith(); len(marks) > 0 && len(c.problems) == 0 {
+			c = newStaleCheck(p, begun)
+			c.names, c.begun, c.marks = names, true, marks
+			c.run()
+		}
 		problems = append(problems, c.problems...)
 		v := verifier{p: p, f: f, problems: []string{}}
 		v.keeping()
@@ -176,6 +181,14 @@ type reach struct {
 	// that is given the function value leaves such a place out, since the deferred call finds
 	// what the view borrows when it runs.
 	view int32
+	// turn is set for what the function around a loop says of the body of the loop: one more than the number of the body.
+	// What a call that the body puts off writes, and what the body leads a borrow to that no such call changes, were
+	// compared in the body, turn for turn (see Func.Undone). In a body it is ledBefore for what a slot led to before
+	// the loop.
+	turn int32
+	// way is set beside turn for a place from before the loop: one more than the number of the local of the slot, or of the
+	// view, that led there when the loop began. It is below zero for what is held by that slot itself (see compared).
+	way int32
 	// back is, where by or led is set, how many places that borrow was given since:
 	// 0, 1, or maxBack for that many and more. A write through the borrow, or through
 	// a local that was made from it, is a write through the borrow as it stood then
@@ -1048,8 +1061,14 @@ type blockState struct {
 }
 
 type staleCheck struct {
-	p      Program
-	f      Func
+	p Program
+	f Func
+	// begun is set for the body of a loop that is asked once more, as begunWith returns it, and marks says of each of
+	// its leads whether it holds for the first turn only because a borrow led there before the loop.
+	begun bool
+	marks []bool
+	// runs is set while the calls run that were put off.
+	runs   bool
 	number []int32 // by local: its number among the dependent locals, or -1
 	deps   []int32
 	// calls has, by local, a number that stands for the call which gives the local one of
@@ -1097,8 +1116,10 @@ type staleCheck struct {
 	report bool
 	// led has, by block, the slots that the call at its end leads elsewhere, and good those that it
 	// does while what the call writes is followed (see stale_slots.go).
-	led  [][]Holding
-	good []ledSlot
+	led    [][]Holding
+	saidBy map[[2]int]Said
+	good   []ledSlot
+	making int32 // the function that a function value is being made of, by its number and one more, or 0
 	// gone is set while a change is followed that takes a value away: a move, or the
 	// end of the storage.
 	gone  bool
@@ -1542,6 +1563,16 @@ func newStaleCheck(p Program, f Func) *staleCheck {
 			c.calls[dest.Root] = b.Term.Dests[0].Root
 		}
 	}
+	first := int32(-1)
+	for i, l := range f.Locals {
+		if l.Out {
+			// What the bodies of loops return is told apart by them, as by a call that returns several.
+			if first < 0 {
+				first = int32(i)
+			}
+			c.calls[i] = first
+		}
+	}
 	for range c.deps {
 		c.beside = append(c.beside, -1)
 	}
@@ -1588,6 +1619,7 @@ func newStaleCheck(p Program, f Func) *staleCheck {
 	c.parts = c.divide()
 	c.defers = c.deferAt()
 	c.led = c.ledAfter()
+	c.saidBy = p.SaidByBodies(f)
 	c.limit = maxWork + workEach*len(f.Blocks)*len(c.deps)
 	return c
 }
@@ -1646,7 +1678,7 @@ func (c *staleCheck) flow() []int32 {
 func (c *staleCheck) named() [][]bool {
 	out := [][]bool{}
 	waits, _ := c.waitsFor()
-	for _, block := range c.f.Blocks {
+	for b, block := range c.f.Blocks {
 		in := make([]bool, len(c.deps))
 		local := func(l int32) {
 			if l >= 0 && int(l) < len(c.number) && c.number[l] >= 0 {
@@ -1679,6 +1711,11 @@ func (c *staleCheck) named() [][]bool {
 				for _, l := range waits {
 					local(l)
 				}
+				for _, lead := range c.f.Leads {
+					if view := c.f.Params[lead.Slot]; c.p.LedView(c.f, view) {
+						local(view) // it is held against what the calls change (undoes)
+					}
+				}
 			}
 		}
 		t := block.Term
@@ -1696,7 +1733,7 @@ func (c *staleCheck) named() [][]bool {
 			for _, r := range c.f.Results {
 				local(r)
 			}
-			for _, slot := range c.slots() {
+			for _, slot := range c.goingOnFrom(b) {
 				local(slot)
 			}
 		}
@@ -1798,7 +1835,7 @@ func samePlaces(a Place, b Place) bool {
 
 // sameOwner reports whether two reaches start at one owner and are of one kind.
 func sameOwner(a *reach, b *reach) bool {
-	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot
+	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot && a.turn == b.turn && a.way == b.way
 }
 
 // alikeSteps returns how many of their first steps two places of one owner have alike.
@@ -2365,15 +2402,19 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 	leaves := LeavesView(c.p, c.f, Place{Root: place.Root, Proj: whole})
 	elements := d == c.dep(place) && len(steps) > 0 && steps[0].Kind == ProjIndex && c.lentSlice(place.Root)
 	out := []reach{}
+	views := d == c.dep(place) && len(steps) > 0 && c.lendsViews(place.Root)
 	for _, r := range c.st[d].reach {
 		if leaves && c.seat(r) {
 			continue // the element of a slice that a view holds is not in the view
+		}
+		if views && !c.p.Types.HoldsBorrow(PlaceType(c.p, c.f, r.place)) {
+			continue // what the view borrows, which has no part of the view
 		}
 		if result >= 0 && r.part > 0 && r.part != result+1 {
 			continue // what another of the values borrows that stand together
 		}
 		// What is reached through the hold of a loop is a borrow like any other.
-		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot}, steps)
+		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot, turn: r.turn, way: r.way}, steps)
 		taken := len(e.place.Proj) - len(r.place.Proj)
 		if r.any && elements {
 			// Whichever window it is that a call lent of a slice, its elements are among
@@ -2689,6 +2730,9 @@ func (c *staleCheck) changed(targets reaches, through int32, skip int32) {
 				if r.keep && !c.gone {
 					continue // the variable is still there
 				}
+				if c.compared(t, r) {
+					continue // the body of the loop has
+				}
 				if !c.gone && c.spared(t, r, through) || len(c.good) > 0 && c.ledThere(int32(d), r) {
 					continue
 				}
@@ -2847,7 +2891,7 @@ func (c *staleCheck) called(place Place) {
 			if r.within && !r.deep {
 				place = c.anyOf(place)
 			}
-			written = append(written, reach{place: place, deep: r.deep, any: r.any, by: r.by, led: r.led, back: r.back, facts: r.facts, kin: r.kin, some: r.some, sides: r.sides, made: r.made, tail: r.tail})
+			written = append(written, reach{place: place, deep: r.deep, any: r.any, turn: r.turn, way: r.way, by: r.by, led: r.led, back: r.back, facts: r.facts, kin: r.kin, some: r.some, sides: r.sides, made: r.made, tail: r.tail})
 		}
 	}
 	c.changed(reaches{reach: written, many: c.st[d].many, parts: c.st[d].parts, none: c.st[d].none}, d, -1)
@@ -2877,8 +2921,8 @@ func (c *staleCheck) steady(p Place) bool {
 // lend adds to what a function value, or the local of a `defer` statement, refers to
 // one thing it is given to reach or to look at. then is set for what a function value
 // needs as it is now, bits for a slice that it has for itself (KeepsBits), and within for one
-// whose elements alone it writes.
-func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, then bool, bits bool, within bool) {
+// whose elements alone it writes. window is set for a window that a deferred call has the bits of and writes.
+func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, then bool, bits bool, within bool, window bool) {
 	o := arg.Value
 	if !o.Reads() {
 		return
@@ -2911,6 +2955,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, th
 			if still && r.led == 0 && c.staysFor(r) {
 				r.keep = true
 			}
+			r.writes = r.writes || window
 			// What the other local keeps in one reach is one reach of this one.
 			r.sum = false
 			if still && r.writes && !r.keep && r.led == 0 && r.by == 0 {
@@ -2964,7 +3009,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, th
 		led = through + 1
 	}
 	for i := range made {
-		made[i].writes, made[i].within = arg.Pass == PassInout && !c.onlyReads(o), arg.Pass == PassInout && within
+		made[i].writes, made[i].within = window || arg.Pass == PassInout && !c.onlyReads(o), arg.Pass == PassInout && within
 		made[i].keep = keep
 		made[i].then = then
 		// The borrow leads where it leads, whether the pass followed it to the end
@@ -3408,7 +3453,7 @@ func (c *staleCheck) alone(args []Arg, called bool, later bool, whole func(i int
 				}
 			} else {
 				_, found = c.overlap(arg.Value.Place, more, other.Value.Place)
-				found = found || !waits && c.reachesBehind(arg.Value.Place, more, other.Value)
+				found = found || !waits && c.reachesBehind(arg.Value.Place, more, other.Value) && !c.ledThen(args, i, j)
 			}
 			if found {
 				c.say("args", name(i)+" is given to be written or kept, and "+name(j)+" reaches the same value")
@@ -3609,20 +3654,32 @@ func (c *staleCheck) partsOut(s Stmt) {
 
 // handsApart checks the results of a function against each other, where the caller may write
 // through what it is lent: a write through one of them must leave the others as they are, and
-// besides takes that from the function that was called.
+// besides takes that from the function that was called. The function around a loop takes the same
+// from the body, which returns for it (see Local.Out).
 func (c *staleCheck) handsApart() {
-	if len(c.f.Results) < 2 {
-		return
+	outs, writes := c.f.Results, []bool{}
+	if c.f.Loop {
+		outs = []int32{}
+		for i := 0; i < int(c.f.Captures); i++ {
+			if l := c.f.Locals[c.f.Params[i]]; l.Out {
+				outs = append(outs, c.f.Params[i])
+				writes = append(writes, c.p.Types.LentToWrite(l.Type))
+			}
+		}
+	} else {
+		for i := range outs {
+			writes = append(writes, c.f.LendsToWrite(c.p.Types, i))
+		}
 	}
-	for i, one := range c.f.Results {
-		if !c.f.LendsToWrite(c.p.Types, i) {
+	for i, one := range outs {
+		if !writes[i] || len(outs) < 2 {
 			continue
 		}
 		a := c.number[one]
 		if a < 0 || c.st[a].lost || !c.holder(LocalPlace(one)) || c.view(one) {
 			continue // a value of its own, or one that nothing is written through
 		}
-		for j, other := range c.f.Results {
+		for j, other := range outs {
 			b := c.number[other]
 			if j == i || b < 0 || c.st[b].lost || !c.holder(LocalPlace(other)) {
 				continue
@@ -3807,6 +3864,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			return
 		}
 		made, through, ok := c.resolve(s.Base, []Proj{})
+		made = c.ofViews(s.Base, made)
 		at := s.Base
 		if at.Leads() && !T.IsBorrow(PlaceType(c.p, c.f, at.Holding())) {
 			// What a view borrows, for the carrier of a function value that has a copy of
@@ -3827,6 +3885,8 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		// A view that was lent holds the value, or a copy of it: what was lent of it may
 		// lie in the local that holds the view.
 		made, through, ok := c.resolve(s.Base, []Proj{})
+		turn := c.turnOf()
+		c.fromBefore(s, made, turn)
 		if !c.lentSlice(s.Dest.Root) {
 			// No slice, so it is no window of one either, and lies among the elements of a
 			// slice that was lent.
@@ -3834,11 +3894,28 @@ func (c *staleCheck) stmtStep(s Stmt) {
 				made[i] = c.element(made[i])
 			}
 		}
+		if s.Mut && int(s.Dest.Root) < len(c.defers) && len(c.defers[s.Dest.Root]) > 0 {
+			// A call that the body of a loop puts off writes there when it runs.
+			for i := range made {
+				made[i].writes = true
+			}
+		}
+		way := c.wayOf(s.Base, turn)
+		c.saidTo(made, turn, way)
 		more, by, fine := []reach{}, int32(-1), true
 		if c.viewed(s.Base) {
 			// The variable that holds a view was lent: the result may refer to what the
 			// view borrows as well.
 			more, by, fine = c.resolve(Lent(s.Base), []Proj{})
+			c.saidTo(more, turn, way)
+		}
+		if s.Flag && c.view(s.Dest.Root) && c.f.Locals[s.Dest.Root].Ref {
+			// The body of a loop gave it to a view that the function was handed itself, or has a borrow of.
+			if len(more) > 0 || !fine {
+				made, through, ok = more, by, fine
+			}
+			c.give(s.Dest, c.oneResult(s.Dest.Root, anyPart(made)), through, ok)
+			return
 		}
 		if s.Flag {
 			// The call borrows from this argument as well.
@@ -3886,7 +3963,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		c.use(s.Base)
 	}
 	d := c.wholeDep(s.Dest)
-	defines := d >= 0 && (!c.f.Locals[s.Dest.Root].Ref || s.Binds() || c.slot(s.Dest.Root))
+	defines := d >= 0 && (!c.f.Locals[s.Dest.Root].Ref || s.Binds() || c.slot(s.Dest.Root) || c.p.LedView(c.f, s.Dest.Root))
 	if !defines {
 		c.assigned(s.Dest)
 	}
@@ -3943,7 +4020,11 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 	case RvClosure, RvDefer:
 		// The function reaches everything it is given at once when it runs.
+		if s.Rv == RvClosure {
+			c.making = s.Func + 1
+		}
 		c.alone(s.Passed(), false, s.Rv == RvDefer, func(i int) bool { return c.wholeOf(s.Func, i) }, func(i int) bool { return c.readsOf(s.Func, i) })
+		c.making = 0
 		if s.Rv == RvDefer && s.Func >= 0 && int(s.Func) < len(c.names.byFunc) {
 			// A call that is held back lends what it is given until it runs.
 			for i, arg := range s.Passed() {
@@ -3957,57 +4038,41 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			if s.Rv == RvDefer && c.f.Loop {
 				c.putOff(s)
 			}
+			if s.Rv == RvClosure {
+				c.begins(s)
+			}
 			captures := c.literalCaptures(s)
 			for i, arg := range s.Passed() {
-				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, c.f, s.Func, arg), s.Rv == RvClosure && c.elementsOnly(arg.Value, s.Func, i))
+				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, c.f, s.Func, arg), s.Rv == RvClosure && c.elementsOnly(arg.Value, s.Func, i), LendsWindow(c.p, s, i))
+			}
+			if turn := c.turnOf(); turn != 0 {
+				list := []reach{}
+				for _, r := range c.st[d].reach {
+					r.turn = turn
+					list = append(list, r)
+				}
+				c.st[d].reach = list
 			}
 			return
 		}
 	case RvRunDefers:
 		if c.f.Loop {
 			c.outlived(s) // nothing runs here
-			break
 		}
-		// What one deferred call writes, another was not lent. The calls run the last
-		// one first, each to its end: a call that writes is harmless to one that was
-		// deferred after it on every way through the function, which has run by then.
-		// A call that was given the borrow another call reaches its place by, as that
-		// borrow stood then, or something that was made from it, writes through that
-		// borrow, as a statement of the function does. Two calls that reach their
-		// places by one borrow are the calls of a cursor that moved on between them,
-		// or stood still: there the places decide, whenever each call took the borrow.
-		// And two places whose facts cannot both hold are never met on one way: what
-		// one call took after one turn of a loop, and another after three. Of two calls
-		// in one loop, the places the borrow was given since say which was held back
-		// first (heldBefore), and where they do not, nothing is said.
-		for i, x := range s.Args {
-			for j, y := range s.Args {
-				if i == j || (!c.report && c.work > c.limit) || c.wholeDep(x.Place) < 0 || c.wholeDep(y.Place) < 0 || !c.deferredBefore(y.Place.Root, x.Place.Root) {
-					// While the function settles, one that is past its limit is given
-					// up when the block ends. When the pass reports, nothing is given
-					// up any more, and no pair is left out.
-					continue
-				}
-				writer, reader := c.st[c.wholeDep(x.Place)], c.st[c.wholeDep(y.Place)]
-				writer.none = writer.none && !c.toldBeside(x.Place.Root)
-				reader.none = reader.none && !c.toldBeside(y.Place.Root)
-				for _, w := range writer.reach {
-					for _, r := range reader.reach {
-						c.work++
-						if w.writes && !w.deep && !r.keep && !c.spared(w, r, c.wholeDep(x.Place)) && !(r.by != 0 && w.by == r.by && c.leaves(w, r)) && !heldBefore(w, r) && struck(w, r) && onOneWay(w, writer, r, reader) && !c.waitsAlone(w, r, x.Place.Root, y.Place.Root) {
-							c.say("deferred", "a deferred call writes what another deferred call was lent")
-						}
-					}
-				}
-			}
-		}
+		c.pairs(s)
 		for _, arg := range s.Args {
 			c.keptViews(arg.Place)
 		}
 		c.viewsWait(s.Args)
+		if c.f.Loop {
+			c.undoes(s)
+			break
+		}
+		c.runs = true
 		for _, arg := range s.Args {
 			c.called(arg.Place)
 		}
+		c.runs = false
 	}
 	if !defines {
 		if s.Binds() {
@@ -4136,6 +4201,9 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		for i, o := range operands {
 			if o.Reads() && T.HoldsBorrow(o.Type) {
 				made, through, ok := c.resolve(Lent(o.Place), []Proj{})
+				if s.Rv == RvBuild && s.Alt == AltPresent && i > 1 {
+					made = c.forPart(local, made, int32(i)-1) // A and B come first
+				}
 				c.also(local, made, through, ok)
 				continue
 			}
@@ -4203,7 +4271,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 				c.carriesOut(r)
 			}
 		}
-		for _, slot := range c.slots() {
+		for _, slot := range c.goingOnFrom(c.block) {
 			c.use(LocalPlace(slot))
 		}
 		c.handsApart()
@@ -4224,48 +4292,15 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		if t.Kind == TermCall && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) {
 			captures = int(c.p.Funcs[t.Func].Captures)
 		}
-		if t.Kind == TermCallValue && t.A.Reads() && Mutates(c.p, c.f, t.A) {
-			// The function may write what it captured.
-			c.called(t.A.Place)
-		}
-		for i, arg := range t.Args {
-			c.moved(arg.Value)
-			if arg.Pass == PassLend && arg.Value.Reads() && Mutates(c.p, c.f, arg.Value) && !c.readsArg(t, i) {
-				// A function that is lent may be called, unless the parameter it
-				// goes to only reads it.
-				c.called(arg.Value.Place)
+		if !c.panicked(t, captures, edge) {
+			c.callWrites(t, captures)
+			if t.Unwind != 0 {
+				edge(t.Unwind)
 			}
-			if arg.Pass == PassInout && arg.Value.Reads() {
-				// The function may write what it was lent: the elements of a slice,
-				// and anything else as a whole. A variable that a function literal
-				// captured is the variable itself, and a mark says whether the literal
-				// gives it another value.
-				if i >= captures && c.isSlice(arg.Value.Place) && !c.wholeArg(t, i) || i < captures && c.elementsOnly(arg.Value, t.Func, i) {
-					c.change(arg.Value.Place, []Proj{anyIndex()}, -1)
-				} else if i >= captures && c.p.Types.CalledUnder(arg.Value.Type) && !c.wholeArg(t, i) {
-					// A function value that is lent to be called and never replaced
-					// (the function that is called is held to that where its own
-					// parameters are checked, in lends): a call of it writes what
-					// the value writes, and nothing more.
-					if Mutates(c.p, c.f, arg.Value) {
-						c.called(arg.Value.Place)
-					}
-				} else if i < captures && c.p.Types.CalledUnder(arg.Value.Type) && c.wholeDep(arg.Value.Place) >= 0 && !c.wholeOf(t.Func, i) {
-					// The same for one that a literal captured which is called where it stands: it
-					// calls the value, or hands it on to be called, and puts no other one in its
-					// place.
-					if Mutates(c.p, c.f, arg.Value) {
-						c.called(arg.Value.Place)
-					}
-				} else {
-					c.change(arg.Value.Place, []Proj{}, -1)
-				}
-			}
+		} else {
+			c.callWrites(t, captures)
 		}
 		c.good = []ledSlot{}
-		if t.Unwind != 0 {
-			edge(t.Unwind)
-		}
 		for _, d := range t.Dests {
 			c.result(d)
 		}
@@ -4299,6 +4334,49 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 			}
 		}
 		edge(t.Then)
+	}
+}
+
+// callWrites follows what a call may change: what it was lent for writing, and what the functions write that it may call.
+func (c *staleCheck) callWrites(t Term, captures int) {
+	if t.Kind == TermCallValue && t.A.Reads() && Mutates(c.p, c.f, t.A) {
+		// The function may write what it captured.
+		c.called(t.A.Place)
+	}
+	for i, arg := range t.Args {
+		c.moved(arg.Value)
+		if arg.Pass == PassLend && arg.Value.Reads() && Mutates(c.p, c.f, arg.Value) && !c.readsArg(t, i) {
+			// A function that is lent may be called, unless the parameter it
+			// goes to only reads it.
+			c.called(arg.Value.Place)
+		}
+		if arg.Pass != PassInout || !arg.Value.Reads() {
+			continue
+		}
+		// The function may write what it was lent: the elements of a slice,
+		// and anything else as a whole. A variable that a function literal
+		// captured is the variable itself, and a mark says whether the literal
+		// gives it another value.
+		if i >= captures && c.isSlice(arg.Value.Place) && !c.wholeArg(t, i) || i < captures && c.elementsOnly(arg.Value, t.Func, i) {
+			c.change(arg.Value.Place, []Proj{anyIndex()}, -1)
+		} else if i >= captures && c.p.Types.CalledUnder(arg.Value.Type) && !c.wholeArg(t, i) {
+			// A function value that is lent to be called and never replaced
+			// (the function that is called is held to that where its own
+			// parameters are checked, in lends): a call of it writes what
+			// the value writes, and nothing more.
+			if Mutates(c.p, c.f, arg.Value) {
+				c.called(arg.Value.Place)
+			}
+		} else if i < captures && c.p.Types.CalledUnder(arg.Value.Type) && c.wholeDep(arg.Value.Place) >= 0 && !c.wholeOf(t.Func, i) {
+			// The same for one that a literal captured which is called where it stands: it
+			// calls the value, or hands it on to be called, and puts no other one in its
+			// place.
+			if Mutates(c.p, c.f, arg.Value) {
+				c.called(arg.Value.Place)
+			}
+		} else {
+			c.change(arg.Value.Place, []Proj{}, -1)
+		}
 	}
 }
 
@@ -4337,6 +4415,46 @@ func (c *staleCheck) deferOrder(first int32, second int32) bool {
 		}
 	}
 	return false
+}
+
+// pairs checks that what one deferred call writes, another was not lent, where the calls of a function run. They
+// run the last one first, each to its end: a call that writes is harmless to one that was deferred after it on
+// every way through the function, which has run by then. A call that was given the borrow another call reaches its
+// place by, as that borrow stood then, or something that was made from it, writes through that borrow, as a
+// statement of the function does. Two calls that reach their places by one borrow are the calls of a cursor that
+// moved on between them, or stood still: there the places decide, whenever each call took the borrow. And two
+// places whose facts cannot both hold are never met on one way: what one call took after one turn of a loop, and
+// another after three. Of two calls in one loop, the places the borrow was given since say which was held back
+// first (heldBefore), and where they do not, nothing is said.
+//
+// In the body of a loop over a function the calls of one turn are compared where the body returns. What the
+// function around the loop says of two such calls is compared there only where the first of them still waits when
+// a later turn puts the other off.
+func (c *staleCheck) pairs(s Stmt) {
+	for i, x := range s.Args {
+		for j, y := range s.Args {
+			if i == j || (!c.report && c.work > c.limit) || c.wholeDep(x.Place) < 0 || c.wholeDep(y.Place) < 0 || !c.deferredBefore(y.Place.Root, x.Place.Root) {
+				// While the function settles, one that is past its limit is given
+				// up when the block ends. When the pass reports, nothing is given
+				// up any more, and no pair is left out.
+				continue
+			}
+			writer, reader := c.st[c.wholeDep(x.Place)], c.st[c.wholeDep(y.Place)]
+			told := c.saidOfBody(x.Place.Root, false) && c.saidOfBody(y.Place.Root, true)
+			oneTurn := !c.waitsOn(y.Place.Root)
+			for _, w := range writer.reach {
+				for _, r := range reader.reach {
+					c.work++
+					if oneTurn && c.compared(w, r) {
+						continue // the body has
+					}
+					if w.writes && (!w.deep || told && w.any) && !r.keep && !c.spared(w, r, c.wholeDep(x.Place)) && !(r.by != 0 && w.by == r.by && c.leaves(w, r)) && !heldBefore(w, r) && struck(w, r) && (onOneWay(w, writer, r, reader) || told && !oneOfSeveral(w, writer) && !oneOfSeveral(r, reader)) && !c.waitsAlone(w, r, x.Place.Root, y.Place.Root) {
+						c.say("deferred", "a deferred call writes what another deferred call was lent")
+					}
+				}
+			}
+		}
+	}
 }
 
 // onePlaceOf reports whether reaches are all of one place.
@@ -4766,7 +4884,7 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 			r, found := &b.reach[i], false
 			for j := 0; j < len(a.reach) && !found; j++ {
 				o := &a.reach[j]
-				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.within == r.within && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.within == r.within && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.turn == r.turn && o.way == r.way && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false
@@ -4941,6 +5059,9 @@ func (c *staleCheck) walk(b int, state blockState, edge func(to int32)) {
 	for j, s := range c.f.Blocks[b].Stmts {
 		c.stmt = j
 		c.stmtStep(s)
+		if s.Kind == StmtAssign && !s.Dest.Global && len(s.Dest.Proj) == 0 && c.p.LedView(c.f, s.Dest.Root) {
+			c.strays(s.Dest.Root)
+		}
 		c.follows(s)
 	}
 	c.stmt = len(c.f.Blocks[b].Stmts)

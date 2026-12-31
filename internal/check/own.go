@@ -3408,9 +3408,6 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to take the value out, call `"+name+"` in place of `"+by+"`: it gives the value to the caller")
 	}
 	inLiteral := c.captured(x.root) && !c.mayGive(x.root)
-	if inLiteral && c.deferredInLoopBody(x.root) {
-		return // the `defer` statement is refused there already
-	}
 	if how == "returned" && !inLiteral {
 		fixes := c.placeClause(x.node, x)
 		if c.clauseAgain(fixes) {
@@ -3433,10 +3430,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	switch {
 	case inLiteral && how == capturing:
 		d.Notes = append(d.Notes, "the function literal around this one may be called more than once, so the one inside cannot take over what the one around it captured: the second call would find nothing")
+	case inLiteral && c.keepsResult(x.root):
+		d.Notes = append(d.Notes, "`"+o.Name+"` is a result of the function: what it holds when the deferred calls have run is what the function returns, so a deferred function literal gives no result away")
 	case inLiteral && c.runsOnce(c.fn) && !c.mayCall(x.root):
 		d.Notes = append(d.Notes, "the function literal around this one may be called more than once, so this one cannot give away what that one captured: the second call would find nothing")
-	case inLiteral && o.Result && c.mayCall(x.root):
-		d.Notes = append(d.Notes, "`"+o.Name+"` is a result of the function: what it holds when the deferred calls have run is what the function returns, so a deferred function literal gives no result away")
 	case inLiteral:
 		d.Notes = append(d.Notes, "a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing")
 	}

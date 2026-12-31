@@ -1,0 +1,106 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func mark(x inout item, by int) {
+	x.name += "!"
+	x.list = append(x.list, by)
+}
+
+func fill(w inout []int, by int) {
+	for i := range w {
+		w[i] = by
+	}
+}
+
+func say(x item) { println("deferred", x.name, len(x.list)) }
+
+// Turns before the last one gave the borrow another place, and the call of the last turn writes there.
+func writes(xs inout []item, n int) int {
+	p := &xs[0]
+	for v := range upTo(n) {
+		if v == 2 {
+			defer mark(&p, v)
+			defer func() { p.name += "?" }()
+			return v
+		}
+		p = &xs[v+1]
+	}
+	return len(p.name)
+}
+
+// The same in a loop in a loop, which the function returns from, with calls in both.
+func inner(xs inout []item, n, k int) int {
+	many := len(xs)
+	p := &xs[0]
+	for i := range upTo(n) {
+		for v := range upTo(n) {
+			if i == 1 && v == k {
+				defer mark(&p, 10*i+v)
+				return i
+			}
+			p = &xs[v]
+		}
+		if i == 1 {
+			defer func() { p.name += "." }()
+			break
+		}
+	}
+	return many
+}
+
+// The last turn itself gives the borrow its place, and the calls read and write through it.
+func last(xs inout []item, n int) int {
+	p := &xs[0]
+	for v := range upTo(n) {
+		if v == 1 {
+			p = &xs[v]
+			defer say(p)
+			return v
+		}
+	}
+	return len(p.name)
+}
+
+// A window that every turn moves on is written by a call once the loop is left.
+func window(ns inout []int, n int) int {
+	w := &ns[:]
+	for v := range upTo(n) {
+		if v == 2 {
+			left := len(w)
+			defer fill(&w, 7)
+			return left
+		}
+		w = &w[1:]
+	}
+	return len(w)
+}
+
+func main() {
+	xs := []item{{name: "a", list: []int{}}, {name: "b", list: []int{}}, {name: "c", list: []int{}}}
+	println(writes(&xs, 4), writes(&xs, 1))
+	println(inner(&xs, 1, 0), inner(&xs, 3, 1), inner(&xs, 3, 9))
+	println(last(&xs, 3), last(&xs, 1))
+	for _, x := range &xs {
+		println(x.name, len(x.list))
+	}
+	ns := []int{1, 2, 3, 4}
+	println(window(&ns, 3), window(&ns, 1))
+	for _, n := range ns {
+		print(n, "")
+	}
+	println()
+}

@@ -38,6 +38,10 @@ type Yield struct {
 	Only []int32
 	// Name is what a message calls the callee.
 	Name string
+	// Span is where the body of a loop gives a borrow the place, for what it leads one to, and Returns is set where the
+	// function around the loop returns then (see Lead.Returns).
+	Span    source.Span
+	Returns bool
 }
 
 // About reports whether result i of the callee borrows from the argument.
@@ -133,8 +137,6 @@ type Holding struct {
 	// Adds is set for a borrow that the call may have given another place: it may refer to that, or
 	// go on to refer to what it did.
 	Adds bool
-	// Span is with Adds where the body of the loop gives the borrow the other place.
-	Span source.Span
 }
 
 // A Lead says that the body of a loop over a function gives a borrow, or a window, of the function
@@ -145,8 +147,11 @@ type Holding struct {
 // variable of its own to what the borrow in the slot leads to, and where the turn ends it puts the
 // borrow back that the variable is by then. After the call that the loop is, StmtHeld statements say of
 // each slot what else it may refer to now, one for each Lead, and the function takes the borrow back.
+//
+// A variable that holds a view, or a slice of them, needs no slot: its address is what the body has. The body
+// gives it another value where it is, and says the same of what that borrows (see LedView).
 type Lead struct {
-	// Slot is the slot, by its place among Func.Params.
+	// Slot is the slot, or the variable that holds a view, by its place among Func.Params.
 	Slot int
 	// From is what the body may lead the borrow to: a part of the captured place with the
 	// number From.At among Func.Params. Where that is a slot, or holds a view, it is what the
@@ -157,6 +162,14 @@ type Lead struct {
 	Global bool
 	// Within is set where the place is a slice, and only elements of it are borrowed.
 	Within bool
+	// Last is set where the loop has no other turn with what the body gave the borrow, or the view: no turn begins with
+	// it, but for the first one where the borrow led there before the loop. Clashes is set beside it where the body
+	// does something to the place that it could not do then, as long as it uses what the borrow led to.
+	Last    bool
+	Clashes bool
+	// Returns is set beside Last where the function around the loop returns in every turn that gives the borrow that place.
+	// It is said where that function has seen that it returns, and nowhere else behind the loop.
+	Returns bool
 	// Mut is set in Func.Lends, for a call that writes what it is lent.
 	Mut bool
 	// Span is where the body gives the borrow that place.
@@ -172,23 +185,38 @@ func (l Lead) Root(f Func) Place {
 	return LocalPlace(f.Params[l.From.At])
 }
 
+// LedView reports whether a local is a variable of the function around a loop over a function that holds a
+// view, and to which the body of the loop may give another one: f is the body. So is a variable that
+// holds a borrow which the body returns, on its way out of the body.
+func (p *Program) LedView(f Func, local int32) bool {
+	at := f.Locals[local]
+	return f.Loop && at.Kind == LocalParam && at.Ref && !at.ReadOnly && p.Types.HoldsBorrow(at.Type) && p.Types.Kind(at.Type) != types.KindBorrow && f.Captured(local)
+}
+
 // ledBy returns what the borrows that an argument of a call is lent in slots may refer to after the
 // call, where the argument is the body of a loop over a function that leads them elsewhere.
 func (p *Program) ledBy(f Func, arg Arg) []Holding {
-	out := []Holding{}
+	if s, ok := p.madeFor(f, arg); ok {
+		return p.Led(s)
+	}
+	return []Holding{}
+}
+
+// madeFor returns the statement that makes the function value which an argument of a call is, where a temporary holds one.
+func (p *Program) madeFor(f Func, arg Arg) (Stmt, bool) {
 	at := arg.Value.Place
 	if !arg.Value.Reads() || at.Global || len(at.Proj) > 0 || f.Locals[at.Root].Kind != LocalTemp || p.Types.Under(f.Locals[at.Root].Type) != types.KindFunc {
-		return out
+		return Stmt{}, false
 	}
 	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
 			if s.Kind != StmtAssign || s.Rv != RvClosure || s.Dest.Global || s.Dest.Root != at.Root || s.Func < 0 || int(s.Func) >= len(p.Funcs) {
 				continue
 			}
-			return p.Led(s)
+			return s, true
 		}
 	}
-	return out
+	return Stmt{}, false
 }
 
 // Led returns what the borrows that a function value was handed in slots may refer to once it has been
@@ -214,10 +242,7 @@ func (p *Program) Led(s Stmt) []Holding {
 			} else {
 				from, given = body.Locals[body.Params[lead.From.At]].Type, held[lead.From.At]
 			}
-			h.From = append(h.From, Yield{Arg: -1, Given: given, Path: lead.From.Path, Param: from, Viewed: p.Types.HoldsBorrow(from), Self: lead.From.Self, Whole: !lead.Within, Name: body.Name})
-			if len(h.From) == 1 {
-				h.Span = lead.Span
-			}
+			h.From = append(h.From, Yield{Arg: -1, Given: given, Path: lead.From.Path, Param: from, Viewed: p.Types.HoldsBorrow(from), Self: lead.From.Self, Whole: !lead.Within, Name: body.Name, Span: lead.Span, Returns: lead.Returns})
 		}
 		if len(h.From) > 0 {
 			out = append(out, h)
@@ -266,7 +291,39 @@ func (p *Program) HeldAfter(f Func, t Term) []Holding {
 		}
 	}
 	for _, arg := range t.Args {
-		out = append(out, p.ledBy(f, arg)...)
+		out = append(out, ledWhere(p.ledBy(f, arg), false)...)
+	}
+	return out
+}
+
+// HeldReturning returns what the slots refer to beside that where the function around a loop returns, because the body did:
+// t is the call that the loop is. The statements that say it stand where the function has seen that (see
+// ReturnsBehind), and each of them has Flag.
+func (p *Program) HeldReturning(f Func, t Term) []Holding {
+	out := []Holding{}
+	if t.Kind != TermCall && t.Kind != TermCallValue && t.Kind != TermCallMethod {
+		return out
+	}
+	for _, arg := range t.Args {
+		out = append(out, ledWhere(p.ledBy(f, arg), true)...)
+	}
+	return out
+}
+
+// ledWhere returns the part of what the body of a loop leads its slots to that holds on the ways out by which the function
+// around the loop returns alone, or the rest.
+func ledWhere(led []Holding, returns bool) []Holding {
+	out := []Holding{}
+	for _, h := range led {
+		from := []Yield{}
+		for _, y := range h.From {
+			if y.Returns == returns {
+				from = append(from, y)
+			}
+		}
+		if h.From = from; len(from) > 0 {
+			out = append(out, h)
+		}
 	}
 	return out
 }

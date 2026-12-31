@@ -122,6 +122,12 @@ func (v *verifier) shown(o Operand, where string) {
 	}
 }
 
+// lentWindow reports whether a parameter is a window that a deferred call is lent for writing by its bits (see
+// Local.Borrow).
+func (l Local) lentWindow() bool {
+	return l.Kind == LocalParam && l.Dependent && !l.Ref && l.Borrow == BorrowWrite
+}
+
 // expected returns how an argument goes to a parameter of a function.
 func (v *verifier) expected(param Local) PassKind {
 	return PassOf(v.p.Types, param)
@@ -360,7 +366,10 @@ func (v *verifier) ownership(index int) {
 					// A deferred call, or a function value, that is lent a function
 					// and may call it: as an argument of a call that is made here.
 					lentToCall(arg, !param.ReadOnly, what)
-					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
+					if param.lentWindow() && (s.Rv != RvDefer || !f.Loop && !s.Mut || T.Under(param.Type) != types.KindSlice) {
+						v.fail(what + " is a window to write, and no deferred call of the body of a loop")
+					}
+					if (arg.Pass == PassInout || param.lentWindow()) && arg.Value.Kind == OperandCopy {
 						lentWhole(arg.Value.Place)
 					}
 				}
@@ -470,7 +479,7 @@ func (v *verifier) ownership(index int) {
 					break
 				}
 				what := "argument " + strconv.Itoa(k+1) + " of " + callee.Name
-				if want := v.expected(callee.Locals[callee.Params[k]]); arg.Pass != want {
+				if want := v.expected(callee.Locals[callee.Params[k]]); arg.Pass != want || callee.Locals[callee.Params[k]].lentWindow() {
 					v.fail(what + " is passed the wrong way")
 					continue
 				}
@@ -588,7 +597,7 @@ func Writable(p Program, f Func) []bool {
 	}
 	for _, at := range f.Params {
 		l := f.Locals[at]
-		if (l.Dependent && !l.Ref && !p.Types.HoldsMutating(l.Type)) || l.ReadOnly {
+		if (l.Dependent && !l.Ref && !l.lentWindow() && !p.Types.HoldsMutating(l.Type)) || l.ReadOnly {
 			can[at] = false
 		}
 	}

@@ -1,0 +1,53 @@
+package main
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func count(xs []int) { println(len(xs), xs[0]) }
+
+func grow(xs inout var []int, v int) { xs = append(xs, v) }
+
+// The calls of the later turns run before those of the earlier ones, which wait: there is one mistake here, and it is
+// told once, of the body and not of the function around the loop too.
+func inEachTurn() {
+	xs := []int{7, 8}
+	for v := range three {
+		defer grow(&xs, v)
+		defer count(xs)
+	}
+	println("end", len(xs))
+}
+
+// The other order is no better.
+func theOtherWay() {
+	xs := []int{7, 8}
+	for v := range three {
+		defer count(xs)
+		defer grow(&xs, v)
+	}
+	println("end", len(xs))
+}
+
+// In one turn the call that is lent the slice runs first.
+func inOneTurn() {
+	xs := []int{7, 8}
+	for v := range three {
+		if v == 1 {
+			defer grow(&xs, v)
+			defer count(xs)
+			break
+		}
+	}
+	println("end", len(xs))
+}
+
+func main() {
+	inEachTurn()
+	theOtherWay()
+	inOneTurn()
+}

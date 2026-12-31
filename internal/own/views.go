@@ -534,9 +534,14 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 				span = l.span
 			}
 		}
+		led := ls.p.LedView(ls.f, local)
 		for _, at := range ls.origins(set) {
-			if l := ls.list[at]; ls.within(at, local) {
-				found = append(found, clash{kind: clashForeign, acc: access{place: l.place, span: span}, loan: at, block: int32(b), stmt: int32(j), user: local, self: true, given: mir.LocalPlace(local), held: -1})
+			// A view of the function around a loop is given nothing that the body does not say (see saysOf).
+			if l, self := ls.list[at], ls.within(at, local); self || led && !ls.saysOf(local, at) {
+				if l.holder == local {
+					span = l.span
+				}
+				found = append(found, clash{kind: clashForeign, acc: access{place: l.place, span: span}, loan: at, block: int32(b), stmt: int32(j), user: local, self: self, given: mir.LocalPlace(local), held: -1})
 				break
 			}
 		}
@@ -555,9 +560,9 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		h := ls.number[l.holder]
 		if ls.beside[h] < 0 {
 			// The view itself, or a parameter that stands for one of the caller.
-			callers := ls.f.Locals[l.holder].Ref
+			callers, led := ls.f.Locals[l.holder].Ref, ls.p.LedView(ls.f, l.holder)
 			for _, at := range from {
-				if own := ls.within(at, l.holder); own || callers && !ls.lentBy(at, l.holder, false) {
+				if own := ls.within(at, l.holder); own || callers && !ls.lentBy(at, l.holder, false) && !(led && ls.saysOf(l.holder, at)) {
 					tell(at, -1, own)
 					break
 				}
@@ -619,7 +624,7 @@ func (ls *loans) rows() {
 		}
 		ls.beside = append(ls.beside, at)
 		each := []int32{}
-		if ls.severalIn(mir.LocalPlace(local)) != types.Invalid && (len(ls.f.Each) > 0 || ls.apartIn(local)) {
+		if ls.severalIn(mir.LocalPlace(local)) != types.Invalid && (len(ls.f.Each) > 0 || ls.f.Loop || ls.apartIn(local)) {
 			for range ls.p.Types.Count(ls.severalIn(mir.LocalPlace(local))) {
 				each = append(each, int32(len(ls.owner)))
 				ls.owner = append(ls.owner, int32(h))

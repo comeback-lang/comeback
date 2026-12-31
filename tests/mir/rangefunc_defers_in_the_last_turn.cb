@@ -1,0 +1,31 @@
+package main
+
+type pick view struct {
+	at []int
+}
+
+func three(yield func(int) bool) {
+	yield(1)
+}
+
+func grow(xs inout []int) { xs[0]++ }
+
+// The view leads to the row that the deferred call changes, and the function returns in that turn: this is said where the
+// function has seen that it returns, and nowhere else behind the loop.
+func view(xs inout [][]int, ys []int) {
+	last := pick{at: ys}
+	for v := range three {
+		if v == 1 {
+			last = pick{at: xs[1]}
+			defer grow(&xs[1][:])
+			return
+		}
+	}
+	println(last.at[0])
+}
+
+func main() {
+	xs := [][]int{{1}, {2}}
+	view(&xs, []int{3})
+	println(xs[1][0])
+}

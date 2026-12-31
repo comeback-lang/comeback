@@ -1,0 +1,39 @@
+package main
+
+func three(yield func(int) bool) {
+	yield(1)
+}
+
+type file struct {
+	name string
+	rows []int
+}
+
+func eat(f sink file) { println(f.name) }
+
+func show(xs []int, k int) { println(len(xs), k) }
+
+// A deferred literal gives the variable away.
+func byLiteral() {
+	f := file{"a", []int{1}}
+	defer func() { eat(f) }()
+	for range three {
+		defer func() { println(f.name) }()
+		break
+	}
+}
+
+// A deferred call is given the variable.
+func byCall() {
+	f := file{"b", []int{1}}
+	defer eat(f)
+	for v := range three {
+		defer show(f.rows, v)
+		break
+	}
+}
+
+func main() {
+	byLiteral()
+	byCall()
+}

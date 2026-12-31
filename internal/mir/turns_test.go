@@ -83,3 +83,27 @@ func TestDeferredFunctionValueOfATurn(t *testing.T) {
 		}
 	}
 }
+
+// TestAgreed asks which two statements of the function around a loop the body of the loop has compared: a call that
+// the body puts off with a borrow that the same body led on, and only where the body does not say that the call undoes it.
+func TestAgreed(t *testing.T) {
+	p := Program{Funcs: []Func{{}, {Loop: true, Undone: []int32{1}}, {Loop: true}}}
+	call, other := Said{Body: 1, Slot: -1}, Said{Body: 2, Slot: -1}
+	for _, c := range []struct {
+		name string
+		a, b Said
+		want bool
+	}{
+		{"a call and a borrow of one body", call, Said{Body: 1, Slot: 0}, true},
+		{"a borrow and a call of one body", Said{Body: 1, Slot: 0}, call, true},
+		{"a borrow that the calls undo", call, Said{Body: 1, Slot: 1}, false},
+		{"a call of one body and a borrow of another", call, Said{Body: 2, Slot: 0}, false},
+		{"a call of another body, which undoes nothing", other, Said{Body: 1, Slot: 0}, false},
+		{"two calls of one body", other, other, false},
+		{"two borrows of one body", Said{Body: 2, Slot: 0}, Said{Body: 2, Slot: 1}, false},
+	} {
+		if got := p.Agreed(c.a, c.b); got != c.want {
+			t.Errorf("%s: Agreed is %v, and should be %v", c.name, got, c.want)
+		}
+	}
+}

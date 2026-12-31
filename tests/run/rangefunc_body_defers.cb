@@ -175,6 +175,28 @@ func own[T cloneable](xs []T) int {
 	return k
 }
 
+// The loops are never reached.
+func never(xs []int) int {
+	for v := range upTo(1) {
+		println("reached", v)
+		continue
+		for w := range upTo(2) {
+			defer rows("never", xs[w:])
+			break
+		}
+	}
+	return len(xs)
+	for v := range upTo(3) {
+		defer rows("never", xs[v:])
+		for w := range upTo(3) {
+			defer println("never", w)
+			return w
+		}
+		break
+	}
+	return 0
+}
+
 func (f inout file) fill() int {
 	for v := range upTo(2) {
 		defer func(v int) {
@@ -206,6 +228,7 @@ func main() {
 			break
 		}
 	}
+	println(never([]int{1, 2}))
 	println(own([]string{"a", "b"}), own([][]int{{1}, {2, 3}, {4}}))
 	f := file{"filled", []int{}}
 	before := f.fill()

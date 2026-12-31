@@ -40,8 +40,11 @@ import (
 //     gives another borrow is named by its Leads. It lends what it borrows from as the type of
 //     the slot says: for writing, where the slot is one for writing;
 //   - a function value that is made of such a body is held by a temporary, and given to one call, whose
-//     StmtHeld statements say after it what each slot may refer to by then. All of them have Flag:
-//     where the body made no turn, the slot refers to what it did.
+//     StmtHeld statements say after it what each slot may refer to by then, and what a slot was given where the body
+//     returned is said where the function has seen that it did (see Lead.Returns). All of them have Flag:
+//     where the body made no turn, the slot refers to what it did;
+//   - a variable that holds a view is no slot, and the body has it where it is. What the body gives it is
+//     said in the same way.
 //
 // A view is a value whose fields may be borrows, made for reading. It is held by locals of
 // every kind, by optionals, results, arrays, slices and other views, and by nothing that
@@ -87,6 +90,15 @@ func (v *verifier) borrowTypes() {
 			}
 		}
 	}
+	// What the body of a loop returns is held in an optional on its way out, whatever it is.
+	out := map[types.Type]bool{}
+	for _, f := range v.p.Funcs {
+		for _, l := range f.Locals {
+			if l.Out {
+				out[l.Type] = true
+			}
+		}
+	}
 	for i := 0; i < T.NumTypes(); i++ {
 		x := types.Type(i)
 		switch T.Kind(x) {
@@ -100,7 +112,7 @@ func (v *verifier) borrowTypes() {
 		case types.KindNamed:
 			bare(x, T.Underlying(x))
 		case types.KindOptional:
-			if T.Kind(T.Elem(x)) != types.KindBorrow {
+			if of := T.Kind(T.Elem(x)); of != types.KindBorrow && !(out[x] && (of == types.KindOptional || of == types.KindResult)) {
 				bare(x, T.Elem(x))
 			}
 		case types.KindResult:
@@ -158,8 +170,8 @@ func (v *verifier) holder(local int32) {
 		}
 		return
 	}
-	slot := v.f.Loop && v.f.Captured(local) && v.p.Types.Kind(l.Type) == types.KindBorrow
-	if l.Kind != LocalTemp && l.Kind != LocalResult && !slot {
+	slot := v.f.Loop && v.f.Captured(local) && (l.Out || v.p.Types.Kind(l.Type) == types.KindBorrow)
+	if l.Kind != LocalTemp && l.Kind != LocalResult && !slot && !l.Out {
 		v.fail("_" + strconv.Itoa(int(local)) + " holds a borrow, and is neither a temporary nor a result")
 	}
 	if l.Ref != slot || l.Dependent || l.Carried || l.Holder != NotHolder {
@@ -309,14 +321,10 @@ func (v *verifier) borrows() {
 		stmt  int
 	}
 	said := map[position]bool{}
-	for b, block := range f.Blocks {
-		t := block.Term
-		held := v.p.HeldAfter(f, t)
-		if len(held) == 0 {
-			continue
-		}
+	// follow checks that a block begins with the statements that say what a call yields.
+	follow := func(b int, to int, held []Holding) {
 		v.where = "b" + strconv.Itoa(b) + " terminator"
-		at, stmt := v.after(int(t.Then), 0)
+		at, stmt := v.after(to, 0)
 		// What is said, in the order in which it is.
 		type saying struct {
 			of     Holding
@@ -335,7 +343,7 @@ func (v *verifier) borrows() {
 				writes = writes && callee.Given.Pass == PassInout && !callee.Viewed
 			}
 			if h.Adds {
-				writes = T.Writes(h.Type) // see ledElsewhere
+				writes = T.LentToWrite(h.Type) // see ledElsewhere
 			}
 			for k, callee := range h.From {
 				says = append(says, saying{of: h, callee: callee, writes: writes, again: k > 0 || h.Adds || i > 0 && samePlace(held[i-1].Dest, h.Dest)})
@@ -359,6 +367,22 @@ func (v *verifier) borrows() {
 		}
 	}
 	for b, block := range f.Blocks {
+		if held := v.p.HeldAfter(f, block.Term); len(held) > 0 {
+			follow(b, int(block.Term.Then), held)
+		}
+		returning := v.p.HeldReturning(f, block.Term)
+		if len(returning) == 0 {
+			continue
+		}
+		if !v.p.asksOfReturns(f, b) {
+			v.where = "b" + strconv.Itoa(b) + " terminator"
+			v.fail("nothing asks behind a loop whether its body returned")
+		}
+		for _, to := range f.ReturnsBehind(b) {
+			follow(b, int(to), returning)
+		}
+	}
+	for b, block := range f.Blocks {
 		for j, s := range block.Stmts {
 			if _, ahead := f.AheadOf(b, j); s.Kind == StmtHeld && !said[position{block: b, stmt: j}] && !ahead {
 				v.where = "b" + strconv.Itoa(b) + " statement " + strconv.Itoa(j)
@@ -379,6 +403,12 @@ func (v *verifier) ledElsewhere() {
 			return
 		}
 	}
+	for _, slot := range f.Undone {
+		if f.Later == 0 || slot < 0 || slot >= f.Captures {
+			v.fail("something is undone by the calls of a body that puts none off")
+			return
+		}
+	}
 	for _, lead := range f.Leads {
 		if lead.Slot < 0 || lead.Slot >= int(f.Captures) || lead.From.At < 0 || !lead.Global && lead.From.At >= int(f.Captures) || lead.Global && lead.From.At >= len(v.p.Globals) {
 			v.fail("a borrow is led to something that the body of a loop did not capture")
@@ -390,7 +420,7 @@ func (v *verifier) ledElsewhere() {
 		} else {
 			from = f.Locals[f.Params[lead.From.At]]
 		}
-		if !f.Loop || T.Kind(slot.Type) != types.KindBorrow {
+		if !f.Loop || T.Kind(slot.Type) != types.KindBorrow && !v.p.LedView(f, f.Params[lead.Slot]) {
 			v.fail("a borrow is led elsewhere, and is not handed to the body of a loop in a slot")
 		}
 		viewed := T.HoldsBorrow(from.Type)
@@ -403,7 +433,9 @@ func (v *verifier) ledElsewhere() {
 		if t == types.Invalid || lead.From.Self && !(viewed && !T.IsBorrow(from.Type)) || lead.Within && (viewed || v.kind(t) != types.KindSlice) {
 			v.fail("a borrow is led to a part of what has none")
 		}
-		if T.Writes(slot.Type) && !v.ledToWrite(slot, from, viewed && !lead.From.Self) {
+		// A place without a view in it is what a view was given, which the ownership checker tells.
+		inView := !slot.Out && T.IsBorrow(slot.Type) && T.HoldsBorrow(T.Elem(T.Underlying(slot.Type))) && !T.HoldsBorrow(t)
+		if T.LentToWrite(slot.Type) && !inView && !v.ledToWrite(slot, from, viewed && !lead.From.Self) {
 			v.fail("a borrow for writing is led to what the body of a loop only reads")
 		}
 	}
@@ -427,7 +459,7 @@ func (v *verifier) ledToWrite(slot Local, from Local, lent bool) bool {
 	if !lent {
 		return !from.ReadOnly
 	}
-	return T.LentToWrite(from.Type) || T.HoldsBorrow(T.Elem(slot.Type))
+	return T.LentToWrite(from.Type) || T.HoldsBorrow(T.Elem(T.Borrowed(slot.Type)))
 }
 
 // givenOnce reports whether a temporary that holds a function value is made once, given to one call, and

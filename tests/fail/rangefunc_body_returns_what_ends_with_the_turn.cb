@@ -1,0 +1,93 @@
+package main
+
+// The body of a loop over a function returns a borrow of what is gone when the turn ends, or of
+// something else than the clause of the function names.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type item struct {
+	name string
+	tags []int
+}
+
+type page struct{ data []byte }
+
+func (p page) Rows(yield func(Row) bool) {
+	for i := range p.data {
+		if !yield(Row{Key: p.data[i:], n: i}) {
+			return
+		}
+	}
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func made() []item { return []item{{"a", []int{1}}} }
+
+func own(b []byte) Row from b {
+	for v := range upTo(3) {
+		own := []byte("own")
+		if v == 2 {
+			return Row{Key: own, n: v}
+		}
+	}
+	return Row{Key: b}
+}
+
+func given(p page) Row? from p {
+	for r := range p.Rows {
+		if r.n == 1 {
+			return r
+		}
+	}
+	return none
+}
+
+func around(b []byte) Row from b {
+	mine := []byte("mine")
+	for v := range upTo(3) {
+		if v == 1 {
+			return Row{Key: mine[v:], n: v}
+		}
+	}
+	return Row{Key: b}
+}
+
+func other(b, c []byte) Row from b {
+	for v := range upTo(3) {
+		if v == 1 {
+			return Row{Key: c[v:], n: v}
+		}
+	}
+	return Row{Key: b}
+}
+
+func each(b, c []byte) (Row from b, Row from c) {
+	for v := range upTo(3) {
+		if v == 1 {
+			return Row{Key: b[v:]}, Row{Key: b}
+		}
+	}
+	return Row{Key: b}, Row{Key: c}
+}
+
+func main() {
+	b, c := []byte("abc"), []byte("xyz")
+	println(own(b).n, around(b).n, other(b, c).n)
+	if r := given(page{data: []byte("pqr")}) {
+		println(r.n)
+	}
+	r, s := each(b, c)
+	println(r.n, s.n)
+}

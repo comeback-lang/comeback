@@ -140,10 +140,13 @@ func (l *lowerer) takeOut() {
 }
 
 // putsBack ends a turn: what the turn declared ends, every place that the body took over goes back into
-// its slot, every borrow is put there as it is by then, and the body returns.
+// its slot, every borrow is put there as it is by then if the function around the loop may use it, and the body returns.
 func (l *lowerer) putsBack(code int64, goesOn bool, span source.Span) {
 	l.ends(1, span)
 	for i, c := range l.caps {
+		if c.led != 0 && (code == loopReturn || code == loopBare) {
+			continue // the function around the loop returns, and does not go on with the borrow
+		}
 		if c.led != 0 {
 			held := mir.LocalPlace(l.temp(c.typ, span))
 			l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: held, Base: mir.LocalPlace(l.received[i]), Mut: l.info.Types.Writes(c.typ), Span: span})
@@ -168,16 +171,25 @@ func (l *lowerer) putsBack(code int64, goesOn bool, span source.Span) {
 // off comes last: a call may be lent what an earlier turn led a borrow to.
 func (l *lowerer) remaining(fi int32) {
 	l.rests[fi] = []remains{}
+	leads, at := false, l.funcAt[fi]
 	for _, c := range l.lits[fi] {
-		if c.led != 0 {
-			at := l.funcAt[fi]
-			l.prog.Funcs[at].Leads, l.prog.Funcs[at].Through = own.Leads(l.followed(), l.prog.Funcs[at])
-			break
-		}
+		leads = leads || c.led != 0
+	}
+	now := l.typed()
+	for _, p := range l.prog.Funcs[at].Params {
+		leads = leads || now.LedView(l.prog.Funcs[at], p)
+	}
+	if leads {
+		l.prog.Funcs[at].Leads, l.prog.Funcs[at].Through = own.Leads(l.followed(), l.prog.Funcs[at])
 	}
 	if l.info.Funcs[fi].PutsOff {
-		at := l.funcAt[fi]
 		l.prog.Funcs[at].Lends = own.Lends(l.followed(), l.prog.Funcs[at])
+	}
+	if len(l.prog.Funcs[at].Leads) > 0 {
+		l.prog.Funcs[at].Leads = own.Clashing(l.followed(), l.prog.Funcs[at])
+		if l.info.Funcs[fi].PutsOff {
+			l.prog.Funcs[at].Undone = own.Undone(l.followed(), l.prog.Funcs[at])
+		}
 	}
 	if len(l.lefts) == 0 {
 		return
@@ -186,9 +198,7 @@ func (l *lowerer) remaining(fi int32) {
 	for _, left := range l.lefts {
 		points = append(points, left.at)
 	}
-	now := l.prog
-	now.Types = l.info.Types
-	for i, rest := range own.Left(now, l.f, points) {
+	for i, rest := range own.Left(l.typed(), l.f, points) {
 		l.rests[fi] = append(l.rests[fi], remains{k: l.lefts[i].k, code: l.lefts[i].code, rest: rest})
 	}
 	l.lefts = []leftAt{}

@@ -121,6 +121,34 @@ func (l *lowerer) runtimeFunc(name string) int32 {
 	return 0
 }
 
+// frameOnly returns the locals of a body of a loop that own nothing, the last made first: a number, or a window.
+// Nothing of them is freed where a panic leaves the body, but they end there with its frame, and the calls that
+// the body has put off run after that.
+func (l *lowerer) frameOnly(owns []bool, count int) []int32 {
+	out := []int32{}
+	for i := count - 1; i >= 0; i-- {
+		local := l.f.Locals[i]
+		if (local.Kind == mir.LocalVar || local.Kind == mir.LocalTemp) && !owns[i] && (!local.Dependent || local.Pinned) && !local.Ref && !l.alone(int32(i)) {
+			out = append(out, int32(i))
+		}
+	}
+	return out
+}
+
+// putOffBefore reports whether calls may wait where the function starts: it is the body of a loop over a function, and an
+// earlier turn has put them off. A panic runs them as well, also one that comes out of a turn that puts nothing off, so
+// what the turn did before it is held against what they were lent.
+func (l *lowerer) putOffBefore() bool {
+	for b, block := range l.f.Blocks {
+		for j, s := range block.Stmts {
+			if l.inBody() && s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && l.f.GoesOn(b, j) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // unwinds gives every terminator of the function that may panic its block to unwind
 // to, when the function owns anything there.
 func (l *lowerer) unwinds() {
@@ -157,6 +185,9 @@ func (l *lowerer) unwinds() {
 	}
 	for _, p := range l.f.Params {
 		in[0][p/64] |= uint64(1) << uint(p%64)
+	}
+	if l.putOffBefore() {
+		in[0][locals/64] |= uint64(1) << uint(locals%64)
 	}
 	reached[0] = true
 	// at has what in has, where the terminator of the block runs.
@@ -254,21 +285,11 @@ func (l *lowerer) unwinds() {
 	tells := map[int]telling{}
 	for _, t := range l.telling {
 		if !reached[t.site] {
+			l.f.Blocks[t.last].Term.Kind = mir.TermUnreachable // as the loop is
 			continue
 		}
 		tells[int(t.site)] = t
 		at[t.site][locals/64] |= uint64(1) << uint(locals%64)
-		for b := t.entry; b <= t.last; b++ {
-			for _, s := range l.f.Blocks[b].Stmts {
-				for _, arg := range s.Args {
-					if taken := l.handedAt(arg); taken >= 0 && s.Rv == mir.RvDefer {
-						for _, bit := range []int{locals + 1 + taken, locals + 1 + len(l.taking) + taken} {
-							at[t.site][bit/64] |= uint64(1) << uint(bit%64)
-						}
-					}
-				}
-			}
-		}
 	}
 	// due reports whether a deferred literal may wait for a place where the terminator of a
 	// block runs. Everywhere else the place stays with its variable.
@@ -360,7 +381,12 @@ func (l *lowerer) unwinds() {
 		if waits {
 			if after == 0 {
 				deferred.Span = span
-				l.f.Blocks = append(l.f.Blocks, mir.Block{Stmts: []mir.Stmt{deferred}, Term: mir.Term{Kind: mir.TermResume, Span: span}})
+				stmts := []mir.Stmt{}
+				if list := l.frameOnly(owns, locals); len(list) > 0 {
+					stmts = append(stmts, mir.Stmt{Kind: mir.StmtEnd, Locals: list, Span: span})
+				}
+				stmts = append(stmts, deferred)
+				l.f.Blocks = append(l.f.Blocks, mir.Block{Stmts: stmts, Term: mir.Term{Kind: mir.TermResume, Span: span}})
 				after = int32(len(l.f.Blocks) - 1)
 			}
 			to, defers = after, false

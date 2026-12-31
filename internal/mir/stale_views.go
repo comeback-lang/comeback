@@ -197,9 +197,19 @@ func (c *staleCheck) give(place Place, made []reach, through int32, ok bool) {
 }
 
 // given adds to what a local that holds a view refers to. A view of the caller is given
-// nothing that it does not borrow already: nothing tells the caller of it.
+// nothing that it does not borrow already: nothing tells the caller of it. The body of a loop says of
+// a view of the function around the loop what it gives it (see Lead).
 func (c *staleCheck) given(local int32, made []reach, through int32, ok bool) {
 	callers := c.f.Locals[local].Ref
+	if c.p.LedView(c.f, local) {
+		for _, r := range made {
+			if !c.saysOf(local, r) {
+				c.say("foreign", "the body of a loop gives a view something to borrow that it does not say it does")
+				return
+			}
+		}
+		callers = false
+	}
 	for _, r := range made {
 		if !r.place.Global && r.place.Root == local && !crosses(r.place) {
 			c.say("itself", "_"+strconv.Itoa(int(local))+" is given a borrow of its own storage")

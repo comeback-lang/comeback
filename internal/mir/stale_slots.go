@@ -19,7 +19,7 @@ import (
 // slot reports whether a local is a borrow that the body of a loop was handed in a slot.
 func (c *staleCheck) slot(local int32) bool {
 	at := c.f.Locals[local]
-	return at.Kind == LocalParam && at.Ref && c.p.Types.IsBorrow(at.Type)
+	return at.Kind == LocalParam && at.Ref && c.p.Types.Kind(at.Type) == types.KindBorrow
 }
 
 // slots returns the slots of the function.
@@ -33,12 +33,53 @@ func (c *staleCheck) slots() []int32 {
 	return out
 }
 
+// ledViews returns the variables of the function around the loop that hold a view, and to which the body gives
+// something else to borrow.
+func (c *staleCheck) ledViews() []int32 {
+	out := []int32{}
+	for _, lead := range c.f.Leads {
+		if p := c.f.Params[lead.Slot]; c.p.LedView(c.f, p) {
+			out = withOne(out, p)
+		}
+	}
+	return out
+}
+
+// goingOn returns the slots and the ledViews: all that goes on past a turn with what the body gave it.
+func (c *staleCheck) goingOn() []int32 {
+	out := c.slots()
+	for _, p := range c.ledViews() {
+		out = append(out, p)
+	}
+	return out
+}
+
+// goingOnFrom is goingOn for a turn that ends in a block: nothing goes on where the function around the loop returns then.
+func (c *staleCheck) goingOnFrom(b int) []int32 {
+	if c.f.Leaves(b) {
+		return []int32{}
+	}
+	return c.goingOn()
+}
+
+// ledBefore is the mark for what a slot leads to in a body only because it led there before the loop (see begunWith). Where
+// two slots do at once, one of them to write there, the function around the loop is refused for it, which has both borrows,
+// so the body leaves them alone (see changed). What a slot leads to whatever that is has no mark, and is compared.
+const ledBefore = -1
+
 // slotsAtEntry gives the slots what they may refer to where the body starts.
 func (c *staleCheck) slotsAtEntry() {
 	for _, p := range c.slots() {
 		c.add(&c.st[c.number[p]], reach{place: Lent(LocalPlace(p)), deep: true, any: true})
 	}
-	for _, lead := range c.f.Leads {
+	for i, lead := range c.f.Leads {
+		if lead.Last {
+			continue // see saysOf, and begunWith
+		}
+		turn, way := int32(0), int32(0)
+		if c.begun && c.marks[i] {
+			turn, way = ledBefore, c.f.Params[lead.Slot]+1
+		}
 		place := lead.Root(c.f)
 		if !place.Global && c.p.Types.HoldsBorrow(c.f.Locals[place.Root].Type) && !lead.From.Self {
 			place = Lent(place)
@@ -47,11 +88,195 @@ func (c *staleCheck) slotsAtEntry() {
 				place = Field(place, int(field))
 			}
 		}
-		c.add(&c.st[c.number[c.f.Params[lead.Slot]]], reach{place: place, deep: true, any: true})
+		c.add(&c.st[c.number[c.f.Params[lead.Slot]]], reach{place: place, deep: true, any: true, turn: turn, way: way})
 	}
-	for _, p := range c.slots() {
+	for _, p := range c.goingOn() {
 		c.st[c.number[p]].many = len(c.st[c.number[p]].reach) > 1
 	}
+}
+
+// begunWith returns the body of a loop as it is where a borrow led, before the loop, to what the body leads it to in the
+// last turn alone. The body says of some that it could be begun so (Lead.Clashes), and is held to that, with what the
+// turns after the first give on from there. What the function around the loop returns is empty whenever a turn
+// begins (Local.Out). Beside it stands which of the leads are of that kind; there is none where the body is as it was.
+func (f Func) begunWith() (Func, []bool) {
+	out, marks, is := []Lead{}, []bool{}, false
+	for _, lead := range f.Leads {
+		mark := lead.Last && !lead.Clashes && !f.Locals[f.Params[lead.Slot]].Out
+		if mark {
+			is, lead.Last = true, false
+		}
+		out, marks = append(out, lead), append(marks, mark)
+	}
+	if !is {
+		return f, []bool{}
+	}
+	for n := -1; n != len(out); {
+		n = len(out)
+		for _, lead := range out {
+			for _, other := range out {
+				if lead.Global || other.Last || other.Slot != lead.From.At {
+					continue
+				}
+				other.Slot, other.Last, other.Returns = lead.Slot, lead.Last, lead.Returns
+				if !saidAlready(out, other) {
+					out, marks = append(out, other), append(marks, true)
+				}
+			}
+		}
+	}
+	f.Leads = out
+	f.Lends = f.LendsOnward()
+	return f, marks
+}
+
+// saidAlready reports whether a list has a lead, from the first turn on where that is what the lead says.
+func saidAlready(list []Lead, lead Lead) bool {
+	for _, x := range list {
+		same := x.Slot == lead.Slot && (x.Mut || !lead.Mut) && x.Global == lead.Global && x.From.At == lead.From.At && x.From.Self == lead.From.Self && len(x.From.Path) == len(lead.From.Path) && (lead.Last || !x.Last)
+		for i := 0; same && i < len(x.From.Path); i++ {
+			same = x.From.Path[i] == lead.From.Path[i]
+		}
+		if same {
+			return true
+		}
+	}
+	return false
+}
+
+// begins checks the function around a loop where it makes the body of the loop. What the body writes through a slot
+// before it gives the borrow there another place, it writes in what the slot leads to now. And no slot leads now to what
+// the body may not be begun with (see Lead.Clashes).
+func (c *staleCheck) begins(s Stmt) {
+	if s.Func < 0 || int(s.Func) >= len(c.p.Funcs) || !c.p.Funcs[s.Func].Loop {
+		return
+	}
+	c.anotherLoop(s.Func)
+	body, args := c.p.Funcs[s.Func], s.Passed()
+	for _, slot := range body.Through {
+		if int(slot) < len(args) && args[slot].Value.Reads() {
+			c.throughSlot(args[slot].Value.Place)
+		}
+	}
+	for _, lead := range body.Leads {
+		if !lead.Clashes || lead.Slot >= len(args) || !lead.Global && lead.From.At >= len(args) || !args[lead.Slot].Value.Reads() {
+			continue
+		}
+		from := GlobalPlace(int32(lead.From.At))
+		if !lead.Global {
+			from = args[lead.From.At].Value.Place
+			if !lead.From.Self && c.p.Types.HoldsBorrow(PlaceType(c.p, c.f, from)) {
+				continue // what another slot led to: the body cannot say which place that is
+			}
+		}
+		for _, field := range lead.From.Path {
+			from = Field(from, int(field))
+		}
+		now, _, known := c.resolve(Lent(args[lead.Slot].Value.Place), []Proj{})
+		places, _, fine := c.resolve(from, []Proj{})
+		if !known || !fine {
+			continue
+		}
+		for _, r := range now {
+			for _, to := range places {
+				if inside(r.place, to.place) && struck(to, r) {
+					c.say("foreign", "a loop is begun with a borrow of a place that its body changes while it uses the borrow")
+					return
+				}
+			}
+		}
+	}
+}
+
+// compared reports whether the body of a loop has compared what one of its calls writes, or lends, with a place that it led
+// a borrow to (see reach.turn). The body does not know where its borrows led before the loop. It asks what each of them has
+// on from there against what the calls change by themselves (see begunWith), and what a call changes by a borrow against
+// what is held by the same one. The rest is compared by the function around the loop, which knows the places.
+func (c *staleCheck) compared(t reach, r reach) bool {
+	if t.turn == 0 || t.turn != r.turn {
+		return false
+	}
+	if t.turn == ledBefore || r.way == 0 {
+		return true
+	}
+	return c.runs && (r.way < 0 && t.way == 0 || t.way == r.way || t.way == -r.way)
+}
+
+// wayOf returns the way of a place that the body of a loop leads something to, or lends a call (see reach.way): 0 unless
+// it is what a slot, or a view, led to when the loop began.
+func (c *staleCheck) wayOf(place Place, turn int32) int32 {
+	if turn == 0 || place.Global || !crosses(place) || !c.p.Types.HoldsBorrow(c.f.Locals[place.Root].Type) {
+		return 0
+	}
+	return place.Root + 1
+}
+
+// saidTo marks the places that the body of a loop leads something to, or lends a call, as a statement of the function around
+// the loop says it. What a slot was given by the body itself was not there when the loop began.
+func (c *staleCheck) saidTo(places []reach, turn int32, way int32) {
+	for i, r := range places {
+		if way == 0 || turn != r.turn || r.way != 0 {
+			places[i].turn, places[i].way = turn, way
+		}
+	}
+}
+
+// fromBefore marks what a slot, or a view, led to before the loop, where the statement says that the body leads it to such
+// a place too. The body knew from its start that it may lead there (see slotsAtEntry, and begunWith for the last turn), so
+// it has compared that with its calls as well, turn for turn (see undoes). Where the body could not be begun so, the
+// function around the loop was asked where it makes the body (see begins).
+func (c *staleCheck) fromBefore(s Stmt, made []reach, turn int32) {
+	d := c.wholeDep(s.Dest)
+	if said := c.saidBy[[2]int{c.block, c.stmt}]; turn == 0 || c.wayOf(s.Base, turn) != 0 || said.Slot < 0 || c.p.Funcs[said.Body].clashesUnseen(c.p, said.Slot) {
+		return
+	}
+	list := []reach{}
+	for _, r := range c.st[d].reach {
+		for _, to := range made {
+			if r.turn == 0 && inside(r.place, to.place) {
+				r.turn, r.way = turn, -s.Dest.Root-1
+			}
+		}
+		list = append(list, r)
+	}
+	c.st[d].reach = list
+}
+
+// clashesUnseen reports whether the body of a loop could not be begun with a slot at what another slot led to: nobody can
+// say which place that is.
+func (f Func) clashesUnseen(p Program, slot int) bool {
+	for _, lead := range f.Leads {
+		if lead.Slot == slot && lead.Clashes && !lead.Global && !lead.From.Self && p.Types.HoldsBorrow(f.Locals[f.Params[lead.From.At]].Type) {
+			return true
+		}
+	}
+	return false
+}
+
+// throughSlot marks stale what refers to a place that a slot leads to, since the body writes through it.
+// Of a view that is a field, and never what the view borrows.
+func (c *staleCheck) throughSlot(slot Place) {
+	targets, through, ok := c.resolve(Lent(slot), []Proj{})
+	if !ok {
+		c.unequal(-1)
+		return
+	}
+	c.changed(reaches{reach: c.ofViews(Lent(slot), targets), none: c.nothing(through)}, through, c.wholeDep(slot))
+}
+
+// ofViews returns the places that a place of the program names where it is what a borrow of a view leads
+// to. The borrow refers to what the view borrows as well, such as bytes, which have no view in them.
+func (c *staleCheck) ofViews(place Place, places []reach) []reach {
+	if place.Global || len(place.Proj) != 1 || place.Proj[0].Kind != ProjLent || !c.lendsViews(place.Root) {
+		return places
+	}
+	kept := []reach{}
+	for _, r := range places {
+		if c.p.Types.HoldsBorrow(PlaceType(c.p, c.f, r.place)) {
+			kept = append(kept, r)
+		}
+	}
+	return kept
 }
 
 // strays checks what a slot was just given: the function around the loop goes on with it, so it lies in
@@ -62,23 +287,33 @@ func (c *staleCheck) strays(slot int32) {
 		return
 	}
 	for _, r := range c.st[d].reach {
-		if !r.place.Global && r.place.Root == slot && crosses(r.place) {
-			continue
-		}
-		named := false
-		for _, lead := range c.f.Leads {
-			from := lead.Root(c.f)
-			if c.f.Params[lead.Slot] != slot || from.Global != r.place.Global || from.Root != r.place.Root {
-				continue
-			}
-			viewed := !from.Global && c.p.Types.HoldsBorrow(c.f.Locals[from.Root].Type) && !lead.From.Self
-			named = named || viewed == crosses(r.place) && (viewed || Under(r.place, lead.From.Path))
-		}
-		if !named {
+		if !c.saysOf(slot, r) {
 			c.say("foreign", "the body of a loop gives a borrow a place that it does not say it does")
 			return
 		}
 	}
+}
+
+// saysOf reports whether a place is what a slot, or a variable that holds a view, led to when the loop began, or
+// one that the body of the loop says it leads that to.
+func (c *staleCheck) saysOf(slot int32, r reach) bool {
+	if c.begun {
+		return true // asked before, of the body as it is: here more of the slots lead there (see begunWith)
+	}
+	if !r.place.Global && r.place.Root == slot && crosses(r.place) {
+		return true
+	}
+	for _, lead := range c.f.Leads {
+		from := lead.Root(c.f)
+		if c.f.Params[lead.Slot] != slot || from.Global != r.place.Global || from.Root != r.place.Root || lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot) {
+			continue
+		}
+		viewed := !from.Global && c.p.Types.HoldsBorrow(c.f.Locals[from.Root].Type) && !lead.From.Self
+		if viewed == crosses(r.place) && (viewed || Under(r.place, lead.From.Path)) {
+			return true
+		}
+	}
+	return false
 }
 
 // A ledSlot is a slot that the body of a loop leads to a place, by its number among the dependent locals.
@@ -134,6 +369,100 @@ func (c *staleCheck) leading() []ledSlot {
 		out = append(out, at)
 	}
 	return out
+}
+
+// ledThen reports whether argument j of the function value that is made is a view which the body of a loop gives something
+// else to borrow, and all that it borrows now of argument i, which the body writes, is what the body says it
+// gives it. So the body knows from its start that the view may borrow that, and is held to it.
+func (c *staleCheck) ledThen(args []Arg, i int, j int) bool {
+	if c.making == 0 || int(c.making) > len(c.p.Funcs) {
+		return false
+	}
+	body := c.p.Funcs[c.making-1]
+	if j >= int(body.Captures) || !c.p.LedView(body, body.Params[j]) {
+		return false
+	}
+	made, _, ok := c.resolve(Lent(args[j].Value.Place), []Proj{})
+	given, _, fine := c.resolve(args[i].Value.Place, []Proj{})
+	if !ok || !fine {
+		return false
+	}
+	said := []reach{}
+	for _, lead := range body.Leads {
+		if lead.Slot != j || lead.Global || lead.From.At != i || lead.Last && lead.Clashes {
+			continue
+		}
+		place := args[i].Value.Place
+		for _, field := range lead.From.Path {
+			place = Field(place, int(field))
+		}
+		if to, _, known := c.resolve(place, []Proj{}); known {
+			said = append(said, to...)
+		}
+	}
+	for _, r := range made {
+		one := reaches{reach: []reach{r}}
+		if _, met := meeting(one, reaches{reach: given}); !met {
+			continue
+		}
+		covered := false
+		for _, to := range said {
+			covered = covered || inside(r.place, to.place)
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
+}
+
+// waitedFor reports whether a deferred call waits that reaches a variable where it is.
+func (c *staleCheck) waitedFor(local int32) bool {
+	for d, holder := range c.deps {
+		if int(holder) >= len(c.defers) || len(c.defers[holder]) == 0 {
+			continue
+		}
+		for _, r := range c.st[d].reach {
+			if !r.place.Global && r.place.Root == local && !crosses(r.place) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// panicked follows the way of a panic out of a loop whose body gives something else to borrow to a view that a deferred
+// call waits for. There the body may have changed what the view borrows, or what a turn before gave it, and not have
+// given it the next value yet: the view refers to all of that, and what the loop writes is excused for no such
+// view. It reports whether the loop is one. Of a call that the body puts off itself the body sees to that.
+func (c *staleCheck) panicked(t Term, captures int, edge func(to int32)) bool {
+	good, slots, views := c.good, []ledSlot{}, []ledSlot{}
+	for _, at := range good {
+		if c.view(c.deps[at.d]) && c.waitedFor(c.deps[at.d]) {
+			views = append(views, at)
+		} else {
+			slots = append(slots, at)
+		}
+	}
+	if t.Unwind == 0 || len(views) == 0 {
+		return false
+	}
+	before, equal := []reaches{}, []int32{}
+	for _, have := range c.st {
+		before = append(before, c.copied(have))
+	}
+	equal = append(equal, c.equal...)
+	for _, at := range views {
+		c.alsoAt(at.d, at.to, -1, true)
+	}
+	c.good = slots
+	c.callWrites(t, captures)
+	edge(t.Unwind)
+	c.good, c.equal = good, equal
+	for d, have := range before {
+		c.st[d] = have
+	}
+	return true
 }
 
 // ledThere reports whether a dependent local is a slot that the loop which is called leads to the

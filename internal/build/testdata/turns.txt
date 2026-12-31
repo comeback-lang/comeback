@@ -1,0 +1,493 @@
+The programs of TestTurns. What they share comes first, and then one function to a line: what the ownership checker
+says of it, whether the second net alone finds it wrong (+) or not (-), and whether the same function is taken
+with a loop over a number in place of `upTo`. The marks are written by `go test ./internal/build -run TestTurns -args -update`,
+which writes none where a loop over a function would take what the plain loop does not.
+
+func upTo(n int) func(yield func(int) bool) { return func(yield func(int) bool) { for i := range n { if !yield(i) { return } } } }
+func (e Bad) Error() string { return "bad" }
+func (r Row) Cut(n int) Row from r { return Row{Key: r.Key[n:], n: r.n + n} }
+func (r Row) Tell() { println("tell", string(r.Key), r.n) }
+func (x Two) Tell() { println("tell", x.a.name, x.b.name) }
+func (x inout item) Grow() { more(&x) }
+func add(m inout map[string]item) { m = map[string]item{} }
+func both(b, c []byte) (Row from b, Row from c) { return Row{Key: b[1:], n: 1}, Row{Key: c[1:], n: 2} }
+func bump(x inout item) int { more(&x); return 3 }
+func bytes(k int) []byte { return []byte("heap" + string([]byte{byte(97 + k), byte(98 + k), byte(99 + k)}) + "zyxw") }
+func fill8(b inout []byte) { b[0] = 8 }
+func grow(l inout var []int) { l = append(l, 1, 2, 3, 4, 5) }
+func items() []item { return []item{mk(0), mk(1), mk(2)} }
+func mk(k int) item { return item{name: "it" + string([]byte{byte(97 + k)}), list: []int{k, k + 1, k + 2}} }
+func more(x inout item) { x.list = append(x.list, 5); x.list = append(x.list, 6); x.name += "!" }
+func move(b inout var []byte) []byte { return replace(&b, []byte{}) }
+func pick(a inout []item, b inout []item, k int) item from (a, b) { if k == 1 { return a[1] }; return b[2] }
+func row(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
+func rrow(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
+func say(x item) { println("say", x.name, len(x.list)) }
+func second(n inout Node) item from n { return n.it }
+func show(xs []int) { t := 0; for i := range xs { t = t*10 + xs[i] }; println("show", len(xs), t) }
+func show2(b []byte) { println(string(b)) }
+func showo(o Row?) { if r := o { showr(r) } else { println("none") } }
+func showr(r Row) { println("row", string(r.Key), r.n) }
+func two(k int) Two { return Two{a: mk(k), b: mk(k+1)} }
+func fill8n(xs inout []int, n int) { xs[0] = n }
+func each(xs []item) { println("each", len(xs), xs[0].name) }
+func eat(x sink item) { println("eat", x.name) }
+func longer(xs inout var []item) { xs = append(xs, mk(7), mk(8), mk(9)) }
+func parts(xs []item, ys inout []item) { println(xs[0].name); wipes(&ys) }
+func wipes(xs inout []item) { for i := range len(xs) { xs[i] = mk(i) } }
+func wipe(o inout item?) { o = none }
+type Bad struct{ n int }
+type Box struct { it item; o item?; m map[string]item; p *item }
+type Duo view struct { a Row; b Row }
+type Lst view struct { l []int; n int }
+type Node struct { it item; next *Node? }
+type Own view struct { key []byte; rows sink []Row }
+type Pair view struct { a []byte; b []byte }
+type Pick view struct { at item; n int }
+type Row view struct { Key []byte; n int }
+type Two struct { a item; b item }
+type Words view struct { rest []byte; rows sink []Row }
+type Holds[T any] view struct { key []byte; val T }
+type Rest view struct { at []item }
+type item struct { name string; list []int }
+type own view struct { key sink []byte; rest []byte; n int }
+var other = []byte{1, 2, 3, 4, 5}
+var table = []byte{9, 8, 7, 6}
+
+# The body puts a call off, and the function returns a borrow.
+
+E0812 + no func f(xs inout []item, k int) item from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); return p } }; return xs[2] }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { p := &ys[1]; for v := range upTo(3) { if v == 0 { defer more(&p) }; if v == 1 { return p.list } }; return ys[0].list }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { p := &ys[1]; for i := range upTo(2) { for v := range upTo(3) { if v == 0 && i == 1 { p = &xs[1]; defer more(&p); break }; if v == 1 && i == 1 { return ys[1].list } }; if i == 1 { return xs[1].list } }; return ys[0].list }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { p := &ys[1]; for i := range upTo(2) { for v := range upTo(3) { if v == 0 && i == 1 { p = &xs[1]; defer more(&p); return xs[1].list } } }; return ys[0].list }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { p := &ys[1]; for i := range 2 { for v := range upTo(3) { if v == 0 && i == 1 { p = &xs[1]; defer more(&p); break } }; if i == 1 { return xs[1].list } }; return ys[0].list }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { p := &ys[1]; for v := range upTo(3) { if v == 0 && k == 1 { p = &xs[1]; defer more(&p); break } }; for v := range upTo(3) { if v == 1 { return xs[1].list } }; return ys[0].list }
+E0812 + no func f(xs inout []item, k int) item from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); return xs[1] } }; return xs[2] }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); return xs[0].list }; if v == 0 && k == 1 { p = &xs[1] ; defer more(&p); return xs[1].list } }; return xs[2].list }
+E0810 + no func f(xs inout []item, k int) Lst from xs { p := &xs[0]; last := Lst{l: xs[1].list, n: 0}; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, k int) Lst from xs { last := Lst{l: xs[1].list, n: 0}; for v := range upTo(3) { if v == 1 { defer more(&xs[1]); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0812 + no func f(xs inout []item, ys inout []item, k int) Lst from xs { p := &ys[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); return Lst{l: xs[1].list, n: 0} } }; return Lst{l: xs[0].list, n: 1} }
+E0812 + no func f(xs inout []item, ys inout []item, k int) (Lst from xs, int) ! Bad { p := &ys[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer func() { more(&p) }(); return Lst{l: xs[1].list, n: 0}, 4 }; if v == 2 { return Bad{n: 1} } }; return Lst{l: xs[0].list, n: 1}, 5 }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from xs { for v := range upTo(3) { if v == 0 { defer more(&xs[1]) }; if v == 1 { return xs[1].list } }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer p.Grow(); return p.list } }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for i := range upTo(2) { for v := range upTo(3) { if v == 1 { p = &xs[i+1]; defer more(&p); return p.list } } }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for i := range upTo(2) { for v := range upTo(3) { if v == 1 { p = &xs[i+1]; defer more(&p); break } }; if i == 0 { return p.list } }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for i := range upTo(2) { for v := range upTo(3) { if v == 1 { p = &xs[i+1]; return p.list } }; if i == 0 { defer more(&p); break } }; return xs[0].list }
+E0812 + no func f(xs inout [](item?), k int) item? from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer wipe(&p); return p } }; return none }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { defer grow(&p.list); return p.list }; p = &xs[1] }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { defer grow(&p.list); return p.list } }; return p.list }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer grow(&p.list); return p.list } }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) []int from xs { for v := range upTo(3) { q := &xs[v]; if v == 1 { defer grow(&q.list); return q.list } }; return xs[0].list }
+E0810 + no func f(xs inout []item, k int) Lst from xs { for v := range upTo(3) { q := &xs[v]; if v == 1 { defer grow(&q.list); return Lst{l: q.list, n: 1} } }; return Lst{l: xs[0].list, n: 2} }
+E0810 + no func f(xs inout []item, k int) (Lst from xs, int) ! Bad { for v := range upTo(3) { q := &xs[v]; if v == 1 { defer grow(&q.list); return Lst{l: q.list, n: 1}, 4 } }; return Bad{n: 1} }
+ok - ok func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { for v := range upTo(3) { if v == 1 { if k == 1 { defer more(&ys[1]); return xs[0].list }; return ys[1].list } }; return xs[0].list }
+ok - ok func f(ys inout []item, k int) []int from ys { for v := range upTo(3) { if v == 1 { defer more(&ys[1]); return ys[0].list } }; return ys[2].list }
+ok - ok func f(xs inout []Two) item from xs { for v := range upTo(3) { q := &xs[v]; if v == 1 { defer more(&q.a); return q.b } }; return xs[0].b }
+ok - ok func f(xs inout []Two) item from xs { for v := range upTo(3) { if v == 1 { defer more(&xs[v].a); return xs[v].b } }; return xs[0].b }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { p := &xs[0]; for v := range upTo(3) { if v == 1 { if k == 1 { p = &xs[1] } else { p = &ys[1] }; defer more(&p); return p.list } }; return xs[2].list }
+E0812 - no func f(xs inout []item, k int) item from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer func() { say(p) }(); return p } }; return xs[0] }
+ok - ok func f(xs inout []Two, ys inout []Two, k int) []int from (xs, ys) { p := &xs[0]; for v := range upTo(3) { if v == 1 { if k == 1 { p = &xs[1] } else { p = &ys[1] }; defer more(&p.a); return p.b.list } }; return xs[2].b.list }
+ok - ok func f(ys inout []item, cs []item, k int) []int from (ys, cs) { p := &cs[0]; for v := range upTo(3) { if v == k { p = &ys[1]; break }; if v == 0 { defer more(&ys[1]); return cs[1].list } }; return p.list }
+ok - ok func f(ys inout []item, cs []item, k int) []int from (ys, cs) { p := &cs[0]; for v := range upTo(3) { if v == k { p = &ys[1]; break }; if v == 0 && k == 5 { defer more(&ys[1]); break } }; return p.list }
+E0812 + no func f(xs inout []item, k int) item from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); if k == 7 { p = &xs[2] }; return p } }; return xs[0] }
+E0810 + no func f(xs inout []item, k int) Lst from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); if k == 7 { p = &xs[2] }; return Lst{l: p.list, n: v} } }; return Lst{l: xs[0].list, n: 1} }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); return p.list } }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) item? from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer more(&p); return p } }; return none }
+E0812 + no func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { defer more(&p); return p.list }; p = &xs[2] }; return xs[0].list }
+E0812 + no func f(xs inout []item, k int) item? from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { defer more(&p); return p }; p = &xs[2] }; return none }
+E0812 + no func f(xs inout []item, k int) item from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { defer more(&p); return p } }; return xs[0] }
+E0810 + no func f(xs inout []item, k int) Lst from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { defer more(&p); return Lst{l: p.list, n: v} } }; return Lst{l: xs[0].list, n: 1} }
+E1507 + no func f(xs inout []item, k int) Lst from xs { last := Lst{l: xs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { last = Lst{l: xs[1].list, n: v}; defer func() { last = Lst{l: xs[0].list, n: 7} }(); return last } }; return Lst{l: xs[0].list, n: 1} }
+E1507 + no func f(xs inout []item, k int) Lst from xs { last := Lst{l: xs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { last = Lst{l: xs[1].list, n: v}; defer func() { last = Lst{l: xs[0].list, n: 7} }(); return Lst{l: last.l[1:], n: 2} } }; return Lst{l: xs[0].list, n: 1} }
+E1507 + no func f(xs inout []item, k int) Lst from xs { last := Lst{l: xs[0].list, n: 0}; for v := range upTo(3) { if v == 0 { last = Lst{l: xs[1].list, n: v} }; if v == 1 { defer func() { last = Lst{l: xs[0].list, n: 7} }(); return last } }; return Lst{l: xs[0].list, n: 1} }
+E1507 + no func f(xs inout []item, k int) Lst from xs { last := Lst{l: xs[0].list, n: 0}; for v := range upTo(3) { if v == 0 { last = Lst{l: xs[1].list, n: v} }; if v == 1 { defer func() { last = Lst{l: xs[0].list, n: 7} }(); return Lst{l: last.l[1:], n: 2} } }; return Lst{l: xs[0].list, n: 1} }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) item? from (xs, ys) { p := &xs[0]; for v := range upTo(3) { if v == 1 { if k == 1 { p = &xs[1] } else { p = &ys[2] }; defer add(&p.m); return p.m["a"] } }; return none }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) []int from (xs, ys) { p := &xs[0]; for v := range upTo(3) { if v == 1 { if k == 1 { p = &xs[1] } else { p = &ys[2] }; defer grow(&p.it.list); return p.it.list } }; return xs[0].it.list }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) item? from xs { for v := range upTo(3) { if v == 1 { q := &xs[1]; for i := range 2 { q = &xs[i] }; defer add(&q.m); return q.m["a"] } }; return none }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) []int from xs { for v := range upTo(3) { if v == 1 { q := &xs[1]; for i := range 2 { q = &xs[i] }; defer grow(&q.it.list); return q.it.list } }; return xs[0].it.list }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) item? from (xs, ys) { for v := range upTo(3) { if v == 1 { q := &xs[1]; if k == 2 { q = &ys[2] }; defer add(&q.m); return q.m["a"] } }; return none }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) []int from (xs, ys) { for v := range upTo(3) { if v == 1 { q := &xs[1]; if k == 2 { q = &ys[2] }; defer grow(&q.it.list); return q.it.list } }; return xs[0].it.list }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) []int from xs { for v := range upTo(3) { if v == 1 { q := &xs[1].it; if k == 2 { q = &xs[2].it }; defer grow(&q.list); return q.list } }; return xs[0].it.list }
+E0810 + no func f(xs inout []Box, ys inout []Box, k int) Lst from xs { for v := range upTo(3) { if v == 1 { q := &xs[1].it; if k == 2 { q = &xs[2].it }; defer grow(&q.list); return Lst{l: q.list, n: 2} } }; return Lst{l: xs[0].it.list, n: 1} }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) item? from xs { for v := range upTo(3) { if v == 1 { q := &xs[0]; for i := range 3 { if i < 2 { q = &xs[i] } }; defer add(&q.m); return q.m["a"] } }; return none }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) []int from xs { for v := range upTo(3) { if v == 1 { q := &xs[0]; for i := range 3 { if i < 2 { q = &xs[i] } }; defer grow(&q.it.list); return q.it.list } }; return xs[0].it.list }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) item? from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; q := &p; if k == 2 { q = &xs[2] }; defer add(&q.m); return q.m["a"] } }; return none }
+E0812 + no func f(xs inout []Box, ys inout []Box, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; q := &p; if k == 2 { q = &xs[2] }; defer grow(&q.it.list); return q.it.list } }; return xs[0].it.list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { p := &xs[0]; println(len(zs)); for v := range upTo(3) { if v == 1 { p = &second(&n); defer more(&p); r := p.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { p := &xs[0]; last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { p = &second(&n); last = Lst{l: p.list, n: 2}; defer more(&p); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { p := &xs[0]; println(len(zs)); for v := range upTo(3) { if v == 1 { for i := range 3 { if i == k { p = &xs[i] } else { p = &ys[i] } }; defer more(&p); r := p.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { p := &xs[0]; last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { for i := range 3 { if i == k { p = &xs[i] } else { p = &ys[i] } }; last = Lst{l: p.list, n: 2}; defer more(&p); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { p := &xs[0]; println(len(zs)); for v := range upTo(3) { if v == 1 { for i := range upTo(3) { if i == k { p = &xs[i] } else { p = &ys[i] } }; defer more(&p); r := p.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { p := &xs[0]; last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { for i := range upTo(3) { if i == k { p = &xs[i] } else { p = &ys[i] } }; last = Lst{l: p.list, n: 2}; defer more(&p); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { p := &xs[0]; println(len(zs)); for v := range upTo(3) { if v == 1 { if k == 1 { p = &ys[1] }; defer more(&p); r := p.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { p := &xs[0]; last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { if k == 1 { p = &ys[1] }; last = Lst{l: p.list, n: 2}; defer more(&p); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { p := &xs[0]; println(len(zs)); for v := range upTo(3) { if v == 1 { p = &pick(&xs, &ys, k); defer more(&p); r := p.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { p := &xs[0]; last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { p = &pick(&xs, &ys, k); last = Lst{l: p.list, n: 2}; defer more(&p); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { p := &xs[0]; println(len(zs)); for v := range upTo(3) { if v == 1 { if k == 1 { p = &xs[1] } else { p = &ys[2] }; q := &p; defer more(&q); r := q.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { p := &xs[0]; last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { if k == 1 { p = &xs[1] } else { p = &ys[2] }; q := &p; last = Lst{l: q.list, n: 2}; defer more(&q); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { p := &xs[0]; println(len(zs)); for v := range upTo(3) { if v == 1 { switch k { case 1: p = &xs[1]; case 2: p = &ys[1]; default: p = &ys[2] }; defer more(&p); r := p.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { p := &xs[0]; last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { switch k { case 1: p = &xs[1]; case 2: p = &ys[1]; default: p = &ys[2] }; last = Lst{l: p.list, n: 2}; defer more(&p); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { println(len(zs)); for v := range upTo(3) { if v == 1 { q := &xs[0]; for i := range upTo(3) { if i == k { q = &xs[i] } else { q = &ys[i] } }; defer more(&q); r := q.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { q := &xs[0]; for i := range upTo(3) { if i == k { q = &xs[i] } else { q = &ys[i] } }; last = Lst{l: q.list, n: 2}; defer more(&q); return last } }; return Lst{l: xs[0].list, n: 1} }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) []int from (xs, ys, zs, n) { println(len(zs)); for v := range upTo(3) { if v == 1 { q := &pick(&xs, &ys, k); defer more(&q); r := q.list[:]; return r } }; return xs[0].list }
+E0810 + no func f(xs inout []item, ys inout []item, zs []item, n inout Node, k int) Lst from (xs, ys, zs, n) { last := Lst{l: zs[0].list, n: 0}; for v := range upTo(3) { if v == 1 { q := &pick(&xs, &ys, k); last = Lst{l: q.list, n: 2}; defer more(&q); return last } }; return Lst{l: xs[0].list, n: 1} }
+
+# The body puts a call off, beside another one that waits.
+
+E0812 + ok func f(xs inout []item, k int) (n int) { p := &xs[0]; defer func() { if _ := recover() { println("rec in f") } }(); for v := range upTo(4) { if v == k { p = &xs[1]; defer more(&p); panic("body") } }; return len(p.name) }
+ok - ok func f(xs inout var []item, k int) (n int) { p := &xs[0]; defer func() { if _ := recover() { println("rec in f") } }(); for v := range upTo(4) { if v == k { xs = items(); defer say(xs[1]); panic("body") }; if v == 3 { p = &xs[1]; return len(p.name) } }; return len(p.name) }
+E0810 + no func f(xs inout var []item, k int) (n int) { p := &xs[0]; defer func() { if _ := recover() { println("rec in f") } }(); for v := range upTo(4) { if v == 1 { defer say(p) }; if v == k { xs = items(); return 4 }; if v == 3 { p = &xs[1]; return len(p.name) } }; return len(p.name) }
+
+# The body puts a call off.
+
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { p, q := &xs[0], &xs[1]; for v := range upTo(3) { if v == 1 { p = &q; return v }; defer say(q) }; more(&p); return len(p.name) }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { p, q := &xs[1], &ys[1]; for v := range upTo(3) { if v == 1 { p = &q; return v }; defer say(q) }; return len(p.name) }
+E0812 + no func f(m inout map[string]item, k int) int { p := &m["a"] or { return 0 }; for v := range upTo(3) { if v == k { p = &m["b"] or { break }; defer more(&p); m["zz"] = mk(5); return v } }; return 9 }
+E0810 + no func f(o inout item?, k int) int { p := &o or { return 0 }; for v := range upTo(3) { if v == k { defer say(p); o = none; return v }; p = &o or { break } }; say(p); return 9 }
+E0812 + no func f(a inout *item, b inout *item, k int) int { p := &*a; for v := range upTo(3) { if v == k { p = &*b; defer more(&p); swap(&a, &b); return v }; more(&p) }; say(p); return 9 }
+E0812 + no func f(a inout *item, b inout *item, k int) int { p := &*a; for v := range upTo(3) { if v == k { p = &*b; defer more(&p); b = new(mk(7)); return v }; more(&p) }; say(p); return 9 }
+E0810 + no func f(k int) int { s := shared(items()); t := shared(items()); p := &s[0]; for v := range upTo(3) { if v == k { p = &t[1]; defer say(p); t = shared(items()); return v } }; say(p); return 9 }
+E0810 + no func f(o inout item?, q inout item, k int) int { p := &q; for v := range upTo(3) { if v == k { p = &o or { return 5 }; defer say(p); x := take(&o) or { return 6 }; say(x); return v }; more(&p) }; say(p); return 9 }
+E0810 + no func f(xs inout []item, k int) int { p := &xs[0]; for v := range upTo(3) { if v == 2 { p = &xs[1]; return 1 }; if v == 1 && k == 1 { xs[0] = mk(9); return 2 }; defer say(p) }; return 9 }
+E0810 + no func f(b inout var []byte, c inout var []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; if v == 1 && k == 1 { b = bytes(4); return 2 }; defer showr(old); old = last }; return 9 }
+E0810 + no func f(xs inout []item, k int) int { p := &xs[0]; for v := range upTo(3) { if v == 2 { p = &xs[1]; return len(p.name) }; if v == 1 && k == 1 { more(&xs[0]); return 2 }; defer func() { say(p) }() }; return 9 }
+E0810 + no func f(xs inout []item, k int) int { p := &xs[0]; for v := range upTo(3) { if v == 2 { p = &xs[1]; defer say(p); return len(p.name) }; if v == 1 && k == 1 { more(&xs[0]); return 2 }; defer show(p.list[:]) }; return 9 }
+E0810 + no func f(b inout []byte, k int) int { last := Row{Key: b[1:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; if v == 1 && k == 1 { b[2] = 65; return 2 }; defer showr(last) }; return 9 }
+E0810 + no func f(b inout var []byte, k int) int { last := Row{Key: b[1:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; if v == 1 && k == 1 { b = bytes(4); return 2 }; defer showr(last) }; return 9 }
+E0810 + no func f(b inout var []byte, k int) int { last := Row{Key: b[1:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; if v == 1 && k == 1 { b = bytes(4); return 2 }; defer func() { showr(last) }() }; return 9 }
+E0810 + no func f(b inout var []byte, k int) int { last := Row{Key: b[1:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; if v == 1 && k == 1 { b = bytes(4); return 2 }; defer show2(last.Key) }; return 9 }
+E0810 + no func f(xs inout []item, k int) int { p := &xs[0].list[:]; for v := range upTo(3) { if v == 2 { p = &xs[2].list[:]; return len(p) }; if v == 1 && k == 1 { more(&xs[0]); return 5 }; if k == 2 { defer show(p) } }; return 9 }
+E0810 + no func f(xs inout []item, ys inout []item, k int) int { p := &ys[0].list[:]; for t := range 2 { for v := range upTo(3) { if v == 0 && t == 1 { more(&xs[2]); if k == 1 { defer show(p) }; return 3 }; if v == 2 { p = &xs[2].list[:]; break } } }; return 9 }
+E0810 + no func f(xs inout []item, ys inout []item, k int) int { last := Pick{at: ys[0], n: 0}; for t := range 2 { for v := range upTo(3) { if v == 0 && t == 1 { more(&xs[2]); return 4 }; if v == 1 && t == 0 { defer func() { say(last.at) }() }; if v == 2 { last = Pick{at: xs[2], n: v}; break } } }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c, n: 0}; for v := range upTo(3) { if v == 1 && k == 1 { b = bytes(4); defer showr(old); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; old = last }; return 9 }
+ok - ok func f(k int) int { c := bytes(5); last := Row{Key: c, n: 0}; for t := range 2 { b := bytes(t); for v := range upTo(3) { if v == 1 { last = Row{Key: b[v:], n: v}; defer showr(last); return 1 } } }; return 2 }
+ok - ok func f(xs inout []Two) int { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[v]; defer say(p.a); defer func() { p.b.name = "new" }(); return v } }; return len(p.a.name) }
+ok - ok func f(xs inout []item, k int) int { p, q := &xs[0], &xs[1]; for v := range upTo(3) { if v == 1 { p = &q; return v }; defer say(q) }; return len(p.name) }
+ok - ok func f(xs inout []item, ys inout []item, k int) int { p := &xs[1]; for v := range upTo(3) { if v == 1 { if k == 1 { p = &xs[1] } else { p = &ys[1] }; defer more(&p); for _, n := range p.list { print(n, "") }; println(); return v } }; return 9 }
+ok - ok func f(xs inout []item, k int) int { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer func() { say(p) }(); println(len(p.list)); return v } }; return len(p.name) }
+ok - ok func f(xs inout []item, k int) int { p, q := &xs[0], &xs[1]; for v := range upTo(3) { if v == 1 { p = &q; return v }; defer say(q) }; more(&p); return len(p.name) }
+ok - ok func f(k int) int { for t := range 2 { b := bytes(t); for v := range upTo(3) { if v == 1 { defer showr(Row{Key: b[v:], n: v}); return 1 } } }; return 2 }
+ok - ok func f(k int) int { for t := range 2 { b := items(); println(t); for v := range upTo(3) { if v == 1 { defer say(b[1]); return 1 } } }; return 2 }
+
+# A call waits that was put off before the loop.
+
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { if v == k { println("k") }; old = last; last = Row{Key: b[v:], n: v} }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = last; last = Row{Key: b[v:], n: v}; if v == k { b = bytes(5); return 3 } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: last.Key[0:], n: v}; last = Row{Key: c[v:], n: v}; if v == k { println("k") } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: last.Key[0:], n: v}; last = Row{Key: c[v:], n: v}; if v == k { b = bytes(7) } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: c[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: last.Key[0:], n: v}; last = Row{Key: c[v:], n: v}; if v == k { b = bytes(7) } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { last, mid, old := Row{Key: c[1:], n: 0}, Row{Key: c, n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = mid; mid = last; if v == k { b = bytes(7); last = Row{Key: b[v:], n: v} } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, mid, old := Row{Key: c[1:], n: 0}, Row{Key: c, n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = mid; mid = last; if v == k { last = Row{Key: b[v:], n: v} } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { a, old := own{key: bytes(1), rest: c, n: 1}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: a.key[v:], n: v}; if v == k { a = own{key: bytes(9), rest: c, n: 2} } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { a, old := own{key: bytes(1), rest: c, n: 1}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: a.key[v:], n: v}; if v == k { println("k") } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { a, old := own{key: bytes(1), rest: c[1:], n: 1}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: a.rest[v:], n: v}; if v == k { a = own{key: bytes(9), rest: c, n: 2} } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = last; if v == k { last.n = v } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { xs := [][]byte{bytes(1), bytes(2), bytes(3)}; p, old := &xs[0], Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: p[1:], n: v}; p = &xs[v]; if v == k { println("k") } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { xs := [][]byte{bytes(1), bytes(2), bytes(3)}; p, old := &xs[0], Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: p[1:], n: v}; p = &xs[v]; if v == k { xs[1] = bytes(8) } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { w, old := b[1:], Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: w[1:], n: v}; w = c[v:]; if v == k { println("k") } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { w, old := b[1:], Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: w[1:], n: v}; w = c[v:]; if v == k { b = bytes(8) } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { one, w, old := bytes(3), c[1:], Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: w[1:], n: v}; w = one[v:]; if v == k { b = bytes(8) } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { one, w, old := bytes(3), c[1:], Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = Row{Key: w[1:], n: v}; w = one[v:]; if v == k { one = bytes(8) } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { for u := range upTo(3) { old = last; last = Row{Key: c[v:], n: u} }; if v == k { b = bytes(8) } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { for u := range upTo(3) { old = last; last = Row{Key: c[v:], n: u} }; if v == k { println("k") } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = last.Cut(1); last = Row{Key: b[v:], n: v} }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { showr(old) }(); for v := range upTo(3) { old = last.Cut(1); last = Row{Key: c[v:], n: v}; if v == k { fill8(&b) } }; return 5 }
+ok - ok func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, []Row{}; defer func() { for i := range old { showr(old[i]) } }(); for v := range upTo(3) { old = append(old, last); last = Row{Key: b[v:], n: v} }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, []Row{}; defer func() { for i := range old { showr(old[i]) } }(); for v := range upTo(3) { old = append(old, last); last = Row{Key: c[v:], n: v}; if v == k { fill8(&b) } }; return 5 }
+E0812 + no func f(xs inout []item, ys inout []item, k int) []int from (xs, ys) { p := &ys[1]; defer func() { more(&xs[1]) }(); for v := range upTo(3) { if v == 1 { p = &xs[1]; return p.list } }; return ys[0].list }
+E0812 + no func f(xs inout []item, ys inout []item, k int) Lst from (xs, ys) { last := Lst{l: ys[0].list, n: 0}; defer more(&xs[1]); for v := range upTo(3) { if v == 1 { last = Lst{l: xs[1].list, n: 0}; return last } }; return last }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: c, n: 0}; defer func() { showr(last) }(); for v := range upTo(3) { if v > 0 { b = bytes(v) }; if v == 2 && k == 1 { panic("x") }; last = Row{Key: b[v:], n: v} }; return 1 }
+E0810 - no func f(b inout var []byte, c []byte, k int) (n int) { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; defer func() { if _ := recover() { println("rec in f") }; showr(old) }(); for v := range upTo(4) { if v == k { b = bytes(5); return 3 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 2 }; old = last }; return 5 }
+E0810 + ok func f(b inout var []byte, c []byte, k int) (n int) { last := Row{Key: c, n: 0}; defer func() { if _ := recover() { println("rec in f") }; showr(last) }(); for v := range upTo(4) { if v == k { b = bytes(5); if k == 1 { panic("x") }; return 3 }; if v == 2 { last = Row{Key: b[v:], n: v}; return 2 } }; return 5 }
+E0810 + no func f(b inout var []byte, c []byte, k int) (n int) { last := Row{Key: b[1:], n: 0}; defer func() { if _ := recover() { println("rec in f") }; showr(last) }(); for v := range upTo(4) { if v == k { b = bytes(5); last = Row{Key: c, n: 7}; return 3 }; if v == 2 { last = Row{Key: b[v:], n: v}; return 2 } }; return 5 }
+
+# The function returns a borrow.
+
+ok - ok func f(m inout map[string]item, k int) item? from m { for v := range upTo(3) { if v == k { return m["b"] }; m["zz" + string([]byte{byte(97 + v)})] = mk(5) }; return none }
+ok - ok func f(m inout map[string][]byte, k int) Row? from m { last := Row{Key: []byte{}, n: 0}; for v := range upTo(3) { if v == k { if b := &m["b"] { last = Row{Key: b[1:], n: v}; return last }; return none }; m["zz" + string([]byte{byte(97 + v)})] = bytes(5) }; return none }
+E0812 + ok func f(a inout *item, b inout *item, k int) item from (a, b) { p := &*a; for v := range upTo(3) { if v == k { p = &*b; a = new(mk(7)); return p }; more(&p) }; return *b }
+E0812 + no func f(a inout *item, b inout *item, k int) item from (a, b) { p := &*a; for v := range upTo(3) { if v == k { a = new(mk(7)); return p }; p = &*b }; return *b }
+E0810 + no func f(b inout var []byte, k int) Row from b { last := Row{Key: b[1:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; return last }; if v == 1 && k == 1 { r := last; b = bytes(4); return r } }; return last }
+E0810 + no func f(b inout var []byte, c []byte, k int) Row from (b, c) { last := Row{Key: b[1:], n: 0}; old := Row{Key: c, n: 0}; for v := range upTo(3) { if v == 1 && k == 1 { b = bytes(4); return old }; if v == 2 { last = Row{Key: b[v:], n: v}; return last }; old = last }; return old }
+E0812 + no func f(xs inout []item, k int) ([]int from xs, []int from xs) { p := &xs[0]; for v := range upTo(3) { if v == 1 { return p.list, p.list }; p = &xs[1] }; return xs[0].list, xs[1].list }
+E0812 + no func f(xs inout []item, k int) (item from xs, []int from xs) { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return p, xs[1].list } }; return xs[0], xs[1].list }
+E0812 + no func f(xs inout []item, k int) (item from xs, []int from xs) { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return p, p.list } }; return xs[0], xs[1].list }
+E0812 + no func f(xs inout []item, k int) (item from xs, []int from xs) ! Bad { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return p, p.list } }; return Bad{n: 1} }
+E0812 + no func f(xs inout []item, k int) (item from xs, []int from xs) ! Bad { for v := range upTo(3) { if v == 1 { return xs[v], xs[v].list } }; return Bad{n: 1} }
+E0812 + no func f(xs inout []item, k int) (item from xs, []int from xs) { for v := range upTo(3) { q := &xs[v]; if v == 1 { return q, q.list } }; return xs[0], xs[1].list }
+E0812 + no func f(xs inout []item, k int) ([]int from xs, []int from xs) { for v := range upTo(3) { q := &xs[v]; if v == 1 { return q.list, q.list } }; return xs[0].list, xs[1].list }
+E0812 + no func f(xs inout []item, k int) ([]int from xs, int) { for v := range upTo(3) { if v == 1 { return xs[1].list, bump(&xs[1]) } }; return xs[0].list, 1 }
+E0812 + no func f(xs inout []item, k int) ([]int from xs, int) ! Bad { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return p.list, bump(&p) } }; return Bad{n: 1} }
+E0810 + no func f(xs inout []item, k int) (Pick from xs, int) ! Bad { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return Pick{at: p, n: 1}, bump(&p) } }; return Bad{n: 1} }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from c { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { return old }; old = last }; return Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from c { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { old = last; break } }; return old }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from c { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; mid := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 2 { return old }; old = mid; mid = last }; return Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from c { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { return Row{Key: old.Key[1:], n: 2} }; if v == 2 { last = Row{Key: c[:], n: 1}; return last }; old = last }; return Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) (int, Row from c) ! Bad { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { return 1, old }; if v == 2 { return Bad{n: 1} }; old = last }; return 2, Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from c { last := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { if k == 1 { last = Row{Key: b[1:], n: 1} }; return last } }; return Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) (Row from b, Row from c) { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 2 { return last, old }; last, old = old, last }; return Row{Key: b[:], n: 0}, Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) (Row from b, Row from c) ! Bad { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 2 { return last, old }; last, old = old, last }; return Row{Key: b[:], n: 0}, Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row? from c { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { return old }; old = last }; return none }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from (b, c) { own := bytes(3); last := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { last = Row{Key: own[:], n: 1}; return last } }; return Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from c { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { for range upTo(2) { if v == 1 { return old } }; old = last }; return Row{Key: c[:], n: 0} }
+E1501 + no func f(b inout var []byte, c []byte, k int) Row from c { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { for range upTo(2) { old = last }; if v == 1 { return old } }; return Row{Key: c[:], n: 0} }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) Lst from (xs, ys, cs) { last := Lst{l: xs[0].list, n: 0}; q := &ys[1]; for v := range upTo(3) { if k == 1 { more(&q) }; q = &xs[1]; if v == 1 { if k == 1 { last = Lst{l: q.list, n: v} }; return last }; q = &ys[0] }; return Lst{l: q.list, n: 1} }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) Lst from (xs, ys, cs) { last := Lst{l: xs[0].list, n: 0}; q := &ys[1]; for v := range upTo(3) { if k == 1 { more(&q) }; q = &xs[1]; if v == 1 { if k == 1 { last = Lst{l: q.list, n: v} }; return Lst{l: last.l[:], n: 1} }; q = &ys[0] }; return Lst{l: q.list, n: 1} }
+
+# The body gives a view another value.
+
+E0810 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: xs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { if k == 1 { q = &xs[1] }; last = Pick{at: q, n: v}; return len(last.at.name) } }; return len(q.name) + len(last.at.name) }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: xs[1], n: 0}; q := &ys[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { if k == 1 { q = &xs[1] }; last = Pick{at: q, n: v}; return len(last.at.name) } }; return len(q.name) + len(last.at.name) }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: cs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { if k == 1 { q = &xs[1] }; last = Pick{at: q, n: v}; return len(last.at.name) } }; return len(q.name) + len(last.at.name) }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: cs[1], n: 0}; q := &ys[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { q = &xs[1]; last = Pick{at: xs[2], n: v}; return len(last.at.name) } }; return len(q.name) + len(last.at.name) }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: cs[1], n: 0}; q := &ys[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { q = &xs[1]; break }; if v == 2 { last = Pick{at: xs[2], n: v}; break } }; return len(q.name) + len(last.at.name) }
+E0810 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: xs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { q = &xs[1]; break }; if v == 2 { last = Pick{at: xs[2], n: v}; break } }; return len(q.name) + len(last.at.name) }
+E0810 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: xs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { q = &xs[1]; last = Pick{at: xs[2], n: v}; return len(last.at.name) } }; return len(q.name) + len(last.at.name) }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: xs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 0 { println(q.name) }; if v == 1 { q = &xs[1]; last = Pick{at: xs[2], n: v}; return len(last.at.name) } }; return len(last.at.name) }
+E0810 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: xs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 1 { q = &xs[1]; last = Pick{at: xs[2], n: v}; return len(last.at.name) } }; more(&q); return len(last.at.name) }
+E0810 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: cs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 0 { r := &q.list; more(&q); println(len(r)) }; if v == 1 { q = &xs[1]; last = Pick{at: xs[2], n: v}; return len(last.at.name) } }; return len(last.at.name) }
+E0810 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: cs[1], n: 0}; q := &xs[1]; for v := range upTo(3) { if v == 0 { last = Pick{at: q, n: 1} }; if v == 2 { more(&q) }; if v == 1 { q = &xs[1]; last = Pick{at: xs[2], n: v}; return len(last.at.name) } }; return len(last.at.name) }
+E0810 + no func f(k int) int { s := shared(items()); t := shared(items()); last := Pick{at: s[0], n: 0}; for v := range upTo(3) { if v == k { last = Pick{at: t[1], n: v}; t = shared(items()); say(last.at); return v }; last = Pick{at: s[v], n: v} }; say(last.at); return 9 }
+E0810 + no func f(b inout var []byte, k int) int { last := Row{Key: b[1:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; if v == 1 && k == 1 { b = bytes(4); println(string(last.Key)); return 2 } }; return 9 }
+E0810 + no func f(b inout var []byte, c inout var []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; if v == 1 && k == 1 { b = bytes(4); showr(old); return 2 }; if v == 0 { old = last } }; return 9 }
+E0810 + no func f(xs inout []item, ys inout []item, k int) int { last := Pick{at: ys[0], n: 0}; for t := range 2 { for v := range upTo(3) { if v == 0 && t == 1 { more(&xs[2]); return len(last.at.list) }; if v == 2 { last = Pick{at: xs[2], n: v}; break } } }; return 9 }
+ok - ok func f(xs inout []item, ys inout []item, k int) int { last := Pick{at: ys[0], n: 0}; for t := range 2 { for v := range upTo(3) { if v == 0 && t == 1 { more(&xs[2]); return 4 }; if v == 1 && t == 1 { say(last.at); return 5 }; if v == 2 { last = Pick{at: xs[2], n: v}; break } } }; return 9 }
+E0810 + no func f(b inout var []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: []byte{}, n: 0}; for v := range upTo(3) { if v == 1 && k == 1 { b = bytes(4); showr(old); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; old = last }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c, n: 0}; for v := range upTo(3) { if v == 1 && k == 1 { b = bytes(4); showr(old); return 2 }; old = last }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c, n: 0}; for v := range upTo(3) { if v == 1 && k == 1 { b = bytes(4); showr(old); return 2 }; if v == 1 { b[3] = 65; showr(old); println(string(b)); return 3 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; old = last }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c, n: 0}; mid := Row{Key: c, n: 0}; for v := range upTo(4) { if v == 2 { b = bytes(4); showr(mid); return 2 }; if v == 3 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; mid = old; old = last }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c, n: 0}; for v := range upTo(4) { if v == 2 { b = bytes(4); showr(old); return 2 }; if v == 3 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; last, old = old, last }; return 9 }
+E0810 + no func f(xs inout var []item, c []item, k int) int { p := &xs[0]; old := Pick{at: c[0], n: 0}; for v := range upTo(4) { if v == 2 { xs = []item{mk(5)}; say(old.at); return 2 }; if v == 3 { p = &xs[1]; say(p); return 1 }; old = Pick{at: p, n: v} }; return 9 }
+E0810 + no func f(xs inout var []item, k int) int { last := Pick{at: xs[0], n: 0}; for t := range 2 { old := Pick{at: xs[1], n: 0}; for v := range upTo(3) { if v == 1 && t == 1 { xs = []item{mk(5)}; say(old.at); return 2 }; if v == 2 { last = Pick{at: xs[1], n: v}; break }; old = last } }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; pr := Pair{a: c, b: c}; for v := range upTo(3) { if v == 1 && k == 1 { b = bytes(4); println(string(pr.b)); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; pr.b = last.Key[1:] }; return 9 }
+E0810 + no func f(k int) int { c := bytes(5); last := Row{Key: c, n: 0}; for t := range 2 { b := bytes(t); for v := range upTo(3) { if v == 1 { last = Row{Key: b[v:], n: v}; break } }; showr(last) }; showr(last); return 2 }
+E0810 + no func f(k int) int { c := bytes(5); last := Row{Key: c, n: 0}; for t := range 2 { b := bytes(t); for v := range upTo(3) { if v == 0 && t == 1 { showr(last) }; if v == 1 { last = Row{Key: b[v:], n: v}; break } } }; return 2 }
+ok - ok func f(b inout var []byte, c []byte, k int) int { last := Row{Key: c, n: 0}; for v := range upTo(3) { if v > 0 { b = bytes(v) }; last = Row{Key: b[v:], n: v} }; showr(last); return 1 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: c, n: 0}; old := Row{Key: c, n: 0}; for v := range upTo(3) { old = last; if v == k { b = bytes(v); showr(old); return 1 }; last = Row{Key: b[v:], n: v} }; showr(last); showr(old); return 1 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: c, n: 0}; for v := range upTo(3) { old := last; if v == k { b = bytes(v); showr(old); return 1 }; last = Row{Key: b[v:], n: v} }; showr(last); return 1 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[:], n: 0}; for v := range upTo(3) { old := last; if v == k { b = bytes(v); showr(old); return 1 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 3 } }; return 1 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[:], n: 0}; var o Row? = none; for v := range upTo(3) { if v == k { b = bytes(v); if r := o { showr(r) }; return 1 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 3 }; o = last }; return 1 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[:], n: 0}; all := []Row{}; for v := range upTo(3) { if v == k { b = bytes(v); for _, r := range all { showr(r) }; return 1 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 3 }; all = append(all, last) }; return 1 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: c[:], n: 0}; for t := range 2 { old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(4); showr(old); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; break }; old = last } }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: c[:], n: 0}; old := Row{Key: c[:], n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(4); showr(old); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; break }; old = last } }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { b = bytes(4); showr(old); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; for range upTo(1) { old = last } }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { for range upTo(1) { b = bytes(4); showr(old); return 2 } }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; old = last }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { b = bytes(4); break }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; old = last }; showr(old); return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 0 { old = last }; if v == 1 { b = bytes(4); last = Row{Key: c[:], n: 1}; showr(old); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 } }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[1:], n: 0}; old := Row{Key: c[:], n: 0}; for v := range upTo(3) { if v == 1 { x := move(&b); showr(old); println(len(x)); return 2 }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 1 }; old = last }; return 9 }
+E0810 + no func f(b inout var []byte, c []byte) int { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; for v := range upTo(3) { if v == 1 { b = bytes(4); showr(old); return v }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return v }; old = last }; return 9 }
+ok - ok func f(xs inout var []item, k int) int { last := Pick{at: xs[0], n: 0}; for v := range upTo(3) { if v == 1 && k == 2 { last = Pick{at: xs[1], n: v}; return len(last.at.name) }; if v == 2 { xs = items(); return 2 } }; say(last.at); return 7 }
+ok - ok func f(xs inout var []item, ys inout var []item, k int) int { q := &ys[1]; last := Pick{at: xs[0], n: 0}; for v := range upTo(3) { q = &xs[1]; if v == 1 { last = Pick{at: q, n: v}; ys = items(); say(last.at); return 2 }; q = &ys[0] }; say(last.at); return 7 }
+ok - ok func f(xs inout []item, k int) int { q := &xs[1]; last := Pick{at: xs[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: q, n: v}; more(&q); return 1 } }; return len(last.at.name) }
+E0810 + ok func f(xs inout var []item, k int) int { q := &xs[1]; last := Pick{at: xs[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: q, n: v}; xs = items(); return 1 }; if v == 2 { q = &xs[2]; return len(q.name) } }; return len(last.at.name) }
+ok - ok func f(xs inout []item, k int) int { q := &xs[1]; last := Pick{at: xs[0], n: 0}; for v := range upTo(3) { if v == 1 { if k == 1 { q = &xs[2] }; last = Pick{at: q, n: v}; more(&q); return 1 } }; return len(last.at.name) }
+ok - ok func f(xs inout []item, ys inout []item, k int) int { q := &ys[1]; last := Pick{at: xs[0], n: 0}; for v := range upTo(3) { if v == 1 { if k == 1 { q = &xs[2] }; last = Pick{at: q, n: v}; more(&q); return 1 } }; return len(last.at.name) }
+ok - ok func f(ys inout []item, cs []item, k int) int { q := &ys[1]; last := Pick{at: cs[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: q, n: v}; println(last.at.name); more(&q); return 1 } }; return len(q.name) }
+ok - ok func f(ys inout []item, cs []item, k int) int { q := &ys[1]; last := Pick{at: cs[0], n: 0}; for v := range upTo(3) { if v == k { q = &ys[v]; last = Pick{at: q, n: v}; println(last.at.name); more(&q); return 1 } }; return len(q.name) }
+ok - ok func f(xs inout []item, k int) int { q := &xs[1]; last := Pick{at: xs[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: q, n: v}; println(last.at.name); return 1 } }; more(&q); return len(last.at.name) }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last, old := Row{Key: b[1:], n: 0}, Row{Key: c, n: 0}; for v := range upTo(4) { if v == k { b = bytes(5); break }; if v == 2 { last = Row{Key: b[v:], n: v}; showr(last); return 2 }; old = last }; showr(old); return 5 }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { last := Pick{at: cs[0], n: 0}; q := &ys[1]; for v := range upTo(3) { if v == 0 { more(&q) }; if v == 1 { if k == 1 { q = &xs[1] }; last = Pick{at: q, n: v}; return len(last.at.name) } }; return len(q.name) + len(last.at.name) }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { last = rrow(b, v); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { last = rrow(b, v) }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { last = Row{Key: b, n: v}.Cut(v); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { last = Row{Key: b, n: v}.Cut(v) }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { last = Row{Key: b, n: v}; last = last.Cut(1); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { last = Row{Key: b, n: v}; last = last.Cut(1) }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { g := func() { println(v) }; g(); last = Row{Key: b[v:], n: v}; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { g := func() { println(v) }; g(); last = Row{Key: b[v:], n: v} }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { for u := range upTo(2) { last = Row{Key: b[u:], n: v} }; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { for u := range upTo(2) { last = Row{Key: b[u:], n: v} } }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { for u := range upTo(2) { if u == 1 { last = Row{Key: b[u:], n: v}; break } }; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { for u := range upTo(2) { if u == 1 { last = Row{Key: b[u:], n: v}; break } } }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { q := &b[v:]; last = Row{Key: q, n: v}; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { q := &b[v:]; last = Row{Key: q, n: v} }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last, old := Row{Key: c, n: 0}, Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); showr(old); return 1 }; if v == 2 { old, last = both(c, b); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { tmp := Row{Key: b[v:], n: v}; last = tmp; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { tmp := Row{Key: b[v:], n: v}; last = tmp }; b = bytes(7); showr(last); return 5 }
+ok - ok func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { r := &last.Key; r = &b[v:]; break } } }; return 5 }
+ok - ok func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { r := &last.Key; r = &b[v:] }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := &c[:]; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); println(string(last)); return 1 }; if v == 2 { last = &b[v:]; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := &c[:]; for v := range upTo(3) { last = &b[v:] }; b = bytes(7); println(string(last)); return 5 }
+
+# The body gives a borrow another place.
+
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { p, q := &ys[0], &xs[1]; for v := range upTo(3) { if v == 0 { more(&q); more(&p) }; if v == 1 { q = &xs[1]; p = &xs[2]; return len(p.name) } }; return len(p.name) }
+ok - ok func f(xs inout []item, ys inout []item, cs []item, k int) int { p, q := &xs[0], &xs[1]; for v := range upTo(3) { if v == 0 { more(&q); more(&p) }; if v == 1 { q = &xs[1]; p = &q; return len(p.name) } }; return len(p.name) }
+E0812 + ok func f(xs inout []item, ys inout []item, cs []item, k int) int { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return v }; xs[1].name = "n" }; more(&p); return len(p.name) }
+E0812 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { p := &xs[1]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return v }; xs[1].name = "n" }; more(&p); return len(p.name) }
+E0812 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { p := &xs[k]; for v := range upTo(3) { if v == 1 { p = &xs[1]; return v }; xs[1].name = "n" }; more(&p); return len(p.name) }
+E0812 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { p, q := &xs[0], &xs[k]; for v := range upTo(3) { if v == 1 { p = &q; return v }; more(&q) }; more(&p); return len(p.name) }
+E0812 + no func f(xs inout []item, ys inout []item, cs []item, k int) int { p := &xs[1].list[:]; for v := range upTo(3) { if v == 1 { p = &xs[1].list[1:]; return v }; xs[1].list[0] = 7 }; p[0] = 5; return len(p) }
+E0812 - ok func f() { xs, ys := []int{1, 2, 3, 4}, []int{5, 6, 7, 8}; a, b := &xs[:], &ys[:]; for v := range upTo(3) { a, b = b, a; a[0] += v }; b[1] = 3; println(a[0], b[0]) }
+E0812 - ok func f() { xs, ys := []int{1, 2, 3, 4}, []int{5, 6, 7, 8}; a, b := &xs[:], &ys[:]; for v := range upTo(3) { c := &a[:]; a = &b[:]; b = &c[:]; a[0] += v }; b[1] = 3; println(a[0], b[0]) }
+E0812 + no func f(m inout map[string]item, k int) int { p := &m["a"] or { return 0 }; for v := range upTo(3) { if v == k { p = &m["b"] or { break }; m["zz"] = mk(5); return v }; p.name += "." }; more(&p); return 9 }
+ok - ok func f(o inout item?, q inout item, k int) int { p := &q; for v := range upTo(3) { if v == k { o = none; p = &o or { return 5 }; return v }; more(&p) }; say(p); return 9 }
+E0810 + no func f(o inout item?, q inout item, k int) int { p := &q; for v := range upTo(3) { if v == k { p = &o or { return 5 }; x := take(&o) or { return 6 }; say(p); say(x); return v }; more(&p) }; say(p); return 9 }
+ok - ok func f(xs inout []item, k int) int { p, q := &xs[0], &xs[1]; for v := range upTo(3) { if v == 2 { p = &xs[2]; return len(p.name) }; if v == 1 && k == 1 { q = &xs[2]; return len(q.name) }; more(&p); say(q) }; return 9 }
+E0810 + no func f(xs inout []item, k int) int { p, q := &xs[0].list[:], &xs[0]; for v := range upTo(3) { if v == 2 { p = &xs[2].list[:]; return len(p) }; if v == 1 && k == 1 { q = &xs[2]; return len(q.name) }; if k == 2 { show(p); more(&q) } }; return 9 }
+E0810 + no func f(xs inout []item, k int) int { p := &xs[0].list[:]; for t := range 2 { for v := range upTo(3) { if v == 2 { p = &xs[2].list[:]; break }; if v == 1 && k == t { more(&xs[2]); more(&xs[0]); break }; show(p) } }; return 9 }
+E0810 + no func f(xs inout []item, ys inout []item, k int) int { p := &ys[0].list[:]; for t := range 2 { for v := range upTo(3) { if v == 0 && t == 1 { more(&xs[2]); if k == 1 { show(p) }; break }; if v == 2 { p = &xs[2].list[:]; break } } }; return 9 }
+E0810 + no func f(xs inout []item, ys inout []item, k int) int { p, q := &xs[0].list[:], &ys[0].list[:]; for v := range upTo(3) { if v == 1 && k == 1 { more(&xs[0]); show(q); return 2 }; if v == 2 { p = &xs[1].list[:]; show(p); return 1 }; q = p }; return 9 }
+E0810 + no func f(k int) int { c := items(); p := &c[0]; for t := range 2 { b := items(); for v := range upTo(3) { if v == 0 && t == 1 { say(p) }; if v == 1 { p = &b[1]; break } } }; return 2 }
+ok - ok func f(k int) int { c := items(); p := &c[0]; { b := items(); for v := range upTo(3) { if v == 1 { p = &b[1]; if k == 1 { return 5 }; break } }; say(p); p = &c[1] }; say(p); return 2 }
+E0810 + no func f(k int) int { c := items(); p := &c[0]; for t := range 3 { b := items(); for v := range upTo(3) { if v == 0 && t > 0 { if k == t { say(p); return 7 }; break }; if v == 1 { p = &b[1]; more(&c[0]); break } }; say(b[0]) }; return 2 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { pr := Pair{a: b[:], b: c}; for v := range upTo(3) { if v == k { b = bytes(v); println(string(pr.b)); return 1 }; if v == 2 { pr.a = b[v:]; println(string(pr.a)); return 3 }; pr.b = pr.a }; return 1 }
+E0810 + no func f(b inout var []byte, c []byte, k int) int { last := Row{Key: b[:], n: 0}; all := []Row{}; for v := range upTo(3) { if v == k { b = bytes(v); for _, r := range all { showr(r) }; return 1 }; all = append(all, Row{Key: b[v:], n: v}) }; showr(last); return 1 }
+ok - ok func f(b inout var []byte, k int) int { w := Own{key: b, rows: []Row{}}; for v := range upTo(3) { w.rows = append(w.rows, Row{Key: b[v:], n: v}) }; return len(w.rows) }
+ok - ok func f(b []byte) int { w := Words{rest: b, rows: []Row{}}; for v := range upTo(3) { w.rows = append(w.rows, Row{Key: b[v:], n: v}) }; for _, r := range w.rows { showr(r) }; return len(w.rows) }
+ok - ok func f(b []byte, ns []int) int { last := Holds[[]int]{key: b, val: ns}; for v := range upTo(2) { w := b[v:]; last = Holds[[]int]{key: w, val: ns} }; return len(last.key) + len(last.val) }
+ok - ok func f(xs inout var []item, k int) int { p := &xs[0]; for v := range upTo(3) { if k == 1 { break }; if v == 1 && k == 2 { p = &xs[1]; return len(p.name) }; if v == 2 { xs = items(); return 2 } }; more(&p); return 7 }
+ok - ok func f(xs inout var []item, k int) int { p := &xs[0]; for v := range upTo(3) { if v == 1 && k == 2 { p = &xs[1]; return len(p.name) }; if v == 2 { xs = items(); return 2 } }; say(p); return 7 }
+ok - ok func f(xs inout []item, k int) int { p, w := &xs[0], &xs[2].list[:]; for v := range upTo(3) { if v == k { p = &xs[1]; w = &xs[1].list[:]; return len(w) } }; more(&p); show(w); return 7 }
+ok - ok func f(xs inout []item, k int) int { p, w := &xs[0], &xs[2].list[:]; for v := range upTo(3) { if v == k { p = &xs[1]; w = &p.list[:]; return len(w) } }; more(&p); show(w); return 7 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); for _, r := range all { showr(r) }; return 1 }; if v == 2 { all = append(all, Row{Key: b[v:], n: v}); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for v := range upTo(3) { all = append(all, Row{Key: b[v:], n: v}) }; b = bytes(7); for _, r := range all { showr(r) }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); for _, r := range all { showr(r) }; return 1 }; if v == 2 { all = append(all, rrow(b, v)); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for v := range upTo(3) { all = append(all, rrow(b, v)) }; b = bytes(7); for _, r := range all { showr(r) }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); two := [2]Row{Row{Key: c, n: 0}, Row{Key: c, n: 1}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(two[0]); showr(two[1]); return 1 }; if v == 2 { two[v%2] = Row{Key: b[v:], n: v}; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); two := [2]Row{Row{Key: c, n: 0}, Row{Key: c, n: 1}}; for v := range upTo(3) { two[v%2] = Row{Key: b[v:], n: v} }; b = bytes(7); showr(two[0]); showr(two[1]); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(all[0]); return 1 }; if v == 2 { all[0] = Row{Key: b[v:], n: v}; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for v := range upTo(3) { all[0] = Row{Key: b[v:], n: v} }; b = bytes(7); showr(all[0]); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(all[0]); return 1 }; if v == 2 { all[0].Key = b[v:]; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for v := range upTo(3) { all[0].Key = b[v:] }; b = bytes(7); showr(all[0]); return 5 }
+E1507 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); var o Row? = Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showo(o); return 1 }; if v == 2 { if r := &o { r.Key = b[v:] }; break } } }; return 5 }
+E1507 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); var o Row? = Row{Key: c, n: 0}; for v := range upTo(3) { if r := &o { r.Key = b[v:] } }; b = bytes(7); showo(o); return 5 }
+E1507 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(all[0]); return 1 }; if v == 2 { for _, r := range &all { r.Key = b[v:] }; break } } }; return 5 }
+E1507 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for v := range upTo(3) { for _, r := range &all { r.Key = b[v:] } }; b = bytes(7); showr(all[0]); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(all[0]); return 1 }; if v == 2 { for i := range all { all[i].Key = b[v:] }; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); all := []Row{Row{Key: c, n: 0}}; for v := range upTo(3) { for i := range all { all[i].Key = b[v:] } }; b = bytes(7); showr(all[0]); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { _ = replace(&last, Row{Key: b[v:], n: v}); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { _ = replace(&last, Row{Key: b[v:], n: v}) }; b = bytes(7); showr(last); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); w := Own{key: c, rows: []Row{}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); for _, r := range w.rows { showr(r) }; return 1 }; if v == 2 { w.rows = append(w.rows, Row{Key: b[v:], n: v}); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); w := Own{key: c, rows: []Row{}}; for v := range upTo(3) { w.rows = append(w.rows, Row{Key: b[v:], n: v}) }; b = bytes(7); for _, r := range w.rows { showr(r) }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); w := Own{key: c, rows: []Row{}}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); println(string(w.key)); return 1 }; if v == 2 { w.key = b[v:]; break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); w := Own{key: c, rows: []Row{}}; for v := range upTo(3) { w.key = b[v:] }; b = bytes(7); println(string(w.key)); return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for t := range 2 { for v := range upTo(3) { if v == 1 && t == 1 { b = bytes(7); showr(last); return 1 }; if v == 2 { t := Row{Key: b[v:], n: v}; swap(&last, &t); break } } }; return 5 }
+E0810 + no func f(b inout var []byte, c0 []byte, k int) int { c := bytes(3); last := Row{Key: c, n: 0}; for v := range upTo(3) { t := Row{Key: b[v:], n: v}; swap(&last, &t) }; b = bytes(7); showr(last); return 5 }
+
+# The body puts a call off that is lent a window, and gives a view what the window has or what lies beside it.
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer each(w); break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer each(w); return last } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w}; defer each(w[1:]); break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w}; defer each(w[1:]); return last } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer parts(w[0:1], &w[1:]); break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer parts(w[0:1], &w[1:]); return last } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer parts(w[1:], &w[0:1]); break } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer parts(w[1:], &w[0:1]); return last } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer wipes(&w); break } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); last = Rest{at: w[0:1]}; defer wipes(&w); return last } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); defer each(w); last = Rest{at: w[0:1]}; break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w := &xs[1:]; w[0] = mk(5); defer each(w); last = Rest{at: w[0:1]}; return last } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w, u := &xs[:1], &xs[1:]; w[0] = mk(5); last = Rest{at: w}; defer parts(w, &u); break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w, u := &xs[:1], &xs[1:]; w[0] = mk(5); last = Rest{at: w}; defer parts(w, &u); return last } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w, u := &xs[:1], &xs[1:]; u[0] = mk(5); last = Rest{at: u}; defer parts(u, &w); break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { w, u := &xs[:1], &xs[1:]; u[0] = mk(5); last = Rest{at: u}; defer parts(u, &w); return last } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { last = Rest{at: xs[1:]}; defer wipes(&xs[:1]); break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { last = Rest{at: xs[1:]}; defer wipes(&xs[:1]); return last } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { last = Rest{at: xs[1:]}; defer wipes(&xs[1:2]); break } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { last = Rest{at: xs[1:]}; defer wipes(&xs[1:2]); return last } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs); break } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs); return last } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs[:]); break } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs[:]); return last } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs[v:]); break } }; return last }
+E0810 + no func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs[v:]); return last } }; return last }
+ok - ok func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs[2:]); break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Pick from (xs, ys) { last := Pick{at: ys[0], n: 0}; for v := range upTo(3) { if v == 1 { last = Pick{at: xs[1], n: v}; defer wipes(&xs[2:]); return last } }; return last }
+
+# What the last turn gives a borrow, beside a call that it does not put off in the same turn, and the way of a panic.
+
+ok - ok func f(xs inout []item, k int) { last := Lst{l: xs[0].list, n: 0}; for v := range upTo(3) { for w := range upTo(2) { if v == k { defer more(&xs[v]); return }; last = Lst{l: xs[v].list, n: w} } }; show(last.l) }
+ok - ok func f(xs inout []item, ys inout []item, k int) { for w := range upTo(2) { if w == 1 { defer more(&ys[w]); break } }; last := Lst{l: xs[0].list, n: 0}; for v := range upTo(3) { for w := range upTo(2) { if v == k { defer more(&xs[v]); return }; last = Lst{l: xs[v].list, n: w} } }; show(last.l) }
+
+# A call that waits since an earlier turn is held against the turn that returns or leaves the loop, also where the loop runs again.
+
+E0812 + no func f(ys inout []item) []int from ys { for v := range upTo(3) { if v == 1 { return ys[1].list }; defer func() { more(&ys[1]) }() }; return ys[2].list }
+E0812 + no func f(ys inout []item) item from ys { for v := range upTo(3) { if v == 1 { return ys[1] }; defer more(&ys[1]) }; return ys[2] }
+E0812 + no func f(ys inout []item) []int from ys { for t := range 2 { for v := range upTo(3) { if t == 1 { return ys[1].list }; if v == 1 { defer func() { more(&ys[1]) }(); break } } }; return ys[2].list }
+E0812 + no func f(ys inout []item) []int from ys { for t := range upTo(2) { for v := range upTo(3) { if t == 1 { return ys[1].list }; if v == 1 { defer func() { more(&ys[1]) }(); break } } }; return ys[2].list }
+E0810 + no func f(xs []item, ys inout []item) Lst from (xs, ys) { last := Lst{l: xs[0].list}; for v := range upTo(3) { if v == 1 { last = Lst{l: ys[1].list, n: v}; break }; defer func() { more(&ys[1]) }() }; return last }
+E0812 + no func f(xs []item, ys inout []item) Lst from (xs, ys) { last := Lst{l: xs[0].list}; for v := range upTo(3) { if v == 1 { last = Lst{l: ys[1].list, n: v}; break }; defer more(&ys[1]) }; return last }
+E0812 - no func f(ys inout []item) []int from ys { for v := range upTo(3) { if v == 1 { return ys[1].list }; defer func() { say(ys[1]) }() }; return ys[2].list }
+E0810 - no func f(ys inout []item) item from ys { for v := range upTo(3) { if v == 1 { return ys[1] }; defer say(ys[1]) }; return ys[2] }
+E0812 - no func f(ys inout []item) []int from ys { for t := range 2 { for v := range upTo(3) { if t == 1 { return ys[1].list }; if v == 1 { defer func() { say(ys[1]) }(); break } } }; return ys[2].list }
+E0812 - no func f(ys inout []item) []int from ys { for t := range upTo(2) { for v := range upTo(3) { if t == 1 { return ys[1].list }; if v == 1 { defer func() { say(ys[1]) }(); break } } }; return ys[2].list }
+ok - ok func f(xs []item, ys inout []item) Lst from (xs, ys) { last := Lst{l: xs[0].list}; for v := range upTo(3) { if v == 1 { last = Lst{l: ys[1].list, n: v}; break }; defer func() { say(ys[1]) }() }; return last }
+ok - ok func f(xs []item, ys inout []item) Lst from (xs, ys) { last := Lst{l: xs[0].list}; for v := range upTo(3) { if v == 1 { last = Lst{l: ys[1].list, n: v}; break }; defer say(ys[1]) }; return last }
+
+# A call of the turn that leaves the loop, and what a borrow or a view leads to then.
+
+E0812 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys[:]}; for v := range upTo(3) { if v == 2 { last = Rest{at: xs[1:2]}; break }; if v == 1 { last = Rest{at: ys[1:2]}; defer wipes(&xs[2:]) } }; return last }
+E0812 + no func f(xs inout []item, ys inout []item) item from (xs, ys) { last := &ys[0]; for v := range upTo(3) { defer more(&xs[2]); if v == 1 { last = &xs[1]; break } }; return last }
+E0812 + no func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: ys}; for v := range upTo(3) { if v == 1 { last = Rest{at: xs[1:]}; defer wipes(&xs[:1]); continue } }; return last }
+ok - ok func f(xs inout []item, k int) item from xs { last := &xs[2]; for v := range upTo(3) { last = &xs[0]; if v == 1 { defer more(&xs[1]); break } }; return last }
+ok - ok func f(xs inout []item, k int) item from xs { last := &xs[2]; for v := range upTo(3) { if v == 1 { defer more(&xs[2]); last = &xs[1]; break } }; return last }
+ok - ok func f(xs inout []item, k int) Lst from xs { last := Lst{l: xs[2].list, n: 0}; for v := range upTo(3) { if v == 1 { defer more(&xs[2]); last = Lst{l: xs[1].list, n: v}; break } }; return last }
+E0810,E0812 + no func f(xs inout []item, k int) Lst from xs { last := Lst{l: xs[2].list, n: 0}; for v := range upTo(3) { if v == 1 { defer more(&xs[1]); last = Lst{l: xs[1].list, n: v}; break } }; return last }
+ok - ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: xs[2:]}; for v := range upTo(3) { if v == 1 { defer wipes(&xs[2:]); last = Rest{at: xs[1:2]}; break } }; return last }
+E0810 + ok func f(xs inout []item, ys []item) Rest from (xs, ys) { last := Rest{at: xs[:1]}; for v := range upTo(3) { if v == 1 { defer wipes(&xs[2:]); return Rest{at: ys[1:2]} }; if v == 2 { last = Rest{at: xs[1:2]}; break } }; return last }
+E0810 + ok func f(xs inout var []item, ys []item, k int) (n int) { last := Rest{at: xs[2:]}; for v := range upTo(3) { if v == 1 { defer longer(&xs); println(ys[k].name); return k }; if v == 2 { last = Rest{at: xs[v:]}; return 7 } }; println(last.at[0].name); return 5 }
+E0810 + ok func f(xs inout var []item, ys []item, k int) (n int) { last := Rest{at: xs[2:]}; for v := range upTo(3) { if v == 1 { defer longer(&xs); println(ys[k].name); return k }; if v == 2 { last = Rest{at: xs[v:]}; return 7 } }; _ = last; return 5 }
+ok - ok func f(xs inout []item) int { p := &xs[0]; for v := range upTo(3) { if v == 1 { p = &xs[1]; defer func() { say(p) }(); return 1 }; defer func() { xs[1] = mk(5) }() }; return 0 }
+ok - ok func f(xs inout []item, k int) []int from xs { p := &xs[0]; for v := range upTo(3) { for w := range upTo(2) { p = &xs[v]; if v == k && w == 1 { return p.list } } }; return p.list }
+ok - ok func f(xs inout []item, k int) { a, b := &xs[0].list, &xs[1].list; for v := range upTo(3) { t := a; a = b; b = t; if v == k { break } }; show(a); show(b) }
+ok - ok func f(xs inout []item, k int) { p := &xs[0]; for v := range upTo(3) { p = &xs[v]; if v == k { say(p); defer more(&xs[v]); return } } }
+ok - ok func f(xs inout []item, k int) { p := &xs[0]; for v := range upTo(3) { println(len(xs)); p = &xs[v]; if v == k { defer more(&xs[v]); return } }; say(p) }
+
+# Two borrows or views that the turn gives a place, and two ways out of the loop.
+
+E0810 + no func f(xs inout var []item, ys []item) Rest from (xs, ys) { a := Rest{at: xs[2:]}; b := Rest{at: ys[:1]}; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = a; a = Rest{at: ys[:]}; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; println(a.at[0].name, b.at[0].name); return b }
+ok - ok func f(xs inout var []item, ys []item) Rest from (xs, ys) { a := Rest{at: ys[:1]}; b := Rest{at: ys[1:]}; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = a; a = Rest{at: ys[:]}; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; println(a.at[0].name, b.at[0].name); return b }
+E0810 - no func f(xs inout var []item, ys []item) Rest from (xs, ys) { a := Rest{at: xs[2:]}; b := Rest{at: ys[:1]}; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = a; a = Rest{at: ys[:]}; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; println(a.at[0].name, b.at[0].name); return a }
+E0812 + no func f(xs inout var []item, ys inout []item) item from (xs, ys) { a := &ys[0]; b := &xs[2]; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = &a; break }; if v == 2 { a = &xs[1]; b = &xs[1]; break } }; println(a.name, b.name); return b }
+ok - ok func f(xs inout var []item, ys []item, k int) { a := Rest{at: ys[:1]}; b := Rest{at: ys[1:]}; defer func() { println(b.at[0].name) }(); for v := range upTo(4) { if v == 1 { b = a; defer longer(&xs); a = Rest{at: ys[k:k+1]}; b = a; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; _ = a }
+
+# Results with names, returned out of the body of a loop.
+
+ok - ok func f(k int) (out []int, n int) { defer func() { if recover() != none { n = 9 } }(); for v := range upTo(3) { out = append(out, v); if v == k { n = v; return out, n }; if v == 2 { panic("x") } }; return out, 1 }
+ok - ok func f(k int) (out []int) { defer func() { if recover() != none { println("in f", len(out)) } }(); for v := range upTo(3) { out = append(out, v); if v == k { defer func() { out = append(out, 9) }(); return out } }; return out }
+E0703 + no func f(k int) (r item) { a := mk(1); for v := range upTo(3) { if k == 1 { defer func() { eat(a) }(); return r }; if v == 0 { r = a; return a } }; return mk(2) }
+ok - ok func f(k int) (n int, r item) { a := mk(1); for v := range upTo(3) { if v == 0 { defer func() { eat(replace(&r, mk(3))) }(); if v == 2 { eat(a); return n, r }; panic("p") } }; say(a); return n, r }
+
+# A panic runs the calls of the turns before, also where it comes out of a turn that puts nothing off.
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { xs[1] = mk(6); panic("p") }; defer say(xs[1]) } }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { eat(replace(&xs[1], mk(6))); panic("p") }; defer say(xs[1]) } }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { swap(&xs[1], &xs[k]); panic("p") }; defer say(xs[1]) } }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { more(&xs[1]); panic("p") }; defer say(xs[1]) } }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { xs[1].list[0] = 4; panic("p") }; defer say(xs[1]) } }
+E0810 + ok func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { xs[2] = mk(6); panic("p") }; defer say(xs[1]) } }
+E0810 + no func f(xs inout []item, zs []item, k int) { p := &zs[0]; for v := range upTo(3) { if v == 1 { xs[1] = mk(6); panic("p") }; p = &xs[1]; defer say(p) }; println(k) }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { xs[1] = mk(6); panic("p") }; defer show(xs[1].list[k:]) } }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { xs[1] = mk(6); println(3 / k, xs[k].name) }; if v == 0 { defer say(xs[1]) } else { break } } }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { panic("p") }; defer say(xs[1]) }; xs[1] = mk(k) }
+E0810 + ok func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { panic("p") }; defer say(xs[1]); if v == 2 { xs[2] = mk(k); return } } }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { for w := range upTo(2) { if w == 1 { xs[1] = mk(6 + v); panic("p") }; defer say(xs[1]) } }; println(k) }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { for w := range upTo(2) { if v == 1 { xs[1] = mk(6 + w); panic("p") }; defer say(xs[1]) } }; println(k) }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { for w := range 2 { if v == 1 && w == 1 { xs[1] = mk(6); panic("p") } }; defer say(xs[1]) }; println(k) }
+E0810 + no func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { for w := range upTo(2) { xs[w] = mk(6) }; panic("p") }; defer say(xs[1]) }; println(k) }
+ok - ok func f(xs inout []item, zs []item, k int) { for v := range upTo(3) { if v == 1 { xs[1] = mk(6); panic("p") }; defer func() { say(xs[1]) }() }; println(k) }
+E0810 + no func f(xs inout []item, k int) []int from xs { for v := range upTo(3) { if v == 1 { xs[1] = mk(6); panic("p") }; if v == k { return xs[1].list }; defer say(xs[1]) }; return xs[0].list }
+
+# A loop inside of the body leads a borrow or a view on, which a call that it puts off changes.
+ok - ok func f(xs inout []item, zs []item, k int) { a := Lst{l: zs[1].list, n: 1}; println(a.n); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { a.l = xs[2].list; break }; println(w); defer func() { more(&xs[1]) }() } }; println(k) }
+ok - ok func f(xs inout []item, zs []item, k int) { a := Lst{l: zs[1].list, n: 1}; println(a.n); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { a.l = xs[2].list; break }; println(w); defer func() { more(&xs[1]) }() } }; show(a.l) }
+ok - ok func f(xs inout []item, zs []item, k int) { a := Lst{l: zs[1].list, n: 1}; println(a.n); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { a.l = xs[1].list; break }; println(w); defer func() { more(&xs[1]) }() } }; println(k) }
+ok - ok func f(xs inout []item, zs []item, k int) { a := Lst{l: zs[1].list, n: 1}; println(a.n); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { a.l = xs[1].list; break }; println(w); defer func() { more(&xs[1]) }() } }; show(a.l) }
+E0810 + no func f(xs inout []item, zs []item, k int) Lst from (xs, zs) { a := Lst{l: zs[1].list, n: 1}; println(a.n); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { a.l = xs[1].list; break }; println(w); defer func() { more(&xs[1]) }() } }; return a }
+E0810 + no func f(xs inout var []item, zs []item, k int) Lst from (xs, zs) { a := Lst{l: zs[1].list, n: 1}; println(a.n); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { a = Lst{l: xs[1].list, n: k}; break }; println(w); defer func() { xs = items() }() } }; return a }
+ok - ok func f(xs inout []item, zs []item, k int) Lst from (xs, zs) { a := Lst{l: zs[1].list, n: 1}; println(a.n); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { a.l = xs[1].list; break }; println(w); defer func() { more(&xs[1]) }() } }; a = Lst{l: zs[0].list, n: 2}; return a }
+E0810 + no func f(xs inout []item, zs []item, k int) item from (xs, zs) { p := &zs[0]; for v := range upTo(3) { for w := range upTo(2) { if v == 1 { p = &xs[1]; break }; println(w); defer func() { more(&xs[1]) }() } }; println(k); return p }
+ok - ok func f(xs inout []item, zs []item, k int) { p := &zs[0]; for v := range upTo(3) { for w := range upTo(2) { if v == 1 { p = &xs[1]; break }; println(w); defer func() { more(&xs[1]) }() } }; say(p); println(k) }
+E0810 - no func f(xs inout []item, zs []item, k int) { p := &zs[0]; defer func() { say(p) }(); for v := range upTo(3) { for w := range upTo(2) { if v == 1 { p = &xs[1]; break }; println(w); defer func() { more(&xs[1]) }() } }; println(k) }
+
+# A borrow is led on by a loop in an argument, behind the place in the text where it is lent.
+ok - ok func f(xs inout []item, o int?) { p := &xs[0]; p.list[0] = o or { for v := range upTo(2) { p = &xs[v] }; 4 }; say(xs[0]) }
+E0810,E0812 + no func f(xs inout []item, o int?) { p := &xs[0]; fill8n(&p.list, o or { for v := range upTo(2) { p = &xs[v] }; 4 }); say(xs[0]) }
+ok - ok func f(xs inout []item, o int?) { p := &xs[0]; more(&p); println(o or { for v := range upTo(2) { p = &xs[v] }; 4 }); say(p); say(xs[0]) }
+ok - ok func f(xs inout []item, o int?) { p, q := &xs[0], &xs[0]; println(q.name); println(o or { for v := range upTo(2) { p = &xs[v] }; 4 }, q.name); say(p) }
+
+# The loop stands in a literal that is called, and leads on what a view of the function around that has.
+ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { for v := range upTo(2) { t.a.Key = t.a.Key[1:]; println(v) } }(); showr(t.a); showr(t.b) }
+E1507 + no func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { for v := range upTo(2) { t.a = row(b, v) } }(); showr(t.a); showr(t.b) }
+ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { for v := range upTo(2) { t.a.n = v } }(); showr(t.a); showr(t.b) }
+ok - ok func f(b []byte) { t := Duo{a: row(b, 0), b: row(b, 1)}; func() { func() { for v := range upTo(2) { t.b.Key = t.b.Key[1:]; println(v) } }() }(); showr(t.a); showr(t.b) }

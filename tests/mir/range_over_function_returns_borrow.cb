@@ -1,0 +1,47 @@
+package main
+
+type rest view struct {
+	of []int
+	n  int
+}
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// What the body returns goes out through variables of the function around the loop, which hold nothing again where the
+// body did not return. The borrow that the body leads on is not put back into its slot on the way of the `return`.
+func find(xs inout []int, k int) int from xs {
+	p := &xs[0]
+	for i := range three {
+		if i == k {
+			return p
+		}
+		p = &xs[i]
+	}
+	xs[1] = 7
+	return xs[2]
+}
+
+// The view is given a whole new value by each turn, so no turn begins with what the one before gave it.
+func behind(xs []int, k int) (rest from xs, int) {
+	last := rest{of: xs}
+	for i := range three {
+		last = rest{of: xs[i:], n: i}
+		if i == k {
+			return last, i
+		}
+	}
+	return last, len(last.of)
+}
+
+func main() {
+	xs := []int{4, 5, 6}
+	find(&xs, 2) = 50
+	r, n := behind(xs, 1)
+	println(xs[1], len(r.of), r.n, n)
+}

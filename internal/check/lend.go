@@ -615,16 +615,6 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		c.otherReturned(value, fn, other)
 		return
 	}
-	if fn != c.fn {
-		says := []string{"leave the loop first, as with `break`, and return the place after the loop"}
-		if item := c.itemIn(value); item != "" {
-			if places := c.loopedByPlace(c.info.Funcs[c.fn].Range, item); len(places) > 0 {
-				says = places
-			}
-		}
-		c.notYet(c.span(value), "places that are lent to the caller, returned from inside a loop over a function,", says)
-		return
-	}
 	if raw {
 		// Storage behind a raw pointer, which is reached in an `unsafe` block: that it is part
 		// of what the clause names is for the program to know.
@@ -1522,7 +1512,7 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 	case o.Loop:
 		d.Primary.Text = "this is lent to the body of the loop, and only while " + f.shown() + " runs"
 		d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is what the function that the loop ranges over lends in each turn: nothing says that it is a place of " + of})
-		d.Help = []string{"to lend an element, keep where it is, as its index, and return that place of " + of + " after the loop"}
+		d.Help = []string{"to lend an element, return the place of " + of + " where it is, which its index finds: what the loop hands to its body is lent for one turn"}
 	case o.Param && o.Mode != types.ModeSink:
 		d.Primary.Text = "this is a place of `" + o.Name + "`, which the caller lent only while " + f.shown() + " runs"
 		_, alone := c.startsAt(c.rootOf(value), other)

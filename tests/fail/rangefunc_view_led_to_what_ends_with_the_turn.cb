@@ -1,0 +1,60 @@
+package main
+
+// The body of a loop over a function gives a view of the function around the loop something to borrow
+// that is gone when the turn ends: a value of the body, or what an item borrows.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type page struct{ data []byte }
+
+func (p page) Rows(yield func(Row) bool) {
+	for i := range p.data {
+		if !yield(Row{Key: p.data[i:], n: i}) {
+			return
+		}
+	}
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func whole(b []byte) int {
+	last := Row{Key: b}
+	for v := range upTo(3) {
+		own := []byte("own")
+		last = Row{Key: own, n: v}
+	}
+	return len(last.Key)
+}
+
+func field(b []byte) int {
+	last := Row{Key: b}
+	for v := range upTo(3) {
+		own := []byte("own")
+		last.Key = own[v:]
+	}
+	return len(last.Key)
+}
+
+func item(p page, b []byte) int {
+	last := Row{Key: b}
+	for r := range p.Rows {
+		last.Key = r.Key[1:]
+	}
+	return len(last.Key)
+}
+
+func main() {
+	b := []byte("abc")
+	println(whole(b), field(b), item(page{data: []byte("xyz")}, b))
+}

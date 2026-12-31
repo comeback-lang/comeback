@@ -17,6 +17,12 @@ func (c *checker) borrowed() {
 	ls := borrows(c.p, c.f)
 	ls.asOne = c.asOne
 	found := ls.check(c.names)
+	ls.undoing(func(x clash) {
+		if use, is := c.usedBehind[lateResult{body: c.at, param: c.f.CapturedAs(x.user)}]; is {
+			x.use = use
+			found = append(found, x)
+		}
+	})
 	// One statement of the program is several of MIR: the check of an index reads the
 	// length before the element is written. One message for a line that breaks one
 	// loan, and it speaks of the access that changes the most.
@@ -68,8 +74,8 @@ func (c *checker) borrowed() {
 	// not told beside it.
 	turned := map[int32]bool{}
 	turn := func(x clash) bool {
-		if ls.seated(x.loan) {
-			return false
+		if ls.seated(x.loan) || ls.list[x.loan].led {
+			return false // or a borrow of the function around the loop, which the body gives another place
 		}
 		return x.acc.span == ls.list[x.loan].span || (x.again && !x.acc.place.Global && c.placedOnce(x.acc.place.Root))
 	}
@@ -101,23 +107,43 @@ func (c *checker) borrowed() {
 	// What leaves the function and is gone when it returns is told once, by what it leaves
 	// with, and not again by the end of the storage.
 	left, given := map[int32]bool{}, map[[3]int32]bool{}
+	// What the body of a loop gives a view of the function around it is told of once, and not again where
+	// the view is given a value that is made of the one it has.
+	led := map[[2]int32]bool{}
 	// A view that is given a borrow of itself is changed while it is borrowed, and that is
 	// the one mistake. So is what is done to the view later, while it borrows from itself, and
 	// what an `append` does to the slice that is given the view. What the body of a loop gives away
 	// moves where a turn of it ends too, back to the function around the loop.
 	itself, selves := map[source.Span]bool{}, map[[2]int32]bool{}
+	strange := map[source.Span]bool{}
 	for _, x := range kept {
 		if x.kind == clashForeign {
 			left[x.loan] = true
+			strange[ls.list[x.loan].span] = strange[ls.list[x.loan].span] || !x.returned
 			if x.self {
 				itself[x.acc.span] = true
 				selves[[2]int32{x.loan, x.user}] = true
 			}
 		}
 	}
+	results := c.lateResults(kept)
+	// What the body of a loop does to what a view borrowed is told of that view, and not again of
+	// the one that is given its value.
+	broken := map[int32]bool{}
 	for _, x := range kept {
-		if x.kind == clashLoan && (itself[x.acc.span] || selves[[2]int32{x.loan, x.user}]) {
+		broken[x.loan] = broken[x.loan] || x.kind == clashLoan && !x.led
+	}
+	for _, x := range kept {
+		if x.kind == clashLoan && (itself[x.acc.span] || selves[[2]int32{x.loan, x.user}]) || x.led && broken[x.before-1] {
 			continue
+		}
+		if x.kind == clashLoan && strange[ls.list[x.loan].span] && x.acc.span == ls.list[x.loan].span {
+			continue // what a view may not be given at all, beside itself
+		}
+		if at, is := results[x.user]; is && x.kind == clashLoan {
+			c.onResult[len(c.diags)] = at
+		} else if x.kind == clashLoan && x.atReturn && !c.f.Loop {
+			c.onResult[len(c.diags)] = lateResult{call: x.acc.span}
 		}
 		if x.kind == clashLoan && left[x.loan] && (x.acc.how == accFree || x.acc.how == accMove && c.handedBack(x.acc.place)) {
 			continue
@@ -156,6 +182,17 @@ func (c *checker) borrowed() {
 			if !x.returned && ls.slot(x.user) {
 				c.strayed(ls, x)
 				continue
+			}
+			if !x.returned && x.user >= 0 && c.f.Locals[x.user].Out {
+				c.returnedInLoop(x, ls.list[x.loan])
+				continue
+			}
+			if !x.returned && x.user >= 0 && c.p.LedView(c.f, x.user) {
+				if again := [2]int32{x.loan, x.user}; led[again] {
+					continue
+				} else {
+					led[again] = true
+				}
 			}
 			// Two views that are exchanged are each given what the other borrows, by the
 			// one statement.
@@ -353,8 +390,8 @@ func (c *checker) operands(a source.Span, b source.Span) bool {
 	for pass := 0; pass < 2; pass++ {
 		for _, block := range c.f.Blocks {
 			t := block.Term
-			if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
-				continue
+			if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue || around(t.Span, c.f.Span) {
+				continue // or one that cb makes for the whole of the body of a loop
 			}
 			switch first, second := around(t.Span, a), around(t.Span, b); {
 			case pass == 0 && first && second && (whole.End == whole.Start || around(whole, t.Span)):
@@ -500,11 +537,22 @@ func (c *checker) breaks(ls loans, x clash) {
 		}
 		return
 	}
+	if loop, crossed := c.ledCrosswise(ls, l); crossed && holder != "" && !deferred {
+		if key := "crosswise " + strconv.Itoa(loop); !c.said[key] {
+			c.said[key] = true
+			c.crosswise(x, l, loop, what, holder)
+		}
+		return
+	}
 	if l.kind == loanHold {
 		if name, ok := c.part(l.place); ok {
 			lent = "`" + c.asWritten(name, l.place, l.span) + "`" // also behind a pointer or a shared value: `s.cfg.hosts`
 		}
 		c.heldByLoop(ls, x, l, what, lent)
+		return
+	}
+	if x.led {
+		c.ledWhileKept(&ls, x, l, what)
 		return
 	}
 	if l.via == viaDefer {
@@ -675,14 +723,19 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Code = diag.BorrowOutlives
 		d.Message = what + " does not live as long as the borrow of it"
 		d.Primary = diag.Label{Span: l.span, Text: made.Text}
-		ends := diag.Label{Span: x.acc.span, Text: what + " is freed here, where its scope ends"}
-		d.Related = []diag.Label{ends}
+		d.Related = []diag.Label{{Span: x.acc.span, Text: what + " is freed here, where its scope ends"}}
+		if c.panicEnds(x) {
+			d.Related[0].Text = "where this panics, the body of the loop is left, and " + what + " ends with it"
+		}
 		used.Text = "and " + it + " is used here, after that"
 		d.Notes = []string{"a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends"}
 		d.Help = []string{"declare " + what + " where " + whose + " is declared, so that it lives as long", keepOwned}
 		if deferred {
 			// The borrow is still in use when the function returns.
 			used.Text = "and a deferred call uses " + it + " here, when the function returns"
+			if c.panicEnds(x) {
+				used.Text = "and a deferred call uses " + it + " after that, before the function is left"
+			}
 			d.Notes = append(d.Notes, "a deferred call runs when the function returns, and what it uses has to be there until then")
 			d.Help = []string{"declare " + what + " in the outermost block of the function, so that it lives until the deferred call has run", deferOwned}
 		}
@@ -1057,7 +1110,7 @@ func (c *checker) breaks(ls loans, x clash) {
 	} else if x.acc.captured && x.acc.loop {
 		c.bodyWords(&d, x, whose)
 	}
-	if x.atReturn && c.f.LendsPlace(c.p.Types) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
+	if x.atReturn && (c.f.LendsPlace(c.p.Types) || x.user >= 0 && (c.f.Locals[x.user].Out || c.f.CapturedAs(x.user) >= 0)) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.placeWords(&d, x)
 	}
 	if c.carriesResult(x.use) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
@@ -1779,6 +1832,42 @@ func (c *checker) isDeferred(at source.Span) bool {
 	return strings.HasSuffix(strings.TrimRight(c.p.File.Slice(from), " \t("), "defer")
 }
 
+// ledWhileKept tells of a view that the body of a loop over a function gives another value, where a deferred call reaches
+// the view when the function returns, and the body changes what the view borrows.
+//
+// Where the body is refused for what it does itself, that is what is told.
+func (c *checker) ledWhileKept(ls *loans, x clash, l loan, what string) {
+	if s, ok := ls.stmtAt(int(x.block), int(x.stmt)); ok {
+		c.begins[len(c.diags)] = refused(c.p.Funcs[s.Func])
+	}
+	changed := "what " + what + " borrows"
+	if name, ok := c.part(x.other.place); ok {
+		changed = "`" + name + "`"
+	}
+	who := "a deferred call"
+	if l.literal {
+		who = "a deferred function literal"
+	}
+	given := what
+	if "`"+c.p.File.Slice(x.acc.span)+"`" != what {
+		given = "what " + what + " is given" // by way of another variable
+	}
+	c.diags = append(c.diags, diag.Diagnostic{
+		Code:    diag.ChangedWhileBorrowed,
+		Message: what + " is given another value by the body of the loop while " + who + " uses it",
+		Primary: diag.Label{Span: x.acc.span, Text: given + " borrows from " + changed + " here, which the body of the loop changes as well"},
+		Related: []diag.Label{{Span: l.span, Text: who + " uses " + what + " when the function returns"}},
+		Notes:   []string{"a panic may leave the loop after " + changed + " was changed and before " + what + " has its next value: the deferred call runs then, and would read what is gone"},
+		Help:    []string{"write the `defer` statement behind the loop", "or call the function at the end, in place of deferring it"},
+	})
+}
+
+// panicEnds reports whether a variable of the body of a loop over a function ends where a panic leaves the body. The
+// deferred calls run after that, when the function around the loop is left.
+func (c *checker) panicEnds(x clash) bool {
+	return c.f.Loop && x.acc.how == accFree && c.f.PanicComes(int(x.block))
+}
+
 // heldByDefer reports a use of a place that a deferred call forbids: the call holds
 // what it was given until the function returns.
 func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
@@ -1819,7 +1908,7 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		turn := c.f.Loop || c.comesRound(x.block)
 		_, named := c.variable(x.acc.place)
 		if at, told := c.told[key]; told {
-			if x.acc.span.Start > c.diags[at].Related[0].Span.Start {
+			if x.acc.span.Start > c.diags[at].Related[0].Span.Start && !c.panicEnds(x) {
 				c.diags[at].Related[0].Span = x.acc.span
 			}
 			if named && turn {
@@ -1841,12 +1930,18 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 				d.Notes = []string{"the body of a loop over a function that gives " + what + " another window has a variable of its own for it in each turn; a deferred call runs when the function returns, and what it uses has to be there until then"}
 			}
 		}
+		if c.panicEnds(x) {
+			d.Related[0].Text = "where this panics, the body of the loop is left, and " + what + " ends with it"
+		}
 		d.Help = c.deferGone(l, what, method, turn)
 		if !named {
 			// A value the statement made, which no variable holds, lent to be changed.
 			d.Message = "a value that no variable holds does not live until the function returns, where a deferred call uses it"
 			d.Primary.Text = "the deferred call is lent a value that no variable holds here, and it runs when the function returns"
 			d.Related[0].Text = "the value is freed here, where its statement ends"
+			if c.panicEnds(x) {
+				d.Related[0].Text = "where this panics, the body of the loop is left, and the value ends with it"
+			}
 			d.Notes = []string{"a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends"}
 			d.Help = []string{"give the value a name in the outermost block of the function, and defer the call with that variable"}
 			if !x.acc.place.Global && c.f.Locals[x.acc.place.Root].Slot {

@@ -264,15 +264,27 @@ func (l *lowerer) unlent(o mir.Operand, span source.Span) mir.Operand {
 // names.
 func (l *lowerer) says(t mir.Term) {
 	now := l.typed()
+	l.sayHeld(now, now.HeldAfter(l.f, t), t.Span)
+}
+
+// saysReturning adds, where the function around a loop has seen that it returns because the body did, what the body gave
+// its slots in the turns that return: site is the block of the call that the loop is.
+func (l *lowerer) saysReturning(site int32) {
+	now, t := l.typed(), l.f.Blocks[site].Term
+	l.sayHeld(now, now.HeldReturning(l.f, t), t.Span)
+}
+
+// sayHeld adds the statements for what a call yields.
+func (l *lowerer) sayHeld(now mir.Program, list []mir.Holding, over source.Span) {
 	last := int32(-1)
-	for _, held := range now.HeldAfter(l.f, t) {
+	for _, held := range list {
 		if len(held.From) == 0 {
 			broken("a call that yields a borrow of nothing it is given")
 		}
 		for _, callee := range held.From {
-			span := t.Span
+			span := over
 			if at := callee.Given.Value.Span; held.Adds {
-				span = held.Span
+				span = callee.Span
 			} else if at.End > at.Start {
 				span = at
 			}

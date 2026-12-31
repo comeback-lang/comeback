@@ -1,0 +1,226 @@
+package main
+
+// The body of a loop over a function returns a place that the function was lent, for reading and for
+// writing: the caller reads or changes the element itself.
+
+import "iter"
+
+type item struct {
+	name string
+	tags []int
+}
+
+type Bad struct{ n int }
+
+func (e Bad) Error() string { return "no item" }
+
+type shelf struct {
+	rows []item
+	back []item
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// Keys hands out the numbers of the rows.
+func (s shelf) Keys() iter.Seq[int] {
+	n := len(s.rows)
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func (s shelf) Find(name string) item? from s {
+	for i := range s.Keys() {
+		if s.rows[i].name == name {
+			return s.rows[i]
+		}
+	}
+	return none
+}
+
+func (s inout shelf) At(name string) item from s {
+	for i := range s.Keys() {
+		if s.rows[i].name == name {
+			return s.rows[i]
+		}
+	}
+	s.rows = append(s.rows, item{name: name, tags: []int{}})
+	return s.rows[len(s.rows)-1]
+}
+
+func pick(xs inout []item, name string) item ! Bad from xs {
+	for i := range upTo(len(xs) + 1) {
+		if i == len(xs) {
+			return Bad{n: i}
+		}
+		if xs[i].name == name {
+			return xs[i]
+		}
+	}
+	return Bad{n: 0}
+}
+
+// longest returns the place that the turns before led a borrow to.
+func longest(xs []item, enough int) item from xs {
+	best := &xs[0]
+	for i := range upTo(len(xs)) {
+		if len(xs[i].tags) > len(best.tags) {
+			best = &xs[i]
+		}
+		if len(best.tags) >= enough {
+			return best
+		}
+	}
+	return best
+}
+
+// after returns the place that an earlier turn led a borrow for writing to, which each turn writes through.
+func after(xs inout []item, k int) item from xs {
+	n := len(xs)
+	at := &xs[0]
+	for i := range upTo(n) {
+		if i == k {
+			return at
+		}
+		at.name += "-"
+		at = &xs[i]
+	}
+	return at
+}
+
+// beside returns another place than the one that it leads such a borrow to, in a loop and in a loop in it.
+func beside(xs inout []item, k int) item from xs {
+	n := len(xs)
+	at := &xs[0]
+outer:
+	for i := range upTo(n) {
+		at = &xs[i]
+		at.name += "+"
+		for j := range upTo(n) {
+			if i+j == k {
+				return xs[j]
+			}
+			if j > i {
+				at = &xs[j]
+				continue outer
+			}
+		}
+	}
+	at.name += "="
+	return at
+}
+
+// tail returns a window and not a place.
+func tail(xs []int, from int) []int from xs {
+	for i := range upTo(len(xs)) {
+		if xs[i] >= from {
+			return xs[i:]
+		}
+	}
+	return xs[len(xs):]
+}
+
+func cell(rows inout [][]int, want int) int? from rows {
+	for i := range upTo(len(rows)) {
+		for j := range upTo(len(rows[i])) {
+			if rows[i][j] == want {
+				return rows[i][j]
+			}
+		}
+	}
+	return none
+}
+
+// marked writes the items behind each loop whose body did not return: nothing is lent there any more.
+func marked(xs inout []item, k int) item from xs {
+	for i := range upTo(len(xs)) {
+		for j := range upTo(len(xs)) {
+			if i*j == k {
+				return xs[j]
+			}
+		}
+		xs[i].name += "."
+	}
+	for i := range 2 {
+		for j := range upTo(len(xs)) {
+			if i+j == k-10 {
+				return xs[j]
+			}
+		}
+		xs[i].name += "!"
+	}
+	xs[2].name = "last"
+	return xs[2]
+}
+
+func first[T any](xs []T, good func(T) bool) T? from xs {
+	for i := range upTo(len(xs)) {
+		if good(xs[i]) {
+			return xs[i]
+		}
+	}
+	return none
+}
+
+func items() []item { return []item{{"a", []int{1}}, {"b", []int{2, 3}}, {"c", []int{4, 5, 6}}} }
+
+func main() {
+	s := shelf{rows: items(), back: []item{}}
+	if x := s.Find("b") {
+		println(x.name, len(x.tags))
+	}
+	println(s.Find("z") == none)
+	s.At("b").name = "changed"
+	s.At("new").tags = []int{7, 8}
+	println(s.rows[1].name, len(s.rows), len(s.rows[3].tags), len(s.back))
+	xs := items()
+	{
+		x := &pick(&xs, "c") or { return }
+		x.tags = append(x.tags, 9)
+	}
+	println(len(xs[2].tags))
+	for range 1 {
+		x := &pick(&xs, "z") or e {
+			println(e.Error(), e.n)
+			continue
+		}
+		println(x.name)
+	}
+	println(longest(xs, 2).name, longest(xs, 9).name)
+	ns := []int{1, 3, 5, 7}
+	println(len(tail(ns, 4)), len(tail(ns, 9)))
+	rows := [][]int{{1, 2}, {3, 4}}
+	{
+		at := &cell(&rows, 3) or { return }
+		at = 30
+	}
+	println(rows[1][0], cell(&rows, 3) == none)
+	ys := items()
+	marked(&ys, 4).name = "four"
+	println(ys[0].name, ys[1].name, ys[2].name)
+	marked(&ys, 13).name = "three"
+	println(ys[0].name, ys[1].name, ys[2].name)
+	println(marked(&ys, 9).name, ys[0].name, ys[1].name)
+	zs := items()
+	for k := range 4 {
+		after(&zs, k).name += "|"
+		beside(&zs, k+1).name += "/"
+		println(zs[0].name, zs[1].name, zs[2].name)
+	}
+	n := first(ns, func(n int) bool { return n > 4 }) or { 0 }
+	println(n)
+	y := first(xs, func(x item) bool { return x.name == "a" }) or { return }
+	println(y.name)
+}

@@ -1,0 +1,86 @@
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Words view struct {
+	rest []byte
+	rows sink []Row
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func show(what string, r Row) { println(what, string(r.Key), r.n) }
+
+// The row of the turn before is kept in a view of its own, which a deferred call uses. The rows are given to each
+// other, and what they borrow stays as it is.
+func previous(b, c []byte) int {
+	last, old := Row{Key: b[1:]}, Row{Key: c}
+	defer func() { show("deferred", old) }()
+	for v := range upTo(3) {
+		old = last
+		last = Row{Key: b[v:], n: v}
+	}
+	show("last", last)
+	return old.n
+}
+
+// Another value is changed meanwhile, which none of them ever borrowed.
+func beside(b, c []byte) []byte {
+	other := []byte("other")
+	last, mid, old := Row{Key: c[1:]}, Row{Key: c}, Row{Key: c}
+	defer func() { show("deferred", old) }()
+	for v := range upTo(3) {
+		old = mid
+		mid = Row{Key: last.Key[0:], n: v}
+		last = Row{Key: b[v:], n: v}
+		other[v] = byte('0' + v)
+	}
+	show("last", last)
+	return other
+}
+
+// A borrow, and a window, are followed too.
+func followed(b []byte) {
+	parts := [][]byte{[]byte("one"), []byte("two"), []byte("three")}
+	p, w := &parts[0], b[1:]
+	name, rest := Row{Key: b}, Row{Key: b}
+	defer func() { show("name", name); show("rest", rest) }()
+	for v := range upTo(3) {
+		name = Row{Key: p[1:], n: v}
+		rest = Row{Key: w[1:], n: v}
+		p = &parts[v]
+		w = b[v:]
+	}
+}
+
+// Rows are gathered in a view that owns the list of them.
+func gathered(b []byte) int {
+	all := Words{rest: b, rows: []Row{}}
+	for v := range upTo(3) {
+		all.rows = append(all.rows, Row{Key: b[v:], n: v})
+		all.rest = b[v:]
+	}
+	for _, r := range all.rows {
+		show("gathered", r)
+	}
+	return len(all.rows) + len(all.rest)
+}
+
+func main() {
+	b, c := []byte("abcdef"), []byte("uvwxyz")
+	println(previous(b, c))
+	println(string(beside(b, c)))
+	followed(b)
+	println(gathered(b))
+}

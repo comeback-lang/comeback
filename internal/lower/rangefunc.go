@@ -27,12 +27,12 @@ import (
 
 // What the variable of a loop over a function says (see check.Func.State).
 const (
-	loopReady   = 0 // the body may be called
-	loopRunning = 1 // the body is running; once the call is over, it panicked
-	loopDone    = 2 // the body returned false: the loop has ended
-	loopReturn  = 3 // a `return`, whose values the function around the loops holds
-	loopBare    = 4 // a `return` of the results as they stand
-	loopExits   = 5 // the first of check.Func.Exits, and the others after it
+	loopReady   = 0                   // the body may be called
+	loopRunning = 1                   // the body is running; once the call is over, it panicked
+	loopDone    = 2                   // the body returned false: the loop has ended
+	loopReturn  = mir.LeavesReturning // a `return`, whose values the function around the loops holds
+	loopBare    = mir.LeavesBare      // a `return` of the results as they stand
+	loopExits   = 5                   // the first of check.Func.Exits, and the others after it
 
 	loopNever = mir.NoTurn // no loop is ever here: what a comparison with it guards is said, and never run
 )
@@ -107,6 +107,28 @@ func (l *lowerer) unseen(obj int32) mir.Place {
 	return l.variable(obj)
 }
 
+// outType returns the type of result i of a function where the body of a loop over a function hands it
+// out: the borrow, for a place that the function lends. A function that can fail has one result, which
+// holds its values or its error, but for one that hands them out apart.
+func (l *lowerer) outType(cf check.Func, i int) types.Type {
+	switch {
+	case i == len(cf.Results):
+		return l.sub(cf.Err)
+	case l.info.LendsAt(cf, i):
+		return l.lentType(cf, i)
+	case cf.Fails && !l.info.OutApart(cf):
+		return l.resultType(cf)
+	}
+	return l.obj(cf.Results[i]).Type
+}
+
+// retType returns the type of a variable that holds a result on its way out of such a body (see
+// check.Object.Ret).
+func (l *lowerer) retType(o check.Object) types.Type {
+	T := &l.info.Types
+	return T.Optional(l.outType(l.self(o.Func), int(o.Ret-1)))
+}
+
 // truth returns a constant of the type bool.
 func truth(v bool) mir.Operand {
 	return mir.Const(constant.MakeBool(v), types.Bool)
@@ -143,13 +165,13 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	l.use(state, mir.Int(loopReady), over)
 	// The loop: one call, which the function makes the turns of.
 	l.call(n.D)
-	l.ledBack(fi)
+	site := l.calledFrom(l.cur)
 	l.putOffOnPanic(fi, span)
 	// A panic may leave the call, or the check after it, when the body has returned
 	// already: the function that returns takes over what the body gave (see takeOver).
 	waits := cf.Returns && !l.inBody()
 	if waits {
-		l.sites = append(l.sites, l.calledFrom(l.cur))
+		l.sites = append(l.sites, site)
 	}
 	// A body that did not return left the loop marked as running. The call returned
 	// all the same: the function recovered the panic and did not pass it on.
@@ -162,6 +184,7 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	l.cur = rest
 	if cf.Returns {
 		rest = l.stateIs(state, loopReturn, end)
+		l.saysReturning(site)
 		l.putOffBehind(fi, loopReturn, end)
 		l.takesBack(fi, loopReturn, end)
 		l.returned(false, end)
@@ -169,11 +192,14 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	}
 	if cf.Bare {
 		rest = l.stateIs(state, loopBare, end)
+		l.saysReturning(site)
 		l.putOffBehind(fi, loopBare, end)
 		l.takesBack(fi, loopBare, end)
 		l.returned(true, end)
 		l.cur = rest
 	}
+	// Only from here on may the function use the borrows that the body gave another place.
+	l.ledBack(fi)
 	for i, e := range cf.Exits {
 		rest = l.stateIs(state, int64(loopExits+i), end)
 		l.putOffBehind(fi, int64(loopExits+i), end)
@@ -370,12 +396,11 @@ func (l *lowerer) enterBody(cf check.Func, span source.Span) {
 	// held here until they are handed out.
 	l.outs = []int32{}
 	if home := l.returner(); cf.Returns && home >= 0 {
-		hf := l.self(home)
-		if hf.Fails {
+		if hf := l.self(home); l.info.OutApart(hf) {
 			l.outs = append(l.outs, l.temp(l.resultType(hf), span))
 		} else {
-			for _, r := range hf.Results {
-				l.outs = append(l.outs, l.temp(l.obj(r).Type, span))
+			for i := range hf.Rets {
+				l.outs = append(l.outs, l.temp(l.outType(hf, i), span))
 			}
 		}
 	}
@@ -406,36 +431,99 @@ func (l *lowerer) enterBody(cf check.Func, span source.Span) {
 // whose values stand in the locals of rets: they are put in the variables that the
 // function around the loop has for them, and the body is left.
 func (l *lowerer) returnOut(span source.Span) {
-	T := &l.info.Types
-	home := l.info.Funcs[l.returner()]
+	home := l.self(l.returner())
+	if len(home.Rets) > 0 && l.info.OutApart(home) {
+		l.returnApart(home, span)
+		return
+	}
 	for i, out := range l.outs {
 		if i >= len(home.Rets) {
 			break
 		}
-		t := l.f.Locals[out].Type
-		held := l.unseen(home.Rets[i])
-		opt := T.Optional(t)
-		tmp := mir.LocalPlace(l.temp(opt, span))
-		l.build(tmp, mir.AltPresent, []mir.Operand{mir.Copy(mir.LocalPlace(out), t)}, span)
-		l.use(held, mir.Copy(tmp, opt), span)
+		l.putOut(home.Rets[i], mir.Copy(mir.LocalPlace(out), l.f.Locals[out].Type), span)
 	}
 	l.handBack(loopReturn, false, span)
 }
 
-// nothingLent lowers the return of a function that lends a place, where the body of a loop
-// over a function said that there is none: what it gave is absence or an error.
-func (l *lowerer) nothingLent(given mir.Operand, span source.Span) {
-	held := l.temp(given.Type, span)
-	l.use(mir.LocalPlace(held), given, span)
+// putOut gives a value to the variable that holds a result on its way out of the body of a loop.
+func (l *lowerer) putOut(ret int32, value mir.Operand, span source.Span) {
+	opt := l.info.Types.Optional(value.Type)
+	tmp := mir.LocalPlace(l.temp(opt, span))
+	l.build(tmp, mir.AltPresent, []mir.Operand{value}, span)
+	l.use(l.unseen(ret), mir.Copy(tmp, opt), span)
+}
+
+// returnApart is returnOut for a function that hands its results out one by one, and its error beside
+// them (see check.Info.OutApart).
+func (l *lowerer) returnApart(home check.Func, span source.Span) {
+	out := l.outs[0]
+	whole := l.f.Locals[out].Type
+	// Each of the two ways takes out what the local holds there, and ends it. Another `return` of the
+	// body has it again.
+	in, among := -1, []int32{}
+	for i, scope := range l.scopes {
+		for _, local := range scope.locals {
+			if local == out {
+				in, among = i, scope.locals
+			}
+		}
+	}
+	l.release(out)
+	present, failed := l.block(), l.block()
+	targets := make([]int32, 2)
+	targets[mir.AltPresent], targets[mir.AltAbsent] = present, failed
+	l.split(out, whole, targets, span)
+	l.cur = failed
+	last := len(home.Results)
+	l.putOut(home.Rets[last], l.taken(out, whole, mir.AltAbsent, span)[0], span)
+	l.over(out, span)
+	// The body returns from each of the two by itself: which of the variables have something is known there.
+	l.handBack(loopReturn, false, span)
+	l.cur = present
+	for i, v := range l.taken(out, whole, mir.AltPresent, span) {
+		l.putOut(home.Rets[i], v, span)
+	}
+	l.over(out, span)
+	l.handBack(loopReturn, false, span)
+	if in >= 0 {
+		l.scopes[in].locals = among
+	}
+}
+
+// handedOutOf takes the value out of a variable that holds a result on its way out of the body of a loop,
+// which gave every one of them before it said that it returns.
+func (l *lowerer) handedOutOf(ret int32, span source.Span) mir.Operand {
+	held := l.unseen(ret)
+	opt := l.f.Locals[held.Root].Type
 	present, absent := l.block(), l.block()
 	targets := make([]int32, 2)
 	targets[mir.AltPresent], targets[mir.AltAbsent] = present, absent
-	l.split(held, given.Type, targets, span)
-	l.cur = present
-	// The checker lets no place be returned from a body.
-	l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
+	l.split(held.Root, opt, targets, span)
 	l.cur = absent
-	l.build(mir.LocalPlace(l.f.Results[0]), mir.AltAbsent, l.taken(held, given.Type, mir.AltAbsent, span), span)
+	l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
+	l.cur = present
+	return l.taken(held.Root, opt, mir.AltPresent, span)[0]
+}
+
+// returnedApart returns what the body of a loop handed out one by one: the error where there is one,
+// and the values otherwise.
+func (l *lowerer) returnedApart(cf check.Func, span source.Span) {
+	res, last := mir.LocalPlace(l.f.Results[0]), len(cf.Results)
+	held := l.unseen(cf.Rets[last])
+	opt := l.f.Locals[held.Root].Type
+	failed, succeeded := l.block(), l.block()
+	targets := make([]int32, 2)
+	targets[mir.AltPresent], targets[mir.AltAbsent] = failed, succeeded
+	l.split(held.Root, opt, targets, span)
+	l.cur = failed
+	l.build(res, mir.AltAbsent, l.taken(held.Root, opt, mir.AltPresent, span), span)
+	l.leave(span)
+	l.cur = succeeded
+	values := []mir.Operand{}
+	for i := 0; i < last; i++ {
+		values = append(values, l.handedOutOf(cf.Rets[i], span))
+	}
+	l.build(res, mir.AltPresent, values, span)
 	l.leave(span)
 }
 
@@ -444,7 +532,6 @@ func (l *lowerer) nothingLent(given mir.Operand, span source.Span) {
 // returns takes the values out of its variables, unless the results are returned as
 // they stand (bare), and returns as the statement would have.
 func (l *lowerer) returned(bare bool, span source.Span) {
-	T := &l.info.Types
 	if l.inBody() {
 		if bare {
 			l.handBack(loopBare, false, span)
@@ -462,29 +549,13 @@ func (l *lowerer) returned(bare bool, span source.Span) {
 		l.leave(span)
 		return
 	}
-	values := []mir.Operand{}
-	lends := l.info.Lends(cf)
-	for i, ret := range l.info.Funcs[l.fn].Rets {
-		t := l.f.Locals[l.f.Results[i]].Type
-		if lends {
-			// A body returns no place, so what it gave holds no borrow.
-			t = mir.Holds(*T, l.f.Locals[l.unseen(ret).Root].Type, mir.AltPresent)
-		}
-		opt := T.Optional(t)
-		held := l.unseen(ret)
-		present, absent := l.block(), l.block()
-		targets := make([]int32, 2)
-		targets[mir.AltPresent], targets[mir.AltAbsent] = present, absent
-		l.split(held.Root, opt, targets, span)
-		l.cur = absent
-		// The body gave every value before it said that it returns.
-		l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
-		l.cur = present
-		values = append(values, l.taken(held.Root, opt, mir.AltPresent, span)[0])
-	}
-	if lends {
-		l.nothingLent(values[0], span)
+	if l.info.OutApart(cf) {
+		l.returnedApart(cf, span)
 		return
+	}
+	values := []mir.Operand{}
+	for _, ret := range l.info.Funcs[l.fn].Rets {
+		values = append(values, l.handedOutOf(ret, span))
 	}
 	if cf.Fails {
 		l.returnFailingAs(0, values[0], true, span)

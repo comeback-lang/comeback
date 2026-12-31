@@ -1,0 +1,163 @@
+package main
+
+// The body of a loop over a function returns a view from the function around the loop: of what the
+// function was lent, of what it owns, from a function that may fail, and through two loops.
+
+import "iter"
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Own view struct {
+	key  []byte
+	errs sink []string
+}
+
+type Bad struct{ n int }
+
+func (e Bad) Error() string { return "bad" }
+
+type page struct {
+	data  []byte
+	cells []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func row(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
+
+func text(r Row) string { return string(r.Key) }
+
+// All hands out where each cell begins.
+func (p page) All() iter.Seq2[int, int] from p {
+	return func(yield func(int, int) bool) {
+		for i, at := range p.cells {
+			if !yield(i, at) {
+				return
+			}
+		}
+	}
+}
+
+func (p page) cell(i int) Row from p {
+	end := len(p.data)
+	if i+1 < len(p.cells) {
+		end = p.cells[i+1]
+	}
+	return Row{Key: p.data[p.cells[i]:end], n: i}
+}
+
+func (p page) Find(key string) Row? from p {
+	for i := range p.All() {
+		r := p.cell(i)
+		if string(r.Key) == key {
+			return r
+		}
+	}
+	return none
+}
+
+func plain(b []byte) Row {
+	for i := range upTo(4) {
+		if i == 2 {
+			return Row{Key: b[i:], n: i}
+		}
+	}
+	return Row{Key: b}
+}
+
+func orFails(b []byte, k int) Row ! error {
+	for i := range upTo(3) {
+		if i == k {
+			return row(b, i)
+		}
+		if i == 2 {
+			return Bad{n: i}
+		}
+	}
+	return Bad{n: 0}
+}
+
+// owned has a part of its own beside the one that it borrows.
+func owned(b []byte, k int) Own {
+	seen := []string{}
+	for i := range upTo(3) {
+		seen = append(seen, string(b[i:i+1]))
+		if i == k {
+			return Own{key: b[i:], errs: seen}
+		}
+	}
+	return Own{key: b, errs: seen}
+}
+
+// led returns the value that an earlier turn gave a view of the function.
+func led(b []byte, want byte) Row? {
+	last := Row{Key: b, n: -1}
+	for i := range upTo(len(b)) {
+		if b[i] == want {
+			return last
+		}
+		last = row(b, i)
+	}
+	return none
+}
+
+func nested(b []byte, sum int) Row? {
+	for i := range upTo(4) {
+		for j := range upTo(4) {
+			if i*j == sum {
+				return Row{Key: b[i:i+j], n: i}
+			}
+		}
+	}
+	return none
+}
+
+func of[T any](xs []T, same func(T) bool, b []byte) Row? from b {
+	for i := range upTo(len(xs)) {
+		if same(xs[i]) {
+			return row(b, i)
+		}
+	}
+	return none
+}
+
+func main() {
+	p := page{data: []byte("onetwothree"), cells: []int{0, 3, 6}}
+	if r := p.Find("two") {
+		println(text(r), r.n)
+	}
+	println(p.Find("four") == none)
+	b := []byte("abcdef")
+	println(text(plain(b)))
+	r := orFails(b, 1) or { return }
+	println(text(r), r.n)
+	for _, k := range []int{7} {
+		q := orFails(b, k) or e {
+			println(e.Error())
+			continue
+		}
+		println(q.n)
+	}
+	o := owned(b, 1)
+	println(string(o.key), len(o.errs), o.errs[1])
+	println(len(owned(b, 5).errs))
+	x := led(b, 'd') or { return }
+	println(text(x), x.n, led(b, 'z') == none)
+	y := nested(b, 6) or { return }
+	println(text(y), y.n)
+	println(nested(b, 5) == none)
+	z := of([]string{"p", "q", "r"}, func(s string) bool { return s == "q" }, b) or { return }
+	println(text(z))
+	println(of([]int{1, 2}, func(n int) bool { return n == 3 }, b) == none)
+}

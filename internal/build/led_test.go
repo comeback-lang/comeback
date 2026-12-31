@@ -752,6 +752,96 @@ func TestVerifierOnLedBorrows(t *testing.T) {
 	}
 }
 
+// TestVerifierOnReturnsFromLoops breaks what is said of a borrow that a turn gives another place where the function around
+// the loop returns in that turn, and of one that a deferred call undoes.
+func TestVerifierOnReturnsFromLoops(t *testing.T) {
+	t.Parallel()
+	const text = `
+	ys, first := []int{1, 2, 3}, 5
+	p := &first
+	for v := range count(n) {
+		if v == 1 {
+			p = &ys[v]
+			defer bump(&p)
+			return
+		}
+	}
+	println(p)`
+	leads := func(change func(l *mir.Lead)) func(p *mir.Program, body int, around int) {
+		return func(p *mir.Program, body int, around int) {
+			for i := range p.Funcs[body].Leads {
+				change(&p.Funcs[body].Leads[i])
+			}
+		}
+	}
+	// each changes the statements of the function around the loop.
+	each := func(change func(s *mir.Stmt) bool) func(p *mir.Program, body int, around int) {
+		return func(p *mir.Program, body int, around int) {
+			for b, block := range p.Funcs[around].Blocks {
+				kept := []mir.Stmt{}
+				for _, s := range block.Stmts {
+					if change(&s) {
+						kept = append(kept, s)
+					}
+				}
+				p.Funcs[around].Blocks[b].Stmts = kept
+			}
+		}
+	}
+	holds := func(p *mir.Program, around int, s mir.Stmt) bool {
+		return s.Kind == mir.StmtHeld && p.Types.IsBorrow(p.Funcs[around].Locals[s.Dest.Root].Type)
+	}
+	for _, c := range []struct {
+		name  string
+		harm  func(p *mir.Program, body int, around int)
+		wants string
+	}{
+		{"the program as it is", func(p *mir.Program, body int, around int) {}, ""},
+		{"the body does not say that the function returns then", leads(func(l *mir.Lead) { l.Returns = false }), "a borrow is said to be held where no call has yielded one"},
+		{"nothing is said where the function returns", func(p *mir.Program, body int, around int) {
+			each(func(s *mir.Stmt) bool { return !holds(p, around, *s) })(p, body, around)
+		}, "nothing says what the result of main.f.func1 borrows from"},
+		{"what is said there names another place", func(p *mir.Program, body int, around int) {
+			each(func(s *mir.Stmt) bool {
+				if holds(p, around, *s) {
+					s.Base = mir.LocalPlace(0)
+				}
+				return true
+			})(p, body, around)
+		}, "is said to borrow from another place than the one that the call lends"},
+		{"nothing compares the number that the body leaves with", each(func(s *mir.Stmt) bool {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvBinary && s.B.Kind == mir.OperandConst {
+				s.B = mir.Int(9)
+			}
+			return true
+		}), "nothing asks behind a loop whether its body returned"},
+		{"the calls undo something that the body did not capture", func(p *mir.Program, body int, around int) {
+			p.Funcs[body].Undone = []int32{90}
+		}, "something is undone by the calls of a body that puts none off"},
+		{"the calls undo something, and there are none", func(p *mir.Program, body int, around int) {
+			p.Funcs[body].Undone, p.Funcs[body].Later = []int32{0}, 0
+		}, "something is undone by the calls of a body that puts none off"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			program := loweredText(t, capturesText+text+"\n}\n")
+			body, around := ledBody(program)
+			if body < 0 || around < 0 || len(program.Funcs[body].Leads) != 1 || !program.Funcs[body].Leads[0].Returns {
+				t.Fatalf("no body of a loop leads one borrow elsewhere where it returns: %d in %d", body, around)
+			}
+			c.harm(&program, body, around)
+			problems := mir.Verify(program)
+			if len(problems) == 0 {
+				problems = mir.VerifyBorrows(program)
+			}
+			found := strings.Join(problems, "\n")
+			if c.wants == "" && found != "" || !strings.Contains(found, c.wants) {
+				t.Errorf("the verifier says %q, want %q", found, c.wants)
+			}
+		})
+	}
+}
+
 // TestSlotsAreInUseWhereATurnEnds changes, in the body of a loop, what a borrow refers to after it was put back for the
 // next turn. Nothing in the body uses the borrow any more: the next turn does, or the function around the loop.
 func TestSlotsAreInUseWhereATurnEnds(t *testing.T) {

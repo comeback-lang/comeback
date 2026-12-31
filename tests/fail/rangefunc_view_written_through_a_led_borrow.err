@@ -1,0 +1,26 @@
+error[E0812]: `x.n` is borrowed while `v` borrows from it for writing
+  at fail/rangefunc_view_written_through_a_led_borrow.cb:23:7
+   |
+22 |     v := &x
+   |          ~~ `v` borrows from `x.n` here, to write through it
+23 |     n := &x.n
+   |          ^^^^ `x.n` is borrowed here
+24 |     for i := range upTo(5) {
+   |                            ~ `v` is written through in the body of this loop
+25 |         if i == 3 {
+26 |             v = &y
+   |             ~ `v` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `v` for the last time before this, or reach the value through `v` until then
+
+error[E1507]: `v` gives the view that it refers to a borrow of `two`, which that view did not borrow before
+  at fail/rangefunc_view_written_through_a_led_borrow.cb:41:3
+   |
+41 |         v.rest = two[1:]
+   |         ^^^^^^^^^^^^^^^^ this may refer to `two`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

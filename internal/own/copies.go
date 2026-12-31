@@ -436,6 +436,10 @@ func (c *checker) within(fn int32, param int32, depth int) []kept {
 			if s.Kind == mir.StmtAssign && (s.Rv == mir.RvClosure || s.Rv == mir.RvDefer) {
 				add(c.held(s.Func, unslotted(given, s), s.Rv == mir.RvClosure && s.Flag, s.Span, depth))
 			}
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && f.Loop {
+				// The call waits until the function around the loop returns, and that one goes on with its variable.
+				add(c.awaited(f, s, given))
+			}
 		}
 		if t := block.Term; t.Kind == mir.TermCall {
 			add(c.held(t.Func, throughSlots(given, t.Args), false, t.Span, depth))
@@ -465,7 +469,7 @@ func (c *checker) copies() {
 						found = append(found, c.handed(s, given)...)
 					}
 					if s.Rv == mir.RvDefer {
-						found = append(found, c.awaited(s, given)...)
+						found = append(found, c.awaited(c.f, s, given)...)
 					}
 				}
 			} else if t := block.Term; t.Kind == mir.TermCall {
@@ -798,14 +802,14 @@ func (c *checker) handed(s mir.Stmt, given map[int32]mir.Place) []kept {
 	return out
 }
 
-// awaited returns what a `defer` statement gives to its call, since a literal gives it away that is
+// awaited returns what a `defer` statement of a function gives to its call, since a literal gives it away that is
 // deferred, or that the call is lent. The call owns it from the statement on.
-func (c *checker) awaited(s mir.Stmt, given map[int32]mir.Place) []kept {
+func (c *checker) awaited(f mir.Func, s mir.Stmt, given map[int32]mir.Place) []kept {
 	out := []kept{}
 	for _, arg := range s.Passed() {
 		if place, ok := given[whole(arg.Value)]; ok && arg.Pass == mir.PassMove {
 			slot := arg.Value.Place.Root
-			out = append(out, kept{place: place, lit: filledAt(c.f, slot), moved: true, hands: slot + 1, waits: source.Span{Start: s.Span.Start, End: s.Span.Start + len("defer")}})
+			out = append(out, kept{place: place, lit: filledAt(f, slot), moved: true, hands: slot + 1, waits: source.Span{Start: s.Span.Start, End: s.Span.Start + len("defer")}})
 		}
 	}
 	return out

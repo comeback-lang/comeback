@@ -48,6 +48,10 @@ func (l *lowerer) obj(obj int32) check.Object {
 			}
 		}
 	}
+	if o.Ret != 0 {
+		o.Type = l.retType(o)
+		return o
+	}
 	if len(l.from) == 0 || o.Type == types.Invalid {
 		return o
 	}

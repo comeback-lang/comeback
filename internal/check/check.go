@@ -152,9 +152,15 @@ type Object struct {
 	// arg is set for the name of a type parameter of an alias while it stands for the
 	// type argument of a use (see openArgs).
 	arg    bool
-	Param  bool       // a parameter or a receiver
-	Result bool       // a result of a function
-	Mode   types.Mode // of a parameter or a receiver
+	Param  bool // a parameter or a receiver
+	Result bool // a result of a function
+	// Ret is set for a variable that holds a result of the function on its way out of the body
+	// of a loop over a function (see Func.Rets): the number of the result, plus one, and one more
+	// than all of them for the error of a function that hands them out one by one (see OutApart).
+	// Type is an optional of what the function is declared to return, where one that lends returns
+	// a borrow.
+	Ret  int32
+	Mode types.Mode // of a parameter or a receiver
 	// Whole is set with ModeInout for a slice parameter or receiver declared `inout
 	// var`: it is lent the variable that owns the slice, not a window, so the function
 	// may grow it, cut it short and assign it as a whole.
@@ -648,7 +654,9 @@ type Info struct {
 	// it asks for. A type switch: 1 when it covers every case, by a `default` or by
 	// naming every member. The guard of a type switch, `x.(type)`: SwitchTakes when a
 	// case takes what x holds. A call of `new`: NewOfType when its argument is a type. A
-	// call that lends a place or nothing: CallOpened where its form takes the borrow.
+	// call that lends a place or nothing: CallOpened where its form takes the borrow. A
+	// `return` in the body of a loop over a function: ReturnsStanding where its values are
+	// the named results themselves.
 	Aux        []int32
 	Calls      []Call
 	Selections []types.Selection
@@ -718,6 +726,11 @@ type Info struct {
 // NewOfType marks a call of `new` whose argument is a type: the value on the heap starts
 // as the zero value of that type.
 const NewOfType = 1
+
+// ReturnsStanding marks a `return` in the body of a loop over a function whose values are the named
+// results of the function around the loop, each in its own position: nothing is moved, and the results
+// are returned as they stand.
+const ReturnsStanding = 1
 
 // CallOpened marks a call whose result is an optional or a result that holds a borrow,
 // where the form around it takes the borrow out. Everywhere else the call yields a value of

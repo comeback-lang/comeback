@@ -1,0 +1,52 @@
+error[E0810]: `last` is given another value by the body of the loop while a deferred function literal uses it
+  at fail/rangefunc_view_led_while_a_function_value_has_it.cb:27:19
+   |
+24 |     defer func() { println(string(last.Key)) }()
+   |                                   ~~~~ a deferred function literal uses `last` when the function returns
+  ...
+27 |         last = Row{Key: b[v:], n: v}
+   |                         ^^^^^ what `last` is given borrows from `b` here, which the body of the loop changes as well
+   |
+note: a panic may leave the loop after `b` was changed and before `last` has its next value: the deferred call runs then, and would read what is gone
+help: write the `defer` statement behind the loop
+help: or call the function at the end, in place of deferring it
+
+error[E0810]: `last` is changed by the body of the loop while `show` captures it
+  at fail/rangefunc_view_led_while_a_function_value_has_it.cb:35:3
+   |
+33 |     show := func() { println(string(last.Key)) }
+   |                                     ~~~~ the function literal uses `last` here
+34 |     for v := range upTo(3) {
+35 |         last = Row{Key: b[v:], n: v}
+   |         ^^^^ `last` is changed here, by the body of the loop
+36 |     }
+37 |     show()
+   |     ~~~~~~ the loop uses `show` here, and runs its body from inside that use
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `show` is no longer used
+
+error[E1507]: a function literal stores a borrow of `b` in `last`, which belongs to the function around it
+  at fail/rangefunc_view_led_while_a_function_value_has_it.cb:43:12
+   |
+43 |         func() { last = Row{Key: b[v:], n: v} }()
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `b`
+   |
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
+help: store it outside of the literal, where `last` is declared; the literal may keep what tells the value, such as its number
+help: or build it from what `last` borrows already, which is a part of `last.Key`
+
+error[E1507]: `r` gives `last` a borrow of `b`, which `last` did not borrow before
+  at fail/rangefunc_view_led_while_a_function_value_has_it.cb:52:3
+   |
+51 |         r := &last
+   |              ~~~~~ `r` refers to `last`
+52 |         r.Key = b[v:]
+   |         ^^^^^^^^^^^^^ this may refer to `b`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view: `last.Key`
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

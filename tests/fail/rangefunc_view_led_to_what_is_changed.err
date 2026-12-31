@@ -1,0 +1,75 @@
+error[E0810]: `b` is lent for writing while `last` borrows from it
+  at fail/rangefunc_view_led_to_what_is_changed.cb:28:6
+   |
+26 |         last = Row{Key: b[v:], n: v}
+   |                         ~~~~~ `last` borrows `b` here
+27 |     }
+28 |     set(&b)
+   |         ^^ `b` is lent for writing here: the call may change it
+29 |     return len(last.Key)
+   |                ~~~~~~~~ `last` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `last` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is lent for writing while `last` borrows from it
+  at fail/rangefunc_view_led_to_what_is_changed.cb:36:7
+   |
+36 |         set(&b)
+   |             ^^ `b` is lent for writing here: the call may change it
+37 |         n += len(last.Key)
+   |                  ~~~~~~~~ `last` is used here, after that
+38 |         last = Row{Key: b[v:], n: v}
+   |                         ~~~~~ `last` borrows `b` here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `last` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is lent for writing while `last` borrows from it
+  at fail/rangefunc_view_led_to_what_is_changed.cb:48:6
+   |
+46 |         last.Key = b[v:]
+   |                    ~~~~~ `last` borrows `b` here
+47 |     }
+48 |     set(&b)
+   |         ^^ `b` is lent for writing here: the call may change it
+49 |     return len(last.Key)
+   |                ~~~~~~~~ `last` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `last` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is lent for writing while `kept` borrows from it
+  at fail/rangefunc_view_led_to_what_is_changed.cb:58:6
+   |
+55 |         last = Row{Key: b[v:], n: v}
+   |                         ~~~~~ `kept` borrows `b` here
+  ...
+58 |     set(&b)
+   |         ^^ `b` is lent for writing here: the call may change it
+59 |     return len(kept.Key)
+   |                ~~~~~~~~ `kept` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `kept` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is lent for writing while `rows` borrows from it
+  at fail/rangefunc_view_led_to_what_is_changed.cb:67:6
+   |
+65 |         rows = append(rows, Row{Key: b[v:], n: v})
+   |                                      ~~~~~ `rows` borrows `b` here
+66 |     }
+67 |     set(&b)
+   |         ^^ `b` is lent for writing here: the call may change it
+68 |     return len(rows)
+   |                ~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `rows` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

@@ -1,0 +1,114 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type List view struct {
+	l []int
+	n int
+}
+
+type Bad struct{}
+
+func (b Bad) Error() string { return "bad" }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func more(it inout item) { it.list = append(it.list, 7, 8, 9) }
+
+func fill(w inout []int, x int) { w[0] = x }
+
+// The call that the turn puts off runs when the function returns, and changes what it returns.
+func one(ys inout []item) []int from ys {
+	for v := range upTo(3) {
+		if v == 1 {
+			defer more(&ys[1])
+			return ys[1].list
+		}
+	}
+	return ys[2].list
+}
+
+func either(xs inout []item, ys inout []item, k int) []int from (xs, ys) {
+	for v := range upTo(3) {
+		if v == 1 {
+			defer more(&ys[1])
+			if k == 1 {
+				return xs[0].list
+			}
+			return ys[1].list
+		}
+	}
+	return xs[0].list
+}
+
+func view(ys inout []item) List from ys {
+	last := List{l: ys[0].list}
+	for v := range upTo(3) {
+		if v == 1 {
+			last = List{l: ys[1].list, n: v}
+			defer more(&ys[1])
+			return last
+		}
+	}
+	return last
+}
+
+func several(xs inout []item, ys inout []item) ([]int from xs, []int from ys) {
+	for v := range upTo(3) {
+		if v == 1 {
+			defer more(&ys[1])
+			return xs[1].list, ys[1].list
+		}
+	}
+	return xs[0].list, ys[0].list
+}
+
+func failing(ys inout []item) []int ! Bad from ys {
+	for v := range upTo(3) {
+		if v == 1 {
+			defer more(&ys[1])
+			return ys[1].list
+		}
+	}
+	return Bad{}
+}
+
+func window(ys inout []item) []int from ys {
+	for v := range upTo(3) {
+		if v == 1 {
+			defer fill(&ys[1].list[:], 5)
+			return ys[1].list
+		}
+	}
+	return ys[2].list
+}
+
+func literal(ys inout []item) []int from ys {
+	for v := range upTo(3) {
+		if v == 1 {
+			defer func() { more(&ys[1]) }()
+			return ys[1].list
+		}
+	}
+	return ys[2].list
+}
+
+func main() {
+	xs, ys := []item{{name: "a", list: []int{1}}}, []item{{name: "b", list: []int{2}}}
+	println(len(one(&ys)), len(either(&xs, &ys, 1)), view(&ys).n, len(window(&ys)), len(literal(&ys)))
+	a, b := several(&xs, &ys)
+	println(len(a), len(b))
+	c := failing(&ys) or { return }
+	println(len(c))
+}

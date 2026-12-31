@@ -1,0 +1,53 @@
+package main
+
+// The body of a loop over a function returns a place of something that the function was not lent.
+
+type item struct {
+	name string
+	tags []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func other(xs, ys []item, k int) item from xs {
+	for v := range upTo(3) {
+		if v == k {
+			return ys[v]
+		}
+	}
+	return xs[0]
+}
+
+func own(xs []item, k int) item from xs {
+	for v := range upTo(3) {
+		mine := []item{{"mine", []int{v}}}
+		if v == k {
+			return mine[0]
+		}
+	}
+	return xs[0]
+}
+
+func crossed(xs, ys []item, k int) (item from xs, item from ys) {
+	for v := range upTo(3) {
+		if v == k {
+			return ys[v], xs[v]
+		}
+	}
+	return xs[0], ys[0]
+}
+
+func main() {
+	xs, ys := []item{{"a", []int{1}}}, []item{{"b", []int{2}}}
+	println(other(xs, ys, 0).name, own(xs, 0).name)
+	x, y := &crossed(xs, ys, 0)
+	println(x.name, y.name)
+}

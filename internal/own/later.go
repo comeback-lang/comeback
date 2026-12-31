@@ -88,9 +88,56 @@ func Lends(p mir.Program, f mir.Func) []mir.Lead {
 		}
 	}
 	for i := range f.Locals {
-		out = append(out, found[int32(i)]...)
+		for _, lead := range found[int32(i)] {
+			if !ls.byLed(f, lead) {
+				out = append(out, lead)
+			}
+		}
 	}
 	return out
+}
+
+// byLed reports whether a call that the body of a loop puts off, and after which it leaves the loop, is lent something
+// through a borrow alone that the body gives another place. The function around the loop says of such a call that it
+// uses the borrow, which leads there by then to all that the body led it to.
+func (ls *loans) byLed(f mir.Func, lead mir.Lead) bool {
+	if f.KeepsWaiting(int32(lead.Slot)) {
+		return false
+	}
+	found := false
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || s.Dest.Global || int(s.Dest.Root) != lead.Slot {
+				continue
+			}
+			for _, arg := range s.Passed() {
+				k, reached := mir.ReachedAround(f, arg)
+				if reached && k >= 0 && ls.slot(f.Params[k]) {
+					found = found || ledFrom(f, k, lead)
+				} else if arg.Value.Reads() && (arg.Value.Place.Global || arg.Pass != mir.PassCopy && arg.Pass != mir.PassMove || f.Locals[arg.Value.Place.Root].Dependent || ls.p.Types.HoldsBorrow(ls.typeOf(arg.Value.Place))) {
+					return false // this one may lend it as well
+				}
+			}
+		}
+	}
+	return found
+}
+
+// ledFrom reports whether something is what a slot led to when the turn began.
+func ledFrom(f mir.Func, k int, lead mir.Lead) bool {
+	if !lead.Global && lead.From.At == k && !lead.From.Self && len(lead.From.Path) == 0 {
+		return true
+	}
+	for _, to := range f.Leads {
+		same := to.Slot == k && to.Global == lead.Global && to.From.At == lead.From.At && to.From.Self == lead.From.Self && to.Within == lead.Within && len(to.From.Path) == len(lead.From.Path)
+		for i := 0; same && i < len(lead.From.Path); i++ {
+			same = to.From.Path[i] == lead.From.Path[i]
+		}
+		if same {
+			return true
+		}
+	}
+	return false
 }
 
 // lentAlso adds what a call is lent to a list, once.
@@ -155,6 +202,45 @@ func (ls *loans) outlived(found []clash, st *held, s mir.Stmt, b int, j int) []c
 		}
 	}
 	return found
+}
+
+// A lateResult names what the body of a loop returns for the function around it, by the number of the body and that of
+// the parameter, or, with call, the argument of a deferred call that changes it.
+type lateResult struct {
+	body  int
+	param int
+	call  source.Span
+}
+
+// lateResults notes which results a body returns for the function around the loop that a deferred call changes, and
+// returns the locals of this function that the bodies of its loops return.
+func (c *checker) lateResults(found []clash) map[int32]lateResult {
+	out := map[int32]lateResult{}
+	for _, x := range found {
+		if x.kind != clashLoan || !x.atReturn || !c.f.Loop || x.user < 0 {
+			continue
+		}
+		for i, p := range c.f.Params {
+			if p == x.user {
+				c.returnedLate[lateResult{body: c.at, param: i}] = true
+				c.returnedLate[lateResult{call: x.acc.span}] = true
+			}
+		}
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || s.Func < 0 {
+				continue
+			}
+			for i, arg := range s.Passed() {
+				body := c.p.Funcs[s.Func]
+				if body.Loop && i < len(body.Params) && body.Locals[body.Params[i]].Out && !arg.Value.Place.Global {
+					out[arg.Value.Place.Root] = lateResult{body: int(s.Func), param: i}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // ofTurn reports whether a loan is of what the body of a loop has for each turn and ends nowhere in it: what the loop
@@ -295,6 +381,28 @@ func (ls *loans) lentBefore(found []clash, full *held, later []bool, b int, j in
 		found = append(found, c)
 	}
 	return found
+}
+
+// oneToldCall reports whether two statements, by their numbers as the loans that they made have them, say of one `defer`
+// statement of the body of a loop what it puts off: its operands were compared in the body.
+func (ls *loans) oneToldCall(a int32, b int32) bool {
+	first, told := ls.told(a)
+	second, too := ls.told(b)
+	return told && too && first.Func == second.Func && first.Dest.Root == second.Dest.Root
+}
+
+// told returns what the function around a loop says of a call that the body puts off, for that statement or one of those
+// after it that say what the call is lent.
+func (ls *loans) told(made int32) (mir.Stmt, bool) {
+	b, j := int(made-1)>>16, int(made-1)&0xffff
+	if made == 0 {
+		return mir.Stmt{}, false
+	}
+	s, ok := ls.stmtAt(b, j)
+	if !ok || s.Kind != mir.StmtHeld {
+		return s, ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && s.Mut
+	}
+	return ls.f.AheadOf(b, j)
 }
 
 // comesTo reports whether a position is the one from which the function goes into a loop, for a call that a local

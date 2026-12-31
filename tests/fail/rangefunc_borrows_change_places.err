@@ -1,0 +1,39 @@
+error[E0812]: `a` and `b` both go on past the turn, and the body of the loop may give `b` what `a` refers to
+  at fail/rangefunc_borrows_change_places.cb:19:3
+   |
+19 |         a, b = b, a
+   |         ^ the body of the loop gives `b` another place here
+   |            ~ `b` is used here, after that
+   |
+note: the body of a loop over a function says of each borrow what it may refer to when a turn has ended. That two of them have changed places is not known there: they may refer to one place
+note: what is written through one borrow is not reached through another one meanwhile: of `a` and `b`, only one can go on
+help: let the body change two numbers that say which place is meant, and borrow the places after the loop
+help: or declare one of the two in the body of the loop, where it is not used past the turn
+
+error[E0812]: `a` and `b` both go on past the loop, and its body may give `b` what `a` refers to
+  at fail/rangefunc_borrows_change_places.cb:31:4
+   |
+31 |             a, b = b, a
+   |             ^ the body of the loop gives `b` another place here
+   |                ~ `b` is used here, after that
+   |
+note: the body of a loop over a function says of each borrow what it may refer to when a turn has ended. That two of them have changed places is not known there: they may refer to one place
+note: what is written through one borrow is not reached through another one meanwhile: of `a` and `b`, only one can go on
+help: let the body change two numbers that say which place is meant, and borrow the places after the loop
+help: or declare one of the two in the body of the loop, where it is not used past the turn
+
+error[E0812]: `p` and `q` both go on past the turn, and the body of the loop may give `q` what `p` refers to
+  at fail/rangefunc_borrows_change_places.cb:43:9
+   |
+43 |         r := &p
+   |               ^ the body of the loop gives `q` another place here
+44 |         p = &q
+45 |         q = &r
+   |         ~ `q` is used here, after that
+   |
+note: the body of a loop over a function says of each borrow what it may refer to when a turn has ended. That two of them have changed places is not known there: they may refer to one place
+note: what is written through one borrow is not reached through another one meanwhile: of `p` and `q`, only one can go on
+help: let the body change two numbers that say which place is meant, and borrow the places after the loop
+help: or declare one of the two in the body of the loop, where it is not used past the turn
+
+cb: found 3 errors; run `cb explain E0812` to read more about the first

@@ -18,15 +18,6 @@ func size(r Row) int { return len(r.Key) }
 
 func count(yield func(int) bool) { yield(1) }
 
-func find(b []byte) Row? {
-	for i := range count {
-		if i > 0 {
-			return Row{Key: b[i:]}
-		}
-	}
-	return none
-}
-
 func main() {
 	b := []byte("x")
 	r := Row{Key: b}

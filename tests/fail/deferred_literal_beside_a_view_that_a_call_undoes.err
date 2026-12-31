@@ -1,0 +1,29 @@
+error[E0810]: a deferred call changes `q` while `last`, which another deferred call uses, borrows from it
+  at fail/deferred_literal_beside_a_view_that_a_call_undoes.cb:22:13
+   |
+19 |     defer func() { show(last) }()
+   |                         ~~~~ this deferred call uses `last` when it runs, which is after that
+20 |     q := &xs[1]
+21 |     last = List{l: q.list}
+   |                    ~~~~~~ `last` borrows `q.list` here
+22 |     defer more(&q)
+   |                ^^ this deferred call changes `q` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: if the call that uses `last` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `q` while `last`, which another deferred call uses, borrows from it
+  at fail/deferred_literal_beside_a_view_that_a_call_undoes.cb:32:15
+   |
+27 |     defer func() { show(last) }()
+   |                         ~~~~ this deferred call uses `last` when it runs, which is after that
+  ...
+31 |             last = List{l: q.list}
+   |                            ~~~~~~ `last` borrows `q.list` here
+32 |             defer more(&q)
+   |                        ^^ this deferred call changes `q` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: if the call that uses `last` is meant to run first, write its `defer` statement behind the loop: the deferred calls run in the reverse order of their `defer` statements
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

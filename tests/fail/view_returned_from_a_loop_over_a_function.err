@@ -1,31 +1,43 @@
-error[E0199]: views, returned from inside a loop over a function, are not supported yet
-  at fail/view_returned_from_a_loop_over_a_function.cb:21:22
+error[E1501]: `perhaps` returns what `r` borrows, and an item of a loop over a function is lent for one turn
+  at fail/view_returned_from_a_loop_over_a_function.cb:37:11
    |
-21 |         if i == n { return Row{Key: b, n: i} }
-   |                            ^^^^^^^^^^^^^^^^^ not supported by this version of cb
+35 |     for r := range l.All() {
+   |         ~ `r` is an item of the loop
+36 |         if string(r.Key) == key {
+37 |             return r
+   |                    ^ this may refer to what `r` borrows
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: leave the loop first, as with `break`, and return the view after the loop
-help: or loop over a method that gives one item at a time, `for x := it.next() { ... }`: its signature says what the item borrows from, and what is returned may refer to that
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+help: or find it again in what the function was lent, by something that outlives the turn, such as its number, and return that
 
-error[E0199]: views, returned from inside a loop over a function, are not supported yet
-  at fail/view_returned_from_a_loop_over_a_function.cb:29:22
+error[E1501]: `orFails` returns what `r` borrows, and an item of a loop over a function is lent for one turn
+  at fail/view_returned_from_a_loop_over_a_function.cb:46:11
    |
-29 |         if i == 2 { return r }
-   |                            ^ not supported by this version of cb
+44 |     for r := range l.All() {
+   |         ~ `r` is an item of the loop
+45 |         if string(r.Key) == key {
+46 |             return Row{Key: r.Key[1:], n: r.n}
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `r` borrows
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: leave the loop first, as with `break`, and return the view after the loop
-help: or loop over a method that gives one item at a time, `for x := it.next() { ... }`: its signature says what the item borrows from, and what is returned may refer to that
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+help: or find it again in what the function was lent, by something that outlives the turn, such as its number, and return that
 
-error[E0199]: views, returned from inside a loop over a function, are not supported yet
-  at fail/view_returned_from_a_loop_over_a_function.cb:37:10
+error[E1501]: `beside` returns what `r` borrows, and an item of a loop over a function is lent for one turn
+  at fail/view_returned_from_a_loop_over_a_function.cb:55:11
    |
-37 |         return made(b)
-   |                ^^^^^^^ not supported by this version of cb
+53 |     for r := range l.All() {
+   |         ~ `r` is an item of the loop
+54 |         if string(r.Key) == key {
+55 |             return r, r.n
+   |                    ^^^^^^ this may refer to what `r` borrows
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: leave the loop first, as with `break`, and return the view after the loop
-help: or loop over a method that gives one item at a time, `for x := it.next() { ... }`: its signature says what the item borrows from, and what is returned may refer to that
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+help: or find it again in what the function was lent, by something that outlives the turn, such as its number, and return that
 
-cb: found 3 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E1501` to read more about the first

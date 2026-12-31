@@ -17,6 +17,13 @@ import (
 // told on ways that a comparison with it guards: they are there for the passes, and no program goes them.
 const NoTurn = 1<<31 - 1
 
+// The numbers by which the body of a loop says that the function around it returns: with the values that the body handed
+// over, or with its results as they stand.
+const (
+	LeavesReturning = 3
+	LeavesBare      = 4
+)
+
 // AheadOf returns the statement of a block that says what the body of a loop puts off, where the statement at a
 // position is one of the StmtHeld after it, that say what the body lends the call.
 func (f Func) AheadOf(b int, j int) (Stmt, bool) {
@@ -31,6 +38,115 @@ func (f Func) AheadOf(b int, j int) (Stmt, bool) {
 		}
 	}
 	return Stmt{}, false
+}
+
+// A Said is what the function around a loop says of the body of the loop with one statement: that a call was put off, with
+// a Slot of -1, or what a borrow or a view leads to that the body captured as number Slot.
+type Said struct {
+	Body int32
+	Slot int
+}
+
+// SaidByBodies returns the statements of a function, by block and number, that say what the bodies of its loops do.
+func (p Program) SaidByBodies(f Func) map[[2]int]Said {
+	out := map[[2]int]Said{}
+	made := map[int32]Stmt{} // the bodies, by the local that has the function value
+	owner := map[int32]int32{}
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != StmtAssign || s.Rv != RvClosure || s.Dest.Global || s.Func < 0 || int(s.Func) >= len(p.Funcs) || !p.Funcs[s.Func].Loop {
+				continue
+			}
+			made[s.Dest.Root] = s
+			for _, in := range p.Funcs[s.Func].Blocks {
+				for _, off := range in.Stmts {
+					if off.Kind == StmtAssign && off.Rv == RvDefer {
+						owner[off.Func] = s.Func
+					}
+				}
+			}
+		}
+	}
+	if len(made) == 0 {
+		return out
+	}
+	for b, block := range f.Blocks {
+		for j, s := range block.Stmts {
+			call, is := s, s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut
+			if s.Kind == StmtHeld {
+				call, is = f.AheadOf(b, j)
+			}
+			if body, known := owner[call.Func]; is && known {
+				out[[2]int{b, j}] = Said{Body: body, Slot: -1}
+			}
+		}
+		for _, arg := range block.Term.Args {
+			if !arg.Value.Reads() || arg.Value.Place.Global {
+				continue
+			}
+			s, is := made[arg.Value.Place.Root]
+			if !is {
+				continue
+			}
+			p.saidBehind(f, out, s, block.Term.Then)
+			for _, to := range f.ReturnsBehind(b) {
+				p.saidBehind(f, out, s, to)
+			}
+			if block.Term.Unwind != 0 {
+				p.saidBehind(f, out, s, block.Term.Unwind)
+			}
+		}
+	}
+	return out
+}
+
+// saidBehind adds the statements at the start of a block that say what the body of a loop led something to: s makes the body,
+// and the call of the loop goes on in the block.
+func (p Program) saidBehind(f Func, out map[[2]int]Said, s Stmt, to int32) {
+	body, args := p.Funcs[s.Func], s.Passed()
+	for j, held := range f.Blocks[to].Stmts {
+		if held.Kind != StmtHeld || held.Dest.Global {
+			return
+		}
+		for i, arg := range args {
+			if i < int(body.Captures) && arg.Value.Reads() && !arg.Value.Place.Global && len(arg.Value.Place.Proj) == 0 && arg.Value.Place.Root == held.Dest.Root {
+				out[[2]int{int(to), j}] = Said{Body: s.Func, Slot: i}
+			}
+		}
+	}
+}
+
+// Agreed reports whether what two statements of the function around a loop say of its body was compared there: a call that
+// the body puts off, and what the body leads a borrow to, or returns, that the call does not change.
+func (p Program) Agreed(a Said, b Said) bool {
+	if a.Body != b.Body || (a.Slot < 0) == (b.Slot < 0) {
+		return false
+	}
+	slot := a.Slot
+	if slot < 0 {
+		slot = b.Slot
+	}
+	return !p.Funcs[a.Body].undone(int32(slot))
+}
+
+// CapturedAs returns the number of a local among what a function captured, or -1.
+func (f Func) CapturedAs(local int32) int {
+	for i := 0; i < int(f.Captures) && i < len(f.Params); i++ {
+		if f.Params[i] == local {
+			return i
+		}
+	}
+	return -1
+}
+
+// undone reports whether a call that the body of a loop puts off changes what the body leads a slot to (see Undone).
+func (f Func) undone(slot int32) bool {
+	for _, k := range f.Undone {
+		if k == slot {
+			return true
+		}
+	}
+	return false
 }
 
 // stateOf returns the local by which the body of a loop knows how the loop stands, what it captured of the variable that
@@ -97,6 +213,26 @@ func (f Func) Reaches(from [2]int, to [2]int) bool {
 	return from[0] == to[0] && from[1] < to[1] || behind(f, from[0])[to[0]]
 }
 
+// PanicComes reports whether a panic alone comes to a block.
+func (f Func) PanicComes(b int) bool {
+	seen, next := map[int32]bool{}, []int32{}
+	for _, block := range f.Blocks {
+		if to := block.Term.Unwind; to != 0 && !seen[to] {
+			seen[to] = true
+			next = append(next, to)
+		}
+	}
+	for i := 0; i < len(next); i++ {
+		for _, to := range f.Blocks[next[i]].Term.successors() {
+			if !seen[to] {
+				seen[to] = true
+				next = append(next, to)
+			}
+		}
+	}
+	return seen[int32(b)]
+}
+
 // GoesOn reports whether the loop that a function is the body of may have another turn once a statement has run.
 func (f Func) GoesOn(b int, j int) bool {
 	for _, code := range f.LeavesBy(b, j) {
@@ -105,6 +241,193 @@ func (f Func) GoesOn(b int, j int) bool {
 		}
 	}
 	return false
+}
+
+// GoesOnWith reports whether the loop that a function is the body of may have another turn with what a statement has
+// given a local: one before which no other statement gives the local a whole new value.
+func (f Func) GoesOnWith(b int, j int, local int32) bool {
+	state := stateOf(f)
+	if state < 0 {
+		return false
+	}
+	// Each block is come to with the variable of the loop as the statement found it, or with one of the numbers by
+	// which the loop is left.
+	seen := [2][]bool{make([]bool, len(f.Blocks)), make([]bool, len(f.Blocks))}
+	type at struct{ block, left int }
+	work, from := []at{{b, 0}}, j+1
+	for i := 0; i < len(work); i++ {
+		block, left := f.Blocks[work[i].block], work[i].left
+		over := false
+		for _, s := range block.Stmts[from:] {
+			if s.Kind != StmtAssign || s.Dest.Global || len(s.Dest.Proj) > 0 {
+				continue
+			}
+			if s.Dest.Root == state {
+				if s.Rv != RvUse || s.A.Kind != OperandConst || s.A.Value.I.Uint64() == 0 {
+					return true
+				}
+				left = 1
+			}
+			if s.Dest.Root == local {
+				over = true
+				break
+			}
+		}
+		from = 0
+		if over {
+			continue
+		}
+		if block.Term.Kind == TermReturn && left == 0 && !f.left(b, j, func(code uint64) bool { return code != 0 }) {
+			return true
+		}
+		next := block.Term.successors()
+		if block.Term.Unwind != 0 {
+			next = append(next, block.Term.Unwind)
+		}
+		for _, to := range next {
+			if !seen[left][to] {
+				seen[left][to] = true
+				work = append(work, at{int(to), left})
+			}
+		}
+	}
+	return false
+}
+
+// Leaves reports whether the function around the loop returns where the body ends its turn in a block, by every number
+// that the variable of the loop may have there. What the body led a borrow or a view to is not used from there on.
+func (f Func) Leaves(b int) bool {
+	return f.left(b, len(f.Blocks[b].Stmts), func(code uint64) bool { return code == LeavesReturning || code == LeavesBare })
+}
+
+// LeavesOnly reports whether the function around the loop returns by whatever block the body ends its turn in from a block on.
+func (f Func) LeavesOnly(b int) bool {
+	after, ends := behind(f, b), false
+	for at, block := range f.Blocks {
+		if (at == b || after[at]) && block.Term.Kind == TermReturn {
+			if !f.Leaves(at) {
+				return false
+			}
+			ends = true
+		}
+	}
+	return ends
+}
+
+// ReturnsBehind returns the blocks in which a function has seen that it returns, because the body of a loop did: b is the
+// block of the call that the loop is. Right behind the call the function compares the variable of the loop with
+// one number after the other.
+func (f Func) ReturnsBehind(b int) []int32 {
+	out, _ := f.returnsBehind(b)
+	return out
+}
+
+// returnsBehind is ReturnsBehind, with the numbers that the variable of the loop has in the blocks.
+func (f Func) returnsBehind(b int) ([]int32, []int32) {
+	out, codes := []int32{}, []int32{}
+	state := int32(-1)
+	at := f.Blocks[b].Term.Then
+	for hops := 0; hops < len(f.Blocks); hops++ {
+		block := f.Blocks[at]
+		if block.Term.Kind == TermGoto {
+			at = block.Term.Then
+			continue
+		}
+		if block.Term.Kind != TermBranch || len(block.Stmts) == 0 || !block.Term.A.Reads() {
+			break
+		}
+		last := block.Stmts[len(block.Stmts)-1]
+		of, n := compared(last)
+		if of < 0 || state >= 0 && of != state || !samePlace(last.Dest, block.Term.A.Place) {
+			break
+		}
+		state = of
+		if n == LeavesReturning || n == LeavesBare {
+			out, codes = append(out, block.Term.Then), append(codes, n)
+		}
+		at = block.Term.Else
+	}
+	return out, codes
+}
+
+// asksOfReturns reports whether a function asks behind the call that ends a block of each way by which the bodies that
+// the call is given make it return.
+func (p *Program) asksOfReturns(f Func, b int) bool {
+	_, asked := f.returnsBehind(b)
+	for _, arg := range f.Blocks[b].Term.Args {
+		s, ok := p.madeFor(f, arg)
+		if !ok {
+			continue
+		}
+		body := p.Funcs[s.Func]
+		state := stateOf(body)
+		for _, block := range body.Blocks {
+			for _, in := range block.Stmts {
+				if state < 0 || in.Kind != StmtAssign || in.Dest.Global || in.Dest.Root != state || in.Rv != RvUse || in.A.Kind != OperandConst {
+					continue
+				}
+				code := int32(in.A.Value.I.Uint64())
+				known := code != LeavesReturning && code != LeavesBare
+				for _, n := range asked {
+					known = known || n == code
+				}
+				if !known {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// left reports whether every number that the variable of the loop may have in front of a statement is one of some.
+func (f Func) left(b int, j int, some func(code uint64) bool) bool {
+	state := stateOf(f)
+	if state < 0 {
+		return false
+	}
+	from := make([][]int32, len(f.Blocks))
+	for i, block := range f.Blocks {
+		for _, to := range block.Term.successors() {
+			from[to] = append(from[to], int32(i))
+		}
+		if to := block.Term.Unwind; to != 0 {
+			from[to] = append(from[to], int32(i))
+		}
+	}
+	seen := make([]bool, len(f.Blocks))
+	work := []int32{int32(b)}
+	for i := 0; i < len(work); i++ {
+		stmts, said := f.Blocks[work[i]].Stmts, false
+		if i == 0 {
+			kept := []Stmt{}
+			kept = append(kept, stmts[:j]...)
+			stmts = kept
+		}
+		for k := len(stmts) - 1; k >= 0 && !said; k-- {
+			s := stmts[k]
+			if s.Kind != StmtAssign || s.Dest.Global || s.Dest.Root != state {
+				continue
+			}
+			if s.Rv != RvUse || s.A.Kind != OperandConst || !some(s.A.Value.I.Uint64()) {
+				return false
+			}
+			said = true
+		}
+		if said {
+			continue
+		}
+		if work[i] == 0 {
+			return false
+		}
+		for _, to := range from[work[i]] {
+			if !seen[to] {
+				seen[to] = true
+				work = append(work, to)
+			}
+		}
+	}
+	return true
 }
 
 // KeepsWaiting reports whether the loop may have another turn after a `defer` statement of its body whose calls a
@@ -118,6 +441,28 @@ func (f Func) KeepsWaiting(holder int32) bool {
 		}
 	}
 	return false
+}
+
+// LendsOnward returns the Lends of the body of a loop with what follows from its Leads: a call that waits since a turn before
+// may be lent what one of them leads a slot to, where it is lent what is in the slot. What follows comes last.
+func (f Func) LendsOnward() []Lead {
+	out := []Lead{}
+	out = append(out, f.Lends...)
+	for _, lend := range f.Lends {
+		if lend.Global || lend.From.Self || len(lend.From.Path) > 0 || !f.KeepsWaiting(int32(lend.Slot)) {
+			continue
+		}
+		for _, lead := range f.Leads {
+			if lead.Last || lead.Slot != lend.From.At {
+				continue
+			}
+			lead.Slot, lead.Mut, lead.Returns = lend.Slot, lend.Mut, false
+			if !saidAlready(out, lead) {
+				out = append(out, lead)
+			}
+		}
+	}
+	return out
 }
 
 // PutsOffAgain reports whether the body of a loop in a function puts off a call of the function with a number, and may
@@ -269,9 +614,12 @@ func (v *verifier) putsOff() {
 			return
 		}
 	}
+	// Nothing needs to be said of a loop that control never comes to.
+	runs := behind(f, 0)
+	runs[0] = true
 	for b, block := range f.Blocks {
 		for j, s := range block.Stmts {
-			if s.Kind != StmtAssign || s.Func < 0 || int(s.Func) >= len(v.p.Funcs) {
+			if !runs[b] || s.Kind != StmtAssign || s.Func < 0 || int(s.Func) >= len(v.p.Funcs) {
 				continue
 			}
 			v.where = "b" + strconv.Itoa(b) + " statement " + strconv.Itoa(j)
@@ -458,7 +806,7 @@ func (v *verifier) sameAhead(body Func, passed []Arg, call Stmt, b int, j int) b
 		}
 	}
 	for _, lead := range body.Lends {
-		if lead.Slot != int(call.Dest.Root) {
+		if lead.Slot != int(call.Dest.Root) || SaysItself(v.p, body, call, lead) {
 			continue
 		}
 		if lead.From.At < 0 || lead.From.At >= int(body.Captures) || lead.From.At >= len(passed) {
@@ -471,6 +819,21 @@ func (v *verifier) sameAhead(body Func, passed []Arg, call Stmt, b int, j int) b
 		}
 	}
 	return true
+}
+
+// SaysItself reports whether an argument of a call that the body of a loop puts off says what the call is lent already:
+// it is what a borrow leads to that the call reaches in a slot. The function around the loop says of the call that it
+// goes through the borrow, and not once more that it holds what is there.
+func SaysItself(p Program, body Func, call Stmt, lead Lead) bool {
+	if lead.Global || lead.From.Self || lead.Within || len(lead.From.Path) > 0 || p.Types.Kind(body.Locals[body.Params[lead.From.At]].Type) != types.KindBorrow {
+		return false
+	}
+	for _, arg := range call.Passed() {
+		if k, reached := ReachedAround(body, arg); reached && k == lead.From.At && (arg.Pass == PassInout || !lead.Mut) {
+			return true
+		}
+	}
+	return false
 }
 
 // LentBy returns what the body of a loop lends a call that it puts off, as the function around the loop names it,

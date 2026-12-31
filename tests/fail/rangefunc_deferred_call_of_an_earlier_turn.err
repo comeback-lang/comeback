@@ -1,0 +1,126 @@
+error[E0812]: `ys` is changed while it is borrowed for writing
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:33:24
+   |
+31 |             return ys[1].list
+   |             ~~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |                    ~~~~~~~~~~ `ys` is borrowed here, to write through it
+32 |         }
+33 |         defer func() { more(&ys[1]) }()
+   |                              ^^ `ys` is changed here, by a deferred call: it runs after the place to return was found
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `ys` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:41:11
+   |
+41 |             return ys[1]
+   |                    ^^^^^ `ys` is borrowed for writing here
+42 |         }
+43 |         defer more(&ys[1])
+   |                    ~~~~~~ `ys` is lent to a deferred call here, until the function returns, to be written
+  ...
+46 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
+
+error[E0812]: `ys` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:43:14
+   |
+43 |         defer more(&ys[1])
+   |                    ^^^^^^ `ys` is borrowed for writing here
+   |                    ~~~~~~ `ys` is lent to a deferred call here, until the function returns, to be written
+  ...
+46 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
+
+error[E0810]: `ys` is changed while `last` borrows from it
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:55:24
+   |
+52 |             last = List{l: ys[1].list, n: v}
+   |                            ~~~~~~~~~~ `last` borrows `ys` here
+  ...
+55 |         defer func() { more(&ys[1]) }()
+   |                              ^^ `ys` is changed here, by a deferred call: it runs after the place to return was found
+56 |     }
+57 |     return last
+   |     ~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `ys` is changed while it is borrowed for writing
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:68:26
+   |
+65 |                 return ys[1].list
+   |                 ~~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |                        ~~~~~~~~~~ `ys` is borrowed here, to write through it
+  ...
+68 |                 defer func() { more(&ys[1]) }()
+   |                                      ^^ `ys` is changed here, by a deferred call: it runs after the place to return was found
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `ys` is changed while it is borrowed for writing
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:68:26
+   |
+68 |                 defer func() { more(&ys[1]) }()
+   |                                      ^^ `ys` is changed here, by a deferred call: it runs after the place to return was found
+  ...
+73 |     return ys[2].list
+   |     ~~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |            ~~~~~~~~~~ `ys` is borrowed here, to write through it
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `ys` is changed while it is borrowed for writing
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:83:26
+   |
+80 |                 return ys[1].list
+   |                 ~~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |                        ~~~~~~~~~~ `ys` is borrowed here, to write through it
+  ...
+83 |                 defer func() { more(&ys[1]) }()
+   |                                      ^^ `ys` is changed here, by a deferred call: it runs after the place to return was found
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `ys` is changed while it is borrowed for writing
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:83:26
+   |
+83 |                 defer func() { more(&ys[1]) }()
+   |                                      ^^ `ys` is changed here, by a deferred call: it runs after the place to return was found
+  ...
+88 |     return ys[2].list
+   |     ~~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |            ~~~~~~~~~~ `ys` is borrowed here, to write through it
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0810]: `ys` is changed while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_of_an_earlier_turn.cb:95:4
+   |
+95 |             ys[1] = item{name: "c", list: []int{3}}
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ys` is changed here
+96 |             panic("one is enough")
+   |             ~~~~~~~~~~~~~~~~~~~~~~ the deferred call runs here
+97 |         }
+98 |         defer tell(ys[1])
+   |                    ~~~~~ `ys` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
+
+cb: found 9 errors; run `cb explain E0812` to read more about the first

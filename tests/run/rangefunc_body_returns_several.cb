@@ -1,0 +1,124 @@
+package main
+
+// Of the results that the body of a loop over a function returns, one or several borrow: each from
+// what its clause names, also where the function may fail.
+
+type item struct {
+	name string
+	tags []int
+}
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Bad struct{ n int }
+
+func (e Bad) Error() string { return "bad" }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func both(a, b []byte, k int) (Row from a, Row from b) {
+	for v := range upTo(2) {
+		if v == k {
+			return Row{Key: a[v:], n: v}, Row{Key: b[v:], n: v}
+		}
+	}
+	return Row{Key: a}, Row{Key: b}
+}
+
+// parts gives a string of the caller's own, and the place of the numbers.
+func parts(xs inout []item, k int) (string, []int from xs) {
+	for v := range upTo(len(xs)) {
+		if v == k {
+			return xs[v].name, xs[v].tags
+		}
+	}
+	return xs[0].name, xs[0].tags
+}
+
+func beside(xs inout []item, b []byte, k int) (item from xs, Row from b) ! Bad {
+	for v := range upTo(4) {
+		if v == k {
+			return xs[v], Row{Key: b[v:], n: v}
+		}
+		if v == 3 {
+			return Bad{n: v}
+		}
+	}
+	return Bad{n: -1}
+}
+
+// counted gives a value of its own beside the place.
+func counted(xs []item, name string) (item from xs, int, []string) ! Bad {
+	seen := []string{}
+	for v := range upTo(len(xs)) {
+		seen = append(seen, clone(xs[v].name))
+		if xs[v].name == name {
+			return xs[v], v, seen
+		}
+	}
+	return Bad{n: len(seen)}
+}
+
+func split(xs inout []int, k int) ([]int from xs, []int from xs) {
+	for v := range upTo(len(xs)) {
+		if v == k {
+			return xs[:v], xs[v:]
+		}
+	}
+	return xs[:0], xs[0:]
+}
+
+func items() []item { return []item{{"a", []int{1}}, {"b", []int{2, 3}}, {"c", []int{4, 5, 6}}} }
+
+func main() {
+	one, two := []byte("abc"), []byte("xyz")
+	r, q := both(one, two, 1)
+	println(string(r.Key), string(q.Key), r.n+q.n)
+	xs := items()
+	{
+		name, tags := &parts(&xs, 2)
+		println(name)
+		tags[0] = 40
+	}
+	println(xs[2].name, xs[2].tags[0])
+	b := []byte("hello")
+	{
+		x, at := &beside(&xs, b, 1) or { return }
+		x.name = "new"
+		println(string(at.Key), at.n)
+	}
+	println(xs[1].name)
+	for range 1 {
+		x, at := &beside(&xs, b, 9) or e {
+			println("bad", e.n)
+			continue
+		}
+		println(x.name, at.n)
+	}
+	x, n, seen := &counted(xs, "new") or { return }
+	println(x.name, n, len(seen))
+	for range 1 {
+		y, m, all := &counted(xs, "z") or e {
+			println("bad", e.n)
+			continue
+		}
+		println(y.name, m, len(all))
+	}
+	ns := []int{1, 2, 3, 4}
+	{
+		low, high := &split(&ns, 1)
+		low[0], high[0] = high[2], low[0]
+	}
+	println(ns[0], ns[1], ns[2], ns[3])
+}

@@ -1,0 +1,55 @@
+error[E0810]: `q` is changed while `last` borrows from it
+  at fail/rangefunc_deferred_call_undoes_a_led_borrow.cb:37:15
+   |
+36 |             last = List{l: q.list, n: v}
+   |                            ~~~~~~ `last` borrows from `q` here
+37 |             defer more(&q)
+   |                        ^^ `q` is changed here, by a deferred call: it runs after the place to return was found
+  ...
+41 |     return last
+   |     ~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0810]: `last` is given another value by the body of the loop while a deferred function literal uses it
+  at fail/rangefunc_deferred_call_undoes_a_led_borrow.cb:50:19
+   |
+47 |     defer func() { show(last) }()
+   |                         ~~~~ a deferred function literal uses `last` when the function returns
+  ...
+50 |             last = List{l: xs[v].list, n: v}
+   |                            ^^^^^^^^^^ what `last` is given borrows from `xs` here, which the body of the loop changes as well
+   |
+note: a panic may leave the loop after `xs` was changed and before `last` has its next value: the deferred call runs then, and would read what is gone
+help: write the `defer` statement behind the loop
+help: or call the function at the end, in place of deferring it
+
+error[E0812]: `xs` is borrowed for writing while `p` borrows from it for writing
+  at fail/rangefunc_deferred_call_undoes_a_led_borrow.cb:63:15
+   |
+62 |             p = &xs[1]
+   |                 ~~~~~~ `p` borrows `xs` here, to write through it
+63 |             defer more(&xs[1])
+   |                        ^^^^^^ `xs` is borrowed for writing here
+64 |             break
+   |             ~~~~~ `p` is returned here, and the caller may write through it
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: do this before `p` is bound to the place: what is returned stays lent up to the `return`
+
+error[E0810]: `xs` is changed by the body of the loop while `p` borrows from it
+  at fail/rangefunc_deferred_call_undoes_a_led_borrow.cb:75:9
+   |
+72 |     p := &xs[0]
+   |          ~~~~~~ `p` borrows `xs` here
+  ...
+75 |             p = &xs[1]
+   |             ~ the loop uses `p` here, and runs its body from inside that use
+   |                  ^^ `xs` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `p` is no longer used
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

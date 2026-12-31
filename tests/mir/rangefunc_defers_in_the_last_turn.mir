@@ -1,0 +1,247 @@
+func main.three(_0 yield lent mutating func(int) bool) {
+    _1 bool
+b0:
+    _1 = call value _0(1) -> b1
+b1:
+    return
+}
+
+func main.grow(_0 xs ref []int) {
+    _1 int
+b0:
+    _1 = len(_0)
+    check index 0 < _1 -> b1
+b1:
+    _0[0] = _0[0] + 1
+    return
+}
+
+later _2 func main.view(_0 xs ref [][]int, _1 ys lent []int) {
+    _2 int
+    _3 lent int
+    _4 pick
+    _5 &[]int
+    _6 last pick
+    _7 int
+    _8 lent mutating func(int) bool
+    _9 bool
+    _10 bool
+    _11 bool
+    _12 bool
+    _13 bool
+    _14 int
+    _15 lent []int
+    _16 int
+    _17 int
+    _18 int
+    _19 int
+b0:
+    _2 = 0
+    _3 = 0
+    _4 = zero pick
+    _5 = &_1
+    _4.at = _5, first value
+    _6 = _4
+    end _4
+    _7 = 0
+    _8 = closure main.view.func1[&_6, &_0, &_7, ref _2]
+    call main.three(lend _8) -> b1 unwind b2
+b1:
+    _10 = _7 == 1
+    branch _10, b7, b8
+b2:
+    _9 = _7 == 2147483647
+    branch _9, b5, b6
+b3:
+    goto b25
+b4:
+    _3 = defer main.view.func1.defer1(lend its own []int), by the body of a loop
+    _3 held too by mut _0
+    goto b3
+b5:
+    goto b4
+b6:
+    goto b3
+b7:
+    _11 = _7 == 2147483647
+    branch _11, b11, b12
+b8:
+    _12 = _7 == 4
+    branch _12, b15, b16
+b9:
+    call runtime.rangeFailed(2) -> b13 unwind b25
+b10:
+    _3 = defer main.view.func1.defer1(lend its own []int), by the body of a loop
+    _3 held too by mut _0
+    goto b9
+b11:
+    goto b10
+b12:
+    goto b9
+b13:
+    unreachable
+b14:
+    return
+b15:
+    _6 held too by _0
+    _13 = _7 == 2147483647
+    branch _13, b19, b20
+b16:
+    end _7
+    _15 = &_6.at.^
+    _16 = len(_15)
+    check index 0 < _16 -> b23 unwind b26
+b17:
+    _14 = run deferred _3
+    check deferred calls returned -> b21 unwind b26
+b18:
+    _3 = defer main.view.func1.defer1(lend its own []int), by the body of a loop
+    _3 held too by mut _0
+    goto b17
+b19:
+    goto b18
+b20:
+    goto b17
+b21:
+    end _7
+    end _6, _2
+    return
+b22:
+    return
+b23:
+    _17 = _15[0]
+    println(_17)
+    _18 = run deferred _3
+    check deferred calls returned -> b24 unwind b26
+b24:
+    end _6, _2
+    return
+b25:
+    _19 = run deferred _3
+    goto b26
+b26:
+    end _6
+    resume
+}
+
+func main.main() {
+    _0 [][]int
+    _1 []int
+    _2 []int
+    _3 xs [][]int
+    _4 []int
+    _5 int
+    _6 int
+b0:
+    _0 = make([][]int, 2, 2)
+    _1 = make([]int, 1, 1)
+    _1[0] = 1, first value
+    _0[0] = move _1, first value
+    _2 = make([]int, 1, 1)
+    _2[0] = 2, first value
+    _0[1] = move _2, first value
+    _3 = move _0
+    end _2, _1, _0
+    _4 = make([]int, 1, 1)
+    _4[0] = 3, first value
+    call main.view(&_3, lend _4) -> b1 unwind b4
+b1:
+    drop _4
+    end _4
+    _5 = len(_3)
+    check index 1 < _5 -> b2 unwind b5
+b2:
+    _6 = len(_3[1])
+    check index 0 < _6 -> b3 unwind b5
+b3:
+    println(_3[1][0])
+    drop _3
+    end _3
+    return
+b4:
+    drop _4
+    end _4
+    goto b5
+b5:
+    drop _3
+    end _3
+    resume
+}
+
+leads _0 to _1[..] at the last where it returns later _3 undone _0 lends _6 mut _1[..] func main.view.func1(_0 last ref pick, _1 xs ref [][]int, _2 ref int, _3 ref read int, _4 v int) (_5 bool) {
+    _6 lent int
+    _7 bool
+    _8 bool
+    _9 bool
+    _10 pick
+    _11 int
+    _12 &[]int
+    _13 int
+    _14 int
+    _15 lent []int
+    _16 int
+    _17 int
+    _18 int
+b0:
+    _6 = _3
+    _7 = _2 == 0
+    branch _7, b1, b2
+b1:
+    _2 = 1
+    _9 = _4 == 1
+    branch _9, b9, b10
+b2:
+    _8 = _2 == 1
+    branch _8, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _2 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    _10 = zero pick
+    _11 = len(_1)
+    check index 1 < _11 -> b11 unwind b15
+b10:
+    _2 = 0
+    _5 = true
+    _17 = leave deferred _6
+    return
+b11:
+    _12 = &_1[1]
+    _10.at = _12, first value
+    _0 = _10
+    end _10
+    _13 = len(_1)
+    check index 1 < _13 -> b12
+b12:
+    _14 = len(_1[1])
+    _15 = &mut _1[1][0:_14]
+    _6 = defer main.view.func1.defer1(lend _15), in a loop
+    _2 = 4
+    _5 = false
+    _16 = leave deferred _6
+    return
+b13:
+    goto b10
+b14:
+    unreachable
+b15:
+    end _10
+    resume
+}
+
+func main.view.func1.defer1(_0 lent borrowed write []int) {
+b0:
+    call main.grow(&_0) -> b1
+b1:
+    return
+}

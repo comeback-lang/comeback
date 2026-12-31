@@ -1,0 +1,94 @@
+package main
+
+type Full struct{ at int }
+
+func (f Full) Error() string { return "full at " + string([]byte{byte('0' + f.at)}) }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// A `return` that names the results, each where it stands, leaves them where they are, as in every loop.
+func numbers(k int) (out []int, last int) {
+	for v := range upTo(4) {
+		out = append(out, v)
+		last = v
+		if v == k {
+			return out, last
+		}
+	}
+	return
+}
+
+// So a deferred literal may change the result after that.
+func changed(k int) (out []int) {
+	for v := range upTo(4) {
+		if v == 0 {
+			defer func() { out = append(out, 100) }()
+		}
+		out = append(out, v)
+		if v == k {
+			return out
+		}
+	}
+	return out
+}
+
+// Another value first, and the calls that wait see it.
+func other(k int) (out []int, n int) {
+	defer func() { println("deferred", len(out), n) }()
+	out = []int{1}
+	for v := range upTo(4) {
+		n = v
+		if v == k {
+			return []int{1, 2, 3}, n
+		}
+	}
+	return out, n
+}
+
+func filled(k int) (out []int) ! Full {
+	for v := range upTo(4) {
+		out = append(out, v)
+		if v == k {
+			return out
+		}
+		if v == 2 {
+			return Full{at: v}
+		}
+	}
+	return out
+}
+
+// From a loop inside of a loop.
+func nested(k int) (out []int) {
+	for v := range upTo(3) {
+		for u := range upTo(3) {
+			out = append(out, 10*v+u)
+			if 3*v+u == k {
+				return (out)
+			}
+		}
+	}
+	return
+}
+
+func main() {
+	for k := range 5 {
+		a, last := numbers(k)
+		b := changed(k)
+		c, n := other(k)
+		println(len(a), last, len(b), b[len(b)-1], len(c), n, len(nested(2*k)))
+		d := filled(k) or e {
+			println(e.Error())
+			continue
+		}
+		println("filled", len(d))
+	}
+}

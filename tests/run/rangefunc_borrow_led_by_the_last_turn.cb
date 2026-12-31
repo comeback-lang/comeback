@@ -1,0 +1,124 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type Pick view struct {
+	at item
+	n  int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func items() []item {
+	return []item{{name: "a", list: []int{1, 2}}, {name: "b", list: []int{3, 4}}, {name: "c", list: []int{5, 6}}}
+}
+
+func grow(it inout item) {
+	it.name += "!"
+	it.list = append(it.list, 7, 8, 9)
+}
+
+func say(what string, it item) { println(what, it.name, len(it.list), it.list[0]) }
+
+// What a turn gives a borrow, or a view, is in the way of nothing that other turns do, where no turn and nothing behind the loop
+// sees it.
+func reached(xs inout []item, one item, k int) int {
+	last := Pick{at: one, n: 0}
+	for t := range 2 {
+		for v := range upTo(3) {
+			if v == 0 && t == k {
+				grow(&xs[2])
+				return len(xs[2].list)
+			}
+			if v == 1 && t == 1 {
+				println("seen", last.at.name, last.n)
+				return last.n
+			}
+			if v == 2 {
+				last = Pick{at: xs[2], n: v}
+				break
+			}
+		}
+	}
+	return 9
+}
+
+// The borrow leads there where the function returns, and nowhere else behind the loop.
+func returned(xs inout []item, k int) int {
+	p, w := &xs[0], &xs[2].list[:]
+	for v := range upTo(3) {
+		if v == k {
+			p = &xs[1]
+			w = &p.list[:]
+			return len(w)
+		}
+	}
+	grow(&p)
+	println("behind the loop", p.name, len(w))
+	return w[0]
+}
+
+// A view is given what a borrow leads to, and the borrow is written through behind the loop.
+func seen(xs inout []item, k int) string {
+	q := &xs[1]
+	last := Pick{at: xs[0], n: 0}
+	for v := range upTo(3) {
+		if v == k {
+			last = Pick{at: q, n: v}
+			println("in the turn", last.at.name, last.n)
+			return last.at.name
+		}
+	}
+	grow(&q)
+	return last.at.name + q.name
+}
+
+// The two lead to one place where the function returns, which the calls of earlier turns have not seen.
+func waits(xs inout []item, k int) int {
+	p, q := &xs[0], &xs[1]
+	for v := range upTo(3) {
+		if v == k {
+			p = &q
+			return len(p.name)
+		}
+		defer say("deferred", q)
+	}
+	grow(&p)
+	return len(p.name)
+}
+
+// The turn that puts the call off leaves the loop, and leads the borrow nowhere.
+func either(ys inout []item, one item, k int) []int from (ys, one) {
+	p := &one
+	for v := range upTo(3) {
+		if v == k {
+			p = &ys[1]
+			break
+		}
+		if v == 0 && k == 5 {
+			defer grow(&ys[1])
+			break
+		}
+	}
+	return p.list
+}
+
+func main() {
+	xs, one := items(), item{name: "one", list: []int{9}}
+	println(reached(&xs, one, 1), reached(&xs, one, 5))
+	println(returned(&xs, 1), returned(&xs, 5))
+	println(seen(&xs, 1), seen(&xs, 5))
+	println(waits(&xs, 2), waits(&xs, 5))
+	println(either(&xs, one, 1)[0], either(&xs, one, 5)[0], len(xs[1].list))
+}

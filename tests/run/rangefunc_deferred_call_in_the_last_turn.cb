@@ -1,0 +1,132 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type Pick view struct {
+	at item
+	n  int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func items() []item {
+	return []item{{name: "a", list: []int{1, 2}}, {name: "b", list: []int{3, 4}}, {name: "c", list: []int{5, 6}}}
+}
+
+func grow(it inout item) {
+	it.name += "!"
+	it.list = append(it.list, 7, 8, 9)
+}
+
+func say(what string, it item) { println(what, it.name, len(it.list), it.list[0]) }
+
+// A turn gives a borrow another place, uses it, and puts a call off that changes what is there. Nothing uses the
+// borrow when the call runs.
+func borrow(xs inout []item, k int) {
+	p := &xs[0]
+	for v := range upTo(3) {
+		if v == k {
+			p = &xs[1]
+			say("borrow", p)
+			defer grow(&p)
+			return
+		}
+	}
+	say("behind the loop", p)
+}
+
+// So does a view, and the call changes the variable that owns the value.
+func view(xs inout []item, one item, k int) {
+	last := Pick{at: one, n: 0}
+	for v := range upTo(3) {
+		if v == k {
+			last = Pick{at: xs[1], n: v}
+			say("view", last.at)
+			defer grow(&xs[1])
+			return
+		}
+	}
+	say("behind the loop", last.at)
+}
+
+// What the turn returns, and what the call changes, are two places.
+func others(ys inout []item, k int) []int from ys {
+	for v := range upTo(3) {
+		if v == k {
+			defer grow(&ys[1])
+			return ys[0].list
+		}
+	}
+	return ys[2].list
+}
+
+type two struct {
+	a, b item
+}
+
+func parts(xs inout []two, k int) item from xs {
+	for v := range upTo(2) {
+		q := &xs[v]
+		if v == k {
+			defer grow(&q.a)
+			return q.b
+		}
+	}
+	return xs[0].b
+}
+
+// Two calls have a part each of what the turn led the borrow to.
+func halves(xs inout []two, k int) string {
+	p := &xs[0]
+	for v := range upTo(2) {
+		if v == k {
+			p = &xs[v]
+			defer say("first half", p.a)
+			defer func() { p.b.name = "new" }()
+			return p.b.name
+		}
+	}
+	return p.a.name
+}
+
+// The view belongs to the function, what it borrows to a turn of a loop inside of it, which the call has seen last.
+func inside(k int) int {
+	mine := items()
+	last := Pick{at: mine[0], n: 0}
+	for t := range 2 {
+		some := items()
+		for v := range upTo(3) {
+			if v == k {
+				last = Pick{at: some[v], n: t}
+				defer say("kept", last.at)
+				return v
+			}
+		}
+	}
+	return last.n
+}
+
+func main() {
+	xs, one := items(), item{name: "one", list: []int{9}}
+	borrow(&xs, 1)
+	borrow(&xs, 7)
+	view(&xs, one, 2)
+	view(&xs, one, 7)
+	println(xs[1].name, len(xs[1].list))
+	println(others(&xs, 1)[0], others(&xs, 7)[0], xs[1].name)
+	pairs := []two{{a: clone(xs[0]), b: clone(xs[1])}, {a: clone(xs[1]), b: clone(xs[2])}}
+	println(parts(&pairs, 1).name, parts(&pairs, 7).name, pairs[1].a.name)
+	println(halves(&pairs, 1), halves(&pairs, 7), pairs[1].b.name)
+	println(inside(7))
+}

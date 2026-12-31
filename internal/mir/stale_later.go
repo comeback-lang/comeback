@@ -1,5 +1,7 @@
 package mir
 
+import "github.com/comeback-lang/comeback/internal/types"
+
 // What the pass on borrows knows of the calls that the body of a loop over a function puts off (see Func.Later).
 //
 // They run when the function around the loop returns, and the body has returned by then. In the body the statement
@@ -32,8 +34,15 @@ func (c *staleCheck) laterAtEntry() {
 }
 
 // putOff checks a statement of the body of a loop that puts a call off: the call is given no function value that
-// keeps what it captured in the frame of the body.
+// keeps what it captured in the frame of the body, and is lent nothing that lies there itself. This is asked at each
+// statement, since the list of the calls may refer to more places than are followed (see maxReach).
 func (c *staleCheck) putOff(s Stmt) {
+	for _, arg := range s.Passed() {
+		if arg.Value.Reads() && c.lentOfFrame(arg) {
+			c.say("foreign", "a deferred call is lent what ends with the body of the loop")
+			return
+		}
+	}
 	inFrame := InFrame(c.p, c.f)
 	for _, arg := range s.Args {
 		if arg.Reads() && !arg.Place.Global && inFrame[arg.Place.Root] {
@@ -43,9 +52,37 @@ func (c *staleCheck) putOff(s Stmt) {
 	}
 }
 
+// lentOfFrame reports whether an argument refers to something in the frame of the function: a local that is no
+// capture, by its address or by what a borrow leads to.
+func (c *staleCheck) lentOfFrame(arg Arg) bool {
+	place := arg.Value.Place
+	if place.Global {
+		return false
+	}
+	own := func(at Place) bool {
+		return !at.Global && !crosses(at) && !c.f.Captured(at.Root)
+	}
+	if !c.f.Locals[place.Root].Ref && (arg.Pass == PassRef || arg.Pass == PassInout) {
+		return own(place)
+	}
+	d := c.wholeDep(place)
+	if d < 0 || c.st[d].lost {
+		return false
+	}
+	for _, r := range c.st[d].reach {
+		if own(r.place) {
+			return true
+		}
+	}
+	return false
+}
+
 // outlived checks what the calls that the body of a loop puts off are lent, where the body returns. The list of the
 // calls, which each of them is put into, is a variable of the function around the loop.
 func (c *staleCheck) outlived(s Stmt) {
+	if c.begun {
+		return // asked before, as in saysOf
+	}
 	for _, arg := range s.Args {
 		d := c.wholeDep(arg.Place)
 		if d < 0 || c.st[d].lost {
@@ -60,16 +97,100 @@ func (c *staleCheck) outlived(s Stmt) {
 	}
 }
 
-// toldBeside reports whether a local stands for a call that the body of a loop puts off. The function around the loop is
-// told of each of these on a way of its own, and in the body one may follow another: that one of them refers to
-// nothing where the calls run says nothing of the others.
-func (c *staleCheck) toldBeside(local int32) bool {
-	if c.f.Later == 0 || c.f.Loop || local < 0 || int(local) >= len(c.defers) {
-		return false
+// turnOf returns the mark for what the statement that the walk is at says of the body of a loop (see reach.turn), or 0. Of a
+// borrow or a view there is none where the function returns, or a panic leaves it: the body does not say what
+// its calls change there (see undoes).
+func (c *staleCheck) turnOf() int32 {
+	said, is := c.saidBy[[2]int{c.block, c.stmt}]
+	if !is || said.Slot >= 0 && (!c.p.Agreed(said, Said{Body: said.Body, Slot: -1}) || c.f.Leaves(c.block) || c.f.PanicComes(c.block)) {
+		return 0
 	}
+	return said.Body + 1
+}
+
+// anotherLoop ends what was said of the body of a loop that is made again: what its turns lead to now was not compared with
+// the calls that wait since the loop ran before.
+func (c *staleCheck) anotherLoop(body int32) {
+	for d := range c.st {
+		for i, r := range c.st[d].reach {
+			if r.turn != body+1 {
+				continue
+			}
+			list := []reach{}
+			list = append(list, c.st[d].reach...)
+			list[i].turn, list[i].way = 0, 0
+			c.st[d].reach = list
+		}
+	}
+}
+
+// undoes checks, where the body of a loop returns, what the calls that it puts off change when they run: nothing that it
+// returns for the function around the loop, and nothing that it led a borrow to but where it says so (see Func.Undone).
+// Where the function returns, or a panic leaves it, a borrow has its place from before the turn again, and a view may be read
+// by a deferred call of that function alone, which compares the two itself (see turnOf).
+func (c *staleCheck) undoes(s Stmt) {
+	if !c.report {
+		return
+	}
+	goesOn := !c.f.Leaves(c.block) && !c.f.PanicComes(c.block)
+	for _, arg := range s.Args {
+		if c.wholeDep(arg.Place) < 0 {
+			continue
+		}
+		before, equal := []reaches{}, []int32{}
+		for _, have := range c.st {
+			before = append(before, c.copied(have))
+		}
+		equal = append(equal, c.equal...)
+		c.ownWays()
+		c.called(arg.Place)
+		for i := 0; i < int(c.f.Captures); i++ {
+			d := c.number[c.f.Params[i]]
+			if d < 0 || before[d].stale != 0 || c.st[d].stale == 0 {
+				continue
+			}
+			switch {
+			case c.f.Locals[c.f.Params[i]].Out:
+				c.say("deferred", "a deferred call changes what the body of a loop returns")
+			case goesOn && (c.slot(c.f.Params[i]) || c.p.LedView(c.f, c.f.Params[i])) && !c.givesBy(arg.Place.Root, i) && !c.f.undone(int32(i)):
+				c.say("deferred", "a deferred call changes what the body of a loop led a borrow to, and the body does not say so")
+			}
+		}
+		c.equal = equal
+		for d, have := range before {
+			c.st[d] = have
+		}
+	}
+}
+
+// ownWays leaves a slot, and a view, nothing that another one led to before the loop: the function around the loop compares
+// that with the calls (see compared).
+func (c *staleCheck) ownWays() {
+	for i := 0; c.begun && i < int(c.f.Captures); i++ {
+		d, kept := c.number[c.f.Params[i]], []reach{}
+		if d < 0 {
+			continue
+		}
+		for _, r := range c.st[d].reach {
+			if r.turn != ledBefore || r.way == c.f.Params[i]+1 {
+				kept = append(kept, r)
+			}
+		}
+		c.st[d].reach = kept
+	}
+}
+
+// givesBy reports whether a call that a local stands for is lent something by the borrow in a slot itself: what it changes
+// there it changes through the borrow, as the function around the loop may after it.
+func (c *staleCheck) givesBy(local int32, slot int) bool {
 	for _, at := range c.defers[local] {
-		if c.f.Blocks[at[0]].Stmts[at[1]].Mut {
-			return true
+		for _, arg := range c.f.Blocks[at[0]].Stmts[at[1]].Passed() {
+			if !arg.Value.Reads() || arg.Value.Place.Global {
+				continue
+			}
+			if root := arg.Value.Place.Root; root == c.f.Params[slot] || BoundTo(c.f, root) == slot {
+				return true
+			}
 		}
 	}
 	return false
@@ -101,6 +222,9 @@ func (c *staleCheck) toldOf(holder int32, r reach) bool {
 			}
 			for _, arg := range s.Passed() {
 				at, reached := ReachedAround(c.f, arg)
+				if reached && at >= 0 && at != k && c.p.Types.Kind(c.f.Locals[c.f.Params[at]].Type) == types.KindBorrow && c.saysOf(c.f.Params[at], r) {
+					return true // the borrow leads there, as the body says of its slot
+				}
 				if !reached || at != k {
 					continue
 				}
@@ -111,6 +235,36 @@ func (c *staleCheck) toldOf(holder int32, r reach) bool {
 					return true
 				}
 			}
+		}
+	}
+	return false
+}
+
+// saidOfBody reports whether every statement that gives a local its calls says of one that the body of a loop puts off,
+// and with again of one after which the loop may have another turn: that call still waits when those of the later turns
+// run. Whichever part of a place such a call is lent, it has all of the place. And what the function says of one call holds
+// on ways of its own, so that two of them are met on some way whatever each of them does on the others.
+func (c *staleCheck) saidOfBody(local int32, again bool) bool {
+	if int(local) >= len(c.defers) || len(c.defers[local]) == 0 {
+		return false
+	}
+	for _, at := range c.defers[local] {
+		if s := c.f.Blocks[at[0]].Stmts[at[1]]; !s.Mut || again && !c.p.PutsOffAgain(c.f, s.Func) {
+			return false
+		}
+	}
+	return true
+}
+
+// waitsOn reports whether a call that a local stands for was put off by the body of a loop which may have another turn
+// after that.
+func (c *staleCheck) waitsOn(local int32) bool {
+	if int(local) >= len(c.defers) {
+		return true
+	}
+	for _, at := range c.defers[local] {
+		if s := c.f.Blocks[at[0]].Stmts[at[1]]; s.Mut && c.p.PutsOffAgain(c.f, s.Func) {
+			return true
 		}
 	}
 	return false

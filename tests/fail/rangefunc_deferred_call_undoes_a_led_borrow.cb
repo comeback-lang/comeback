@@ -1,0 +1,92 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type List view struct {
+	l []int
+	n int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func more(it inout item) { it.list = append(it.list, 7, 8, 9) }
+
+func show(v List) { println("list", len(v.l), v.n) }
+
+func say(it item) { println(it.name, len(it.list)) }
+
+// The turn gives the view what a borrow leads to, and puts a call off that writes through the borrow. Behind the loop
+// the function returns the view.
+func returned(xs inout []item, one item, k int) List from (xs, one) {
+	last := List{l: one.list}
+	for v := range upTo(3) {
+		q := &xs[v]
+		if v == k {
+			last = List{l: q.list, n: v}
+			defer more(&q)
+			break
+		}
+	}
+	return last
+}
+
+// Another deferred call has the view, and runs after the one of the turn.
+func deferred(xs inout []item, one item, k int) {
+	last := List{l: one.list}
+	defer func() { show(last) }()
+	for v := range upTo(3) {
+		if v == k {
+			last = List{l: xs[v].list, n: v}
+			defer more(&xs[v])
+			return
+		}
+	}
+}
+
+// A borrow is led there, and is written through when the function has returned.
+func borrow(xs inout []item, k int) item from xs {
+	p := &xs[0]
+	for v := range upTo(3) {
+		if v == k {
+			p = &xs[1]
+			defer more(&xs[1])
+			break
+		}
+	}
+	return p
+}
+
+// A turn that returns changes what the call of an earlier turn was lent.
+func earlier(xs inout []item, k int) int {
+	p := &xs[0]
+	for v := range upTo(3) {
+		if v == 2 {
+			p = &xs[1]
+			return 1
+		}
+		if v == 1 && k == 1 {
+			more(&xs[0])
+			return 2
+		}
+		defer say(p)
+	}
+	return 9
+}
+
+func main() {
+	xs, one := []item{{name: "a", list: []int{1}}, {name: "b", list: []int{2}}}, item{name: "c", list: []int{3}}
+	show(returned(&xs, one, 1))
+	deferred(&xs, one, 1)
+	println(borrow(&xs, 1).name, earlier(&xs, 1))
+}

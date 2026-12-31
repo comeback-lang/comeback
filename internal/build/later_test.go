@@ -161,6 +161,78 @@ func TestNetsOnCallsPutOff(t *testing.T) {
 	}
 	p = &ys[2]
 	println(p)`},
+		{"the function comes to the loop again, and the body gives a borrow that a literal uses another place", true, false, `
+	ys := []int{1, 2, 3}
+	p := &ys[0]
+	for i := range 2 {
+		for v := range count(n) {
+			if v == 1 {
+				p = &ys[i]
+				defer func() { println(p) }()
+				break
+			}
+		}
+	}`},
+		{"the function comes to a loop again whose body gives a borrow that no literal uses another place", false, false, `
+	ys := []int{1, 2, 3}
+	p := &ys[0]
+	for i := range 2 {
+		for v := range count(n) {
+			if v == 1 {
+				p = &ys[i]
+				defer println(p)
+				break
+			}
+		}
+	}`},
+		{"of two calls the one that runs first changes what the other one is lent", true, true, `
+	ys := []int{1, 2, 3}
+	for v := range count(n) {
+		if v == 1 {
+			defer show(ys[v:], v)
+			defer func() { ys = append(ys, 1) }()
+			return
+		}
+	}`},
+		{"of two calls the one that runs last changes what the other one was lent", false, false, `
+	ys := []int{1, 2, 3}
+	for v := range count(n) {
+		if v == 1 {
+			defer func() { ys = append(ys, 1) }()
+			defer show(ys[v:], v)
+			return
+		}
+	}`},
+		{"a loop in the body puts the call off that is lent the slice, and the body the one that changes it", true, true, `
+	ys := []int{1, 2, 3}
+	for v := range count(n) {
+		for w := range count(n) {
+			defer show(ys[w:], v)
+			break
+		}
+		defer func() { ys = append(ys, 1) }()
+		break
+	}`},
+		{"of two loops the second puts a call off that changes what the one of the first is lent", true, true, `
+	ys := []int{1, 2, 3}
+	for v := range count(n) {
+		defer show(ys[v:], v)
+		break
+	}
+	for range count(n) {
+		defer func() { ys = append(ys, 1) }()
+		break
+	}`},
+		{"control never comes to a loop that puts calls off", false, false, `
+	ys := []int{1, 2, 3}
+	return
+	for v := range count(n) {
+		defer show(ys[v:], v)
+		if v == 2 {
+			defer show(ys, v)
+			break
+		}
+	}`},
 		{"a literal uses a borrow that keeps its place from there on", false, false, `
 	ys := []int{1, 2, 3}
 	p := &ys[0]
@@ -195,6 +267,29 @@ func TestNetsOnCallsPutOff(t *testing.T) {
 	ys := [][]int{{1}, {2}}
 	for v := range count(n) {
 		defer set(&ys[v], v)
+	}`},
+		{"a call that every turn puts off writes what one of another turn is lent", true, true, `
+	ys := [][]int{{1}, {2}}
+	for v := range count(n) {
+		defer set(&ys[v], v)
+		defer show(ys[0], v)
+	}`},
+		{"the calls of the turns change the slice and are lent it, beside one that uses a number", true, true, `
+	k := 1
+	ys := []int{1, 2, 3}
+	for v := range count(n) {
+		defer func() { println(k) }()
+		defer show(ys[v:], v)
+		defer func() { ys = append(ys, 1) }()
+	}`},
+		{"of two calls of the last turn the one that runs last changes what the other one is lent", false, false, `
+	ys := []int{1, 2, 3}
+	for v := range count(n) {
+		if v == 1 {
+			defer func() { ys = append(ys, 1) }()
+			defer show(ys, v)
+			break
+		}
 	}`},
 		{"a call that the function puts off changes what one of the loop is lent", true, true, `
 	ys := []int{1, 2, 3}
@@ -417,6 +512,20 @@ func TestVerifierOnCallsPutOff(t *testing.T) {
 				block.Stmts[j].B = mir.Int(1)
 			}
 		}), "a block that a panic comes through does more than end locals and go on unwinding"},
+		{"a panic comes to a statement that says nothing of a call", panicking(func(block *mir.Block, j int) {
+			if s := block.Stmts[j]; s.Kind == mir.StmtAssign && s.Rv == mir.RvBinary {
+				other := s // compares with another number
+				other.B = mir.Int(3)
+				block.Stmts = append(append([]mir.Stmt{}, block.Stmts[:j]...), append([]mir.Stmt{other}, block.Stmts[j:]...)...)
+			}
+		}), "a block that a panic comes through does more than end locals and go on unwinding"},
+		{"a panic goes past everything that the function has to do", func(p *mir.Program, body int, around int) {
+			for b, block := range p.Funcs[around].Blocks {
+				if block.Term.Kind == mir.TermCallValue {
+					p.Funcs[around].Blocks[b].Term.Unwind = 0
+				}
+			}
+		}, "nothing says where a panic leaves the loop"},
 		{"the body has no list", func(p *mir.Program, body int, around int) {
 			p.Funcs[body].Later, p.Funcs[body].Lends = 0, []mir.Lead{}
 		}, "the body of a loop puts a call off, and has no list to put it in"},
@@ -458,6 +567,16 @@ func TestVerifierOnCallsPutOff(t *testing.T) {
 				gone(block, j)
 			}
 		}), "nothing says behind the loop"},
+		{"what is said behind the loop is behind another number than that of no turn", behind(func(block mir.Block) int32 {
+			if n := len(block.Stmts); block.Term.Kind == mir.TermBranch && n > 0 && block.Stmts[n-1].Rv == mir.RvBinary && block.Stmts[n-1].B.Value.I == mir.Int(1).Value.I {
+				return block.Term.Else
+			}
+			return 0
+		}, func(block *mir.Block, j int) {
+			if s := block.Stmts[j]; s.Kind == mir.StmtAssign && s.Rv == mir.RvBinary {
+				block.Stmts[j].B = mir.Int(9)
+			}
+		}), "nothing says behind the loop"},
 		{"what is said ahead of the loop does not say what the call is lent", said("ys", func(block *mir.Block, j int) {
 			kept := append([]mir.Stmt{}, block.Stmts[:j+1]...)
 			block.Stmts = append(kept, block.Stmts[j+2:]...)
@@ -492,6 +611,84 @@ func TestVerifierOnCallsPutOff(t *testing.T) {
 				problems = mir.VerifyBorrows(program)
 			}
 			found := strings.Join(problems, "\n")
+			if c.wants == "" && found != "" || !strings.Contains(found, c.wants) {
+				t.Errorf("the verifier says %q, want %q", found, c.wants)
+			}
+		})
+	}
+}
+
+// TestVerifierOnPlacesOfCallsPutOff breaks what a function says of the calls that the body of a loop puts off where these
+// use a variable, or a field of one, where it is.
+func TestVerifierOnPlacesOfCallsPutOff(t *testing.T) {
+	t.Parallel()
+	const text = `
+	k, sum := 1, 2
+	pair := Pair{a: open("a"), b: open("b")}
+	for v := range count(n) {
+		defer func() { println(k, pair.b.name) }()
+		if v == 2 {
+			defer func() { println(sum) }()
+			break
+		}
+	}
+	println(k, sum, pair.a.name)`
+	// named changes what is said of the calls that use a variable.
+	named := func(name string, change func(f mir.Func, arg *mir.Operand)) func(p *mir.Program, around int) {
+		return func(p *mir.Program, around int) {
+			f := p.Funcs[around]
+			for b := range f.Blocks {
+				for j, s := range f.Blocks[b].Stmts {
+					for i, arg := range s.Args {
+						if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && s.Mut && arg.Reads() && f.Locals[arg.Place.Root].Name == name {
+							change(f, &f.Blocks[b].Stmts[j].Args[i])
+						}
+					}
+				}
+			}
+		}
+	}
+	called := func(f mir.Func, name string) int32 {
+		for i, l := range f.Locals {
+			if l.Name == name {
+				return int32(i)
+			}
+		}
+		return -1
+	}
+	for _, c := range []struct {
+		name  string
+		harm  func(p *mir.Program, around int)
+		wants string
+	}{
+		{"the program as it is", func(p *mir.Program, around int) {}, ""},
+		{"what is said ahead of the loop names another variable", named("k", func(f mir.Func, arg *mir.Operand) {
+			arg.Place.Root = called(f, "sum")
+		}), "nothing says ahead of the loop"},
+		{"what is said behind the loop names another variable", named("sum", func(f mir.Func, arg *mir.Operand) {
+			arg.Place.Root = called(f, "k")
+		}), "nothing says behind the loop"},
+		{"what is said ahead of the loop names another field", named("pair", func(f mir.Func, arg *mir.Operand) {
+			arg.Place = mir.Field(mir.Field(mir.LocalPlace(arg.Place.Root), 0), 0) // pair.a.name
+		}), "nothing says ahead of the loop"},
+		{"what is said ahead of the loop leaves the variable out", named("k", func(f mir.Func, arg *mir.Operand) {
+			arg.Kind = mir.OperandNone
+		}), "nothing says ahead of the loop"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			program := loweredText(t, laterText()+text+"\n}\n")
+			around := -1
+			for i, f := range program.Funcs {
+				if f.Later != 0 && !f.Loop {
+					around = i
+				}
+			}
+			if around < 0 {
+				t.Fatal("no function has a loop whose body puts calls off")
+			}
+			c.harm(&program, around)
+			found := strings.Join(mir.Verify(program), "\n")
 			if c.wants == "" && found != "" || !strings.Contains(found, c.wants) {
 				t.Errorf("the verifier says %q, want %q", found, c.wants)
 			}

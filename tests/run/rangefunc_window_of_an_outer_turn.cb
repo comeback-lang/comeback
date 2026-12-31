@@ -1,0 +1,75 @@
+package main
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func set(w inout []int, x int) { w[0] = x }
+
+func sum(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+// The body of the loop inside is lent a window that the body around it declares. The call that it puts off has the
+// window by its bounds, and runs when the function returns.
+func inner(xs inout []int, k int) {
+	for v := range upTo(3) {
+		w := &xs[v:]
+		for u := range upTo(3) {
+			if u == 1 && v == k {
+				defer set(&w, 50)
+				return
+			}
+			w[0] += u
+		}
+	}
+}
+
+func plain(xs inout []int, k int) {
+	for v := range upTo(3) {
+		w := &xs[v:]
+		for u := range 3 {
+			if u == 1 && v == k {
+				defer println("read", sum(w))
+				defer set(&w, 60)
+				return
+			}
+		}
+	}
+}
+
+func third(xs inout []int) {
+	for v := range upTo(2) {
+		w := &xs[v:]
+		for u := range upTo(2) {
+			for t := range upTo(2) {
+				if v+u+t == 3 {
+					defer set(&w, 70)
+					return
+				}
+			}
+		}
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	inner(&xs, 1)
+	println(xs[0], xs[1], xs[2], xs[3])
+	inner(&xs, 7)
+	println(xs[0], xs[1], xs[2], xs[3])
+	plain(&xs, 2)
+	println(xs[0], xs[1], xs[2], xs[3])
+	third(&xs)
+	println(xs[0], xs[1], xs[2], xs[3])
+}

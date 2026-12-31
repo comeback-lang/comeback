@@ -1,0 +1,104 @@
+error[E0812]: `ys` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_changes_what_is_returned.cb:36:11
+   |
+35 |             defer more(&ys[1])
+   |                        ~~~~~~ `ys` is lent to a deferred call here, until the function returns, to be written
+36 |             return ys[1].list
+   |                    ^^^^^^^^^^ `ys` is borrowed for writing here
+  ...
+40 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
+
+error[E0812]: `ys` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_changes_what_is_returned.cb:49:11
+   |
+45 |             defer more(&ys[1])
+   |                        ~~~~~~ `ys` is lent to a deferred call here, until the function returns, to be written
+  ...
+49 |             return ys[1].list
+   |                    ^^^^^^^^^^ `ys` is borrowed for writing here
+  ...
+53 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
+
+error[E0810]: `ys` is borrowed for writing while `last` borrows from it
+  at fail/rangefunc_deferred_call_changes_what_is_returned.cb:60:15
+   |
+59 |             last = List{l: ys[1].list, n: v}
+   |                            ~~~~~~~~~~ `last` borrows `ys` here
+60 |             defer more(&ys[1])
+   |                        ^^^^^^ `ys` is borrowed for writing here
+61 |             return last
+   |                    ~~~~ `last` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `last` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `ys` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_changes_what_is_returned.cb:71:23
+   |
+70 |             defer more(&ys[1])
+   |                        ~~~~~~ `ys` is lent to a deferred call here, until the function returns, to be written
+71 |             return xs[1].list, ys[1].list
+   |                                ^^^^^^^^^^ `ys` is borrowed for writing here
+  ...
+75 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
+
+error[E0812]: `ys` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_changes_what_is_returned.cb:81:11
+   |
+80 |             defer more(&ys[1])
+   |                        ~~~~~~ `ys` is lent to a deferred call here, until the function returns, to be written
+81 |             return ys[1].list
+   |                    ^^^^^^^^^^ `ys` is borrowed for writing here
+  ...
+85 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
+
+error[E0812]: `ys` is borrowed for writing while it is borrowed for writing
+  at fail/rangefunc_deferred_call_changes_what_is_returned.cb:91:11
+   |
+90 |             defer fill(&ys[1].list[:], 5)
+   |                         ~~~~~~~~~~~~~ `ys` is borrowed here, to write through it
+91 |             return ys[1].list
+   |                    ^^^^^^^^^^ `ys` is borrowed for writing here
+  ...
+95 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `ys[1].list[:]` and `ys[1].list` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0812]: `ys` is changed while it is borrowed for writing
+  at fail/rangefunc_deferred_call_changes_what_is_returned.cb:100:25
+    |
+100 |             defer func() { more(&ys[1]) }()
+    |                                  ^^ `ys` is changed here, by a deferred call: it runs after the place to return was found
+101 |             return ys[1].list
+    |             ~~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+    |                    ~~~~~~~~~~ `ys` is borrowed here, to write through it
+    |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+cb: found 7 errors; run `cb explain E0812` to read more about the first

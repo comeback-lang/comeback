@@ -1,0 +1,364 @@
+func main.three(_0 yield lent mutating func(int) bool) {
+    _1 int
+    _2 bool
+    _3 i int
+    _4 bool
+    _5 bool
+b0:
+    _1 = 0
+    goto b1
+b1:
+    _2 = _1 < 3
+    branch _2, b2, b4
+b2:
+    _3 = _1
+    _4 = call value _0(_3) -> b5
+b3:
+    _1 = _1 + 1
+    goto b1
+b4:
+    return
+b5:
+    _5 = !_4
+    branch _5, b6, b7
+b6:
+    end _3
+    return
+b7:
+    end _3
+    goto b3
+b8:
+    goto b7
+}
+
+from _0 func main.find(_0 xs ref []int, _1 k int) (_2 &inout int) {
+    _3 &inout int?
+    _4 int
+    _5 p ref int
+    _6 int
+    _7 &inout int
+    _8 lent mutating func(int) bool
+    _9 bool
+    _10 bool
+    _11 &inout int
+    _12 int
+    _13 int
+b0:
+    _3 = build none
+    _4 = len(_0)
+    check index 0 < _4 -> b1
+b1:
+    _5 = &mut _0[0]
+    _6 = 0
+    _7 = &mut _5
+    _8 = closure main.find.func1[ref _1, &_7, &_0, &_6, &_3]
+    call main.three(lend _8) -> b2
+b2:
+    _7 held too by mut _0
+    _9 = _6 == 1
+    branch _9, b3, b4
+b3:
+    call runtime.rangeFailed(2) -> b5
+b4:
+    _10 = _6 == 3
+    branch _10, b7, b8
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    _3 held too by mut _7.^
+    _3 held too by mut _0
+    switch _3 [none: b10, some: b9]
+b8:
+    _5 = &mut _7.^
+    end _6
+    _12 = len(_0)
+    check index 1 < _12 -> b12
+b9:
+    _11 = _3.some
+    _2 = _11
+    end _6
+    end _3
+    return
+b10:
+    unreachable
+b11:
+    unreachable
+b12:
+    _0[1] = 7
+    _13 = len(_0)
+    check index 2 < _13 -> b13
+b13:
+    _2 = &mut _0[2]
+    end _3
+    return
+b14:
+    unreachable
+}
+
+from _0 func main.behind(_0 xs lent []int, _1 k int) (_2 rest, _3 int) {
+    _4 rest?
+    _5 int?
+    _6 rest
+    _7 &[]int
+    _8 last rest
+    _9 int
+    _10 lent mutating func(int) bool
+    _11 bool
+    _12 bool
+    _13 rest
+    _14 int
+    _15 rest
+    _16 lent []int
+    _17 int
+b0:
+    _4 = build none
+    _5 = build none
+    _6 = zero rest
+    _7 = &_0
+    _6.of = _7, first value
+    _8 = _6
+    end _6
+    _9 = 0
+    _10 = closure main.behind.func1[&_8, ref _0, ref _1, &_9, &_4, &_5]
+    call main.three(lend _10) -> b1 unwind b14
+b1:
+    _8 held too by _0
+    _11 = _9 == 1
+    branch _11, b2, b3
+b2:
+    call runtime.rangeFailed(2) -> b4 unwind b14
+b3:
+    _12 = _9 == 3
+    branch _12, b6, b7
+b4:
+    unreachable
+b5:
+    unreachable
+b6:
+    _4 held too by _0
+    switch _4 [none: b9, some: b8]
+b7:
+    end _13
+    end _9
+    _15 = _8
+    _16 = &_8.of.^
+    _17 = len(_16)
+    _2 = _15
+    _3 = _17
+    end _15
+    end _8, _5, _4
+    return
+b8:
+    _13 = _4.some
+    switch _5 [none: b11, some: b10]
+b9:
+    unreachable
+b10:
+    _14 = _5.some
+    _2 = _13
+    _3 = _14
+    end _13
+    end _9
+    end _8, _5, _4
+    return
+b11:
+    unreachable
+b12:
+    unreachable
+b13:
+    unreachable
+b14:
+    end _8
+    goto b15
+b15:
+    end _5
+    goto b16
+b16:
+    end _4
+    resume
+}
+
+func main.main() {
+    _0 []int
+    _1 xs []int
+    _2 &inout int
+    _3 ref int
+    _4 r rest
+    _5 n int
+    _6 rest
+    _7 int
+    _8 int
+    _9 lent []int
+    _10 int
+b0:
+    _0 = make([]int, 3, 3)
+    _0[0] = 4, first value
+    _0[1] = 5, first value
+    _0[2] = 6, first value
+    _1 = move _0
+    end _0
+    _2 = call main.find(&_1, 2) -> b1 unwind b5
+b1:
+    _2 held by mut _1
+    _3 = &mut _2.^
+    _3 = 50
+    _6, _7 = call main.behind(lend _1, 1) -> b2 unwind b5
+b2:
+    _6 held by _1
+    _4 = _6
+    _5 = _7
+    end _6
+    _8 = len(_1)
+    check index 1 < _8 -> b3 unwind b4
+b3:
+    _9 = &_4.of.^
+    _10 = len(_9)
+    println(_1[1], _10, _4.n, _5)
+    drop _1
+    end _5, _4, _1
+    return
+b4:
+    end _4
+    goto b5
+b5:
+    drop _1
+    end _1
+    resume
+}
+
+leads _1 to _2[..] leads _4 to _1 at the last where it returns leads _4 to _2[..] at the last where it returns func main.find.func1(_0 k ref read int, _1 ref &inout int, _2 xs ref []int, _3 ref int, _4 ref &inout int?, _5 i int) (_6 bool) {
+    _7 bool
+    _8 bool
+    _9 p ref int
+    _10 &inout int
+    _11 bool
+    _12 &inout int?
+    _13 int
+    _14 int
+    _15 &inout int
+b0:
+    _7 = _3 == 0
+    branch _7, b1, b2
+b1:
+    _3 = 1
+    _9 = &mut _1.^
+    _11 = _5 == _0
+    branch _11, b9, b10
+b2:
+    _8 = _3 == 1
+    branch _8, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _3 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    _10 = &mut _9
+    _12 = build some(_10)
+    _4 = _12
+    _3 = 3
+    _6 = false
+    return
+b10:
+    _13 = _5
+    _14 = len(_2)
+    check index _13 < _14 -> b12
+b11:
+    goto b10
+b12:
+    _9 = &mut _2[_13]
+    _3 = 0
+    _6 = true
+    _15 = &mut _9
+    _1 = _15
+    return
+b13:
+    unreachable
+}
+
+leads _0 to _1[..] leads _4 to _1[..] at the last where it returns func main.behind.func1(_0 last ref rest, _1 xs ref read []int, _2 k ref read int, _3 ref int, _4 ref rest?, _5 ref int?, _6 i int) (_7 bool) {
+    _8 bool
+    _9 bool
+    _10 rest
+    _11 int
+    _12 rest
+    _13 int
+    _14 int
+    _15 lent []int
+    _16 &[]int
+    _17 bool
+    _18 rest
+    _19 int
+    _20 rest?
+    _21 int?
+b0:
+    _8 = _3 == 0
+    branch _8, b1, b2
+b1:
+    _3 = 1
+    _12 = zero rest
+    _13 = _6
+    _14 = len(_1)
+    check low bound _13 <= _14 -> b9 unwind b14
+b2:
+    _9 = _3 == 1
+    branch _9, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _3 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    _15 = _1[_13:_14]
+    _16 = &_15
+    _12.of = _16, first value
+    _12.n = _6, first value
+    _0 = _12
+    end _12
+    _17 = _6 == _2
+    branch _17, b10, b11
+b10:
+    _18 = _0
+    _19 = _6
+    _10 = _18
+    _11 = _19
+    _20 = build some(_10)
+    _4 = _20
+    _21 = build some(_11)
+    _5 = _21
+    _3 = 3
+    _7 = false
+    end _21, _20, _18
+    end _10
+    return
+b11:
+    _3 = 0
+    _7 = true
+    end _10
+    return
+b12:
+    goto b11
+b13:
+    unreachable
+b14:
+    end _12
+    resume
+}

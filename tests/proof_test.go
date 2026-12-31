@@ -326,6 +326,18 @@ func refusedAsOne(p mir.Program, f int, detail string) bool {
 	return false
 }
 
+// takesWindowByItsBits reports whether a function made for a deferred call has a window for writing by its
+// bits (mir.Local.Borrow). The JSON of the MIR does not say so, and to the model the function may only read
+// what it is lent there.
+func takesWindowByItsBits(f mir.Func) bool {
+	for _, param := range f.Params {
+		if l := f.Locals[param]; l.Dependent && !l.Ref && l.Borrow == mir.BorrowWrite {
+			return true
+		}
+	}
+	return false
+}
+
 // reported returns what a form of the ownership checker reports for one function.
 func reported(check func(p mir.Program, skip []bool) []diag.Diagnostic, p mir.Program, f int) []diag.Diagnostic {
 	skip := make([]bool, len(p.Funcs))
@@ -436,6 +448,11 @@ func judge(name string, p mir.Program, mv []modelVerdict) judgement {
 		if len(codes) > 0 {
 			cb = "rejects with " + strings.Join(codes, ", ")
 			rejects = true
+		}
+		if takesWindowByItsBits(f) {
+			o.outside["a window for writing that a deferred call is lent by its bits"]++
+			inScope = inScope && len(codes) == 0
+			continue
 		}
 		switch m.kind {
 		case "outside":

@@ -1,0 +1,67 @@
+error[E0813]: `n` does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_deferred_call_on_the_way_of_a_panic.cb:27:31
+   |
+27 |         defer func() { println("n", n) }()
+   |                                     ^ a deferred call uses `n` here, and it runs when the function returns
+28 |         panic("the body")
+   |         ~~~~~~~~~~~~~~~~~ where this panics, the body of the loop is left, and `n` ends with it
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `w` does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_deferred_call_on_the_way_of_a_panic.cb:35:23
+   |
+35 |         defer func() { set(&w, 4) }()
+   |                             ^ a deferred call uses `w` here, and it runs when the function returns
+36 |         panic("the body")
+   |         ~~~~~~~~~~~~~~~~~ where this panics, the body of the loop is left, and `w` ends with it
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable ends where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `n` does not live as long as the borrow of it
+  at fail/rangefunc_deferred_call_on_the_way_of_a_panic.cb:43:8
+   |
+43 |         q := &n
+   |              ^^ `q` borrows `n` here
+44 |         defer func() { println(q) }()
+45 |         panic("the body")
+   |         ~~~~~~~~~~~~~~~~~ where this panics, the body of the loop is left, and `n` ends with it
+   |         ~~~~~~~~~~~~~~~~~ and a deferred call uses `q` after that, before the function is left
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `n` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0813]: `a` does not live as long as the borrow of it
+  at fail/rangefunc_deferred_call_on_the_way_of_a_panic.cb:53:13
+   |
+53 |         defer sum(a[:])
+   |                   ^^^^ `a` is borrowed here
+54 |         panic("the body")
+   |         ~~~~~~~~~~~~~~~~~ where this panics, the body of the loop is left, and `a` ends with it
+   |         ~~~~~~~~~~~~~~~~~ and a deferred call uses the borrow after that, before the function is left
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `a` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0813]: `n` does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_deferred_call_on_the_way_of_a_panic.cb:62:31
+   |
+62 |         defer func() { println("n", n) }()
+   |                                     ^ a deferred call uses `n` here, and it runs when the function returns
+63 |         println(xs[n])
+64 |     }
+   |     ~ `n` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+cb: found 5 errors; run `cb explain E0813` to read more about the first

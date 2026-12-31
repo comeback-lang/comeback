@@ -1,0 +1,35 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// What is returned stays where it is until the deferred calls have run.
+func result(k int) (out File) {
+	out = open("result")
+	for v := range upTo(3) {
+		if v == k {
+			defer func() { eat(out) }()
+			return
+		}
+	}
+	return
+}
+
+func main() { println(result(1).name) }

@@ -264,7 +264,7 @@ func (n naming) reaching(p mir.Program, t mir.Term, g int32) string {
 func (ls *loans) lentAndNamed(n naming, b int, st *held) []lentNamed {
 	out := []lentNamed{}
 	t := ls.f.Blocks[b].Term
-	if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
+	if len(n.uses) == 0 || t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
 		return out
 	}
 	callee := int32(-1)
@@ -372,7 +372,7 @@ func (ls *loans) behind(deferred int32) (int32, bool) {
 func (ls *loans) deferredAndNamed(n naming, b int, j int, st *held) []lentNamed {
 	out := []lentNamed{}
 	s, ok := ls.stmtAt(b, j)
-	if !ok || s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) {
+	if len(n.uses) == 0 || !ok || s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) {
 		return out
 	}
 	callee, value := ls.behind(s.Func)

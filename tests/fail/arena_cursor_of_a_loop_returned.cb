@@ -1,4 +1,4 @@
-// A loop over `All` calls a function for each turn, which returns no view of its own.
+// A loop over `All` lends its body each cursor for one turn, and the body does not return one.
 package main
 
 import "arena"

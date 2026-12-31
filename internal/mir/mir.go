@@ -251,6 +251,10 @@ const (
 // writing. The environment then holds the place as the function around the literal
 // has it, and never frees it (see the emitter).
 //
+// It is BorrowWrite on a dependent parameter of the function behind a `defer` statement in the body of a loop over a
+// function, which stands for a window that the call is lent for writing. The call runs when the body has returned, so
+// it has the bits of the window (PassLend), and not where the body had them.
+//
 // It is set too, as BorrowWrite, on the temporary that stands for a place which a call was lent
 // for writing, where the function value that the call returned borrows from the place: the
 // value may have the address of what is there, also where its type promises that it only reads
@@ -269,6 +273,12 @@ const (
 // which the place moves into where the function is left; drop elaboration frees what is left
 // there in the turn of the place. It is set too on what the body of a loop over a function captured
 // of such a temporary: every turn takes the place out, and puts it back where it is still there.
+//
+// Out is set on a variable that has no name, in which the body of a loop over a function hands a result to
+// the function around the loop: a `return` there gives it, and the function returns it after the loop. It is
+// set on the variable, an optional that holds nothing until then, and on what each body captured of it. What
+// several of them borrow for writing shares nothing where a body says that it returns, as with the results
+// of a call, and the function around the loop goes by that.
 //
 // Gives is set on the parameter of the function behind a `defer` statement that is handed such a holder: what
 // the call that it makes is given of the place, in the order of the arguments. Only the ownership checker reads it.
@@ -306,6 +316,7 @@ type Local struct {
 	Carried   bool
 	Once      int32
 	Slot      bool
+	Out       bool
 	Gives     []Given
 	Turn      int32
 	Drain     bool
@@ -411,8 +422,14 @@ type Func struct {
 	// Lends says what those calls are lent of the function around the loop, beside the places that
 	// they are given to reach where they are: the slice of a window, the holder of an element, what a
 	// view borrows. The Slot of each is the local of the body that holds the call.
-	Later int32
-	Lends []Lead
+	//
+	// Undone has the borrows and the views of the function around the loop, by their numbers among what the body
+	// captured, that the body leads to something which one of those calls changes when it runs. The body has
+	// compared the two for every other one, and for what it returns: the function around the loop knows only
+	// which whole places both may lie in, and compares what is in Undone alone.
+	Later  int32
+	Lends  []Lead
+	Undone []int32
 	// Carrier is set for the function behind a carrier: a function value that borrows
 	// an owner with Carried set, its first capture, and what that owner borrows from,
 	// its other captures. It calls the owner with what it is given. Every call and
@@ -1315,7 +1332,7 @@ func WindowIn(p Program, f Func, place Place, into int32) int32 {
 	if !at.Dependent || at.Ref || p.Types.HoldsBorrow(at.Type) || p.Types.Under(at.Type) != types.KindSlice {
 		return -1
 	}
-	if to.Ref || p.Types.HoldsBorrow(to.Type) && p.Types.RefersToSlice(to.Type) {
+	if to.Ref || p.Types.HoldsBorrow(to.Type) && p.Types.RefersToSlice(to.Type, at.Type) {
 		return place.Root
 	}
 	return -1

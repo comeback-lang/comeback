@@ -1,0 +1,106 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type List view struct {
+	l []int
+	n int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func more(it inout item) { it.list = append(it.list, 7, 8, 9) }
+
+func tell(it item) { println(it.name, len(it.list)) }
+
+// The turn that returns puts nothing off, yet a call of the turn before it waits still, and changes what is returned.
+func literal(ys inout []item) []int from ys {
+	for v := range upTo(3) {
+		if v == 1 {
+			return ys[1].list
+		}
+		defer func() { more(&ys[1]) }()
+	}
+	return ys[2].list
+}
+
+func place(ys inout []item) item from ys {
+	for v := range upTo(3) {
+		if v == 1 {
+			return ys[1]
+		}
+		defer more(&ys[1])
+	}
+	return ys[2]
+}
+
+func view(xs []item, ys inout []item) List from (xs, ys) {
+	last := List{l: xs[0].list}
+	for v := range upTo(3) {
+		if v == 1 {
+			last = List{l: ys[1].list, n: v}
+			break
+		}
+		defer func() { more(&ys[1]) }()
+	}
+	return last
+}
+
+// The loop runs again, and the call waits since its first run.
+func again(ys inout []item) []int from ys {
+	for t := range 2 {
+		for v := range upTo(3) {
+			if t == 1 {
+				return ys[1].list
+			}
+			if v == 1 {
+				defer func() { more(&ys[1]) }()
+				break
+			}
+		}
+	}
+	return ys[2].list
+}
+
+func inner(ys inout []item) []int from ys {
+	for t := range upTo(2) {
+		for v := range upTo(3) {
+			if t == 1 {
+				return ys[1].list
+			}
+			if v == 1 {
+				defer func() { more(&ys[1]) }()
+				break
+			}
+		}
+	}
+	return ys[2].list
+}
+
+// The panic runs the call of the turn before it, which is lent the element that is replaced.
+func failing(ys inout []item) {
+	for v := range upTo(3) {
+		if v == 1 {
+			ys[1] = item{name: "c", list: []int{3}}
+			panic("one is enough")
+		}
+		defer tell(ys[1])
+	}
+}
+
+func main() {
+	xs, ys := []item{{name: "a", list: []int{1}}}, []item{{name: "b", list: []int{2}}}
+	println(len(literal(&ys)), place(&ys).name, view(xs, &ys).n, len(again(&ys)), len(inner(&ys)))
+	failing(&ys)
+}

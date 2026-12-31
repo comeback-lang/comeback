@@ -1,0 +1,16 @@
+error[E0818]: `f` is given another value after a function literal took it over
+  at fail/rangefunc_deferred_literal_takes_over_in_body.cb:32:2
+   |
+28 |             defer func() { eat(f) }()
+   |             ~~~~~ the deferred call runs when the function returns
+   |                   ~~~~ this literal gives `f` away, so it takes it over here
+  ...
+32 |     f = open("second")
+   |     ^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := f`
+help: where the function literal is meant to have the last value, make it after the last change of `f`
+
+cb: found 1 error; run `cb explain E0818` to read more about it

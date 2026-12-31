@@ -1,48 +1,79 @@
 package main
 
-// The body of a loop over a function returns no view yet. `none` and an error are returned from there.
+// The body of a loop over a function returns a view of what is lent for one turn, or of what the function
+// owns. What the item borrows is found again by something that outlives the turn.
+
+import "iter"
 
 type Row view struct {
 	Key []byte
 	n   int
 }
 
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
 type Bad struct{ n int }
 
 func (e Bad) Error() string { return "bad" }
 
-func count(yield func(int) bool) { for i := 0; i < 4; i++ { if !yield(i) { return } } }
+func (l Leaf) row(i int) Row from l { return Row{Key: l.data[i:], n: i} }
 
-func made(b []byte) Row ! error { return Row{Key: b} }
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.row(i)) {
+				return
+			}
+		}
+	}
+}
 
-func perhaps(b []byte, n int) Row? {
-	for i := range count {
-		if i > n { return none }
-		if i == n { return Row{Key: b, n: i} }
+func perhaps(l Leaf, key string) Row? from l {
+	for r := range l.All() {
+		if string(r.Key) == key {
+			return r
+		}
 	}
 	return none
 }
 
-func plain(b []byte) Row {
-	for i := range count {
-		r := Row{Key: b, n: i}
-		if i == 2 { return r }
+func orFails(l Leaf, key string) Row ! error from l {
+	for r := range l.All() {
+		if string(r.Key) == key {
+			return Row{Key: r.Key[1:], n: r.n}
+		}
 	}
-	return Row{Key: b}
+	return Bad{n: 1}
 }
 
-func orFails(b []byte, n int) Row ! error {
-	for i := range count {
-		if i > n { return Bad{n: i} }
-		return made(b)
+func beside(l Leaf, key string) (Row, int) from l {
+	for r := range l.All() {
+		if string(r.Key) == key {
+			return r, r.n
+		}
 	}
-	return Bad{n: 0}
+	return Row{Key: l.data}, 0
+}
+
+func again(l Leaf, key string) Row? from l {
+	for r := range l.All() {
+		if string(r.Key) == key {
+			return l.row(r.n)
+		}
+	}
+	return none
 }
 
 func main() {
 	b := []byte("abc")
-	if r := perhaps(b, 1) { println(r.n) }
-	println(plain(b).n)
-	r := orFails(b, 1) or { return }
-	println(r.n)
+	l := Leaf{data: b, n: 3}
+	if r := perhaps(l, "bc") { println(r.n) }
+	if r := again(l, "bc") { println(r.n) }
+	r, n := beside(l, "bc")
+	println(r.n, n)
+	q := orFails(l, "c") or { return }
+	println(q.n)
 }

@@ -1,0 +1,11 @@
+error[E0701]: `out` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the variable `out`, which the function literal captured
+  at fail/rangefunc_deferred_literal_gives_result_away.cb:28:23
+   |
+28 |             defer func() { eat(out) }()
+   |                                ^^^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `out` is a result of the function: what it holds when the deferred calls have run is what the function returns, so a deferred function literal gives no result away
+help: to take the value and leave another in its place, write `replace(&out, ...)`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

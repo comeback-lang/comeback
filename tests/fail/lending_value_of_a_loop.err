@@ -40,7 +40,7 @@ error[E1501]: `r` is no place of `t`, and `Find` returns only what it lends from
    |                    ^ this is lent to the body of the loop, and only while `Find` runs
    |
 note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
-help: to lend an element, keep where it is, as its index, and return that place of `t` after the loop
+help: to lend an element, return the place of `t` where it is, which its index finds: what the loop hands to its body is lent for one turn
 
 error[E1501]: `spare` is no place of `t`, and `Spare` returns only what it lends from there
   at fail/lending_value_of_a_loop.cb:46:44

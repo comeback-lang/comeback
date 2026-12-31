@@ -2324,23 +2324,27 @@ func (t Table) IsFloat(x Type) bool {
 
 // refersTo reports whether a view may refer to the place of a value of a kind of type, and
 // not only to what the value has elsewhere: a field that borrows holds the address of such a
-// place. The field of a slice holds a window, and refers to the elements.
-func (t Table) refersTo(x Type, kind Kind, depth int) bool {
+// place. The field of a slice holds a window, and refers to the elements. With a type in place
+// of Invalid the place has that one, or one declared over the same.
+func (t Table) refersTo(x Type, kind Kind, place Type, depth int) bool {
 	if depth > 64 {
 		return true
+	}
+	fits := func(to Type) bool {
+		return t.Under(to) == kind && (place == Invalid || t.Kind(t.Underlying(to)) == KindParam || t.Kind(t.Underlying(place)) == KindParam || t.Underlying(to) == t.Underlying(place))
 	}
 	u := t.Underlying(x)
 	switch t.Kind(u) {
 	case KindOptional, KindArray, KindSlice:
-		return t.refersTo(t.Elem(u), kind, depth+1)
+		return t.refersTo(t.Elem(u), kind, place, depth+1)
 	case KindResult:
-		return t.refersTo(t.Value(u), kind, depth+1)
+		return t.refersTo(t.Value(u), kind, place, depth+1)
 	case KindBorrow:
-		return !t.types[u].bits && t.Under(t.Elem(u)) == kind
+		return !t.types[u].bits && fits(t.Elem(u))
 	case KindStruct:
 		for i := 0; t.IsView(u) && i < t.NumFields(u); i++ {
 			f := t.Field(u, i)
-			if t.Lent(f) && !t.LentBits(f) && t.Under(f.Type) == kind || !t.Lent(f) && t.refersTo(f.Type, kind, depth+1) {
+			if t.Lent(f) && !t.LentBits(f) && fits(f.Type) || !t.Lent(f) && t.refersTo(f.Type, kind, place, depth+1) {
 				return true
 			}
 		}
@@ -2348,10 +2352,11 @@ func (t Table) refersTo(x Type, kind Kind, depth int) bool {
 	return false
 }
 
-// RefersToSlice reports whether a value of a type may hold the address of the place that has a
-// slice, as the field `x T` of a view does where `T` is a slice, and not only windows.
-func (t Table) RefersToSlice(x Type) bool {
-	return t.refersTo(x, KindSlice, 0)
+// RefersToSlice reports whether a value of a type may hold the address of a place that has a
+// slice of another type, as the field `x T` of a view does where `T` is that slice, and not only
+// windows.
+func (t Table) RefersToSlice(x Type, slice Type) bool {
+	return t.refersTo(x, KindSlice, slice, 0)
 }
 
 // IsNumeric reports whether x is an integer or floating point type.

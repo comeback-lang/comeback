@@ -31,4 +31,34 @@ note: a deferred function literal reaches a variable where it is, and borrows wh
 help: declare a second variable for the other value, and leave `w` as it is
 help: or pass what `w` holds now to the deferred function as an argument that is only read
 
-cb: found 2 errors; run `cb explain E0810` to read more about the first
+error[E0810]: a deferred call changes `xs` while another deferred call has it lent
+  at fail/rangefunc_borrow_led_that_deferred_call_uses.cb:39:17
+   |
+37 |             p = &xs[0]
+   |                 ~~~~~~ `p` borrows `xs` here, and a deferred call is lent that borrow until the function returns
+38 |             defer func() { println(p.name) }()
+   |                                    ~~~~~~ a deferred call uses `p` here, and reads `xs` through it when it runs
+39 |             defer rename(&xs)
+   |                          ^^^ this deferred call changes `xs` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `xs` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+
+error[E0810]: `p` is given another place while a deferred function literal uses it
+  at fail/rangefunc_borrow_led_that_deferred_call_uses.cb:51:5
+   |
+51 |                 p = &xs[i]
+   |                 ^ `p` is given another place here
+52 |                 defer func() { println(p.x) }()
+   |                                        ~~~ the deferred function literal uses `p.x` here, when the function returns
+  ...
+57 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `p` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

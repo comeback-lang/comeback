@@ -1,0 +1,63 @@
+package main
+
+// A function value that captured a view, and a deferred one, have the view until they are used for the last
+// time: the body of a loop over a function gives it nothing else until then. A literal in the body, and a
+// borrow of the view, give it nothing else at all.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func deferred(b inout []byte, c []byte) {
+	last := Row{Key: c}
+	defer func() { println(string(last.Key)) }()
+	for v := range upTo(3) {
+		b[v] = 'z'
+		last = Row{Key: b[v:], n: v}
+	}
+}
+
+func kept(b []byte) {
+	last := Row{Key: b}
+	show := func() { println(string(last.Key)) }
+	for v := range upTo(3) {
+		last = Row{Key: b[v:], n: v}
+	}
+	show()
+}
+
+func byLiteral(b, c []byte) {
+	last := Row{Key: c}
+	for v := range upTo(3) {
+		func() { last = Row{Key: b[v:], n: v} }()
+	}
+	println(string(last.Key))
+}
+
+func byBorrow(b, c []byte) {
+	last := Row{Key: c}
+	for v := range upTo(3) {
+		r := &last
+		r.Key = b[v:]
+	}
+	println(string(last.Key))
+}
+
+func main() {
+	b, c := []byte("abcdef"), []byte("xy")
+	deferred(&b, c)
+	kept(b)
+	byLiteral(b, c)
+	byBorrow(b, c)
+}

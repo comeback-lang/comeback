@@ -52,15 +52,25 @@ func (at heldAt) clone() heldAt {
 // that are used again, that a loan is made through, or that are written through. What any
 // other holder holds there is of no account.
 func (ls *loans) asks() {
-	views := ls.views()
+	refers := ls.views()
+	leaves, slots := ls.leaves()
+	// What the body gives a view of the function around the loop is there for the deferred calls of that
+	// function, also where it returns.
+	views := []bool{}
+	for _, local := range ls.holders {
+		views = append(views, ls.f.Loop && ls.p.LedView(ls.f, local))
+	}
 	for changed := true; changed; {
 		changed = false
 		for b := len(ls.f.Blocks) - 1; b >= 0; b-- {
 			later := ls.askedAfter(b)
+			for h, is := range slots {
+				later[h] = later[h] || leaves[b] && (is || views[h])
+			}
 			for j := len(ls.f.Blocks[b].Stmts); j >= 0; j-- {
 				ls.askedBefore(later, b, j)
 			}
-			ls.askedAlso(later, views)
+			ls.askedAlso(later, refers)
 			for h, is := range later {
 				if is && !ls.asked[b][h] {
 					ls.asked[b][h] = true

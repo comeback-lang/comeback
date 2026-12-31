@@ -3452,9 +3452,6 @@ func (c *checker) returnResult(node int32) {
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results && results > 1 {
 			// The values of a call become the values of this function.
 			for i := 0; i < results; i++ {
-				if c.viewOut(c.info.Objects[f.Results[i]].Type, value) {
-					return
-				}
 				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
 			}
 			return
@@ -3497,9 +3494,6 @@ func (c *checker) returnResult(node int32) {
 		context := "the result of " + f.shown()
 		before := x
 		c.assign(&x, whole.typ, context, 0)
-		if x.mode != modeInvalid && before.mode != modeNone && !c.failing(value) && c.viewOut(whole.typ, value) {
-			return
-		}
 		c.noWindow(x, "returned")
 		c.given(before, &x, "returned")
 	case count == results:
@@ -3513,9 +3507,6 @@ func (c *checker) returnResult(node int32) {
 			x := c.expr(c.tree.ListAt(n.A, i))
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
-			if x.mode != modeInvalid && before.mode != modeNone && c.viewOut(c.info.Objects[f.Results[i]].Type, c.tree.ListAt(n.A, i)) {
-				continue
-			}
 			c.noWindow(x, "returned")
 			c.given(before, &x, "returned")
 		}

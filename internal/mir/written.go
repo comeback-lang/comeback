@@ -126,7 +126,7 @@ func eachWrite(p Program, f Func, see func(w Write)) {
 					// runs. A function value that is lent is called then, which needs
 					// it alone.
 					for k, arg := range s.Passed() {
-						if (arg.Pass == PassInout && arg.Value.Reads()) || (called(arg) && !OnlyReadHeld(p, s, k)) {
+						if (arg.Pass == PassInout && arg.Value.Reads()) || LendsWindow(p, s, k) || (called(arg) && !OnlyReadHeld(p, s, k)) {
 							see(Write{Block: i, Stmt: at, Place: arg.Value.Place, Arg: k})
 						}
 					}
@@ -271,6 +271,16 @@ func OnlyRead(p Program, t Term, k int) bool {
 		return T.Kind(sig) == types.KindFunc && k < T.Count(sig) && T.ParamReads(sig, k)
 	}
 	return false
+}
+
+// LendsWindow reports whether value k that a deferred call is given is a window which the call has by its bits, and writes
+// through (see Local.Borrow).
+func LendsWindow(p Program, s Stmt, k int) bool {
+	if s.Kind != StmtAssign || s.Rv != RvDefer || int(s.Func) < 0 || int(s.Func) >= len(p.Funcs) || !s.Args[k].Reads() {
+		return false
+	}
+	callee := p.Funcs[s.Func]
+	return k < len(callee.Params) && callee.Locals[callee.Params[k]].lentWindow()
 }
 
 // OnlyReadHeld reports the same of value k that a function value or a deferred call is

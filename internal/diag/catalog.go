@@ -9058,9 +9058,10 @@ given is lent to it for one call, and is not kept in such a view:
     last := Lexer{rest: buf}
     each(files, func(l Lexer) { last = l })          refused
 
-The body of a loop over a function is such a literal too, and each item is lent to it
-for one turn. Keep what tells the item, such as its number, or a value that owns its
-data.
+The body of a loop over a function may give such a view another value, as the body of every
+loop may. An item that the loop lends to its body is gone when the turn ends, so a view that
+lasts longer is not given it (E0813): keep what tells the item, such as its number, or a
+value that owns its data.
 `},
 	{ViewOfItself, "a view that refers to its own storage", `
 A view may have storage of its own, as an array in a field is, or what a field that is

@@ -1,0 +1,79 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type List view struct {
+	l []int
+}
+
+func items() []item {
+	return []item{{name: "a", list: []int{1, 2}}, {name: "b", list: []int{3, 4}}, {name: "c", list: []int{5, 6}}}
+}
+
+func grow(it inout item) {
+	it.name += "!"
+	it.list = append(it.list, 7, 8, 9)
+}
+
+func say(what string, it item) { println(what, it.name, len(it.list), it.list[0]) }
+
+func show(v List) { println("list", len(v.l), v.l[0]) }
+
+// A deferred literal uses a view as it is when the function returns. By then the view has gone on, away from what
+// another deferred call changes.
+func away(xs inout []item, one item) {
+	last := List{l: one.list}
+	defer func() { show(last) }()
+	q := &xs[1]
+	last = List{l: q.list}
+	show(last)
+	last = List{l: one.list}
+	defer grow(&q)
+}
+
+// The borrow goes on, and the call changes another item.
+func other(xs inout []item, one item) {
+	last := List{l: one.list}
+	defer func() { show(last) }()
+	q := &xs[1]
+	last = List{l: q.list}
+	q = &xs[0]
+	defer grow(&q)
+}
+
+// The literal runs before the call that was put off earlier.
+func before(xs inout []item) {
+	q := &xs[2]
+	last := List{l: q.list}
+	defer grow(&q)
+	defer func() { show(last) }()
+}
+
+func turns(xs inout []item, one item, k int) {
+	last := List{l: one.list}
+	defer func() { show(last) }()
+	for v := range 3 {
+		q := &xs[v]
+		last = List{l: q.list}
+		show(last)
+		last = List{l: one.list}
+		if v == k {
+			defer grow(&q)
+			return
+		}
+	}
+}
+
+func main() {
+	xs, one := items(), item{name: "one", list: []int{9}}
+	away(&xs, one)
+	other(&xs, one)
+	before(&xs)
+	turns(&xs, one, 1)
+	for i := range len(xs) {
+		println(xs[i].name, len(xs[i].list))
+	}
+}

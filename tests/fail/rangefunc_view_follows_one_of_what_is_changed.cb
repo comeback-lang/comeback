@@ -1,0 +1,84 @@
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Own view struct {
+	key  sink []byte
+	rest []byte
+}
+
+type Words view struct {
+	rows sink []Row
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func show(r Row) { println(string(r.Key), r.n) }
+
+// The deferred call uses the row of the turn before, and the body changes what that one borrowed when the loop began.
+func before(b inout []byte, c []byte, k int) {
+	last, old := Row{Key: b[1:]}, Row{Key: c}
+	defer func() { show(old) }()
+	for v := range upTo(3) {
+		old = last
+		last = Row{Key: c[v:], n: v}
+		if v == k {
+			b[1] = 'x'
+		}
+	}
+}
+
+// Here it is what the view is given by way of the other one.
+func through(b inout []byte, c []byte, k int) {
+	last, old := Row{Key: c}, Row{Key: c}
+	defer func() { show(old) }()
+	for v := range upTo(3) {
+		old = last
+		last = Row{Key: b[v:], n: v}
+		if v == k {
+			b[1] = 'x'
+			return
+		}
+	}
+}
+
+// The other view owns what is borrowed, and is given another value.
+func owned(c []byte, k int) {
+	have, old := Own{key: []byte("have"), rest: c}, Row{Key: c}
+	defer func() { show(old) }()
+	for v := range upTo(3) {
+		old = Row{Key: have.key[v:], n: v}
+		if v == k {
+			have = Own{key: []byte("next"), rest: c}
+		}
+	}
+}
+
+// The list of rows goes on past the turn, and what the row borrows ends with it.
+func gathered() int {
+	all := Words{rows: []Row{}}
+	for v := range upTo(3) {
+		b := []byte("abc")
+		all.rows = append(all.rows, Row{Key: b[v:], n: v})
+	}
+	return len(all.rows)
+}
+
+func main() {
+	b, c := []byte("abcdef"), []byte("uvwxyz")
+	before(&b, c, 1)
+	through(&b, c, 1)
+	owned(c, 1)
+	println(gathered())
+}

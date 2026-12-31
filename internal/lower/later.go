@@ -145,7 +145,38 @@ func (l *lowerer) putOffBehind(body int32, code int64, span source.Span) {
 			calls = append(calls, d)
 		}
 	}
-	l.tellOfAny(body, calls, span)
+	l.tellOfAny(body, calls, code != loopRunning && code != loopReturn && code != loopBare, span)
+}
+
+// usedLed returns the borrows and windows that the body of a loop gives another place, and through which one of the calls
+// that it puts off is lent something.
+func (l *lowerer) usedLed(body int32, calls []deferring) []ledOut {
+	f := l.prog.Funcs[l.funcAt[body]]
+	uses := map[int32]bool{}
+	use := func(k int) {
+		if k >= 0 && k < len(l.lits[body]) && l.lits[body][k].led != 0 {
+			uses[l.lits[body][k].obj] = true
+		}
+	}
+	for _, d := range calls {
+		for _, arg := range d.s.Passed() {
+			if k, reached := mir.ReachedAround(f, arg); reached {
+				use(k)
+			}
+		}
+		for _, lead := range f.Lends {
+			if lead.Slot == int(d.s.Dest.Root) && !lead.Global {
+				use(lead.From.At)
+			}
+		}
+	}
+	out := []ledOut{}
+	for _, led := range l.ledOut[body] {
+		if uses[led.obj] {
+			out = append(out, led)
+		}
+	}
+	return out
 }
 
 // A telling is a call that a loop is, by its block, and the blocks in which the function says what the body of the loop
@@ -170,7 +201,7 @@ func (l *lowerer) putOffOnPanic(body int32, span source.Span) {
 	behind := l.cur
 	t := telling{site: l.calledFrom(behind), entry: l.block()}
 	l.cur = t.entry
-	l.tellOfAny(body, calls, span)
+	l.tellOfAny(body, calls, false, span)
 	t.last = l.cur
 	l.end(mir.Term{Kind: mir.TermResume, Span: span})
 	l.telling = append(l.telling, t)
@@ -178,8 +209,8 @@ func (l *lowerer) putOffOnPanic(body int32, span source.Span) {
 }
 
 // tellOfAny says of calls of the body of a loop that each of them may have been put off, or none, in the orders in which
-// the body can come to them.
-func (l *lowerer) tellOfAny(body int32, calls []deferring, span source.Span) {
+// the body can come to them. bound says that the function has bound again by then what the body gives another place.
+func (l *lowerer) tellOfAny(body int32, calls []deferring, bound bool, span source.Span) {
 	if len(calls) == 0 {
 		return
 	}
@@ -188,6 +219,16 @@ func (l *lowerer) tellOfAny(body int32, calls []deferring, span source.Span) {
 	blocks, rest := []int32{}, l.block()
 	for range calls {
 		blocks = append(blocks, l.block())
+	}
+	if led := l.usedLed(body, calls); !bound && len(led) > 0 {
+		binds, never := l.block(), l.stateIs(state, loopNever, span)
+		l.jump(binds, span)
+		l.cur = never
+		l.jump(rest, span)
+		l.cur = binds
+		for _, one := range led {
+			l.boundTo(one.obj, mir.LocalPlace(one.slot), l.span(one.at))
+		}
 	}
 	// Any of them may be the first, or none, and after each those that the body leads to from there.
 	for from := -1; from < len(calls); from++ {
@@ -231,7 +272,7 @@ func (l *lowerer) tellOf(body int32, d deferring) {
 	s.Dest, s.Mut, s.Args, s.Passes = mir.LocalPlace(d.holder), true, args, passes
 	l.emit(s)
 	for _, lead := range f.Lends {
-		if lead.Slot == int(holder) {
+		if lead.Slot == int(holder) && !mir.SaysItself(l.typed(), f, d.s, lead) {
 			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: s.Dest, Base: mir.LentBy(l.typed(), l.f, places[lead.From.At], lead), Mut: lead.Mut, Flag: true, Span: lead.Span})
 		}
 	}

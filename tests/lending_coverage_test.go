@@ -117,11 +117,13 @@ var lendingRules = []bodyRule{
 		fails: []string{"lending_behind_a_raw_pointer"},
 	},
 	{
-		section: lendInside, rule: "The body of a loop over a function leaves the function with `none`, with an error or by `or return`. A place is returned after the loop",
+		section: lendInside, rule: "The body of a loop over a function returns a place from the function around the loop, as every loop does, and leaves it with `none`, with an error or by `or return`. An item of the loop is no place of what the function was lent",
 		accepts: []use{
 			{"lending_and_a_loop_that_is_left", "for i := range count { if i > k { return none } }; return xs[k]"}, {"lending_and_a_loop_that_is_left", "x := may(i) or return"},
+			{"rangefunc_body_returns_places", "s.At(\"b\").name = \"changed\""}, {"rangefunc_body_returns_places", "return rows[i][j]"}, {"rangefunc_body_returns_places", "return xs[i:]"},
+			{"rangefunc_body_returns_several", "return xs[v], v, seen"}, {"rangefunc_body_returns_several", "return xs[:v], xs[v:]"},
 		},
-		fails: []string{"lending_returned_from_a_loop_over_a_function"},
+		fails: []string{"lending_returned_from_a_loop_over_a_function", "rangefunc_body_returns_no_place_of_the_parameter", "rangefunc_body_returns_a_place_beside_another_use"},
 	},
 	{
 		section: lendInside, rule: "What the function sees through `&x.(I)`, where `I` is an interface type, is a value of its own, and so is a variable of an interface type that shows a place: neither is returned, and nothing that is reached in them. The place of a type that is no interface is asked of `x` itself, and lent",

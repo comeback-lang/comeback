@@ -20,7 +20,8 @@ import (
 //   - before the deferred calls run, the results that they are handed through holders are
 //     moved into those, as far as they hold a value;
 //   - before that, such a block may say which calls the body of a loop over a function has put
-//     off by then, on ways that no program goes (see NoTurn);
+//     off by then, on ways that no program goes (see NoTurn), and bind the borrows again there that these
+//     calls use;
 //   - before the deferred calls run, such a block may ask what the body of a loop over a function
 //     handed over when it returned, by a switch on a local of Handed, and move what
 //     that local holds on: into a result, since the deferred calls may read it, and
@@ -68,6 +69,24 @@ func (v *verifier) unwinding() {
 		from := s.Kind == StmtAssign && s.Rv == RvUse && (s.A.Kind == OperandCopy || s.A.Kind == OperandMove) && !s.A.Place.Global && handed[s.A.Place.Root]
 		return from && !s.Dest.Global && len(s.Dest.Proj) == 0
 	}
+	// binds reports whether a statement of a block binds a borrow again that the body of a loop was handed in a slot, for
+	// the calls that the blocks behind the next comparison say of.
+	binds := func(b int, j int) bool {
+		for _, s := range f.Blocks[b].Stmts[j:] {
+			if of, n := compared(s); of >= 0 {
+				return n == NoTurn
+			}
+			if s.Dest.Global || len(s.Dest.Proj) > 0 {
+				return false
+			}
+			held := s.Kind == StmtBorrow && !s.Base.Global && len(s.Base.Proj) == 1 && crosses(s.Base) && v.p.Types.Kind(f.Locals[s.Base.Root].Type) == types.KindBorrow
+			window := s.Kind == StmtAssign && s.Rv == RvUse && f.Locals[s.Dest.Root].Dependent && wholeLocal(s.A) >= 0 && f.Locals[wholeLocal(s.A)].Dependent
+			if !held && !window {
+				return false
+			}
+		}
+		return false
+	}
 	// tells reports whether a statement of a block says of calls that the body of a loop put them off, or guards that.
 	tells := func(b int, j int) bool {
 		s := f.Blocks[b].Stmts[j]
@@ -75,7 +94,7 @@ func (v *verifier) unwinding() {
 			return !s.Dest.Global && len(s.Dest.Proj) == 0 && f.Locals[s.Dest.Root].Kind == LocalTemp
 		}
 		_, held := f.AheadOf(b, j)
-		return s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut || s.Kind == StmtHeld && held
+		return s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut || s.Kind == StmtHeld && held || binds(b, j)
 	}
 	// guards reports whether a block ends by a branch into what no program runs.
 	guards := func(b Block) bool {

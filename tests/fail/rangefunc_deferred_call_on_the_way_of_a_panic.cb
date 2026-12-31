@@ -1,0 +1,73 @@
+package main
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func set(w inout []int, x int) { w[0] = x }
+
+func sum(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+// The body of the loop is left by a panic alone, and what it declares ends there. The deferred call runs after that.
+func number() {
+	for v := range upTo(3) {
+		n := v + 3
+		defer func() { println("n", n) }()
+		panic("the body")
+	}
+}
+
+func window(xs inout []int) {
+	for v := range upTo(3) {
+		w := &xs[v:]
+		defer func() { set(&w, 4) }()
+		panic("the body")
+	}
+}
+
+func borrow() {
+	for v := range upTo(3) {
+		n := v
+		q := &n
+		defer func() { println(q) }()
+		panic("the body")
+	}
+}
+
+func array() {
+	for v := range upTo(3) {
+		a := [3]int{v, 1, 2}
+		defer println(sum(a[:]))
+		defer sum(a[:])
+		panic("the body")
+	}
+}
+
+// Another turn follows where nothing panics, and that is where the variable ends.
+func turns(xs []int) {
+	for v := range upTo(3) {
+		n := v + 3
+		defer func() { println("n", n) }()
+		println(xs[n])
+	}
+}
+
+func main() {
+	number()
+	window(&[]int{1, 2, 3})
+	borrow()
+	array()
+	turns([]int{1, 2})
+}

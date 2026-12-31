@@ -1,0 +1,50 @@
+begin a view
+left at 1
+deferred
+ello 1 in
+closed in
+end a view false
+begin a view, and a panic
+left at 2
+deferred
+closed in
+end a view, and a panic true
+begin a view behind the loop
+deferred
+hello
+closed out
+end a view behind the loop false
+begin a place
+turn
+closed turn
+turn
+closed turn
+left at 1
+deferred 4
+b
+end a place false
+begin a place, and a panic
+turn
+closed turn
+turn
+closed turn
+turn
+closed turn
+left at 2
+deferred 4
+end a place, and a panic true
+begin several
+left at 1
+beside
+closed beside
+end several false
+new
+begin several, and a panic
+left at 2
+closed beside
+end several, and a panic true
+begin an error
+left at 3
+3
+end an error false
+done

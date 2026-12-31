@@ -1186,7 +1186,7 @@ func (l *lowerer) succeed(values []mir.Operand, span source.Span) {
 // returnFailing lowers a `return` in a function declared with `! E`.
 func (l *lowerer) returnFailing(node int32) {
 	n := l.tree.Node(node)
-	if l.inBody() && l.tree.ListLen(n.A) == 0 {
+	if l.inBody() && (l.tree.ListLen(n.A) == 0 || l.info.Aux[node] == check.ReturnsStanding) {
 		// The results as they stand, which the function around the loop has.
 		l.handBack(loopBare, false, n.Span)
 		return

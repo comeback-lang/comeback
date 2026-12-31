@@ -1,0 +1,13 @@
+seen c! 2
+5 2
+behind the loop a! 5
+2 5
+in the turn b 1
+b a!b!
+deferred b! 5 3
+deferred b! 5 3
+deferred b! 5 3
+deferred b! 5 3
+deferred b! 5 3
+2 3
+3 9 8

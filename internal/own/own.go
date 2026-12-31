@@ -49,6 +49,21 @@ func shown(p mir.Program, diags []diag.Diagnostic) []diag.Diagnostic {
 	return diags
 }
 
+// repeats reports whether a message says the same as an earlier one, at the same places: a mistake that a function comes
+// to by several ways, or that the body of a loop shows and the function around it too, is told once.
+func repeats(earlier []diag.Diagnostic, d diag.Diagnostic) bool {
+	for _, other := range earlier {
+		same := other.Code == d.Code && other.Message == d.Message && other.Primary == d.Primary && len(other.Related) == len(d.Related)
+		for k := 0; same && k < len(d.Related); k++ {
+			same = other.Related[k] == d.Related[k]
+		}
+		if same {
+			return true
+		}
+	}
+	return false
+}
+
 // hiddenAt returns the predeclared functions that are hidden at a place of the source. The
 // innermost declaration of a name is the one that the name means there.
 func hiddenAt(hides []diag.Hidden, at int) []diag.Hidden {
@@ -85,11 +100,12 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 	again := runAgain(p)
 	copied, moved := map[usedIn][]kept{}, map[string]bool{}
 	begins, ends := map[int]int{}, map[int]bool{}
+	onResult, returnedLate, behind := map[int]lateResult{}, map[lateResult]bool{}, usedBehind(p)
 	for i := range p.Funcs {
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, nth: -1, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, begins: map[int]int{}, ends: ends, again: again[i], copied: copied, moved: moved, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
+		c := &checker{p: p, f: p.Funcs[i], names: names, nth: -1, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, begins: map[int]int{}, ends: ends, at: i, onResult: map[int]lateResult{}, returnedLate: returnedLate, usedBehind: behind, again: again[i], copied: copied, moved: moved, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -107,11 +123,29 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 			c.copies()
 		}
 		for i, d := range c.diags {
-			if !ours && d.Code == diag.InternalError {
+			if !ours && d.Code == diag.InternalError || repeats(c.diags[:i], d) {
 				continue
 			}
-			if at, is := c.begins[i]; is {
+			if c.f.Inst == "" && repeats(diags, d) {
+				// The one that stands says it for both, so it is not left out for the other.
+				for j, e := range diags {
+					if repeats([]diag.Diagnostic{e}, d) {
+						delete(begins, j)
+						delete(onResult, j)
+					}
+				}
+				continue
+			}
+			at, handed := c.begins[i]
+			if handed {
 				begins[len(diags)] = at
+			}
+			result, returned := c.onResult[i]
+			if returned {
+				onResult[len(diags)] = result
+			}
+			if c.f.Loop && !handed && !returned {
+				ends[refused(c.f)] = true
 			}
 			if c.f.Inst == "" {
 				diags = append(diags, d)
@@ -177,13 +211,19 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 	}
 	kept := []diag.Diagnostic{}
 	for i, d := range diags {
-		if at, is := begins[i]; !is || !ends[at] {
-			kept = append(kept, d)
+		at, is := begins[i]
+		if result, returned := onResult[i]; is && ends[at] || returned && returnedLate[result] {
+			continue
 		}
+		kept = append(kept, d)
 	}
 	diag.Sort(kept)
 	return kept
 }
+
+// refused is the key among the ends of a checker that says of the body of a loop over a function that
+// a message about it stands. No variable is declared there.
+func refused(body mir.Func) int { return -1 - body.Span.Start }
 
 // inInstances is a message about a function that is made of a function with type
 // parameters: where it stands in the list, the instances it was found in, and the
@@ -216,6 +256,14 @@ type checker struct {
 	// they go on past a turn: it says of the same mistake where it is made.
 	begins map[int]int
 	ends   map[int]bool
+	// at is the number of the function. returnedLate has the results that the body of a loop returns for the function
+	// around it and that a deferred call was found to change there, and onResult the messages of diags that the function
+	// around the loop has on such a result: the body says of the same mistake where it is made.
+	at           int
+	onResult     map[int]lateResult
+	returnedLate map[lateResult]bool
+	// usedBehind has where the function around a loop uses what the body led a borrow to and a deferred call undoes.
+	usedBehind map[lateResult]source.Span
 	// again is set for a function literal that is held as a value: it may run more
 	// than once, and what it captured is the same on every run.
 	again bool

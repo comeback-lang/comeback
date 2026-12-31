@@ -1,0 +1,42 @@
+package main
+
+type item struct {
+	name string
+	list []int
+}
+
+type List view struct {
+	l []int
+}
+
+func more(it inout item) { it.list = append(it.list, 7, 8, 9) }
+
+func show(v List) { println("list", len(v.l)) }
+
+// The literal uses the view as it is when the function returns, and the call that was put off later runs before it.
+func after(xs inout []item, one item) {
+	last := List{l: one.list}
+	defer func() { show(last) }()
+	q := &xs[1]
+	last = List{l: q.list}
+	defer more(&q)
+}
+
+func turns(xs inout []item, one item, k int) {
+	last := List{l: one.list}
+	defer func() { show(last) }()
+	for v := range 2 {
+		q := &xs[v]
+		if v == k {
+			last = List{l: q.list}
+			defer more(&q)
+			return
+		}
+	}
+}
+
+func main() {
+	xs, one := []item{{name: "a", list: []int{1}}, {name: "b", list: []int{2}}}, item{name: "c", list: []int{3}}
+	after(&xs, one)
+	turns(&xs, one, 1)
+}

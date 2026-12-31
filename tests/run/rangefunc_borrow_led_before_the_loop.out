@@ -1,0 +1,24 @@
+led 0 item 2 2
+the others item item!
+led 1 item 2 2
+the others item item!
+led 2 item 2 2
+the others item item!
+led 3 item 3 2
+the others item item
+seen 0 3 2 item
+seen 1 3 2 item
+followed 1 1 1 1
+afterwards 1 44
+followed 1 1 1 1
+afterwards 1 44
+followed 1 1 1 1
+afterwards 1 44
+left 0 3 4
+left 1 2 44
+left 2 3 44
+left 3 4 44
+beside 0 0 0 20 23
+beside 1 1 1 1 22
+beside 2 2 1 1 21
+beside 3 1 1 1 4

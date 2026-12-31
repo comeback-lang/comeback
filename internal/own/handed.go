@@ -361,6 +361,9 @@ func (c *checker) clauseFix(names string, text string) []diag.Fix {
 // returnedElse reports a result that borrows something that the clause does not name.
 func (c *checker) returnedElse(ls loans, x clash) {
 	l := ls.list[x.loan]
+	if at, inLoop := c.returnInLoop(l); inLoop {
+		x.acc.span = at
+	}
 	param := c.f.Locals[x.user]
 	name, fn := "`"+param.Name+"`", c.shown()
 	named, whole := c.lenders("and"), c.clauseNames(x.user, "")
@@ -499,12 +502,23 @@ func (c *checker) givenElse(ls loans, x clash) {
 	l := ls.list[x.loan]
 	name := "`" + c.f.Locals[x.user].Name + "`"
 	whose, what := c.source(l)
+	if whose == fromOwn {
+		// The body of a loop may give a view what the function around it has, and nothing of the turn.
+		view := x
+		if x.held >= 0 && !ls.list[x.held].place.Global {
+			view.user = ls.list[x.held].place.Root
+		}
+		if c.p.LedView(c.f, view.user) {
+			c.strayed(ls, view)
+			return
+		}
+	}
 	d := diag.Diagnostic{
 		Code:    diag.ViewGiven,
 		Primary: diag.Label{Span: x.acc.span, Text: "this may refer to " + what},
 		Related: c.borrowedAt(l, x.acc.span),
 	}
-	if x.held >= 0 && !c.ofCaller(ls.list[x.held].place) {
+	if x.held >= 0 && (!c.ofCaller(ls.list[x.held].place) || c.p.LedView(c.f, ls.list[x.held].place.Root)) {
 		// A view that the function holds, given something through a borrow of it.
 		view := ls.list[x.held].place
 		held := c.quoted(view, ls.list[x.held].span)
@@ -521,6 +535,14 @@ func (c *checker) givenElse(ls loans, x clash) {
 		c.diags = append(c.diags, d)
 		return
 	}
+	if c.f.Loop && mir.BoundTo(c.f, x.user) >= 0 {
+		// The body of a loop has a borrow of a view that the function around the loop holds.
+		d.Message = name + " gives the view that it refers to a borrow of " + what + ", which that view did not borrow before"
+		d.Notes = []string{"what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already"}
+		d.Help = []string{"give it by the name of the variable that holds the view"}
+		c.diags = append(c.diags, d)
+		return
+	}
 	d.Message = c.shown() + " stores a borrow of " + what + " in " + name + ", and nothing tells the caller of it"
 	if whose == fromOwn {
 		d.Message = c.shown() + " stores a borrow of " + what + " in " + name + ", and it is gone when the function returns"
@@ -534,7 +556,7 @@ func (c *checker) givenElse(ls loans, x clash) {
 	item := false
 	if c.f.Captured(x.user) || x.held >= 0 && c.f.Captured(ls.list[x.held].place.Root) {
 		c.givenInLiteral(&d, name, what, whose == fromOwn)
-		if whose != fromOwn && !c.f.Loop {
+		if whose != fromOwn {
 			if help := c.filledByMethod(c.f.Locals[x.user].Type, l); help != "" {
 				d.Help = append(d.Help, help)
 			}
@@ -550,6 +572,106 @@ func (c *checker) givenElse(ls loans, x clash) {
 		d.Help = append(d.Help, "or build it from what "+name+" borrows already, which is a part of `"+c.f.Locals[x.user].Name+"."+of+"`")
 	}
 	c.diags = append(c.diags, d)
+}
+
+// returnedInLoop reports a `return` in the body of a loop over a function whose value borrows what the
+// turn has: a value of its own, or an item that the function which is ranged over lent it.
+func (c *checker) returnedInLoop(x clash, l loan) {
+	whose, what := c.source(l)
+	home, at := c.aroundLoop(), returnedPart(c.p.File, x.acc.span)
+	d := diag.Diagnostic{
+		Code:    diag.ReturnNotLent,
+		Message: home + " returns a borrow of " + what + ", which is gone when the turn of the loop ends",
+		Primary: diag.Label{Span: at, Text: "this may refer to " + what},
+		Related: c.borrowedAt(l, at),
+		Notes:   []string{"what is returned is lent by what the caller passed, and not given: it refers to what the caller has already"},
+		Help:    []string{"to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`"},
+	}
+	if c.isView(x) {
+		d.Help = append(d.Help, "or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied")
+	}
+	if at := l.place.Root; whose != fromOwn && !l.place.Global && !c.f.Captured(at) {
+		c.itemKept(&d, "the result", what, at, types.Invalid)
+		item := "`" + c.f.Locals[at].Name + "`"
+		if item == "``" {
+			item, what = "the item", "what the item borrows"
+		}
+		d.Message = home + " returns " + what + ", and an item of a loop over a function is lent for one turn"
+		if at := c.f.Locals[at].Span; at != d.Primary.Span {
+			d.Related = append(d.Related, diag.Label{Span: at, Text: item + " is an item of the loop"})
+		}
+		d.Help = append(d.Help, "or find it again in what the function was lent, by something that outlives the turn, such as its number, and return that")
+	}
+	c.diags = append(c.diags, d)
+}
+
+// returnInLoop returns where the value is given that a result borrows from a place which the body of a loop
+// over a function led it to: in a `return` of that body. It is the one that l was made in, or the first
+// one in the text.
+func (c *checker) returnInLoop(l loan) (source.Span, bool) {
+	found, at := false, source.Span{}
+	for _, f := range c.p.Funcs {
+		if !l.led || !f.Loop || f.File != c.f.File || !around(c.f.Span, f.Span) {
+			continue
+		}
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				if s.Kind != mir.StmtAssign || s.Dest.Global || !f.Locals[s.Dest.Root].Out || s.Rv == mir.RvBuild && s.Alt == mir.AltAbsent {
+					continue
+				}
+				here := around(s.Span, l.span)
+				if !found || here && !around(at, l.span) || here == around(at, l.span) && s.Span.Start < at.Start {
+					found, at = true, s.Span
+				}
+			}
+		}
+	}
+	at = returnedPart(c.p.File, at)
+	if c.nth < 0 {
+		return at, found
+	}
+	// One of several values.
+	text, start, end := c.p.File.Slice(at), -1, 0
+	for i := 0; i < len(text); i++ {
+		if k, _ := valueAt(text, i); k == int(c.nth) {
+			if start < 0 && text[i] != ' ' && text[i] != '\t' {
+				start = i
+			}
+			end = i + 1
+		}
+	}
+	if start < 0 {
+		return at, found
+	}
+	part := strings.TrimRight(text[start:end], ", \t")
+	return source.Span{Start: at.Start + start, End: at.Start + start + len(part)}, found
+}
+
+// returnedPart returns where the values of a `return` statement stand.
+func returnedPart(file source.File, at source.Span) source.Span {
+	text := file.Slice(at)
+	if rest := strings.TrimLeft(strings.TrimPrefix(text, "return"), " \t"); len(rest) < len(text) && rest != "" {
+		at.Start = at.End - len(rest)
+	}
+	return at
+}
+
+// aroundLoop returns the name of the function that a `return` in the body of a loop over a function
+// leaves, for a message: the one around the loop, and around every such loop that this one stands in.
+func (c *checker) aroundLoop() string {
+	name := c.f.Name
+	for i := 0; i < len(c.p.Funcs); i++ {
+		if f := c.p.Funcs[i]; f.Name == name {
+			if !f.Loop {
+				if isLiteral(f) {
+					return "a function literal"
+				}
+				return c.shownAs(f)
+			}
+			name, i = name[:strings.LastIndex(name, ".func")], -1
+		}
+	}
+	return "the function"
 }
 
 // fieldLike returns the name of a field that a view borrows, from which a value could be
@@ -584,17 +706,8 @@ func (c *checker) fieldLike(view types.Type, l loan) string {
 
 // givenInLiteral words the message about a view of the function around a literal, which the
 // literal gives something new to borrow. own is set where that belongs to the literal. The
-// body of a `range` loop over a function is such a literal.
+// body of a `range` loop over a function gives a view more than that (see mir.Program.LedView).
 func (c *checker) givenInLiteral(d *diag.Diagnostic, name string, what string, own bool) {
-	if c.f.Loop {
-		d.Message = "the body of a loop over a function stores a borrow of " + what + " in " + name + ", which is declared outside of the loop"
-		if own {
-			d.Message = "the body of a loop over a function stores a borrow of " + what + " in " + name + ", and it is gone when the turn ends"
-		}
-		d.Notes = []string{"such a body is a function literal, which the function that is ranged over calls for each item. A literal is given nothing that the function around it does not know of, so it stores in a view of that function only what it takes from the view itself"}
-		d.Help = []string{"keep in the loop what tells the value, such as its number, and store the borrow after the loop", "or loop over something that is no function, such as a slice, or a method that gives an item at a time: `for x := it.next() { ... }`"}
-		return
-	}
 	d.Message = "a function literal stores a borrow of " + what + " in " + name + ", which belongs to the function around it"
 	if own {
 		d.Message = "a function literal stores a borrow of " + what + " in " + name + ", and it is gone when the literal returns"

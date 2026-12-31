@@ -280,24 +280,3 @@ func (c *checker) cursorAsked(d *diag.Diagnostic, node int32, target types.Type)
 	d.Help = []string{"`" + pkg + ".Follow(n, " + r + ")` is the cursor of the value in the graph of a cursor `n`, and `" + pkg + ".CursorOf(g, " + r + ")` that in a graph `g`"}
 	return true
 }
-
-// loopedByPlace says how the places of a list that is read through a cursor are looped over, for a
-// loop over `All` whose cursors are kept longer than for a turn. loop is the loop, and item how
-// it names what it is given. It is empty for a loop over anything else.
-func (c *checker) loopedByPlace(loop int32, item string) []string {
-	over := c.tree.Node(c.strip(c.tree.Node(loop).B))
-	if over.Kind != syntax.NodeCall {
-		return []string{}
-	}
-	sel := c.tree.Node(c.strip(over.A))
-	if sel.Kind != syntax.NodeSelector || c.tree.Name(sel.B) != "All" {
-		return []string{}
-	}
-	t := c.info.TypeOf[c.strip(sel.A)]
-	_, items := c.info.ofArena(t, "Items")
-	if _, links := c.info.ofArena(t, "Links"); !items && !links {
-		return []string{}
-	}
-	text := c.text(sel.A)
-	return []string{"loop over the places, and take each cursor with `Get`, which borrows from the graph and not from the turn: `for i := range " + text + ".Len() { " + item + " := " + text + ".Get(i) ... }`"}
-}

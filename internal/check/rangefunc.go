@@ -102,12 +102,21 @@ func (c *checker) ledWrites() {
 }
 
 // turnsFrom returns where the outermost loop begins that a name stands in and that begins behind the declaration
-// of a variable: the first place in the text that may run after what stands at the name.
+// of a variable: the first place in the text that may run after what stands at the name. A call and an assignment run after all
+// that is written in them, so one that the name stands in counts as such a loop does, but for those around a literal.
 func (c *checker) turnsFrom(obj int32, node int32) int {
-	declared, at := c.span(c.info.Objects[obj].Ident).Start, c.span(node)
+	declared, at, literal := c.span(c.info.Objects[obj].Ident).Start, c.span(node), 0
+	for _, n := range c.tree.Nodes {
+		if n.Kind == syntax.NodeFuncLit && n.Flag&syntax.FlagLoop == 0 && n.Span.Start <= at.Start && at.End <= n.Span.End {
+			literal = max(literal, n.Span.Start)
+		}
+	}
 	first := at.Start
 	for _, n := range c.tree.Nodes {
-		if (n.Kind == syntax.NodeFor || n.Kind == syntax.NodeRange) && declared < n.Span.Start && n.Span.Start < first && at.End <= n.Span.End {
+		if n.Span.Start <= declared || n.Span.Start >= first || at.End > n.Span.End {
+			continue
+		}
+		if n.Kind == syntax.NodeFor || n.Kind == syntax.NodeRange || n.Span.Start > literal && (n.Kind == syntax.NodeCall || n.Kind == syntax.NodeAssign) {
 			first = n.Span.Start
 		}
 	}
@@ -151,10 +160,26 @@ func (c *checker) writtenFrom(obj int32, from int) bool {
 	return false
 }
 
+// namesResults reports whether the values of a `return` are the named results of the function f, each in
+// its own position, so that they are returned as they stand. The names are not resolved yet.
+func (c *checker) namesResults(list int32, f Func) bool {
+	count := c.tree.ListLen(list)
+	if count == 0 || count != len(f.Results) {
+		return false
+	}
+	for i := 0; i < count; i++ {
+		n := c.tree.Node(c.strip(c.tree.ListAt(list, i)))
+		if n.Kind != syntax.NodeIdent || c.info.Objects[f.Results[i]].Name == "" || c.lookup(c.tree.Text(c.strip(c.tree.ListAt(list, i)))) != f.Results[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // returnsThrough records a `return` that leaves the function around the body of a
 // loop over a function: every body on the way is left by it, and the function has
-// variables that hold the values on their way out. A `return` without values (bare)
-// returns the results as they stand, and hands nothing out.
+// variables that hold the values on their way out. A `return` without values, or of
+// the named results alone (bare), returns them as they stand, and hands nothing out.
 func (c *checker) returnsThrough(bare bool) {
 	T := &c.info.Types
 	home := c.returnsFrom()
@@ -175,7 +200,7 @@ func (c *checker) returnsThrough(bare bool) {
 		return
 	}
 	held := []types.Type{}
-	if h.Fails {
+	if h.Fails && !c.info.OutApart(h) {
 		if whole := c.results(home); whole.mode == modeValue && whole.typ != types.Invalid {
 			held = append(held, whole.typ)
 		}
@@ -187,14 +212,24 @@ func (c *checker) returnsThrough(bare bool) {
 		}
 		if len(held) != len(h.Results) {
 			held = []types.Type{}
+		} else if h.Fails {
+			held = append(held, h.Err)
 		}
 	}
 	rets := []int32{}
-	for _, t := range held {
-		rets = append(rets, c.add(Object{Kind: ObjVar, Type: T.Optional(t), Func: home, Used: true, state: resolved}))
+	for i, t := range held {
+		rets = append(rets, c.add(Object{Kind: ObjVar, Type: T.Optional(t), Func: home, Ret: int32(i) + 1, Used: true, state: resolved}))
 	}
 	h.Rets = rets
 	c.info.Funcs[home] = h
+}
+
+// OutApart reports whether a function that can fail hands its results out of the body of a loop over a
+// function one by one, and its error beside them, where every other one has a variable for the whole of
+// what it returns: several values stand together there, and some of them borrow. Each of them borrows
+// something else, which a variable of its own says.
+func (in Info) OutApart(f Func) bool {
+	return f.Fails && len(f.Results) > 1 && in.Types.Borrows(f.Sig)
 }
 
 // putsOff records a `defer` statement in the body of a loop over a function: the call runs when the
@@ -211,63 +246,6 @@ func (c *checker) putsOff() {
 		later := c.add(Object{Kind: ObjVar, Type: types.Int, Func: home, Used: true, state: resolved})
 		c.info.Funcs[home].Later = later
 	}
-}
-
-// viewOut reports a `return` in the body of a loop over a function that gives a result of a
-// type t which borrows: a view borrows from what the caller lent, and no variable carries that
-// out of the bodies yet. `none` and an error borrow nothing, and are not asked for here. value
-// is what is returned.
-func (c *checker) viewOut(t types.Type, value int32) bool {
-	if !c.inLoopBody() || !c.info.Types.HoldsBorrow(t) {
-		return false
-	}
-	if results := c.info.Funcs[c.returnsFrom()].Results; len(results) == 1 && c.info.Objects[results[0]].Name == "" {
-		// Views among several results, and in one with a name, are refused where they are declared.
-		help := "leave the loop first, as with `break`, and return the view after the loop"
-		if item := c.itemIn(value); item != "" {
-			help = "`" + item + "` is an item of the loop, and what it borrows may be gone after its turn: keep what finds it again, such as its number, leave the loop with `break`, and make the view again after the loop"
-		}
-		says := []string{help, "or loop over a method that gives one item at a time, `for x := it.next() { ... }`: its signature says what the item borrows from, and what is returned may refer to that"}
-		if item := c.itemIn(value); item != "" {
-			if places := c.loopedByPlace(c.info.Funcs[c.fn].Range, item); len(places) > 0 {
-				says = places
-			}
-		}
-		c.notYet(c.span(value), "views, returned from inside a loop over a function,", says)
-	}
-	return true
-}
-
-// itemIn returns the name of an item of a loop over a function that an expression uses, where
-// the item is a view or is lent to the loop, or "".
-func (c *checker) itemIn(node int32) string {
-	if obj := c.info.Ref[node]; c.tree.Node(node).Kind == syntax.NodeIdent && obj != 0 {
-		o := c.info.Objects[obj]
-		if o.Kind == ObjVar && o.Param && o.Func >= 0 && c.info.Funcs[o.Func].Loop && !c.plainValue(o.Type) {
-			return o.Name
-		}
-		return ""
-	}
-	for _, child := range c.tree.Children(node) {
-		if child == 0 {
-			continue
-		}
-		if name := c.itemIn(child); name != "" {
-			return name
-		}
-	}
-	return ""
-}
-
-// failing reports whether a value that was assigned to the result of a function which may
-// fail is its error.
-func (c *checker) failing(value int32) bool {
-	for at := c.info.Conv[value]; at != 0; at = c.info.Convs[at].Next {
-		if c.info.Convs[at].Kind == ConvError {
-			return true
-		}
-	}
-	return false
 }
 
 // leavesThrough records a `break` or a `continue` of the statement t that stands in

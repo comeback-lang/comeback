@@ -1,0 +1,10 @@
+borrow b 2 3
+behind the loop a 2 1
+view b! 5 3
+behind the loop one 1 9
+b!! 8
+1 5 b!!!
+c b!!! b!!!!
+first half b!!!! 14 3
+c a new
+0

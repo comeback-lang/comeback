@@ -1,0 +1,36 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// The literal has the file from the `defer` statement on, and another value behind the loop does not reach it.
+func given(k int) {
+	f := open("first")
+	for v := range upTo(3) {
+		if v == k {
+			defer func() { eat(f) }()
+			break
+		}
+	}
+	f = open("second")
+	println("behind", f.name)
+}
+
+func main() { given(1) }

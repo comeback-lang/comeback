@@ -1,7 +1,7 @@
 package main
 
-// An item of a loop over a function is lent for its turn. The messages say what to keep in its
-// place: what finds the item again, or a value that owns its data.
+// A function value that borrows is not kept in a list. The message says what to keep in its place: what
+// the loop over it gives, in values that own their data.
 
 import "iter"
 
@@ -29,21 +29,9 @@ func (l Leaf) All() iter.Seq[Row] from l {
 	}
 }
 
-func find(l Leaf, key string) Row? from l {
-	for r := range l.All() {
-		if string(r.Key) == key {
-			return r
-		}
-	}
-	return none
-}
-
 func main() {
 	b := []byte("abc")
 	l := Leaf{data: b, n: 3}
-	if r := find(l, "bc") {
-		println(r.n)
-	}
 	fs := []iter.Seq[Row]{}
 	fs = append(fs, l.All())
 	println(len(fs))

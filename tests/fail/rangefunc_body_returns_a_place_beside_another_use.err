@@ -1,0 +1,86 @@
+error[E0812]: `xs` is changed while `p` borrows from it for writing
+  at fail/rangefunc_body_returns_a_place_beside_another_use.cb:30:4
+   |
+29 |             p := &xs[v]
+   |                  ~~~~~~ `p` borrows `xs` here, to write through it
+30 |             xs[0].name = "wrong"
+   |             ^^^^^^^^^^^^^^^^^^^^ `xs` is changed here
+31 |             return p
+   |                    ~ `p` is returned here, and the caller may write through it
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the brackets do not show that `xs[v]` and `xs[0].name` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: do this before `p` is bound to the place: what is returned stays lent up to the `return`
+
+error[E0812]: `xs` is changed while it is borrowed for writing
+  at fail/rangefunc_body_returns_a_place_beside_another_use.cb:38:17
+   |
+38 |     defer func() { xs[0].name = "wrong" }()
+   |                    ^^ `xs` is changed here, by a deferred call: it runs after the place to return was found
+  ...
+41 |             return xs[v]
+   |             ~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |                    ~~~~~ `xs` is borrowed here, to write through it
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `xs` is changed while it is borrowed for writing
+  at fail/rangefunc_body_returns_a_place_beside_another_use.cb:38:17
+   |
+38 |     defer func() { xs[0].name = "wrong" }()
+   |                    ^^ `xs` is changed here, by a deferred call: it runs after the place to return was found
+  ...
+44 |     return xs[0]
+   |     ~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |            ~~~~~ `xs` is borrowed here, to write through it
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/rangefunc_body_returns_a_place_beside_another_use.cb:50:18
+   |
+50 |             return xs[v], xs[v+1]
+   |                    ~~~~~ `xs` is lent to the caller here
+   |                           ^^^^^^^ `xs` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do
+note: the brackets do not show that `xs[v]` and `xs[v+1]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do; nothing is computed for that
+help: give the bound a name before the first of the two, `at := v+1`, and cut both there: `xs[:at]` and `xs[at:]`
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+error[E0810]: `b` is changed while `r` borrows from it
+  at fail/rangefunc_body_returns_a_place_beside_another_use.cb:60:4
+   |
+58 |         r := Row{Key: b[v:], n: v}
+   |                       ~~~~~ `r` borrows `b` here
+59 |         if v == k {
+60 |             b[0] = 'z'
+   |             ^^^^^^^^^^ `b` is changed here
+61 |             return r
+   |                    ~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the brackets do not show that `b[v:]` and `b[0]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `xs` is changed by the body of the loop while `y` borrows from it for writing
+  at fail/rangefunc_body_returns_a_place_beside_another_use.cb:71:11
+   |
+68 |     y := &xs[0]
+   |          ~~~~~~ `y` borrows `xs` here, to write through it
+  ...
+71 |             return xs[v]
+   |                    ^^ `xs` is changed here, by the body of the loop
+  ...
+74 |     y.name = "used"
+   |     ~~~~~~~~~~~~~~~ `y` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `y` is no longer used
+
+cb: found 6 errors; run `cb explain E0812` to read more about the first

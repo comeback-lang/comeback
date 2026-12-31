@@ -1,6 +1,7 @@
 package main
 
-// A function literal, or the body of a loop over a function, may give a view of the function around it\nonly what that view borrows already.
+// A function literal may give a view of the function around it only what that view borrows already.
+// The body of a loop over a function gives it what that function has as well, and nothing of the turn.
 
 type Row view struct {
 	Key []byte

@@ -451,7 +451,7 @@ func (l *lowerer) program() mir.Program {
 			}
 			inside[cf.Outer]++
 			name = outer + ".func" + strconv.Itoa(inside[cf.Outer])
-			l.lits[int32(fi)] = l.effective(cf)
+			l.lits[int32(fi)] = l.effective(cf, int32(fi))
 			if l.initial(int32(fi)) {
 				l.lits[int32(fi)] = l.lentGlobals(cf.Decl, l.lits[int32(fi)])
 			}
@@ -658,7 +658,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		if c.given || c.led != 0 {
 			name = "" // the variable that the literal has of it is named so
 		}
-		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Slot: c.given && cf.Loop, Span: l.tree.Node(c.node).Span})
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Slot: c.given && cf.Loop, Out: l.obj(c.obj).Ret != 0, Span: l.tree.Node(c.node).Span})
 		f.Params = append(f.Params, int32(len(f.Locals)-1))
 	}
 	f.Captures = int32(len(caps))
@@ -1542,7 +1542,7 @@ func (l *lowerer) variable(obj int32) mir.Place {
 	}
 	// A variable declared in the body: it gets its local when it is first met.
 	o := l.obj(obj)
-	local := mir.Local{Kind: mir.LocalVar, Name: o.Name, Type: o.Type, Span: l.f.Span}
+	local := mir.Local{Kind: mir.LocalVar, Name: o.Name, Type: o.Type, Out: o.Ret != 0, Span: l.f.Span}
 	if o.Ident != 0 {
 		local.Span = l.span(o.Ident)
 	}

@@ -1,0 +1,67 @@
+error[E1501]: `own` returns a borrow of `own`, which is gone when the turn of the loop ends
+  at fail/rangefunc_body_returns_what_ends_with_the_turn.cb:42:11
+   |
+42 |             return Row{Key: own, n: v}
+   |                    ^^^^^^^^^^^^^^^^^^^ this may refer to `own`
+   |
+note: what is returned is lent by what the caller passed, and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+
+error[E1501]: `given` returns what `r` borrows, and an item of a loop over a function is lent for one turn
+  at fail/rangefunc_body_returns_what_ends_with_the_turn.cb:51:11
+   |
+49 |     for r := range p.Rows {
+   |         ~ `r` is an item of the loop
+50 |         if r.n == 1 {
+51 |             return r
+   |                    ^ this may refer to what `r` borrows
+   |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+help: or find it again in what the function was lent, by something that outlives the turn, such as its number, and return that
+
+error[E1501]: `around` returns a borrow of `mine`, which is gone when the function returns
+  at fail/rangefunc_body_returns_what_ends_with_the_turn.cb:61:11
+   |
+57 | func around(b []byte) Row from b {
+   |                           ~~~~~~ the result borrows from `b`
+  ...
+61 |             return Row{Key: mine[v:], n: v}
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `mine`
+   |
+note: what is returned is lent by `b` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1501]: `other` returns a borrow of `c`, and its result borrows from `b` alone
+  at fail/rangefunc_body_returns_what_ends_with_the_turn.cb:70:11
+   |
+67 | func other(b, c []byte) Row from b {
+   |                             ~~~~~~ the result borrows from `b`
+  ...
+70 |             return Row{Key: c[v:], n: v}
+   |                    ^^^^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `b` and nothing else
+help: say that the result borrows from `c` as well: the caller then keeps both in use for as long as it uses the result
+   |
+67 | func other(b, c []byte) Row from (b, c) {
+   |                                  ~~~~~~
+
+error[E1501]: `each` returns a borrow of `b`, and its result 2 borrows from `c` alone
+  at fail/rangefunc_body_returns_what_ends_with_the_turn.cb:79:28
+   |
+76 | func each(b, c []byte) (Row from b, Row from c) {
+   |                                         ~~~~~~ result 2 borrows from `c`
+  ...
+79 |             return Row{Key: b[v:]}, Row{Key: b}
+   |                                     ^^^^^^^^^^^ this may refer to `b`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `c` and nothing else
+help: say that result 2 borrows from `b` as well: the caller then keeps both in use for as long as it uses the result
+   |
+76 | func each(b, c []byte) (Row from b, Row from (c, b)) {
+   |                                              ~~~~~~
+
+cb: found 5 errors; run `cb explain E1501` to read more about the first

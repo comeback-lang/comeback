@@ -1,0 +1,89 @@
+package main
+
+// A place that the body of a loop over a function returns is the caller's from the `return` on, and so is
+// what a view borrows: nothing else writes it, and it is lent for writing once.
+
+type item struct {
+	name string
+	tags []int
+}
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func changed(xs inout []item, k int) item from xs {
+	for v := range upTo(3) {
+		if v == k {
+			p := &xs[v]
+			xs[0].name = "wrong"
+			return p
+		}
+	}
+	return xs[0]
+}
+
+func byDeferred(xs inout []item, k int) item from xs {
+	defer func() { xs[0].name = "wrong" }()
+	for v := range upTo(3) {
+		if v == k {
+			return xs[v]
+		}
+	}
+	return xs[0]
+}
+
+func twice(xs inout []item, k int) (item from xs, item from xs) {
+	for v := range upTo(2) {
+		if v == k {
+			return xs[v], xs[v+1]
+		}
+	}
+	return xs[0], xs[1]
+}
+
+func seen(b inout []byte, k int) Row from b {
+	for v := range upTo(3) {
+		r := Row{Key: b[v:], n: v}
+		if v == k {
+			b[0] = 'z'
+			return r
+		}
+	}
+	return Row{Key: b[:]}
+}
+
+func bound(xs inout []item, k int) item from xs {
+	y := &xs[0]
+	for v := range upTo(3) {
+		if v == k {
+			return xs[v]
+		}
+	}
+	y.name = "used"
+	return y
+}
+
+func main() {
+	xs := []item{{"a", []int{1}}, {"b", []int{2}}, {"c", []int{3}}}
+	b := []byte("abc")
+	changed(&xs, 1).name = "x"
+	byDeferred(&xs, 1).name = "y"
+	bound(&xs, 1).name = "z"
+	{
+		x, y := &twice(&xs, 0)
+		x.name, y.name = y.name, x.name
+	}
+	println(seen(&b, 1).n)
+}

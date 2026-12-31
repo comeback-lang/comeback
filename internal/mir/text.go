@@ -185,6 +185,9 @@ func FuncText(p Program, f Func) string {
 	if f.Later != 0 {
 		b.WriteString("later _" + strconv.Itoa(int(f.Later-1)) + " ")
 	}
+	for _, slot := range f.Undone {
+		b.WriteString("undone _" + strconv.Itoa(int(f.Params[slot])) + " ")
+	}
 	for _, lead := range f.Lends {
 		b.WriteString("lends _" + strconv.Itoa(lead.Slot) + " " + leadText(f, lead) + " ")
 	}
@@ -295,6 +298,15 @@ func leadText(f Func, lead Lead) string {
 	}
 	if lead.Mut {
 		name = "mut " + name
+	}
+	if lead.Last {
+		name += " at the last"
+	}
+	if lead.Clashes {
+		name += " alone"
+	}
+	if lead.Returns {
+		name += " where it returns"
 	}
 	return name
 }

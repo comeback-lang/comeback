@@ -2927,8 +2927,17 @@ func (c *checker) returnStmt(node int32) {
 	}
 	// In the body of a loop over a function, the function around the loop returns.
 	fn := c.returnsFrom()
-	c.returnsThrough(c.tree.ListLen(n.A) == 0)
 	f := c.info.Funcs[fn]
+	if fn != c.fn && c.namesResults(n.A, f) {
+		c.returnsThrough(true)
+		c.info.Aux[node] = ReturnsStanding
+		for i := 0; i < c.tree.ListLen(n.A); i++ {
+			c.expr(c.tree.ListAt(n.A, i))
+		}
+		return
+	}
+	c.returnsThrough(c.tree.ListLen(n.A) == 0)
+	f = c.info.Funcs[fn]
 	decl := c.tree.Node(f.Decl)
 	count, results := c.tree.ListLen(n.A), len(f.Results)
 	nth, with, said := c.nth, c.returnedWith, c.clauseSaid
@@ -3033,10 +3042,8 @@ func (c *checker) returnStmt(node int32) {
 			c.useNode = 0
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(fn, i))
-			if x.mode == modeInvalid || before.mode == modeNone || !c.viewOut(c.info.Objects[f.Results[i]].Type, c.tree.ListAt(n.A, i)) {
-				c.noWindow(x, "returned")
-				c.given(before, &x, "returned")
-			}
+			c.noWindow(x, "returned")
+			c.given(before, &x, "returned")
 			c.returning, c.returningTo = outer, outerTo
 		}
 	case count == 1:
@@ -3050,9 +3057,6 @@ func (c *checker) returnStmt(node int32) {
 		}
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results {
 			for i := 0; i < results; i++ {
-				if c.viewOut(c.info.Objects[f.Results[i]].Type, value) {
-					return
-				}
 				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
 			}
 			return

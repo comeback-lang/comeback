@@ -23,7 +23,7 @@ var rangeFuncRules = []bodyRule{
 	},
 	{
 		section: rangeFuncs, rule: "`break`, `continue` and `return` in the body mean what they mean in every loop: they reach the loops around the loop, also by a label, and a `return` returns from the function around the loop with its values, its error, or its results as they stand",
-		accepts:     []use{{"rangefunc_as_in_go", "continue outer"}, {"rangefunc_as_in_go", "break loop"}, {"rangefunc_as_in_go", "return a + b, \"found\""}, {"rangefunc_results_and_type_parameters", "n += parse(w) or return"}, {"rangefunc_results_and_type_parameters", "return 7, clone(w)"}, {"rangefunc_return_kept_when_panic_follows", "return i * 10, \"returned\""}, {"rangefunc_return_kept_owned_values", "return Failed{why: \"the body returned an error\"}"}, {"rangefunc_return_from_failing_function", "return Buf{v}, v, []Buf{Buf{v + 10}, Buf{v + 20}}"}, {"rangefunc_return_seen_by_deferred_calls", "println(\"deferred reads\", n, s)"}, {"rangefunc_return_kept_result_set_on_some_ways", "return Guard{name: \"returned and lost to the panic\"}"}},
+		accepts:     []use{{"rangefunc_as_in_go", "continue outer"}, {"rangefunc_as_in_go", "break loop"}, {"rangefunc_as_in_go", "return a + b, \"found\""}, {"rangefunc_results_and_type_parameters", "n += parse(w) or return"}, {"rangefunc_results_and_type_parameters", "return 7, clone(w)"}, {"rangefunc_return_kept_when_panic_follows", "return i * 10, \"returned\""}, {"rangefunc_return_kept_owned_values", "return Failed{why: \"the body returned an error\"}"}, {"rangefunc_return_from_failing_function", "return Buf{v}, v, []Buf{Buf{v + 10}, Buf{v + 20}}"}, {"rangefunc_return_seen_by_deferred_calls", "println(\"deferred reads\", n, s)"}, {"rangefunc_return_kept_result_set_on_some_ways", "return Guard{name: \"returned and lost to the panic\"}"}, {"rangefunc_return_by_name", "return out, last"}, {"rangefunc_return_by_name", "return (out)"}},
 		onlyAccepts: "they are the statements of every loop, and each is refused where every loop refuses it; Go is the oracle of the cases `rangefunc_as_in_go`, `rangefunc_return_kept_when_panic_follows` and `rangefunc_return_seen_by_deferred_calls`",
 	},
 	{
@@ -64,11 +64,29 @@ var rangeFuncRules = []bodyRule{
 		accepts: []use{
 			{"rangefunc_body_leads_borrows", "cur = &*cur.next or { break }"}, {"rangefunc_body_leads_borrows", "xs = xs[1:]"}, {"rangefunc_body_leads_borrows", "a, b = ends(ns, i+1)"},
 			{"rangefunc_body_leads_borrows", "e = &m[key] or { break }"}, {"rangefunc_body_leads_borrows_to_write", "p = &at(&xs, i+1)"}, {"rangefunc_body_leads_borrows_to_write", "v.n += v.rest[0]"},
-			{"rangefunc_body_leads_borrows_and_panics", "return \"stopped at \" + p.name"},
+			{"rangefunc_body_leads_borrows_and_panics", "return \"stopped at \" + p.name"}, {"rangefunc_borrow_led_by_the_last_turn", "w = &p.list[:]"},
+			{"rangefunc_borrow_led_by_the_last_turn", "p = &q"}, {"rangefunc_borrow_led_before_the_loop", "last = &xs[1]"},
 		},
 		fails: []string{
 			"rangefunc_borrow_around_given_another_place_in_body", "rangefunc_borrow_led_to_what_is_changed", "rangefunc_two_borrows_go_past_a_turn",
 			"rangefunc_borrow_led_in_literal_in_body", "rangefunc_borrow_led_that_deferred_call_uses", "rangefunc_borrow_led_to_a_package_variable", "rangefunc_borrow_for_writing_led_to_what_is_read",
+			"rangefunc_borrows_change_places",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "The body gives a view of the function around the loop another value, a whole one or a field, and returns a view or a place from that function: what these borrow is there when the turn ends, and stays lent from then on. What the body does behind the last turn, or in one that does not return, finds nothing lent by a value that was not returned",
+		accepts: []use{
+			{"rangefunc_body_leads_views", "last = Row{Key: last.Key[1:], n: v}"}, {"rangefunc_body_leads_views", "p.first = b[v:]"}, {"rangefunc_body_leads_views", "at = row(b, v)"},
+			{"rangefunc_body_leads_views", "p = Pick{at: xs[v], seen: v}"}, {"rangefunc_body_returns_views", "return last"}, {"rangefunc_body_returns_places", "return best"},
+			{"rangefunc_body_returns_places", "return at"}, {"rangefunc_body_returns_places", "return xs[j]"},
+			{"rangefunc_body_returns_places", "xs[i].name += \"!\""}, {"rangefunc_body_returns_several", "return xs[v], Row{Key: b[v:], n: v}"}, {"rangefunc_body_returns_borrows_and_panics", "panic(\"after the last turn\")"},
+			{"rangefunc_view_follows_another", "old = last"}, {"rangefunc_view_follows_another", "all.rows = append(all.rows, Row{Key: b[v:], n: v})"}, {"rangefunc_borrow_led_by_the_last_turn", "last = Pick{at: q, n: v}"},
+			{"rangefunc_borrow_led_before_the_loop", "b = a"},
+		},
+		fails: []string{
+			"rangefunc_view_led_to_what_ends_with_the_turn", "rangefunc_view_led_to_what_is_changed", "rangefunc_view_led_while_a_function_value_has_it",
+			"rangefunc_body_returns_what_ends_with_the_turn", "rangefunc_body_returns_no_place_of_the_parameter", "rangefunc_body_returns_a_place_beside_another_use",
+			"rangefunc_view_follows_one_of_what_is_changed", "rangefunc_view_written_through_a_led_borrow",
 		},
 	},
 	{
@@ -81,10 +99,14 @@ var rangeFuncRules = []bodyRule{
 			{"rangefunc_body_defers_in_a_loop_of_its_own", "defer say(\"before the panic\", v*10+i)"}, {"rangefunc_body_defers_and_the_loop_panics", "defer say(\"in the body\", len(xs[v:]))"},
 			{"rangefunc_body_defers_and_the_loop_panics", "defer say(\"behind a break\", len(xs[v:]))"},
 			{"rangefunc_deferred_call_leaves_the_loop", "defer show(b)"}, {"rangefunc_deferred_call_leaves_the_loop", "break outer"},
-			{"rangefunc_deferred_call_leaves_the_loop", "defer sizes(some, 10*i+j)"},
+			{"rangefunc_deferred_call_leaves_the_loop", "defer sizes(some, 10*i+j)"}, {"rangefunc_deferred_call_uses_led_borrow", "defer mark(&p, 10*i+v)"},
+			{"rangefunc_deferred_call_in_the_last_turn", "defer grow(&p)"}, {"rangefunc_deferred_call_in_the_last_turn", "defer grow(&q.a)"}, {"rangefunc_window_of_an_outer_turn", "defer set(&w, 70)"},
 		},
 		fails: []string{
 			"rangefunc_deferred_call_uses_the_turn", "rangefunc_deferred_call_holds_what_is_changed", "rangefunc_deferred_call_takes_variable_over",
+			"rangefunc_deferred_call_beside_one_that_takes_over", "rangefunc_deferred_call_on_the_way_of_a_panic", "rangefunc_deferred_call_changes_what_is_returned",
+			"rangefunc_deferred_call_undoes_a_led_borrow", "rangefunc_deferred_calls_take_turns", "rangefunc_deferred_literal_takes_over_in_body", "rangefunc_deferred_literal_gives_result_away",
+			"rangefunc_deferred_call_of_an_earlier_turn",
 		},
 	},
 	{

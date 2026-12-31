@@ -633,6 +633,10 @@ func (c *checker) besideLate(x clash, l loan, name string, deferred bool) {
 		c.besideGiven(d, h, x, l, name, deferred, named)
 		return
 	}
+	if l.via == viaDefer && c.putOffByBody(l.span) {
+		d.Notes = append(d.Notes, notAmongThem)
+		d.Help = helpNotAmongThem(named)
+	}
 	for _, h := range c.handings(at) {
 		if h.takes && l.via == viaDefer && l.span.Start >= h.whole.Start && l.span.End <= h.whole.End {
 			// The call that the literal belongs to borrows the variable itself.
@@ -671,6 +675,29 @@ func (c *checker) besideLate(x clash, l loan, name string, deferred bool) {
 	c.diags = append(c.diags, d)
 }
 
+// notAmongThem says why a call that the body of a loop puts off is none of those that a variable goes to.
+const notAmongThem = "a deferred call in the body of a loop over a function is not one of them: it uses the variable where the loop found it"
+
+// helpNotAmongThem says what is written in place of such a call.
+func helpNotAmongThem(named string) []string {
+	return []string{
+		"give this call a copy of what it needs of " + named + " as an argument, which is computed where the `defer` statement stands",
+		"or do both in one deferred function literal, outside of the loop",
+	}
+}
+
+// putOffByBody reports whether a span lies in a call that the body of a loop over a function puts off.
+func (c *checker) putOffByBody(at source.Span) bool {
+	for _, b := range c.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && s.Mut && covers(s.Span, at) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // givenAt returns the `defer` statement whose call is given the variable of a holder, if there is one.
 func (c *checker) givenAt(holder int32) (handing, bool) {
 	for _, h := range c.handings(holder) {
@@ -690,6 +717,11 @@ func (c *checker) besideGiven(d diag.Diagnostic, h handing, x clash, l loan, nam
 	literal := "name " + named + " itself in a deferred function literal that does this work, and write its `defer` statement below the one of the call that takes " + named + " over: the last one deferred runs first"
 	d.Help = []string{literal}
 	switch {
+	case l.via == viaDefer && c.putOffByBody(l.span):
+		d.Message = named + " goes to a deferred call, and another deferred call borrows it"
+		d.Primary.Text = "another deferred call uses " + named + " here, until it has run"
+		d.Notes = append(d.Notes, "a deferred call in the body of a loop over a function uses the variable where the loop found it")
+		d.Help = helpNotAmongThem(named)
 	case l.via == viaDefer && covers(h.whole, l.span):
 		d.Message = named + " goes to a deferred call, and the same call borrows it"
 		d.Primary.Text = "the deferred call borrows " + named + " here, until it has run"

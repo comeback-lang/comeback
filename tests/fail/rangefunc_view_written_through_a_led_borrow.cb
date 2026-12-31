@@ -1,0 +1,49 @@
+package main
+
+type Cur view struct {
+	rest []int
+	n    int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// The body leads the borrow to another view, and writes the view through it, while a window of the first one's own
+// elements waits.
+func read(one []int, two []int) {
+	x, y := Cur{rest: one}, Cur{rest: two}
+	v := &x
+	n := &x.n
+	for i := range upTo(5) {
+		if i == 3 {
+			v = &y
+		}
+		v.n += v.rest[0]
+	}
+	println(n, y.n)
+}
+
+// Through a borrow, a view is given nothing else to borrow.
+func given(one []int, two []int) {
+	x, y := Cur{rest: one}, Cur{rest: two}
+	v := &x
+	for i := range upTo(5) {
+		if i == 3 {
+			v = &y
+		}
+		v.rest = two[1:]
+	}
+	println(len(x.rest), len(y.rest))
+}
+
+func main() {
+	read([]int{1, 1}, []int{2, 2})
+	given([]int{1, 1}, []int{2, 2})
+}

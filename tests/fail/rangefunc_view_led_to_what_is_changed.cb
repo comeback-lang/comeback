@@ -1,0 +1,74 @@
+package main
+
+// What the body of a loop over a function gives a view stays lent for as long as the view is used: behind
+// the loop, in the turns that follow, and by what else has the view.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func set(b inout []byte) { b[0] = 'z' }
+
+func behind(b inout []byte, c []byte) int {
+	last := Row{Key: c}
+	for v := range upTo(3) {
+		last = Row{Key: b[v:], n: v}
+	}
+	set(&b)
+	return len(last.Key)
+}
+
+func before(b inout []byte, c []byte) int {
+	last := Row{Key: c}
+	n := 0
+	for v := range upTo(3) {
+		set(&b)
+		n += len(last.Key)
+		last = Row{Key: b[v:], n: v}
+	}
+	return n
+}
+
+func field(b inout []byte, c []byte) int {
+	last := Row{Key: c}
+	for v := range upTo(3) {
+		last.Key = b[v:]
+	}
+	set(&b)
+	return len(last.Key)
+}
+
+func copied(b inout []byte, c []byte) int {
+	last, kept := Row{Key: c}, Row{Key: c}
+	for v := range upTo(3) {
+		last = Row{Key: b[v:], n: v}
+		kept = last
+	}
+	set(&b)
+	return len(kept.Key)
+}
+
+func collected(b inout []byte) int {
+	rows := []Row{}
+	for v := range upTo(3) {
+		rows = append(rows, Row{Key: b[v:], n: v})
+	}
+	set(&b)
+	return len(rows)
+}
+
+func main() {
+	b, c := []byte("abcdef"), []byte("xy")
+	println(behind(&b, c), before(&b, c), field(&b, c), copied(&b, c), collected(&b))
+}

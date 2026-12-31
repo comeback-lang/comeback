@@ -1,0 +1,57 @@
+package main
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func set(w inout []int, x int) { w[0] = x }
+
+// Two windows to write change places in every turn, and each is written through after that.
+func turns(xs inout []int, ys inout []int) {
+	a, b := &xs[:], &ys[:]
+	for v := range upTo(3) {
+		a, b = b, a
+		a[0] += v
+	}
+	b[1] = 3
+	println(a[0], b[0])
+}
+
+// The last turn changes them, and both are used behind the loop.
+func last(xs inout []int, ys inout []int) {
+	a, b := &xs[:], &ys[:]
+	for v := range upTo(3) {
+		if v == 1 {
+			a, b = b, a
+			break
+		}
+	}
+	set(&a, 1)
+	set(&b, 2)
+}
+
+func borrows() {
+	m, n := 1, 2
+	p, q := &m, &n
+	for v := range upTo(3) {
+		r := &p
+		p = &q
+		q = &r
+		p += v
+	}
+	q++
+	println(p, q)
+}
+
+func main() {
+	xs, ys := []int{1, 2}, []int{3, 4}
+	turns(&xs, &ys)
+	last(&xs, &ys)
+	borrows()
+}

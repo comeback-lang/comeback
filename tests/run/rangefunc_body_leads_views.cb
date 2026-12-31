@@ -1,0 +1,175 @@
+package main
+
+// The body of a loop over a function gives a view of the function around the loop another value, as
+// the body of every loop does: a whole value, a field, a part of the value that it had, or the
+// value of another view.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Pair view struct {
+	first  []byte
+	second []byte
+}
+
+type Scan view struct {
+	rest  []byte
+	words sink []string
+}
+
+type item struct {
+	name string
+	tags []int
+}
+
+type Pick view struct {
+	at   item
+	seen int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func row(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
+
+func text(r Row) string { return string(r.Key) }
+
+// longest keeps the longest word: a whole value for a view that borrowed something else before.
+func longest(line []byte) Row from line {
+	best := Row{Key: line[:0], n: -1}
+	from := 0
+	for i := range upTo(len(line) + 1) {
+		if i < len(line) && line[i] != ' ' {
+			continue
+		}
+		if i-from > len(best.Key) {
+			best = Row{Key: line[from:i], n: from}
+		}
+		from = i + 1
+	}
+	return best
+}
+
+// narrow goes on from the value that the view had.
+func narrow(b []byte, turns int) string {
+	last := Row{Key: b}
+	for v := range upTo(turns) {
+		last = Row{Key: last.Key[1:], n: v}
+	}
+	return text(last)
+}
+
+// fields gives the fields of a view, each by itself.
+func fields(b, c []byte) string {
+	p := Pair{first: c, second: c}
+	for v := range upTo(3) {
+		p.first = b[v:]
+		if v == 1 {
+			p.second = p.first[:2]
+		}
+	}
+	return string(p.first) + " " + string(p.second)
+}
+
+// swapped exchanges two views in every turn.
+func swapped(b, c []byte, turns int) string {
+	p, q := Row{Key: b}, Row{Key: c}
+	for range upTo(turns) {
+		p, q = q, p
+	}
+	return text(p) + " " + text(q)
+}
+
+// found fills an optional view that was empty.
+func found(b []byte, want byte) string {
+	var at Row?
+	for v := range upTo(len(b)) {
+		if b[v] == want {
+			at = row(b, v)
+		}
+	}
+	if r := at {
+		return text(r)
+	}
+	return "none"
+}
+
+// words moves on in what a view borrows, and collects into what it owns.
+func words(line []byte) string {
+	s := Scan{rest: line, words: []string{}}
+	for range upTo(9) {
+		if len(s.rest) == 0 {
+			break
+		}
+		n := 0
+		for n < len(s.rest) && s.rest[n] != ' ' {
+			n++
+		}
+		s.words = append(s.words, string(s.rest[:n]))
+		if n == len(s.rest) {
+			s.rest = s.rest[n:]
+			continue
+		}
+		s.rest = s.rest[n+1:]
+	}
+	out := ""
+	for _, w := range s.words {
+		out += "[" + w + "]"
+	}
+	return out
+}
+
+// most leads a view that borrows a whole element, and not a window.
+func most(xs []item) string {
+	p := Pick{at: xs[0]}
+	for v := range upTo(len(xs)) {
+		if len(xs[v].tags) > len(p.at.tags) {
+			p = Pick{at: xs[v], seen: v}
+		}
+	}
+	return p.at.name
+}
+
+// inner is led by the body of a loop inside of the body of another one.
+func inner(b []byte) string {
+	last := Row{Key: b}
+	for v := range upTo(2) {
+		for u := range upTo(2) {
+			last = Row{Key: b[v+u:], n: v*10 + u}
+		}
+	}
+	return text(last)
+}
+
+func last[T any](xs []T, show func(Row)) {
+	b := []byte("xyz")
+	r := Row{Key: b}
+	for i := range upTo(len(xs)) {
+		r = Row{Key: b[i:], n: i}
+	}
+	show(r)
+}
+
+func main() {
+	line := []byte("a view is given another value")
+	r := longest(line)
+	println(text(r), r.n)
+	println(narrow(line, 7))
+	println(fields([]byte("abcdef"), []byte("xy")))
+	println(swapped([]byte("one"), []byte("two"), 3))
+	println(found(line, 'v'), found(line, 'z'))
+	println(words(line))
+	println(most([]item{{"a", []int{}}, {"b", []int{1, 2}}, {"c", []int{3}}}))
+	println(inner([]byte("abcdef")))
+	last([]string{"p", "q"}, func(r Row) { println(text(r), r.n) })
+	last([]int{1, 2, 3}, func(r Row) { println(text(r), r.n) })
+}

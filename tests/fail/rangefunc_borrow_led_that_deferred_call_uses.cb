@@ -26,3 +26,32 @@ func main() {
 		w = xs[i:]
 	}
 }
+
+func rename(xs inout []item) { xs[0].name = "c" }
+
+// The last turn leads the borrow to what a later call changes.
+func changed(xs inout []item, one item) {
+	p := &one
+	for v := range upTo(2) {
+		if v == 1 {
+			p = &xs[0]
+			defer func() { println(p.name) }()
+			defer rename(&xs)
+			break
+		}
+	}
+}
+
+// The loop runs again after a call that uses the borrow was put off.
+func twice(xs []item) {
+	p := &xs[0]
+	for i := range 2 {
+		for v := range upTo(2) {
+			if v == 1 {
+				p = &xs[i]
+				defer func() { println(p.x) }()
+				break
+			}
+		}
+	}
+}

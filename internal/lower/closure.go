@@ -91,7 +91,7 @@ func startsWith(a []int32, prefix []int32) bool {
 // effective returns what a literal captures, with no place twice: a place that lies
 // inside another captured place is reached through that one, so that no two
 // parameters of the literal stand for the same storage.
-func (l *lowerer) effective(cf check.Func) []capture {
+func (l *lowerer) effective(cf check.Func, fi int32) []capture {
 	T := &l.info.Types
 	all := []capture{}
 	for _, c := range cf.Captures {
@@ -102,8 +102,12 @@ func (l *lowerer) effective(cf check.Func) []capture {
 			continue
 		}
 		obj, fields := l.capturedPlace(c.Node)
+		if cf.Loop {
+			fields = l.untilView(obj, fields)
+		}
 		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent, given: c.Given, gave: c.Gave, led: c.Led, toWrite: c.LedToWrite})
 	}
+	l.asLoopsTake(all, cf, fi)
 	for _, c := range all {
 		// A place is taken over with every place that it lies in.
 		for j, other := range all {
@@ -145,6 +149,47 @@ func (l *lowerer) effective(cf check.Func) []capture {
 		out = append(out, c)
 	}
 	return out
+}
+
+// untilView returns the fields that lead from a variable to the view in which a place lies, where the
+// place may hold a borrow, and the fields as they are for any other place. The body of a loop over a
+// function may give such a part of a view something else to borrow, as in `w.rows = append(w.rows, r)`,
+// and what is said of that afterwards is said of the view (see mir.Func.Leads).
+func (l *lowerer) untilView(obj int32, fields []int32) []int32 {
+	T := &l.info.Types
+	if t, _ := l.fieldsOf(obj, fields); !T.HoldsBorrow(t) {
+		return fields
+	}
+	for i := range fields {
+		kept := []int32{}
+		kept = append(kept, fields[:i]...)
+		if t, _ := l.fieldsOf(obj, kept); T.IsView(t) {
+			return kept
+		}
+	}
+	return fields
+}
+
+// asLoopsTake has a literal, by its number, capture a view whole where the body of a loop over a function in it does that
+// for a part of the view: the body is lent what the literal was.
+func (l *lowerer) asLoopsTake(all []capture, cf check.Func, fi int32) {
+	for _, body := range l.info.Funcs {
+		within, at := false, body.Outer
+		for body.Loop && !cf.Loop && !within && at >= 0 && l.info.Funcs[at].Lit {
+			within, at = at == fi, l.info.Funcs[at].Outer
+		}
+		for i := 0; within && i < len(body.Captures); i++ {
+			if body.Captures[i].Node == 0 {
+				continue
+			}
+			obj, fields := l.capturedPlace(body.Captures[i].Node)
+			for j := range all {
+				if whole := l.untilView(obj, fields); all[j].obj == obj && startsWith(all[j].fields, whole) {
+					all[j].fields = whole
+				}
+			}
+		}
+	}
 }
 
 // fieldsOf returns the type and the name of the place that a list of fields leads to from a
@@ -558,6 +603,16 @@ func (l *lowerer) carryInto(obj int32, v mir.Operand, span source.Span) {
 	dest := l.variable(obj)
 	l.set(dest, carrier, span)
 	l.carriers[dest.Root] = carried{owner: owner, sources: sources}
+}
+
+// outerWindow reports whether a place is a variable that holds a window, which the literal captured whole.
+func (l *lowerer) outerWindow(p mir.Place) bool {
+	for i, c := range l.caps {
+		if !p.Global && len(p.Proj) == 0 && l.f.Params[i] == p.Root {
+			return len(c.fields) == 0 && windows(l.obj(c.obj)) && !l.info.Types.IsCopy(l.obj(c.obj).Type)
+		}
+	}
+	return false
 }
 
 // closure makes a function value from a function and what it holds.
@@ -1395,6 +1450,14 @@ func (l *lowerer) deferStmt(node int32) {
 			// literal does that calls it, and what stands between the two may call it as well. One that
 			// goes to a parameter which only reads it is called by nobody there.
 			hand(v, mir.PassInout, false, false)
+			continue
+		}
+		captured := held.term.Kind == mir.TermCall && i < int(l.prog.Funcs[held.term.Func].Captures)
+		if bind.fn < 0 && pass == mir.PassInout && l.inBody() && !captured && (l.bits(v.Place) || l.outerWindow(v.Place)) && T.Under(v.Type) == types.KindSlice {
+			// The call runs when the body of the loop has returned, and the variable of the window has ended with
+			// it: the call holds the window itself, and not where it lies. What a literal names is the variable.
+			hand(v, mir.PassLend, false, false)
+			params[len(params)-1].Borrow = mir.BorrowWrite
 			continue
 		}
 		if bind.fn < 0 {
