@@ -687,3 +687,8 @@ ok - ok func f(a, b item) { p, q := &a, &a; for v := range func(yield func(int) 
 E0810 + no func f(a, b inout item) { p := &a; for v := range func(yield func(int) bool) { yield(0); more(&p); yield(1) } { println(v); p = &b }; more(&p) }
 E0810 - no func f(xs, ys []int) { w := &xs[:]; for v := range func(yield func(int) bool) { yield(0); show(w); yield(1) } { println(v); w = &ys[1:] }; show(w) }
 E0810 - no func f(a, b item) { p := &a; for v := range func(yield func(int) bool) { g := func() { say(p) }; yield(0); g() } { println(v); p = &b } }
+ok - ok func f(b inout []byte) { rows := []Row{Row{Key: b, n: 1}}; println(len(rows)); for v := range upTo(3) { b[0] = 65; rows = []Row{Row{Key: b, n: 1}}; if v == 2 { eats(rows); break } } }
+E0810 + no func f(b inout []byte) { rows := []Row{Row{Key: b, n: 1}}; println(len(rows)); for v := range upTo(3) { rows = []Row{Row{Key: b, n: 1}}; b[0] = 65; if v == 2 { eats(rows); break } } }
+E0810 - no func f(b, c inout []byte) { rows := []Row{Row{Key: b, n: 1}}; println(len(replace(&rows, []Row{Row{Key: c, n: 1}}))); b[0] = 65; eats(rows) }
+E0810 + no func f(b, c inout []byte) { rows := []Row{Row{Key: b, n: 1}}; println(len(replace(&rows, []Row{Row{Key: c, n: 1}}))); c[0] = 65; eats(rows) }
+E0810 + no func f(b, c inout []byte) { rows := []Row{Row{Key: b, n: 1}}; was := replace(&rows, []Row{Row{Key: c, n: 1}}); b[0] = 65; eats(rows); eats(was) }

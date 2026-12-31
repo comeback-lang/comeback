@@ -4059,8 +4059,12 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		if c.viewed(s.Base) {
 			// The value that is taken out borrows what it borrowed there.
 			made, through, ok := c.resolve(Lent(s.Base), []Proj{})
+			many := through >= 0 && c.st[through].many
 			c.change(s.Base, []Proj{}, -1)
 			if s.Rv == RvReplace {
+				if c.wholeDep(s.Base) >= 0 && (!c.f.Locals[s.Base.Root].Ref || c.p.LedView(c.f, s.Base.Root)) {
+					c.bind(s.Base.Root, []reach{}, -1, true, false) // it holds nothing any more of what it held
+				}
 				c.store(s.Base, []Operand{s.A})
 			}
 			if !defines {
@@ -4069,7 +4073,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 				return
 			}
 			c.bind(s.Dest.Root, made, through, ok, false)
-			c.st[d].many = through >= 0 && c.st[through].many
+			c.st[d].many = many
 			return
 		}
 		if c.lentBits(s.Base) {

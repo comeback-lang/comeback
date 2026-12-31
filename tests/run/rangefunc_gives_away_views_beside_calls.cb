@@ -137,6 +137,20 @@ func ifThere(b []byte, there bool) Row from b {
 	return last
 }
 
+func changesWhatTheyBorrow() {
+	line := []byte("line")
+	rows := rowsOf(line)
+	for v := range upTo(3) {
+		line[0] = byte('a' + v)
+		rows = rowsOf(line)
+		if v == 2 {
+			done(rows)
+			break
+		}
+	}
+	println(string(line))
+}
+
 func main() {
 	b, c := []byte("abc"), []byte("xyz")
 	handsOver(b)
@@ -148,4 +162,5 @@ func main() {
 	show(lastOf(b))
 	show(ifThere(b, true))
 	show(ifThere(b, false))
+	changesWhatTheyBorrow()
 }
