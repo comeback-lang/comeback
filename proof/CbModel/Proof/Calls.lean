@@ -664,29 +664,58 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
           split at h
           · rename_i v a2 h2
             obtain ⟨rfl, hm2⟩ := mustHold_sim inv.rel ht h2
-            simp only [AM.run_bind, AM.run_modify, AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl⟩ := h
+            simp only [AM.run_bind, AM.run_modify, AM.run_ite] at h
             have hth := TRel.through (i := i) ht (inv.here hc)
-            let L := Loan.make s.nextLoan none t.path false t.spared
-            let th : Target := { path := t.path, via := some L }
-            let TH : ATarget :=
-              { ways := (T.ways.map fun w => { w with through := .temp i :: w.through }),
-                via := some (.temp i) }
-            have ho : OptRel K H (some (if writesWhole c.prog callee i = true then th else th.elem))
-                (some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit)) := by
-              simp only [OptRel]
-              rw [← inv.kid, ← inv.path]
-              split
-              · exact hth
-              · exact hth.elem c.limit
-            refine ⟨(lm ++ [(s.nextLoan, some (if writesWhole c.prog callee i = true then th else th.elem))],
-                cm, i + 1),
-              (la ++ [(.temp i, some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit))],
-                ca, i + 1),
-              { s with loans := s.loans ++ [L], nextLoan := s.nextLoan + 1 },
-              rfl, ?_, rfl, hcalled, inv.make inv.rel hc ht ho⟩
-            simp only [M.run_bind, hm1, hm2, M.run_get, M.run_modify, M.run_pure]
-            rfl
+            by_cases hl : (!writesWhole c.prog callee i &&
+                isMutating c.prog.types (placeType c.prog c.f x.value.place)) = true
+            · -- A literal captured the function value and only calls it: a write of its place.
+              simp only [hl, ite_true] at h
+              by_cases hall : (T.paths.all fun ap => mayCall c.prog c.f ap.path) = true
+              · simp only [hall, Bool.not_true, Bool.false_eq_true, ite_false, AM.run_pure, Except.ok.injEq,
+                  Prod.mk.injEq] at h
+                obtain ⟨rfl, rfl⟩ := h
+                have hmc : mayCall c.prog c.f t.path = true := by
+                  obtain ⟨⟨tw, htw, htwp, _⟩, _⟩ := ht
+                  simp only [Target.asLoan] at htwp
+                  exact mayCall_of_has htwp
+                    (List.all_eq_true.mp hall _ (List.mem_map.mpr ⟨tw, htw, rfl⟩))
+                refine ⟨(lm ++ [(s.nextLoan, none)],
+                    cm ++ [{ path := t.path,
+                             via := some (Loan.make s.nextLoan none t.path false t.spared) }], i + 1),
+                  (la ++ [(.temp i, none)],
+                    ca ++ [{ ways := (T.ways.map fun w => { w with through := .temp i :: w.through }),
+                             via := some (.temp i) }], i + 1),
+                  { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
+                           nextLoan := s.nextLoan + 1 },
+                  rfl, ?_, rfl, hcalled.snoc (by rw [← inv.kid, ← inv.path]; exact hth),
+                  inv.make inv.rel hc ht (ot := none) (oT := none) trivial⟩
+                simp only [M.run_bind, hm1, hm2, M.run_get, M.run_modify, M.run_pure, M.run_ite, hl, hmc,
+                  ite_true, Bool.not_true, Bool.false_eq_true, ite_false]
+              · simp only [hall, Bool.not_false, ite_true, AM.run_bind, AM.run_throw] at h
+                cases h
+            · simp only [hl, Bool.false_eq_true, ite_false, AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl⟩ := h
+              let L := Loan.make s.nextLoan none t.path false t.spared
+              let th : Target := { path := t.path, via := some L }
+              let TH : ATarget :=
+                { ways := (T.ways.map fun w => { w with through := .temp i :: w.through }),
+                  via := some (.temp i) }
+              have ho : OptRel K H (some (if writesWhole c.prog callee i = true then th else th.elem))
+                  (some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit)) := by
+                simp only [OptRel]
+                rw [← inv.kid, ← inv.path]
+                split
+                · exact hth
+                · exact hth.elem c.limit
+              refine ⟨(lm ++ [(s.nextLoan, some (if writesWhole c.prog callee i = true then th else th.elem))],
+                  cm, i + 1),
+                (la ++ [(.temp i, some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit))],
+                  ca, i + 1),
+                { s with loans := s.loans ++ [L], nextLoan := s.nextLoan + 1 },
+                rfl, ?_, rfl, hcalled, inv.make inv.rel hc ht ho⟩
+              simp only [M.run_bind, hm1, hm2, M.run_get, M.run_modify, M.run_pure, M.run_ite, hl,
+                Bool.false_eq_true, ite_false]
+              rfl
           · cases h
         · cases h
       case ref =>

@@ -64,11 +64,14 @@ own loan, and reads every place it is lent, so a place lent for reading that ove
 lent for writing is a use of a stale loan. A slice lent to a parameter declared `inout`
 without `var` has its elements written, and not the slice itself; the program, which the
 machine is given with the function, says how each function declares its parameters. What a
-function literal captured is declared in no mode, and MIR does not say whether the literal
-gives it another value. So where a literal is called where it is written, each place that
-the call is lent for writing for what the literal captured is taken to be written whole, a
-slice too (Decision log, 2026-12-22). The call then returns, with fresh values in its
-results, or unwinds.
+function literal captured is declared in no mode; among it, MIR marks each slice, map,
+function value and interface value that the literal gives another value (Decision log,
+2026-12-22). So where a literal is called where it is written, what the call is lent for
+writing for a captured place goes by that mark: without it a slice has its elements written,
+a map its entries, and a `mutating func` is called. Every other place is taken to be written
+whole. That the literal does no more than the mark says is trusted here, and not checked: a
+function literal is itself outside of the model. The call then returns, with fresh values in
+its results, or unwinds.
 
 A function value is lent like any other value, with one rule of its own (Escape hatches, The
 two function types). A call through a `mutating func` is a write of the place that holds it,
@@ -782,13 +785,16 @@ def forCapture (prog : Program) (callee : Int) (i : Nat) : Bool :=
 a value as a whole. A slice parameter declared `inout` without `var` is a window: the callee
 writes its elements and nothing else (Places and borrows, Slices), and the one that is
 declared with `var` carries the mark `whole`. A parameter that stands for what a function
-literal captured (`forCapture`) is declared in no mode and carries no such mark, whatever
-the literal does: a literal may assign a variable of a function around it (Escape hatches,
-The two function types), so it may grow a slice that it captured, cut it short or give it
-another value. What is lent for writing to such a parameter is therefore taken to be written
-whole, a slice too, for as long as MIR does not mark a capture that the literal gives
-another value (Decision log, 2026-12-22). What cannot be told is taken to be written
-whole. -/
+literal captured (`forCapture`) is declared in no mode, and carries the mark where it is a
+slice, a map, a function value or an interface value that the literal gives another value
+(Decision log, 2026-12-22). Without the mark a slice has its elements written, as a declared
+one has. A map has entries assigned, put in or deleted, which changes its entries and not the
+map (Places and borrows, Maps); a declared map parameter never has the mark, and may be given
+another map. A `mutating func` is only called (see `callArgs`). An interface value is changed
+in what it holds, for which the machine has no words, a function that promises is lent on
+with `&`, and a value of any other type, an optional of a function too, has no mark whatever
+the literal does: all of these are taken to be written whole. What cannot be told is taken to
+be written whole. -/
 def writesWhole (prog : Program) (callee : Int) (i : Nat) : Bool :=
   let param : Option Local := do
     let g ← if callee < 0 then none else prog.funcs[callee.toNat]?
@@ -797,9 +803,10 @@ def writesWhole (prog : Program) (callee : Int) (i : Nat) : Bool :=
   match param with
   | none => true
   | some l =>
-    l.whole || forCapture prog callee i ||
+    l.whole ||
       match typeAt prog.types (underlyingOf prog.types l.type) with
       | some (.slice _) => false
+      | some (.map _ _) | some (.func _ _ _ true _) => !forCapture prog callee i
       | _ => true
 
 /-- Whether MIR marks the parameter `i` of the function `callee` as only read (`readOnly`),
@@ -833,7 +840,8 @@ def lentToBeCalled (prog : Program) (f : Func) (callee : Int) (i : Nat) (o : Ope
 function value that the call is lent to be called (`lentToBeCalled`) is called, which is a
 write of the place that holds it: the function must be allowed to call through that place
 (`mayCall`), and every loan of what overlaps it is made stale but the loan made for the
-argument and the loans that one was made through. -/
+argument and the loans that one was made through. A `mutating func` that a function literal
+captured, and that it gives no other value (`writesWhole`), is called in the same way. -/
 def callArgs (prog : Program) (f : Func) (callee : Int) (args : Array Arg) : M Unit := do
   let mut lent : List (Nat × Option Target) := []
   let mut called : List Target := []
@@ -860,7 +868,12 @@ def callArgs (prog : Program) (f : Func) (callee : Int) (args : Array Arg) : M U
       let loan := Loan.make id none t.path false t.spared
       modify fun s => { s with loans := s.loans ++ [loan], nextLoan := id + 1 }
       let through : Target := { path := t.path, via := some loan }
-      lent := lent ++ [(id, some (if writesWhole prog callee i then through else through.elem))]
+      if !writesWhole prog callee i && isMutating prog.types (placeType prog f arg.value.place) then
+        if !mayCall prog f t.path then throw .writesLent
+        lent := lent ++ [(id, none)]
+        called := called ++ [through]
+      else
+        lent := lent ++ [(id, some (if writesWhole prog callee i then through else through.elem))]
     | .ref => throw (.outside "a capture")
     i := i + 1
   for (_, written) in lent do
@@ -930,40 +943,20 @@ def terminator (prog : Program) (f : Func) (t : Term) (s : State) : List Next :=
 
 /-! ## Runs -/
 
-/-- Whether a call hands on, to a function literal that is called where it is written, a
-place that the function may be unable to write whole: an argument of any type that is passed
-by `inout` for a parameter of the callee which stands for what it captured (`forCapture`),
-and that is read from a place which starts at a parameter that the function may not write
-whole, or at another local that borrows, in a function that has such a parameter.
-
-The machine takes what is lent for writing to a capture to be written whole (`writesWhole`),
-since the form does not say what the literal does with what it captured: whether it gives
-the place another value, or only writes the elements of a slice, as the function itself may
-where the slice was lent to it without `var`, or only calls a function value, as the function
-itself may through a parameter that it was lent to call (`calledParam`). A slice parameter
-that is declared says it by the mark `whole`, and what a literal captured carries no mark
-(Decision log, 2026-12-22); of a function type the machine reads no such mark at all (see
-Calls, in the header). Where the function may write the place whole, that reading is the
-careful one, and the function is judged by it. Where it may not, the machine would refuse
-the function for a write of what it was lent, though the literal may do no more than the
-function may itself: the function is left outside.
-
-Which place an argument reaches is known to a run of the machine and not to this test, which
-reads the form alone. A parameter that the function may not write whole (`mayWrite`) is one
-of a move type in the default mode, which a parameter that was lent to be called is too, or a
-slice parameter declared `inout` without `var`. A place that starts at a local which owns
-is the function's own. Any other local that borrows, a window or a borrow made with `&`,
-may reach what any parameter was lent: an argument that starts at one is taken where the
-function has a parameter which it may not write whole, and nowhere else, since a function
-with no such parameter may write every place it reaches. -/
-def handsOnToCapture (prog : Program) (f : Func) (t : Term) : Bool :=
-  let lent (r : Nat) : Bool := !mayWrite prog f { root := r, steps := [] }
-  t.kind == .call && (List.range t.args.size).any fun i =>
-    forCapture prog t.func i && (t.args[i]?).any fun a =>
-      a.pass == .inout && !a.value.place.global && !(a.value.place.root < 0) &&
-        (f.locals[a.value.place.root.toNat]?).any fun l =>
-          if l.kind == .param then lent a.value.place.root.toNat
-          else borrows l && (List.range f.locals.size).any lent
+/-- Whether a call hands on an optional of a `mutating func`, to a function literal that is
+called where it is written and that captured it, in a function with a parameter that was lent
+to it as such an optional, to call what is in it (`calledParam`). MIR marks a function value
+that a literal gives another value, and has no mark for an optional of one. So the form does
+not say whether the literal only calls what is in the optional, as the function itself may, or
+puts another value there. The machine takes the optional to be written whole (`writesWhole`),
+and would refuse the function for a write of what it was lent, though the literal may do no
+more than the function may itself: the function is left outside. Which place an argument
+reaches is known to a run of the machine and not to this test, which goes by its type. -/
+def handsOnOptional (prog : Program) (f : Func) (t : Term) : Bool :=
+  let optional (type : Int) : Bool := holdsMutating prog.types type && !isMutating prog.types type
+  t.kind == .call && f.locals.any (fun l => calledParam prog l && optional l.type) &&
+    (List.range t.args.size).any fun i => forCapture prog t.func i && (t.args[i]?).any fun a =>
+      a.pass == .inout && optional (placeType prog f a.value.place)
 
 /-- Whether the function `callee` lends its caller a place: a result of it is a borrow, or
 may hold one. -/
@@ -981,8 +974,8 @@ def outsideFunc (prog : Program) (f : Func) : Option String :=
       | some (.interface _ _) => true
       | _ => false
   then some "an interface value lent for writing"
-  else if f.blocks.any fun b => handsOnToCapture prog f b.term
-  then some "a borrowed place handed on to a function literal that captured it, in a function that may not write all it was lent"
+  else if f.blocks.any fun b => handsOnOptional prog f b.term
+  then some "an optional function lent to be called, handed on to a function literal that captured it"
   else if f.locals.any (fun l => holdsBorrow prog.types l.type) ||
       f.blocks.any fun b => b.term.kind == .call && lendsPlace prog b.term.func
   then some "a place that a call lends"

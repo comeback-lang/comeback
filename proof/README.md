@@ -45,6 +45,12 @@ What is not proven:
   `unsafe`, and what panics and `recover` add to MIR are out of scope for now: the model
   calls a function that uses them out of scope, and says why. Drop elaboration, the frees
   and drop flags it writes, is a later part.
+* What a function literal does to what it captured. A function that calls a literal where it is
+  written is in scope, and the literal itself is not. The model goes by the marks of MIR: which
+  of the captured places the call is lent for writing, and which slice, map or function value
+  among them the literal gives another value. That the literal does no more than its marks say
+  is taken as given. MIR has no such mark for an optional of a function, so a function that was
+  lent one to call, and hands it on to such a literal, is out of scope.
 * A place that a call lends is out of scope too: a function with a `from` clause that returns
   a borrow of a place of its parameter, and every function that calls one. The other
   functions of such a program are judged as those of any program are.

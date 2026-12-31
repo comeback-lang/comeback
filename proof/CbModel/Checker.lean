@@ -964,13 +964,14 @@ is lent is lent by loans made for the call, what is lent for writing is written 
 own loan, and every loan made for the call must still be good at the end (Places and
 borrows, Liveness and freezing: "What an argument lends stays lent while the arguments after
 it are computed"). Whether a place lent for writing is written whole or in its elements is
-the machine's own answer (`writesWhole`), so what is lent to a parameter that stands for
-what a function literal captured is written whole here too, a slice included: a `range`
-loop over the slice does not go on past such a call (E0809). A function value that is lent
-to be called (`lentToBeCalled`) is called, which is a write of the place that holds it
-(Escape hatches, The two function types): the function must be allowed to call through that
-place (`mayCall`), and the place is changed through the loan made for the argument, as what
-is lent for writing is. So one `mutating func` is not lent twice to one call, nor beside
+the machine's own answer (`writesWhole`), also for what a function literal captured: a
+`range` loop over a slice or a map goes on past a call of a literal that only assigns an
+element or an entry, and not past a call of one that gives the slice or the map another value
+(E0809). A function value that is lent to be called (`lentToBeCalled`), or that a literal
+captured and only calls, is called, which is a write of the place that holds it (Escape
+hatches, The two function types): the function must be allowed to call through that place
+(`mayCall`), and the place is changed through the loan made for the argument, as what is
+lent for writing is. So one `mutating func` is not lent twice to one call, nor beside
 what the call reads or writes (E0814), and a borrow of it that is used afterwards has gone
 stale (E0810, E0812). -/
 def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
@@ -1005,7 +1006,12 @@ def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
         [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
       let through : ATarget :=
         { ways := t.ways.map fun w => { w with through := .temp i :: w.through }, via := some (.temp i) }
-      lent := lent ++ [(.temp i, some (if writesWhole c.prog callee i then through else through.elem c.limit))]
+      if !writesWhole c.prog callee i && isMutating c.prog.types (placeType c.prog c.f arg.value.place) then
+        if !(t.paths.all fun ap => mayCall c.prog c.f ap.path) then throw .writesLent
+        lent := lent ++ [(.temp i, none)]
+        called := called ++ [through]
+      else
+        lent := lent ++ [(.temp i, some (if writesWhole c.prog callee i then through else through.elem c.limit))]
     | .ref => throw (.outside "a capture")
     i := i + 1
   for (_, written) in lent do
