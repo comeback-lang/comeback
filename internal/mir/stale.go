@@ -3992,9 +3992,15 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// view borrows as well.
 			more, by, fine = c.resolve(Lent(s.Base), []Proj{})
 			said, loops := c.saidBy[[2]int{c.block, c.stmt}]
-			if writes || loops && said.Slot >= 0 {
-				// A view only reads what it borrows; and where the body of a loop says that it leads a borrow into the
-				// variable, it says of what the view there borrows by itself.
+			loops = loops && said.Slot >= 0
+			switch {
+			case loops && !T.IsBorrow(c.f.Locals[s.Dest.Root].Type):
+				// The body of a loop says of a view that it gives something to borrow all that this is, one by one: the
+				// variable, and by itself what the views there borrow, which may have changed since the loop began.
+				more, by, fine = []reach{}, -1, true
+			case writes || loops:
+				// A view only reads what it borrows; and where a body says that it leads a borrow into the variable, it
+				// says of what the view there borrows by itself as well.
 				more = behindViews(more)
 			}
 			c.saidTo(more, turn, way)
