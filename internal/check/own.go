@@ -2954,9 +2954,6 @@ func (c *checker) movable(x operand) (bool, string) {
 		c.info.Objects[x.root].consumedAt = x.node
 	}
 	if c.captured(x.root) && !c.mayGive(x.root) {
-		if c.inLoopBody() {
-			return false, "the variable " + name + ", which the body of the loop borrows from the function around it"
-		}
 		return false, "the variable " + name + ", which the function literal captured"
 	}
 	switch {
@@ -3434,10 +3431,6 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Fixes, lends = append(d.Fixes, fixes...), len(fixes) > 0
 	}
 	switch {
-	case inLiteral && how == capturing && c.inLoopBody():
-		d.Notes = append(d.Notes, "the body of a loop over a function is called for every turn, so a function literal in it cannot take over a variable of the function around the loop: the next turn would find nothing")
-	case inLiteral && c.inLoopBody():
-		d.Notes = append(d.Notes, "the body of a loop over a function is called by that function for every turn, so it cannot give away a variable of the function around the loop: the next turn would find nothing; this holds also where the body leaves the loop right after")
 	case inLiteral && how == capturing:
 		d.Notes = append(d.Notes, "the function literal around this one may be called more than once, so the one inside cannot take over what the one around it captured: the second call would find nothing")
 	case inLiteral && c.runsOnce(c.fn) && !c.mayCall(x.root):
@@ -3480,15 +3473,6 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			return
 		}
 		help = []string{}
-	case inLiteral && how == "returned" && c.inLoopBody() && o.Result && o.Name != "" && o.Func == c.returnsFrom() && x.node == c.bare(x.node) && c.tree.Node(x.node).Kind == syntax.NodeIdent:
-		// A result with a name is returned where it is by a `return` without values.
-		help = []string{"`" + o.Name + "` is a result of the function: a `return` without values returns what the results hold, and moves nothing"}
-	case inLiteral && c.inLoopBody() && how == "returned" && x.node == c.bare(x.node) && c.tree.Node(x.node).Kind == syntax.NodeIdent:
-		// After the loop the variable is the function's own again.
-		help = append(help, "to return `"+o.Name+"` itself, leave the loop with `break`, and return it after the loop")
-	case inLiteral && c.inLoopBody() && how != "returned" && how != unwrapping && x.node == c.bare(x.node) && c.tree.Node(x.node).Kind == syntax.NodeIdent && c.leavesNext():
-		// The body gives the variable away and leaves the loop: after the loop it can.
-		help = append(help, "to give `"+o.Name+"` away where the loop is left, leave the loop first, and give it away after the loop")
 	case inLiteral && T.Under(x.typ) == types.KindOptional:
 		help = append(help, "to take the value and leave none behind, write `take(&"+place+")`")
 	case inLiteral && !open:

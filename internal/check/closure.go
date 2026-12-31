@@ -33,8 +33,9 @@ type Capture struct {
 	// owns everything else it captured, and borrows this.
 	Lent bool
 	// Given is set for a place that the literal gives away. The literal takes it over where
-	// it is written: see Func.Once.
+	// it is written: see Func.Once. Gave is where it does so first.
 	Given bool
+	Gave  int32
 }
 
 // How the function value that is about to be checked is used.
@@ -682,13 +683,16 @@ func (c *checker) captures(fi int32) {
 		at, found := c.capturedFor(node, fi), false
 		for i := range list {
 			if c.placeKey(list[i].Node) == c.placeKey(at) {
+				if !list[i].Given {
+					list[i].Gave = node
+				}
 				list[i].Given, found = true, true
 			}
 		}
 		if obj := c.capturePath(at, fi); !found && obj != 0 {
 			// A literal inside this one takes the place whole, of which the program names
 			// only a part.
-			list = append(list, Capture{Obj: obj, Node: at, Type: c.info.TypeOf[at], Given: true})
+			list = append(list, Capture{Obj: obj, Node: at, Type: c.info.TypeOf[at], Given: true, Gave: node})
 		}
 	}
 	f.Captures = list

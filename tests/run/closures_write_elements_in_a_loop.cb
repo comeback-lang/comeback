@@ -1,0 +1,133 @@
+// A function literal in the body of a `range` loop writes the elements of the slice, or the entries of
+// the map, that the loop ranges over, as the body itself may.
+package main
+
+import "iter"
+
+type table struct {
+	rows []int
+	sums map[string]int
+}
+
+type sorter interface {
+	inout reverse()
+}
+
+type numbers []int
+
+func (n inout numbers) reverse() {
+	for i := 0; i < len(n)/2; i++ {
+		last := len(n) - 1 - i
+		n[i], n[last] = n[last], n[i]
+	}
+}
+
+func apply(f mutating func()) { f() }
+
+func turn(s inout sorter) { s.reverse() }
+
+func upTo(n int) iter.Seq[int] {
+	return func(yield mutating func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func slices() {
+	xs := []int{1, 2, 3}
+	seen := 0
+	for i, v := range xs {
+		func() { xs[len(xs)-1] += v }()
+		func() { func() { xs[i] *= 10 }() }()
+		seen = seen*100 + v
+	}
+	println(seen, xs[0], xs[1], xs[2])
+}
+
+func kept() {
+	xs := []string{"a", "b", "c"}
+	for i := range xs {
+		mark := func(with string) { xs[i] = xs[i] + with }
+		mark("!")
+		mark("?")
+		apply(func() { xs[len(xs)-1] = xs[len(xs)-1] + "." })
+	}
+	println(xs[0], xs[1], xs[2])
+}
+
+func maps() {
+	m := map[string]int{"a": 1}
+	turns := 0
+	for _, v := range m {
+		func() { m["a"] = v + 5 }()
+		put := func(k string) { m[k] = 2 }
+		put("a")
+		turns++
+	}
+	println(turns, m["a"] or { 0 })
+	for k := range m {
+		func() { delete(m, k) }()
+	}
+	println(len(m))
+	m["b"], m["c"] = 1, 2
+	turns = 0
+	for range m {
+		func() {
+			defer func() { clear(m) }()
+			turns++
+		}()
+	}
+	println(turns, len(m))
+}
+
+func fields() {
+	t := table{rows: []int{1, 2}, sums: map[string]int{"all": 0}}
+	for i, v := range t.rows {
+		func() {
+			t.rows[i] = v * 3
+			t.sums["all"] += v
+		}()
+	}
+	println(t.rows[0], t.rows[1], t.sums["all"] or { 0 })
+}
+
+func window(xs inout []int) {
+	for i := range xs {
+		func() { xs[i]++ }()
+	}
+}
+
+func loops() {
+	xs := []int{1, 2, 3}
+	for i := range xs {
+		for j := range upTo(len(xs)) {
+			xs[j] += i
+		}
+	}
+	window(&xs)
+	println(xs[0], xs[1], xs[2])
+}
+
+func methods() {
+	xs := numbers{1, 2, 3}
+	for range 1 {
+		for range xs {
+			func() { xs.reverse() }()
+			func() { turn(&xs) }()
+			func() { xs.reverse() }()
+		}
+	}
+	println(xs[0], xs[1], xs[2])
+}
+
+func main() {
+	slices()
+	kept()
+	maps()
+	fields()
+	loops()
+	methods()
+}

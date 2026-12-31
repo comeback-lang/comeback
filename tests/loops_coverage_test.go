@@ -39,12 +39,12 @@ var rangeFuncRules = []bodyRule{
 	},
 	{
 		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them, gives none of them away, and gives no borrow of that function another place; a `defer` statement in it waits for a later version",
-		accepts: []use{{"rangefunc_methods_and_modes", "long = append(long, s)"}, {"rangefunc_through_other_functions", "total += g(v)"}, {"rangefunc_body_scope", "e += j"}},
+		accepts: []use{{"rangefunc_methods_and_modes", "long = append(long, s)"}, {"rangefunc_through_other_functions", "total += g(v)"}, {"rangefunc_body_scope", "e += j"}, {"rangefunc_element_changed_inside_plain_loop", "xs[i] += j"}, {"rangefunc_element_changed_inside_plain_loop", "m[k] = j"}},
 		fails: []string{
 			"rangefunc_body_gives_away_variable_around", "rangefunc_body_gives_away_variable_before_break", "rangefunc_variable_around_returned_from_body",
 			"rangefunc_named_result_returned_by_name", "rangefunc_literal_in_body_takes_variable_around", "rangefunc_variable_without_value_in_body",
 			"rangefunc_defer_in_body", "rangefunc_borrow_around_given_another_place_in_body",
-			"rangefunc_result_first_assigned_in_body", "rangefunc_result_assigned_in_deferred_body", "rangefunc_element_changed_inside_plain_loop",
+			"rangefunc_result_first_assigned_in_body", "rangefunc_result_assigned_in_deferred_body", "rangefunc_body_replaces_what_a_plain_loop_walks",
 		},
 	},
 	{

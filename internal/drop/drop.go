@@ -208,7 +208,7 @@ func (b *builder) holders() {
 				for _, local := range s.Locals {
 					ended[local] = true
 				}
-			case b.facts.Reached(int32(i)) && s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && s.Flag && b.f.Locals[s.Dest.Root].Slot:
+			case b.facts.Reached(int32(i)) && s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && s.Flag && b.f.Locals[s.Dest.Root].Slot && !b.f.Locals[s.Dest.Root].Ref:
 				b.late[b.source(s)] = s.Dest
 			}
 		}
@@ -414,16 +414,22 @@ func (b *builder) drop(at int32, span source.Span) {
 // it is filled from goes into the holder where it holds a whole value, and the holder is empty
 // where it does not. What is left of a result that a part was moved out of is freed: the
 // function returns no part of a value. What is left of a variable that a deferred literal takes
-// over stays with it, and is freed in its turn.
+// over stays with it, and is freed in its turn. It is the same with a variable that the body of a loop
+// took out of its slot: where it is gone nothing is put back, since the slot is empty since then.
 func (b *builder) hand(s mir.Stmt) {
 	at := b.source(s)
 	stays := b.f.Locals[s.Dest.Root].Slot
 	holder := mir.PlaceType(b.p, b.f, s.Dest)
 	s.Flag, s.Drops = false, b.p.Types.NeedsDrop(holder)
 	none := mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: s.Dest, A: mir.Zero(holder), Drops: s.Drops, Span: s.Span}
+	empty := func() {
+		if !b.f.Locals[s.Dest.Root].Ref {
+			b.emit(none)
+		}
+	}
 	switch {
 	case b.gone(at):
-		b.emit(none)
+		empty()
 		if !stays {
 			b.drop(at, s.Span)
 		}
@@ -444,7 +450,7 @@ func (b *builder) hand(s mir.Stmt) {
 		}
 		b.out.Blocks[b.cur].Term = mir.Term{Kind: mir.TermGoto, Then: done, Span: s.Span}
 		b.cur = less
-		b.emit(none)
+		empty()
 		if !stays {
 			b.drop(at, s.Span)
 		}

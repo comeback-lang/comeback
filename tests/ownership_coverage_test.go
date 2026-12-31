@@ -407,8 +407,8 @@ var ownershipRules = []rule{
 	},
 	{
 		section: containers, rule: "A loop over a slice or a map holds it: `range x` fixes the variable, `range &x` lends each element and freezes it",
-		runs:  []use{{"range_borrows", "for i, u := range &users {"}, {"records", "for _, r := range &records {"}, {"map_loop_changes", "range"}, {"range_borrows_inline_window", "for _, v := range &xs[1:3] {"}, {"range_borrows_inline_window", "for i, v := range &w[1:] {"}},
-		fails: []string{"range_over_inline_window_changes_slice", "slice_grown_in_loop", "owner_assigned_in_loop", "map_assigned_in_loop", "range_held_through_call", "range_map_held_through_call", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "range_lends_then_element_assigned", "range_map_lends_then_inserted", "range_lends_for_writing_then_read", "range_borrow_of_read_only_written"},
+		runs:  []use{{"range_borrows", "for i, u := range &users {"}, {"records", "for _, r := range &records {"}, {"map_loop_changes", "range"}, {"range_borrows_inline_window", "for _, v := range &xs[1:3] {"}, {"range_borrows_inline_window", "for i, v := range &w[1:] {"}, {"closures_write_elements_in_a_loop", "func() { xs[len(xs)-1] += v }()"}},
+		fails: []string{"range_over_inline_window_changes_slice", "closures_replace_what_a_loop_walks", "slice_grown_in_loop", "owner_assigned_in_loop", "map_assigned_in_loop", "range_held_through_call", "range_map_held_through_call", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "range_lends_then_element_assigned", "range_map_lends_then_inserted", "range_lends_for_writing_then_read", "range_borrow_of_read_only_written"},
 	},
 	{
 		section: containers, rule: "What a call returns and an `or` unwraps is held by the loop that ranges over it: `range &(f() or return)` lends each element of a value that no variable holds, and the loop frees the value when it is left. The elements are lent, and none is given away",

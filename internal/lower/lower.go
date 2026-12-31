@@ -155,6 +155,13 @@ type lowerer struct {
 	// came has, for the receive of a case of a `select`, what it received, once the case that
 	// it is in was taken.
 	came map[int32]mir.Operand
+	// lentOut has what the body of each loop over a function is handed in slots, by the function that
+	// the body is, for the loops of the function being lowered. lefts has where the body being lowered
+	// puts such a place back as it leaves the loop, and rests what the bodies that were lowered leave
+	// there (see turn.go).
+	lentOut map[int32][]handedOut
+	lefts   []leftAt
+	rests   map[int32][]remains
 	// carriers has, for each local of the function being lowered that is a carrier,
 	// the owner that it borrows and what that owner borrows from (see carry).
 	carriers map[int32]carried
@@ -233,6 +240,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}, atOnce: atOnce, waits: waits, leaves: leaves}
 		prog := l.program()
 		if len(l.ending) == 0 && len(l.needed) == 0 && len(l.unneeded) == 0 {
+			mir.MarkCaptures(prog)
 			return prog
 		}
 		for _, key := range l.ending {
@@ -308,6 +316,7 @@ func (l *lowerer) program() mir.Program {
 	l.late, l.taking, l.mates = map[int32][]takenLate{}, []int32{}, map[int32][]int32{}
 	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
+	l.lentOut, l.lefts, l.rests = map[int32][]handedOut{}, []leftAt{}, map[int32][]remains{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -502,6 +511,7 @@ func (l *lowerer) program() mir.Program {
 	for fi := len(info.Funcs) - 1; fi >= 0; fi-- {
 		if info.Funcs[fi].Lit && info.Compiled(int32(fi)) {
 			l.function(int32(fi))
+			l.remaining(int32(fi))
 			l.settleCaptures(int32(fi))
 		}
 	}
@@ -639,7 +649,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		if c.given {
 			name = "" // the variable that the literal has of it is named so
 		}
-		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Span: l.tree.Node(c.node).Span})
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Slot: c.given && cf.Loop, Span: l.tree.Node(c.node).Span})
 		f.Params = append(f.Params, int32(len(f.Locals)-1))
 	}
 	f.Captures = int32(len(caps))
@@ -806,6 +816,7 @@ func (l *lowerer) body(fi int32) {
 	}
 	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
+	l.lentOut, l.lefts = map[int32][]handedOut{}, []leftAt{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -909,6 +920,9 @@ func (l *lowerer) body(fi int32) {
 	if cf.Loop {
 		// The end of the body is the end of a turn: the loop goes on.
 		l.handBack(loopReady, true, end)
+		if l.takesOut() {
+			l.close(end) // the scope of the turn
+		}
 	}
 	if cf.Fails && len(cf.Results) == 0 {
 		// Reaching the end of a function that returns nothing but an error is success.

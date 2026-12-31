@@ -206,7 +206,10 @@ const (
 // bits of a value that the caller still owns. Every other local is an owner.
 //
 // ReadOnly is set on a parameter that stands for a place the function only reads: what
-// a function literal captures and does not write. It is passed with PassRef.
+// a function literal captures and does not write. It is passed with PassRef. It is set as well on
+// two parameters that hold what they are lent: the receiver of a method on a function type in the default
+// mode, and a parameter of an instance whose type the template writes with a type parameter.
+// A function value that is lent to one of them is read, and never called.
 //
 // Pinned is set on a dependent local that a function literal uses by its address: a
 // window or a function value that the literal captures. Its storage has an end like
@@ -215,7 +218,13 @@ const (
 // Whole is set on a parameter of a slice type that is declared `inout var`: a Ref local
 // that stands for a variable of the caller which owns its slice. The function may give
 // it another slice or another length. A slice parameter that is lent for writing
-// without it is a window: only its elements are written.
+// without it is a window: only its elements are written. The same mark is set on a parameter of an
+// interface type or a function type that is declared `inout var`. And it is set on a slice, a map, a
+// function value or an interface value that a function literal captured and gives another value: that
+// it assigns as a whole, appends to, exchanges, takes the value out of or lends as the variable itself,
+// also in a literal inside of it. What a literal captured and has no mark is only
+// called, or has its elements or entries written. The parameter of a function that the compiler writes for a
+// deferred call has the mark where the capture that it is handed to has it (MarkCaptures).
 //
 // Lent is set on a temporary that borrows, while the later arguments of a call are
 // computed, the place that an earlier argument lends. It is a borrow like any other;
@@ -258,7 +267,8 @@ const (
 // away: the place leaves its owner where the literal is written. The messages of the ownership
 // checker use it. With Holder it is the holder of a place that a deferred literal takes over,
 // which the place moves into where the function is left; drop elaboration frees what is left
-// there in the turn of the place.
+// there in the turn of the place. It is set too on what the body of a loop over a function captured
+// of such a temporary: every turn takes the place out, and puts it back where it is still there.
 //
 // Gives is set on the parameter of the function behind a `defer` statement that is handed such a holder: what
 // the call that it makes is given of the place, in the order of the arguments. Only the ownership checker reads it.

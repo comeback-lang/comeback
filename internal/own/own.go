@@ -444,6 +444,14 @@ func (c *checker) noValue(facts Facts, pr problem) {
 					label.Text = "the literal gives `" + goneName + "` away here, so the deferred call takes it over at the `defer` statement"
 				}
 			}
+			if _, turns := c.loopFor(s.Dest.Root); turns {
+				slot = false
+				label.Text = "`" + goneName + "` is given away here, in the body of the loop"
+				all, _, _ := c.name(s.A.Place) // what the loop took over, of which the use may name a part
+				if part := c.p.File.Slice(move.span); all != "" && strings.HasPrefix(part, all+".") {
+					label.Text = "`" + part + "` is given away here, in the body of a loop that uses all of `" + all + "`, and so takes all of it over"
+				}
+			}
 		}
 	}
 	taken, ships, shipped, changed := false, false, source.Span{}, false
@@ -631,6 +639,11 @@ func (c *checker) noValue(facts Facts, pr problem) {
 				name := T.String(p)
 				d.Help = append(d.Help, "or let the constraint say what the function needs: with `"+name+" copyable` "+T.A(p)+" is copied, and with `"+name+" cloneable` a second value is made by `clone("+goneName+")`")
 			}
+		}
+	}
+	if pr.here >= 0 && pr.here != noSite && pr.here != pr.from {
+		if end := facts.sites[pr.here]; end.stmt >= 0 && c.endsTurn(c.f.Blocks[end.block].Stmts[end.stmt]) {
+			c.nextTurn(&d, label, pr.span, goneName, T.Cloneable(t) && !goneHeld)
 		}
 	}
 	c.diags = append(c.diags, d)

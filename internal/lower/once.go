@@ -64,7 +64,7 @@ func (l *lowerer) receive(cf check.Func) {
 	}
 	for i, c := range l.caps {
 		at := int32(-1)
-		if c.given {
+		if c.given && !cf.Loop {
 			at = l.unpacked(c, l.f.Params[i])
 			if len(c.fields) == 0 {
 				l.locals[c.obj] = at
@@ -86,8 +86,11 @@ func (l *lowerer) unpacked(c capture, slot int32) int32 {
 	l.mates[own] = mates
 	l.declared(own)
 	says := "a `once func` was called a second time"
-	if c.late > 0 {
+	switch {
+	case c.late > 0:
 		says = "a deferred function literal takes over a variable that holds nothing"
+	case l.inBody():
+		says = "a turn of a loop over a function takes over a variable that holds nothing"
 	}
 	l.emptied(slot, c.typ, own, says, span)
 	return own

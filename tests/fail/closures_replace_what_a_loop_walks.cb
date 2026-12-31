@@ -1,0 +1,45 @@
+package main
+
+type counts map[string]int
+
+func (c inout counts) reset() { c = counts{} }
+
+func empty(m inout map[string]int) { m = map[string]int{} }
+
+// Each literal gives the slice or the map that the loop walks another value, where the literal itself
+// does not show it: through a function, a method, a borrow or a literal inside of it.
+func main() {
+	m := map[string]int{"a": 1}
+	for _, v := range m {
+		func() { empty(&m) }()
+		println(v)
+	}
+	c := counts{"a": 1}
+	for _, v := range c {
+		func() { c.reset() }()
+		println(v)
+	}
+	xs := []int{1, 2, 3}
+	for _, v := range xs {
+		func() {
+			whole := &xs
+			whole = []int{v}
+		}()
+	}
+	for _, v := range xs {
+		func() { func() { xs = append(xs, v) }() }()
+	}
+	for range xs {
+		func() { _ = pop(&xs) }()
+	}
+	for _, v := range xs {
+		func() {
+			defer func() { xs = []int{v} }()
+			println(v)
+		}()
+	}
+	for _, v := range xs {
+		grow := func() { xs = append(xs, v) }
+		grow()
+	}
+}

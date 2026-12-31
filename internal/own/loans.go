@@ -83,6 +83,9 @@ type loan struct {
 	// bits is set for a value that a function value or a deferred call is lent for reading:
 	// it has the bytes for itself. Only a value with a cell is kept where it is.
 	bits bool
+	// within is set for a slice or a map that a function value has for writing and never gives
+	// another value: it writes elements, or entries, as the body of a loop over the place may.
+	within bool
 	// lends is set, with viaResult, where what the call returned is a place that it lends,
 	// and no function value.
 	lends bool
@@ -471,6 +474,7 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 			l.bits = s.Rv == mir.RvClosure && mir.KeepsBits(ls.p, ls.f, s.Func, arg)
 		case mir.PassInout:
 			l.kind = loanExcl
+			l.within = s.Rv == mir.RvClosure && (ls.isSlice(o.Place) || ls.isMap(o.Place)) && !mir.StoresWhole(ls.p, s.Func, i)
 		case mir.PassLend:
 			l.bits = !ls.p.Types.HoldsCell(ls.typeOf(o.Place))
 			if mir.Mutates(ls.p, ls.f, o) && !mir.OnlyReadHeld(ls.p, s, i) {
@@ -684,6 +688,32 @@ func (ls *loans) lentWhole(t mir.Term, i int) bool {
 		return T.ParamWhole(sig, i-1)
 	}
 	return true
+}
+
+// givenAnew returns where a function literal gives the place of an access another value, for a statement
+// that calls the literal or makes a function value of it, and whether that is a call which the place is
+// lent to there. The span is empty where no literal does.
+func (ls *loans) givenAnew(x clash) (source.Span, bool) {
+	fn, args := int32(-1), []mir.Arg{}
+	if s, found := ls.stmtAt(int(x.block), int(x.stmt)); found && borrowsFor(s) {
+		fn, args = s.Func, s.Passed()
+	} else if t := ls.f.Blocks[x.block].Term; !found && t.Kind == mir.TermCall {
+		fn, args = t.Func, t.Args
+	}
+	if int(fn) < 0 || int(fn) >= len(ls.p.Funcs) {
+		return source.Span{}, false
+	}
+	for i, arg := range args {
+		if i < int(ls.p.Funcs[fn].Captures) && arg.Pass == mir.PassInout && arg.Value.Reads() && relate(arg.Value.Place, x.acc.place) == same {
+			return mir.GivenAnew(ls.p, fn, i)
+		}
+	}
+	return source.Span{}, false
+}
+
+// isMap reports whether a place holds a map.
+func (ls *loans) isMap(place mir.Place) bool {
+	return ls.p.Types.Under(mir.PlaceType(ls.p, ls.f, place)) == types.KindMap
 }
 
 // isSlice reports whether a place holds a slice.
@@ -1375,6 +1405,9 @@ func (ls *loans) accesses(b int, j int) []access {
 			if l.kind == loanExcl || l.mut {
 				a.how = accBorrowMut
 			}
+			if l.within {
+				a.place = elems(l.place)
+			}
 			a.quiet = l.kind == loanKeep
 			a.captured = l.via == viaClosure
 			a.loop = l.loop
@@ -1560,11 +1593,12 @@ func (ls *loans) termAccesses(b int) []access {
 				a.how = accLend
 			case arg.Pass == mir.PassInout:
 				a.how = accLendMut
-				if i >= captures && ls.isSlice(o.Place) && !ls.lentWhole(t, i) {
+				if (ls.isSlice(o.Place) || i < captures && ls.isMap(o.Place)) && !ls.lentWhole(t, i) {
 					// A slice that is lent for writing is a window for the function:
-					// it writes elements, and cannot change the length. A variable
-					// that a function literal captured is the variable itself, and so
-					// is what a parameter declared `inout var` is lent.
+					// it writes elements, and cannot change the length. What a parameter
+					// declared `inout var` is lent is the variable itself. So is one that a
+					// function literal captured, and the mark on it says whether
+					// the literal gives it another value or writes its elements alone.
 					a.place = elems(o.Place)
 				}
 			}

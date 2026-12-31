@@ -40,6 +40,7 @@ type capture struct {
 	// literal borrows it, and takes over its one call.
 	given bool
 	once  bool
+	gave  int32 // for given: where the literal gives it away first
 	// late is set for a place of a deferred literal that one of the deferred literals of the
 	// function takes over when it runs: its number among those of the function (see
 	// takenLate), plus one. The literal is handed the holder of the place.
@@ -95,13 +96,16 @@ func (l *lowerer) effective(cf check.Func) []capture {
 			continue
 		}
 		obj, fields := l.capturedPlace(c.Node)
-		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent, given: c.Given})
+		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent, given: c.Given, gave: c.Gave})
 	}
 	for _, c := range all {
 		// A place is taken over with every place that it lies in.
 		for j, other := range all {
 			if c.given && other.obj == c.obj && startsWith(c.fields, other.fields) {
 				all[j].given = true
+				if other.gave == 0 {
+					all[j].gave = c.gave
+				}
 			}
 		}
 	}
@@ -350,8 +354,14 @@ func (l *lowerer) capturedWith(fi int32, owning bool, span source.Span) ([]mir.A
 		case c.given:
 			// The place leaves the function here, in the slot that the literal is handed.
 			v.Type = T.Elem(c.typ)
+			if l.info.Funcs[fi].Loop && c.gave != 0 {
+				v.Span = l.span(c.gave)
+			}
 			slot := mir.LocalPlace(l.slot(fi, c.typ, span))
 			l.build(slot, mir.AltPresent, []mir.Operand{v}, span)
+			if l.info.Funcs[fi].Loop {
+				l.lentOut[fi] = append(l.lentOut[fi], handedOut{k: i, slot: slot.Root, place: place, typ: c.typ})
+			}
 			arg.Value = mir.Copy(slot, c.typ)
 			if owning {
 				if arg.Pass = mir.PassCopy; !T.IsCopy(c.typ) {

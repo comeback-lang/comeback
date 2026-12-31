@@ -82,6 +82,14 @@ import (
 //     is never exchanged, replaced, or lent to a parameter that is declared `inout
 //     var`, by itself, through a local that stands for it, or in a function literal
 //     that captured it.
+//
+// What a function literal captured is the variable itself, and the literal may give it
+// another value. Whoever asks what a call of the literal does to the variable reads that
+// from a mark. So:
+//
+//  10. What a literal captured, or what a function written for a deferred call hands on
+//     as such a capture, is marked as the variable itself where a whole value is stored
+//     through it, if it is a slice, a map, a function value or an interface value.
 
 // paramWhole reports whether parameter i of a function is declared `inout var`. A
 // function that is not known is taken to be.
@@ -95,6 +103,10 @@ func paramWhole(p Program, fn int32, i int) bool {
 	}
 	return f.Locals[f.Params[i]].Whole
 }
+
+// StoresWhole reports whether a function may give what its parameter i stands for another value,
+// where that is a slice, a map, a function value or an interface value.
+func StoresWhole(p Program, fn int32, i int) bool { return paramWhole(p, fn, i) }
 
 // takesWhole reports whether argument i of a call goes to a parameter that is declared
 // `inout var`, by what the call names: the function, the type of the function value,
@@ -231,9 +243,16 @@ func grows(p Program, f Func, s Stmt) bool {
 // for a place, whether the function stores a whole value through it: by an assignment,
 // an exchange, a `replace`, a free or the result of a call, or by lending it to a
 // parameter that is declared `inout var`; by itself, through a local that stands for
-// the first, or in a function literal that captured it.
+// the first, or in a function literal that captured it. A map has no windows, so a function
+// that is lent one for writing may give it another value without that word.
 func replaces(p Program, carried [][]bool) [][]bool {
 	out := make([][]bool, len(p.Funcs))
+	isMap := func(o Operand) bool { return p.Types.Under(o.Type) == types.KindMap }
+	// follows reports whether what a function does with its parameter k is asked of its body,
+	// below: the parameter stands for what a literal captured, or the compiler wrote the function.
+	follows := func(fn int32, k int) bool {
+		return fn >= 0 && int(fn) < len(p.Funcs) && k < len(p.Funcs[fn].Params) && (k < int(p.Funcs[fn].Captures) || carried[fn][k] || p.Funcs[fn].Made)
+	}
 	for i, f := range p.Funcs {
 		out[i] = make([]bool, len(f.Locals))
 		mark := func(place Place) {
@@ -261,12 +280,12 @@ func replaces(p Program, carried [][]bool) [][]bool {
 					if s.Rv == RvReplace || s.Rv == RvPop {
 						mark(s.Base)
 					}
-					if grows(p, f, s) {
+					if grows(p, f, s) || s.Rv == RvInterface && s.Mut && s.A.Kind == OperandCopy && isMap(s.A) {
 						mark(s.A.Place)
 					}
 					if s.Rv == RvClosure || s.Rv == RvDefer {
 						for k, arg := range s.Passed() {
-							if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && paramWhole(p, s.Func, k) {
+							if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && (paramWhole(p, s.Func, k) || isMap(arg.Value) && !follows(s.Func, k)) {
 								mark(arg.Value.Place)
 							}
 						}
@@ -280,7 +299,7 @@ func replaces(p Program, carried [][]bool) [][]bool {
 			}
 			if t := block.Term; t.Kind == TermCall || t.Kind == TermCallValue || t.Kind == TermCallMethod {
 				for k, arg := range t.Args {
-					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && takesWhole(p, t, k) {
+					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy && (takesWhole(p, t, k) || isMap(arg.Value) && !(t.Kind == TermCall && follows(t.Func, k))) {
 						mark(arg.Value.Place)
 					}
 				}
@@ -306,7 +325,7 @@ func replaces(p Program, carried [][]bool) [][]bool {
 					if k >= len(g.Params) {
 						break
 					}
-					if k >= int(g.Captures) && !carried[callee][k] {
+					if !follows(callee, k) || k >= int(g.Captures) && !carried[callee][k] && !isMap(arg.Value) {
 						continue
 					}
 					if at := int(g.Params[k]); at < 0 || at >= len(out[callee]) || !out[callee][at] {
@@ -359,24 +378,27 @@ func (v *verifier) lends(index int) {
 	v.where = "the parameters"
 	for k, at := range f.Params {
 		l := f.Locals[at]
-		if v.carried[index][k] {
-			// The variable a literal captured, in a function written for a deferred
-			// call: the rules are held where the `defer` statement is.
-			if l.Whole {
-				v.fail("_" + strconv.Itoa(int(at)) + " is marked as the caller's variable, and is what a literal captured")
+		if k < int(f.Captures) || v.carried[index][k] {
+			// The variable that a literal captured: the other rules are held where the
+			// literal is made or called, and where the `defer` statement is.
+			if l.Whole && !marksWhole(T, l) {
+				v.fail("_" + strconv.Itoa(int(at)) + ", which a literal captured, is marked as given another value, and is no slice, map, function value or interface value that the literal may write")
+			}
+			if !l.Whole && marksWhole(T, l) && stored[at] {
+				v.fail("a whole value is stored through _" + strconv.Itoa(int(at)) + ", which a literal captured, and no mark says so")
 			}
 			continue
 		}
-		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.IsDynamic(l.Type) && stored[at] {
+		if l.Ref && !l.ReadOnly && !l.Whole && T.IsDynamic(l.Type) && stored[at] {
 			v.fail("a whole value is stored through _" + strconv.Itoa(int(at)) + ", an interface value that lends what the caller's value holds")
 		}
-		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.CalledUnder(l.Type) && stored[at] {
+		if l.Ref && !l.ReadOnly && !l.Whole && T.CalledUnder(l.Type) && stored[at] {
 			v.fail("a whole value is stored through _" + strconv.Itoa(int(at)) + ", a function value that is lent to be called")
 		}
-		if l.Whole && (k < int(f.Captures) || !l.Ref || l.ReadOnly || (T.Under(l.Type) != types.KindSlice && !T.LendsUnder(l.Type) && !T.CalledUnder(l.Type))) {
+		if l.Whole && (!marksWhole(T, l) || T.Under(l.Type) == types.KindMap) {
 			v.fail("_" + strconv.Itoa(int(at)) + " is marked as the caller's variable, and is no parameter of a slice, an interface or a function type that is lent for writing")
 		}
-		if k >= int(f.Captures) && l.Ref && !l.ReadOnly && !l.Whole && T.Under(l.Type) == types.KindSlice && stored[at] {
+		if l.Ref && !l.ReadOnly && !l.Whole && T.Under(l.Type) == types.KindSlice && stored[at] {
 			v.fail("the slice that _" + strconv.Itoa(int(at)) + " is a window of is replaced, given another length, or lent as the variable that owns it")
 		}
 	}

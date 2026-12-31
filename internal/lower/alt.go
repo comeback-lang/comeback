@@ -187,6 +187,11 @@ func (l *lowerer) leave(span source.Span) {
 // exit returns from the function once its deferred calls have run.
 func (l *lowerer) exit(span source.Span) {
 	l.ends(0, span)
+	l.returns(span)
+}
+
+// returns ends the current block with the return, where every scope has ended.
+func (l *lowerer) returns(span source.Span) {
 	if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
 		l.dead()
 	}

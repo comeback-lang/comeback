@@ -214,7 +214,7 @@ func slots(f mir.Func) map[int32]mir.Place {
 	out := map[int32]mir.Place{}
 	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
-			if s.Kind != mir.StmtAssign || s.Rv != mir.RvBuild || s.Dest.Global || len(s.Dest.Proj) != 0 || !f.Locals[s.Dest.Root].Slot || len(s.Args) != 1 {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvBuild || s.Dest.Global || len(s.Dest.Proj) != 0 || !f.Locals[s.Dest.Root].Slot || f.Locals[s.Dest.Root].Ref || len(s.Args) != 1 {
 				continue
 			}
 			if place, ok := takenOver(s.Args[0]); ok {
@@ -679,7 +679,7 @@ func (c *checker) copies() {
 					}
 					if k.moved {
 						// Nothing but another value can stand there.
-						if a.how != accWrite || holder {
+						if a.how != accWrite || holder || j < len(block.Stmts) && c.backFromLoop(block.Stmts[j]) >= 0 {
 							continue
 						}
 						x := strayed{copy: id, how: useAssigned, span: a.span}

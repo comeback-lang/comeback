@@ -1401,8 +1401,9 @@ func (v *verifier) stmt(s Stmt) {
 		}
 		if s.Flag {
 			// A function fills its holder with a result as it leaves, if the result holds a
-			// value there. Drop elaboration writes out what that comes to.
-			if to := wholeLocal(Copy(s.Dest, dest)); to < 0 || v.f.Locals[to].Holder != HolderOpen || v.f.Locals[to].Ref || s.Alt != AltPresent || len(s.Args) != 1 || s.Args[0].Kind != OperandMove || s.Args[0].Place.Global || !fieldsOnly(s.Args[0].Place) || len(s.Args[0].Place.Proj) > 0 && !v.f.Locals[to].Slot {
+			// value there, and the body of a loop over a function puts back so what it took out
+			// for the turn. Drop elaboration writes out what that comes to.
+			if to := wholeLocal(Copy(s.Dest, dest)); to < 0 || !v.putsBack(to) && (v.f.Locals[to].Holder != HolderOpen || v.f.Locals[to].Ref) || s.Alt != AltPresent || len(s.Args) != 1 || s.Args[0].Kind != OperandMove || s.Args[0].Place.Global || !fieldsOnly(s.Args[0].Place) || len(s.Args[0].Place.Proj) > 0 && !v.f.Locals[to].Slot {
 				v.fail("a value that is built only if what it is built from is there, and that is no holder of a result")
 			}
 		}
@@ -1620,8 +1621,9 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 	}
 	for _, o := range s.Args {
 		// The first call empties the place that the literal was handed something in, so a
-		// second one must never come.
-		if (o.Kind == OperandCopy || o.Kind == OperandMove) && !o.Place.Global && v.f.Locals[o.Place.Root].Slot && !T.IsOnce(dest) {
+		// second one must never come. The body of a loop over a function is called for every turn
+		// and fills the place again, or ends the loop.
+		if (o.Kind == OperandCopy || o.Kind == OperandMove) && !o.Place.Global && v.f.Locals[o.Place.Root].Slot && !T.IsOnce(dest) && !callee.Loop {
 			v.fail("a function value of " + callee.Name + ", which gives away what it captured, as a " + v.name(dest))
 		}
 	}
@@ -1635,6 +1637,13 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 	if s.Flag == bits {
 		v.fail("a function value that owns what it captured goes to a local that owns nothing, or one that borrows to a place that owns")
 	}
+}
+
+// putsBack reports whether a local is what the body of a loop over a function was handed of a place
+// that it gives away: it takes the place out for the turn, and puts it back.
+func (v *verifier) putsBack(local int32) bool {
+	l := v.f.Locals[local]
+	return v.f.Loop && l.Slot && l.Ref && v.f.Captured(local)
 }
 
 // shared reports whether a place lies in what an interface value holds.

@@ -356,10 +356,10 @@ func (fl *flow) walk(edge func(to int32, st state)) {
 			}
 			fl.operand(s.A, s.Span)
 			fl.operand(s.B, s.Span)
-			if s.Rv == mir.RvBuild && fl.holder(s.Dest) {
+			if s.Rv == mir.RvBuild && (fl.holder(s.Dest) || s.Flag) {
 				// The function is left: it fills a holder with a result. Where it
 				// returns that result, the result holds a value, and elsewhere it may
-				// hold none.
+				// hold none. The body of a loop puts back what is there (see Left).
 				if !s.Flag {
 					fl.use(s.Args[0].Place, s.Span, howReturn, -1)
 				}

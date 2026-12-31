@@ -1,0 +1,33 @@
+package main
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// The body of the inner loop gives the slice or the map that the outer loop walks another value.
+func main() {
+	xs := []int{1, 2, 3}
+	for i := range xs {
+		for j := range three {
+			xs = append(xs, i+j)
+		}
+	}
+	for range xs {
+		for j := range three {
+			for range j {
+				_ = pop(&xs)
+			}
+		}
+	}
+	m := map[string]int{"a": 1}
+	for k := range m {
+		for j := range three {
+			m = map[string]int{k: j}
+		}
+	}
+	println(len(xs), len(m))
+}

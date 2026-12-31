@@ -53,16 +53,6 @@ func (c *checker) inLoopBody() bool {
 	return c.fn >= 0 && c.info.Funcs[c.fn].Loop
 }
 
-// leavesNext reports whether the statement that follows the one being checked, in
-// the same list, leaves the loop or the function: a `break` or a `return`.
-func (c *checker) leavesNext() bool {
-	if c.after == 0 {
-		return false
-	}
-	k := c.tree.Node(c.after).Kind
-	return k == syntax.NodeBreak || k == syntax.NodeReturn
-}
-
 // returnsThrough records a `return` that leaves the function around the body of a
 // loop over a function: every body on the way is left by it, and the function has
 // variables that hold the values on their way out. A `return` without values (bare)

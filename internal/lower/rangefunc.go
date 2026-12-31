@@ -157,18 +157,34 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	l.cur = rest
 	if cf.Returns {
 		rest = l.stateIs(state, loopReturn, end)
+		l.takesBack(fi, loopReturn, end)
 		l.returned(false, end)
 		l.cur = rest
 	}
 	if cf.Bare {
 		rest = l.stateIs(state, loopBare, end)
+		l.takesBack(fi, loopBare, end)
 		l.returned(true, end)
 		l.cur = rest
 	}
 	for i, e := range cf.Exits {
 		rest = l.stateIs(state, int64(loopExits+i), end)
+		l.takesBack(fi, int64(loopExits+i), end)
 		l.leaveTo(e.Continue, e.Target, end)
 		l.cur = rest
+	}
+	if l.differs(fi) {
+		// A `break` leaves less behind than the last turn does.
+		rest = l.stateIs(state, loopDone, end)
+		l.takesBack(fi, loopDone, end)
+		done := l.block()
+		l.jump(done, end)
+		l.cur = rest
+		l.takesBack(fi, loopReady, end)
+		l.jump(done, end)
+		l.cur = done
+	} else {
+		l.takesBack(fi, loopReady, end)
 	}
 	l.close(end)
 }
@@ -311,6 +327,10 @@ func (l *lowerer) handBack(code int64, goesOn bool, span source.Span) {
 	cf := l.info.Funcs[l.fn]
 	l.use(l.unseen(cf.State), mir.Int(code), span)
 	l.use(mir.LocalPlace(l.f.Results[0]), truth(goesOn), span)
+	if l.takesOut() {
+		l.putsBack(code, goesOn, span)
+		return
+	}
 	l.exit(span)
 }
 
@@ -334,6 +354,9 @@ func (l *lowerer) enterBody(cf check.Func, span source.Span) {
 	l.rangeFailed(rangeAfterEnd, span)
 	l.cur = turn
 	l.use(state, mir.Int(loopRunning), span)
+	if l.takesOut() {
+		l.takeOut()
+	}
 	// What a `return` in the body gives: the results of the function around the loop,
 	// held here until they are handed out.
 	l.outs = []int32{}

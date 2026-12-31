@@ -1,0 +1,80 @@
+error[E0809]: `m` cannot be given another value inside a loop that ranges over it
+  at fail/closures_replace_what_a_loop_walks.cb:14:18
+   |
+13 |     for _, v := range m {
+   |                       ~ the loop holds `m` until it ends
+14 |         func() { empty(&m) }()
+   |                        ^^ the call could replace the map that the loop is walking
+   |
+note: a `range` loop holds the map it ranges over while it runs: the body of the loop may assign, insert and delete entries, and may not replace the map
+help: build the new map in another variable, and assign it after the loop
+
+error[E0809]: `c` cannot be given another value inside a loop that ranges over it
+  at fail/closures_replace_what_a_loop_walks.cb:19:12
+   |
+18 |     for _, v := range c {
+   |                       ~ the loop holds `c` until it ends
+19 |         func() { c.reset() }()
+   |                  ^ the call could replace the map that the loop is walking
+   |
+note: a `range` loop holds the map it ranges over while it runs: the body of the loop may assign, insert and delete entries, and may not replace the map
+help: build the new map in another variable, and assign it after the loop
+
+error[E0809]: `xs` cannot be given another value inside a loop that ranges over it
+  at fail/closures_replace_what_a_loop_walks.cb:26:4
+   |
+23 |     for _, v := range xs {
+   |                       ~~ the loop holds `xs` until it ends
+  ...
+26 |             whole = []int{v}
+   |             ^^^^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0809]: `xs` cannot be given another value inside a loop that ranges over it
+  at fail/closures_replace_what_a_loop_walks.cb:30:21
+   |
+29 |     for _, v := range xs {
+   |                       ~~ the loop holds `xs` until it ends
+30 |         func() { func() { xs = append(xs, v) }() }()
+   |                           ^^^^^^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0809]: `xs` cannot be given another value inside a loop that ranges over it
+  at fail/closures_replace_what_a_loop_walks.cb:33:16
+   |
+32 |     for range xs {
+   |               ~~ the loop holds `xs` until it ends
+33 |         func() { _ = pop(&xs) }()
+   |                      ^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0809]: `xs` cannot be given another value inside a loop that ranges over it
+  at fail/closures_replace_what_a_loop_walks.cb:37:19
+   |
+35 |     for _, v := range xs {
+   |                       ~~ the loop holds `xs` until it ends
+36 |         func() {
+37 |             defer func() { xs = []int{v} }()
+   |                            ^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0809]: `xs` cannot be given another value inside a loop that ranges over it
+  at fail/closures_replace_what_a_loop_walks.cb:42:20
+   |
+41 |     for _, v := range xs {
+   |                       ~~ the loop holds `xs` until it ends
+42 |         grow := func() { xs = append(xs, v) }
+   |                          ^^^^^^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+cb: found 7 errors; run `cb explain E0809` to read more about the first

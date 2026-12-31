@@ -479,6 +479,11 @@ func (c *checker) breaks(ls loans, x clash) {
 			return
 		}
 	}
+	if s, isStmt := ls.stmtAt(int(x.block), int(x.stmt)); isStmt && x.acc.how == accWrite {
+		if slot := c.backFromLoop(s); slot >= 0 && c.said["loop "+strconv.Itoa(int(slot))] {
+			return // the borrow was in the way where the loop took the variable over
+		}
+	}
 	if c.f.Locals[l.holder].Lent {
 		c.heldForCall(x, l, what)
 		return
@@ -487,7 +492,7 @@ func (c *checker) breaks(ls loans, x clash) {
 		if name, ok := c.part(l.place); ok {
 			lent = "`" + c.asWritten(name, l.place, l.span) + "`" // also behind a pointer or a shared value: `s.cfg.hosts`
 		}
-		c.heldByLoop(x, l, what, lent)
+		c.heldByLoop(ls, x, l, what, lent)
 		return
 	}
 	if l.via == viaDefer {
@@ -1021,6 +1026,11 @@ func (c *checker) breaks(ls loans, x clash) {
 	}
 	if deferred && holder != "" && x.acc.how != accFree && !x.again && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.deferredHolder(ls, &d, x, l, holder, maker, what, lent)
+	}
+	if s, isStmt := ls.stmtAt(int(x.block), int(x.stmt)); isStmt && x.acc.how == accMove {
+		if slot := c.lentToLoop(s); slot >= 0 {
+			c.takenByLoop(&d, slot, what, strings.HasSuffix(used.Text, "by the same statement"))
+		}
 	}
 	if l.via == viaClosure && l.loop {
 		c.loopWords(&d, l, what)
@@ -2301,7 +2311,7 @@ func (c *checker) madeForAfter(local int32, seen []int32) string {
 }
 
 // heldByLoop reports a change to a slice or a map inside a loop that ranges over it.
-func (c *checker) heldByLoop(x clash, l loan, what string, lent string) {
+func (c *checker) heldByLoop(ls loans, x clash, l loan, what string, lent string) {
 	kind := c.walked(l.place)
 	verb := "changed"
 	would := "this would change the " + kind + " that the loop is walking"
@@ -2338,18 +2348,13 @@ func (c *checker) heldByLoop(x clash, l loan, what string, lent string) {
 		d.Notes = []string{"a `range` loop holds the " + kind + " it ranges over while it runs, and `" + owner + "` is the owner that it is reached through: were `" + owner + "` given another value, this one could end"}
 		d.Help = []string{"let the loop have an owner of its own: `" + name + " := " + owner + "` before the loop, and `range " + through + "`; the copy costs a count, and what is shared is not copied"}
 	}
-	if x.acc.captured && x.acc.loop && x.acc.how == accBorrowMut && what == lent && !shared {
-		// The body of a loop over a function, inside the loop that walks the place:
-		// nobody wrote a borrow, and what the body does may be what the loop allows.
-		d.Message = what + " cannot be changed by the body of a loop over a function inside a loop that ranges over it"
-		d.Primary.Text = "the body of the inner loop changes " + what + " here, and borrows all of " + what + " for writing until the inner loop ends"
-		d.Notes = append(d.Notes, "the body of a loop over a function borrows each variable it changes as a whole, for the whole loop, also where it changes only one element or entry")
-		if kind == "map" {
-			d.Help = []string{"gather in a variable that is declared before the inner loop what is to be done, and do that to " + what + " after the inner loop"}
-		} else {
-			help := []string{"borrow the element before the inner loop, as in `e := &" + strings.Trim(what, "`") + "[i]`, and change it through `e` in the body"}
-			help = append(help, "or let the outer loop count: "+d.Help[0])
-			d.Help = help
+	if at, call := ls.givenAnew(x); at.End > at.Start && what == lent && !shared {
+		// A function literal that is called in the body of the loop, or the body of a loop inside of
+		// it: what it does to an element or an entry is allowed, so this shows what is not.
+		d.Message = what + " cannot be given another value inside a loop that ranges over it"
+		d.Primary = diag.Label{Span: at, Text: "this would replace the " + kind + " that the loop is walking"}
+		if call {
+			d.Primary.Text = "the call could replace the " + kind + " that the loop is walking"
 		}
 	}
 	c.diags = append(c.diags, d)

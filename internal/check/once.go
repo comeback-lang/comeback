@@ -156,12 +156,14 @@ func (c *checker) givenAsItIs(node int32) bool {
 // mayGive reports whether the body that is being checked may give away a variable of a
 // function around it: each literal between the two is called at most once. A deferred literal
 // is, and takes the variable over when the function returns, so it gives away no result: the
-// function returns what that holds then.
+// function returns what that holds then. The body of a loop over a function may as well, where
+// it leaves the loop: it is called for every turn, and the ownership checker finds the way on
+// which a later turn would have nothing.
 func (c *checker) mayGive(obj int32) bool {
 	home := c.info.Objects[obj].Func
 	for fi := c.fn; fi >= 0 && fi != home; fi = c.info.Funcs[fi].Outer {
 		f := c.info.Funcs[fi]
-		if !f.Once && (!f.Deferred || c.info.Objects[obj].Result && f.Outer == home) {
+		if !f.Once && !f.Loop && (!f.Deferred || c.info.Objects[obj].Result && f.Outer == home) {
 			return false
 		}
 	}

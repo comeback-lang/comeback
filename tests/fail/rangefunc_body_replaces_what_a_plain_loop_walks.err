@@ -1,0 +1,37 @@
+error[E0809]: `xs` cannot be given another value inside a loop that ranges over it
+  at fail/rangefunc_body_replaces_what_a_plain_loop_walks.cb:16:4
+   |
+14 |     for i := range xs {
+   |                    ~~ the loop holds `xs` until it ends
+15 |         for j := range three {
+16 |             xs = append(xs, i+j)
+   |             ^^^^^^^^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0809]: `xs` cannot be given another value inside a loop that ranges over it
+  at fail/rangefunc_body_replaces_what_a_plain_loop_walks.cb:22:9
+   |
+19 |     for range xs {
+   |               ~~ the loop holds `xs` until it ends
+  ...
+22 |                 _ = pop(&xs)
+   |                     ^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0809]: `m` cannot be given another value inside a loop that ranges over it
+  at fail/rangefunc_body_replaces_what_a_plain_loop_walks.cb:29:4
+   |
+27 |     for k := range m {
+   |                    ~ the loop holds `m` until it ends
+28 |         for j := range three {
+29 |             m = map[string]int{k: j}
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^ this would replace the map that the loop is walking
+   |
+note: a `range` loop holds the map it ranges over while it runs: the body of the loop may assign, insert and delete entries, and may not replace the map
+help: build the new map in another variable, and assign it after the loop
+
+cb: found 3 errors; run `cb explain E0809` to read more about the first

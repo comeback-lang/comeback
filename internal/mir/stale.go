@@ -113,12 +113,7 @@ const (
 // where they are two: a correct program that does not compile. A row of up to about a
 // hundred borrows stays within what each borrow adds, and is checked over any number
 // of blocks: what that takes grows with the length of the function.
-//
-// maxHandedOn is how many functions a captured variable is followed through, one inside the
-// other, to see whether any of them gives it another value.
 const (
-	maxHandedOn = 8
-
 	maxWork  = 1 << 27
 	workEach = 256
 	maxHeld  = 1 << 20
@@ -139,6 +134,8 @@ type reach struct {
 	// writes is set for a place that a function value, or a deferred call, writes
 	// when it runs.
 	writes bool
+	// within is set, with writes, for a slice or a map whose elements alone are written.
+	within bool
 	// keep is set for a variable that a deferred call reaches where it is: the local
 	// stays good while the variable is there, whatever is written to it.
 	keep bool
@@ -1816,7 +1813,7 @@ func alikeSteps(a Place, b Place) int {
 // followed to its end: a write to the place, or to what it is a part of, changes it,
 // and of a write to a part of it the pass does not say that it does.
 func loose(r reach, k int) reach {
-	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, kin: r.kin, some: r.some, part: r.part, sides: r.sides, made: []stand{}, tail: []Proj{}}
+	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, within: r.within, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, kin: r.kin, some: r.some, part: r.part, sides: r.sides, made: []stand{}, tail: []Proj{}}
 	for i := 0; i < k && i < len(r.place.Proj); i++ {
 		out.place.Proj = append(out.place.Proj, r.place.Proj[i])
 	}
@@ -1990,7 +1987,7 @@ func sameTold(a *reach, b *reach) bool {
 
 // same reports whether two reaches are the same in everything the pass keeps of them.
 func same(a *reach, b *reach) bool {
-	if a.writes != b.writes || a.sum != b.sum || len(a.made) != len(b.made) || len(a.tail) != len(b.tail) || !onePlace(a, b) || !sameKin(a, b) || !sameSides(a.sides, b.sides) || !sameFacts(a.facts, b.facts) {
+	if a.writes != b.writes || a.within != b.within || a.sum != b.sum || len(a.made) != len(b.made) || len(a.tail) != len(b.tail) || !onePlace(a, b) || !sameKin(a, b) || !sameSides(a.sides, b.sides) || !sameFacts(a.facts, b.facts) {
 		return false
 	}
 	for i := range a.made {
@@ -2009,14 +2006,22 @@ func both(one reach, other reach) (reach, bool) {
 	facts := bothFacts(one.facts, other.facts)
 	kin := bothKin(one, other)
 	sides := bothSides(one.sides, other.sides)
-	changed := !one.sum || !sameMade(made, one.made) || (other.writes && !one.writes) || !sameFacts(facts, one.facts) || !sameKin(&kin, &one) || !sameSides(sides, one.sides)
+	writes, within := bothWrite(&one, &other)
+	changed := !one.sum || !sameMade(made, one.made) || writes != one.writes || within != one.within || !sameFacts(facts, one.facts) || !sameKin(&kin, &one) || !sameSides(sides, one.sides)
 	one.kin, one.some = kin.kin, kin.some
 	one.sides = sides
 	one.facts = facts
 	one.made, one.tail = trimmed(made, one.tail)
-	one.writes = one.writes || other.writes
+	one.writes, one.within = writes, within
 	one.sum = true
 	return one, changed
+}
+
+// bothWrite returns what two reaches of one place say together of writes to it: whether it is
+// written, and whether that is done to its elements alone.
+func bothWrite(a *reach, b *reach) (bool, bool) {
+	writes := a.writes || b.writes
+	return writes, writes && (!a.writes || a.within) && (!b.writes || b.within)
 }
 
 // places returns how many places the reaches of a local are of. A place that was
@@ -2050,6 +2055,13 @@ func placesOf(b *reaches, r reach) int {
 	return n
 }
 
+// tellsOfWrites reports whether what one reach says of writes to its place holds of another one of
+// the place as well.
+func tellsOfWrites(have *reach, r *reach) bool {
+	writes, within := bothWrite(have, r)
+	return writes == have.writes && within == have.within
+}
+
 // known adds a reach to those a local has of the same place and kind, where the local
 // has it already or keeps that place in one reach, and reports whether it did, and
 // whether that changed anything.
@@ -2077,8 +2089,9 @@ func known(b *reaches, r reach) (bool, bool) {
 		}
 		if !have.sum && !r.sum && sameKin(have, &r) && sameSides(have.sides, r.sides) && sameTold(have, &r) {
 			facts := bothFacts(have.facts, r.facts)
-			if (r.writes && !have.writes) || !sameFacts(facts, have.facts) {
-				have.writes = have.writes || r.writes
+			writes, within := bothWrite(have, &r)
+			if writes != have.writes || within != have.within || !sameFacts(facts, have.facts) {
+				have.writes, have.within = writes, within
 				have.facts = facts
 				return true, true
 			}
@@ -2093,10 +2106,9 @@ func known(b *reaches, r reach) (bool, bool) {
 	if count == 0 || (!sum && count < maxKnown) {
 		return false, false
 	}
-	if count == 1 && b.reach[at].sum && !(r.writes && !b.reach[at].writes) {
+	if have := &b.reach[max(at, 0)]; count == 1 && have.sum && tellsOfWrites(have, &r) {
 		// The place is kept in one reach already. Where every borrow of its list tells
 		// the same of the new reach, it stays as it is.
-		have := &b.reach[at]
 		kin := bothKin(*have, r)
 		kept := sameFacts(bothFacts(have.facts, r.facts), have.facts) && sameKin(&kin, have) && sameSides(bothSides(have.sides, r.sides), have.sides)
 		for i := 0; i < len(have.made) && kept; i++ {
@@ -2823,10 +2835,22 @@ func (c *staleCheck) called(place Place) {
 	written := []reach{}
 	for _, r := range c.st[d].reach {
 		if r.writes {
-			written = append(written, reach{place: r.place, deep: r.deep, any: r.any, by: r.by, led: r.led, back: r.back, facts: r.facts, kin: r.kin, some: r.some, sides: r.sides, made: r.made, tail: r.tail})
+			place := r.place
+			if r.within && !r.deep {
+				place = c.anyOf(place)
+			}
+			written = append(written, reach{place: place, deep: r.deep, any: r.any, by: r.by, led: r.led, back: r.back, facts: r.facts, kin: r.kin, some: r.some, sides: r.sides, made: r.made, tail: r.tail})
 		}
 	}
 	c.changed(reaches{reach: written, many: c.st[d].many, parts: c.st[d].parts, none: c.st[d].none}, d, -1)
+}
+
+// anyOf returns the place of the elements of a slice, or of the entries of a map: any of them.
+func (c *staleCheck) anyOf(place Place) Place {
+	proj := []Proj{}
+	proj = append(proj, place.Proj...)
+	proj = append(proj, anyIndex())
+	return Place{Global: place.Global, Root: place.Root, Proj: proj}
 }
 
 // steady reports whether a place is there until something is moved out of it or freed: a
@@ -2844,8 +2868,9 @@ func (c *staleCheck) steady(p Place) bool {
 
 // lend adds to what a function value, or the local of a `defer` statement, refers to
 // one thing it is given to reach or to look at. then is set for what a function value
-// needs as it is now, and bits for a slice that it has for itself (KeepsBits).
-func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, then bool, bits bool) {
+// needs as it is now, bits for a slice that it has for itself (KeepsBits), and within for one
+// whose elements alone it writes.
+func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, then bool, bits bool, within bool) {
 	o := arg.Value
 	if !o.Reads() {
 		return
@@ -2931,7 +2956,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, th
 		led = through + 1
 	}
 	for i := range made {
-		made[i].writes = arg.Pass == PassInout
+		made[i].writes, made[i].within = arg.Pass == PassInout, arg.Pass == PassInout && within
 		made[i].keep = keep
 		made[i].then = then
 		// The borrow leads where it leads, whether the pass followed it to the end
@@ -3053,9 +3078,9 @@ func (c *staleCheck) literalCaptures(s Stmt) []bool {
 	return out
 }
 
-// wholeOf reports whether parameter i of a function stands for a variable of the caller
-// that owns its slice: the function may give it another length. A function that is
-// not known may.
+// wholeOf reports whether parameter i of a function stands for a variable that the function may
+// give another value, or another length: one of the caller which is declared `inout var`, or one that a
+// function literal captured (rule 10 in lent.go). A function that is not known may.
 func (c *staleCheck) wholeOf(fn int32, i int) bool {
 	if fn < 0 || int(fn) >= len(c.p.Funcs) {
 		return true
@@ -3067,70 +3092,11 @@ func (c *staleCheck) wholeOf(fn int32, i int) bool {
 	return f.Locals[f.Params[i]].Whole
 }
 
-// replaces reports whether a function may put another value into the variable that its parameter i
-// stands for: by itself, through a borrow or an address of it that can be written through, or
-// through a function that it hands the variable on to. One that is not known, or that hands it on
-// through too many others, may.
-func (c *staleCheck) replaces(fn int32, i int, depth int) bool {
-	if fn < 0 || int(fn) >= len(c.p.Funcs) || i < 0 || i >= len(c.p.Funcs[fn].Params) || depth > maxHandedOn {
-		return true
-	}
-	f := c.p.Funcs[fn]
-	at := f.Params[i]
-	is := func(p Place) bool { return !p.Global && p.Root == at && len(p.Proj) == 0 }
-	for _, block := range f.Blocks {
-		for _, s := range block.Stmts {
-			if (s.Kind == StmtAssign || s.Kind == StmtSwap) && is(s.Dest) || lentToWrite(s, is) {
-				return true
-			}
-			for _, p := range direct(s) {
-				if is(p) {
-					return true
-				}
-			}
-			for j, arg := range s.Passed() {
-				made := s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer)
-				if made && arg.Pass != PassLend && arg.Value.Kind == OperandCopy && is(arg.Value.Place) && c.replaces(s.Func, j, depth+1) {
-					return true
-				}
-			}
-		}
-		for _, d := range block.Term.Dests {
-			if is(d) {
-				return true
-			}
-		}
-		for j, arg := range block.Term.Args {
-			if arg.Pass != PassInout || arg.Value.Kind != OperandCopy || !is(arg.Value.Place) {
-				continue
-			}
-			if block.Term.Kind != TermCall || block.Term.Func < 0 || int(block.Term.Func) >= len(c.p.Funcs) {
-				return true
-			}
-			if j < int(c.p.Funcs[block.Term.Func].Captures) {
-				if c.replaces(block.Term.Func, j, depth+1) {
-					return true
-				}
-			} else if c.wholeOf(block.Term.Func, j) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// lentToWrite reports whether a statement makes a borrow, an interface value or an address of a
-// place that the place may be written through.
-func lentToWrite(s Stmt, is func(Place) bool) bool {
-	switch {
-	case s.Kind == StmtBorrow:
-		return s.Mut && is(s.Base)
-	case s.Kind == StmtAssign && s.Rv == RvAddr:
-		return is(s.Base)
-	case s.Kind == StmtAssign && (s.Rv == RvInterface || s.Rv == RvAs):
-		return s.Mut && s.A.Kind == OperandCopy && is(s.A.Place)
-	}
-	return false
+// elementsOnly reports whether what a function literal captured as its parameter i is a slice or a map
+// whose elements it writes, and which it never gives another value.
+func (c *staleCheck) elementsOnly(o Operand, fn int32, i int) bool {
+	kind := c.p.Types.Under(o.Type)
+	return (kind == types.KindSlice || kind == types.KindMap) && !c.wholeOf(fn, i)
 }
 
 // readsOf reports whether parameter i of a function only reads what it is lent, so
@@ -3982,7 +3948,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 			captures := c.literalCaptures(s)
 			for i, arg := range s.Passed() {
-				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, c.f, s.Func, arg))
+				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, c.f, s.Func, arg), s.Rv == RvClosure && c.elementsOnly(arg.Value, s.Func, i))
 			}
 			return
 		}
@@ -4248,8 +4214,9 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 			if arg.Pass == PassInout && arg.Value.Reads() {
 				// The function may write what it was lent: the elements of a slice,
 				// and anything else as a whole. A variable that a function literal
-				// captured is the variable itself.
-				if c.isSlice(arg.Value.Place) && i >= captures && !c.wholeArg(t, i) {
+				// captured is the variable itself, and a mark says whether the literal
+				// gives it another value.
+				if i >= captures && c.isSlice(arg.Value.Place) && !c.wholeArg(t, i) || i < captures && c.elementsOnly(arg.Value, t.Func, i) {
 					c.change(arg.Value.Place, []Proj{anyIndex()}, -1)
 				} else if i >= captures && c.p.Types.CalledUnder(arg.Value.Type) && !c.wholeArg(t, i) {
 					// A function value that is lent to be called and never replaced
@@ -4259,7 +4226,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 					if Mutates(c.p, c.f, arg.Value) {
 						c.called(arg.Value.Place)
 					}
-				} else if i < captures && c.p.Types.CalledUnder(arg.Value.Type) && c.wholeDep(arg.Value.Place) >= 0 && !c.replaces(t.Func, i, 0) {
+				} else if i < captures && c.p.Types.CalledUnder(arg.Value.Type) && c.wholeDep(arg.Value.Place) >= 0 && !c.wholeOf(t.Func, i) {
 					// The same for one that a literal captured which is called where it stands: it
 					// calls the value, or hands it on to be called, and puts no other one in its
 					// place.
@@ -4774,7 +4741,7 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 			r, found := &b.reach[i], false
 			for j := 0; j < len(a.reach) && !found; j++ {
 				o := &a.reach[j]
-				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.within == r.within && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false
