@@ -290,7 +290,9 @@ from, and the one the language is built on.
   modeled in Lean 4 and proven sound there: code the model's checker accepts never uses a
   value that was moved out or never given, never uses a borrow after what it borrows was
   written, moved or went out of scope, and never copies a value that has a single owner.
-  The compiler is tested against that model in CI on every change ([proof/](proof/README.md)).
+  The compiler is tested against that model in CI on every change. What the proof covers and
+  what it takes as given, such as the marks on what a function literal captured, is listed in
+  [proof/README.md](proof/README.md).
 
 Single ideas also came from Inko, Vale, Pony, Koka, Zig and V. From all of them comeback
 borrows ideas and keywords, not code; should code ever be ported from one of them, its

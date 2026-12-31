@@ -1,0 +1,96 @@
+error[E0812]: `xs` is borrowed while `p` borrows from it for writing
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:17:17
+   |
+16 |     p := &xs
+   |          ~~~ `p` borrows `xs` here, to write through it
+17 |     for i := range xs {
+   |                    ^^ `xs` is borrowed here
+18 |         p[i] = i
+   |         ~~~~ `p` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0812]: `rows` is borrowed while `r` borrows from it for writing
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:26:17
+   |
+25 |     r := &rows[0]
+   |          ~~~~~~~~ `r` borrows `rows` here, to write through it
+26 |     for i := range rows[0].cells {
+   |                    ^^^^^^^^^^^^^ `rows` is borrowed here
+27 |         r.cells = []int{i, 1}
+   |         ~~~~~~~~~~~~~~~~~~~~~ `r` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `r` for the last time before this, or reach the value through `r` until then
+
+error[E0812]: `m` is borrowed while `e` borrows from it for writing
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:35:12
+   |
+34 |     e := &m["a"] or { return }
+   |           ~~~~~~~~~~~~~~~~~~~~ `e` borrows `m` here, to write through it
+35 |     for range m {
+   |               ^ `m` is borrowed here
+36 |         e++
+   |         ~~~ `e` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `e` for the last time before this, or reach the value through `e` until then
+
+error[E0809]: `rows[0].cells` cannot be lent for writing inside a loop that ranges over it
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:44:8
+   |
+43 |     for i := range rows[0].cells {
+   |                    ~~~~~~~~~~~~~ the loop holds `rows[0].cells` until it ends
+44 |         grow(&rows[0].cells)
+   |              ^^^^^^^^^^^^^^ the call could replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[0].cells); i++`, holds nothing: its body may change `rows[0].cells` freely
+
+error[E0809]: `rows[1]` cannot be lent for writing inside a loop that ranges over `rows[1].cells`
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:48:9
+   |
+47 |     for i := range rows[1].cells {
+   |                    ~~~~~~~~~~~~~ the loop holds `rows[1].cells` until it ends
+48 |         renew(&rows[1], i)
+   |               ^^^^^^^^ the slice that the loop is walking is part of this
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[1].cells); i++`, holds nothing: its body may change `rows[1].cells` freely
+
+error[E0809]: `grid` cannot be changed inside a loop that ranges over `grid[0]`
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:57:3
+   |
+55 |     for i := range grid[0] {
+   |                    ~~~~~~~ the loop holds `grid[0]` until it ends
+56 |         println(i)
+57 |         clear(grid)
+   |         ^^^^^^^^^^^ the slice that the loop is walking is part of this
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(grid[0]); i++`, holds nothing: its body may change `grid[0]` freely
+
+error[E0809]: `rows[0]` cannot be lent for writing inside a loop that ranges over `rows[0].cells`
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:67:3
+   |
+66 |     for _, x := range rows[0].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[0].cells` until it ends
+67 |         rows[0].Renew()
+   |         ^^^^^^^ the slice that the loop is walking is part of this
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[0].cells); i++`, holds nothing: its body may change `rows[0].cells` freely
+
+error[E0809]: `rows[0].cells` cannot be lent for writing inside a loop that ranges over it
+  at fail/loop_counts_beside_a_whole_that_is_lent.cb:71:8
+   |
+70 |     for _, x := range rows[0].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[0].cells` until it ends
+71 |         grow(&rows[0].cells)
+   |              ^^^^^^^^^^^^^^ the call could replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[0].cells); i++`, holds nothing: its body may change `rows[0].cells` freely
+
+cb: found 8 errors; run `cb explain E0812` to read more about the first

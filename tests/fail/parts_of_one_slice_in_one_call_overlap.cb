@@ -1,0 +1,68 @@
+package main
+
+// Two parts in one call that may share an element, or a slice that is changed itself.
+type Row struct {
+	cells []int
+}
+
+func sum(xs []int, more int) int { return len(xs) + more }
+
+func bump(xs inout []int) int {
+	xs[0]++
+	return len(xs)
+}
+
+func grow(xs inout var []int) int {
+	xs = append(xs, 9)
+	return len(xs)
+}
+
+func first(r Row, more int) int { return r.cells[0] + more }
+
+func renew(r inout Row) int {
+	r = Row{cells: []int{8}}
+	return 1
+}
+
+func add(rows inout var []Row) int {
+	rows = append(rows, Row{cells: []int{8}})
+	return 1
+}
+
+func windows() {
+	xs := []int{1, 2, 3, 4}
+	println(sum(xs[:3], bump(&xs[2:])))
+	println(sum(xs[1:], bump(&xs[:2])))
+	println(sum(xs, bump(&xs[2:])))
+	println(sum(xs[:2], grow(&xs)))
+	i := 1
+	println(sum(xs[:i], func() int { i = 3; return i }()+bump(&xs[i:])))
+}
+
+func elements() {
+	rows := []Row{{cells: []int{1}}, {cells: []int{2}}}
+	i := 1
+	println(first(rows[0], renew(&rows[0])))
+	println(first(rows[i], renew(&rows[1])))
+	println(first(rows[0], add(&rows)))
+}
+
+func loops() {
+	i := 1
+	rows := []Row{{cells: []int{1, 2}}, {cells: []int{3}}}
+	for _, v := range rows[0].cells {
+		add(&rows)
+		println(v)
+	}
+	m := map[int]Row{1: {cells: []int{1, 2}}}
+	for _, v := range (m[i] or { return }).cells {
+		m[2] = Row{cells: []int{v}}
+	}
+	println(len(rows), len(m))
+}
+
+func main() {
+	windows()
+	elements()
+	loops()
+}

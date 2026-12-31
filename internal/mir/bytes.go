@@ -123,6 +123,29 @@ func (t Term) looksFor() int32 {
 	return -1
 }
 
+// Counted returns, by local, whether it holds a slice for a loop or for a call (see StmtBorrow), and is asked for the length
+// of the slice alone, as `for i := range xs` does: nothing reads an element through it.
+func Counted(f Func) []bool {
+	uses, held := make([]int, len(f.Locals)), make([]bool, len(f.Locals))
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			s.mentions(uses)
+			switch {
+			case s.Flag && !s.Dest.Global && len(s.Dest.Proj) == 0 && (s.Kind == StmtBorrow || s.Kind == StmtAssign && s.Rv == RvUse):
+				held[s.Dest.Root] = true
+				uses[s.Dest.Root]--
+			case s.Kind == StmtAssign && s.Rv == RvLen && wholeLocal(s.A) >= 0:
+				uses[s.A.Place.Root]--
+			}
+		}
+		block.Term.mentions(uses)
+	}
+	for i := range held {
+		held[i] = held[i] && uses[i] == 0
+	}
+	return held
+}
+
 // mentions counts every place of a statement at the local it starts at or takes an index
 // from. What only frees a local or ends its storage is not counted.
 func (s Stmt) mentions(uses []int) {

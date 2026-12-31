@@ -5,7 +5,7 @@ error[E0810]: `st` is lent for writing while an earlier argument of the same cal
    |          ~~~ `&st` is lent to the call here, as it is at this point
    |                    ^^^ `st` is lent for writing here, before the call is made
    |
-note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
 help: compute the later argument in a statement before the call, and pass the variable that holds the result
 
 cb: found 1 error; run `cb explain E0810` to read more about it

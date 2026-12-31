@@ -58,13 +58,13 @@ help: to look at two places at once, find them with a function that takes `r` in
 help: or use `p` for the last time before this: a borrow ends where it is last used
 
 error[E0812]: `r.buf` is read while `w` borrows from it for writing
-  at fail/lending_a_field_held.cb:55:11
+  at fail/lending_a_field_held.cb:55:7
    |
 54 |     w := &r.free()
    |           ~ the result of `r.free()` borrows `r.buf` here, to write through it
-55 |     n := len(r.buf)
-   |              ^^^^^ `r.buf` is read here
-56 |     w[0] = byte(n)
+55 |     n := r.buf[0]
+   |          ^^^^^^^^ `r.buf` is read here
+56 |     w[0] = n
    |     ~~~~ `w` is written through here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value

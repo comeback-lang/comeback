@@ -335,6 +335,16 @@ func stmtText(p Program, f Func, s Stmt) string {
 		if s.Flag {
 			return placeText(p, f, s.Dest) + " = hold " + placeText(p, f, s.Base)
 		}
+		if s.HoldsPart() && len(s.Args) != 0 {
+			return placeText(p, f, s.Dest) + " = &" + placeText(p, f, s.Base) + "[" + operandText(p, f, s.Args[0]) + "]"
+		}
+		if s.HoldsPart() {
+			high := ""
+			if s.B.Kind != OperandNone {
+				high = operandText(p, f, s.B)
+			}
+			return placeText(p, f, s.Dest) + " = &" + placeText(p, f, s.Base) + "[" + operandText(p, f, s.A) + ":" + high + "]"
+		}
 		return placeText(p, f, s.Dest) + " = &" + placeText(p, f, s.Base)
 	case StmtHeld:
 		by := " held by "

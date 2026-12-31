@@ -1,0 +1,89 @@
+package main
+
+// A slice that a call is lent the elements of is not given another value, grown or moved by a later argument,
+// and nothing else has its elements where the call begins.
+type Row struct {
+	cells []int
+}
+
+type Tab []int
+
+func (t inout Tab) Set(i int, v int) {
+	t[i] = v
+}
+
+func (t inout var Tab) Grow() int {
+	t = append(t, 1)
+	return len(t)
+}
+
+func set(xs inout []int, i int, v int) { xs[i] = v }
+
+func grow(xs inout var []int) int {
+	xs = append(xs, 9)
+	return len(xs)
+}
+
+func eat(xs sink []int) int { return len(xs) }
+
+func renew(rows inout []Row) int {
+	rows[0] = Row{cells: []int{7}}
+	return 1
+}
+
+func both(xs inout []int, p inout int) {
+	xs[0] = 1
+	p = 2
+}
+
+func inc(p inout int) int {
+	p++
+	return p
+}
+
+func grown() {
+	xs := []int{1, 2, 3}
+	set(&xs, 0, grow(&xs))
+	set(&xs[1:], 0, grow(&xs))
+	t := Tab{1, 2}
+	t.Set(0, t.Grow())
+	println(len(xs), len(t))
+}
+
+func given() {
+	xs := []int{1, 2, 3}
+	set(&xs, 0, func() int { xs = []int{8}; return 3 }())
+	p := new(Row{cells: []int{1}})
+	set(&p.cells, 0, func() int { p = new(Row{cells: []int{2}}); return 3 }())
+	println(len(xs), len(p.cells))
+}
+
+func moved() {
+	xs := []int{1, 2, 3}
+	set(&xs, 0, eat(xs))
+}
+
+func behindAnother() {
+	rows := []Row{{cells: []int{1}}, {cells: []int{2}}}
+	set(&rows[0].cells, 0, renew(&rows))
+	println(len(rows))
+}
+
+func throughABorrow() {
+	xs := []int{1, 2, 3}
+	p := &xs
+	set(&xs, 0, grow(&p))
+	e := &xs[1]
+	set(&xs, 0, inc(&e))
+	e = 5
+	both(&xs, &xs[1])
+	println(len(xs))
+}
+
+func main() {
+	grown()
+	given()
+	moved()
+	behindAnother()
+	throughABorrow()
+}

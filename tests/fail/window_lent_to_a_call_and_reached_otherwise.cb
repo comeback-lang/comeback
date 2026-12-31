@@ -1,0 +1,86 @@
+package main
+
+type file struct{ name string }
+
+func (f inout file) cleanup() { println("closed", f.name) }
+
+type tab struct{ cells []int }
+
+type row []int
+
+func (r inout row) set(i int, n int) { r[i] = n }
+
+func set(xs inout []int, i int, n int) { xs[i] = n }
+
+func open(fs inout []file, n int) { fs[0].name = string([]byte{byte(97 + n)}) }
+
+func see(xs []int, n int) { println(len(xs), n) }
+
+func call(f func()) int {
+	f()
+	return 1
+}
+
+func once(f once func()) int {
+	f()
+	return 1
+}
+
+func maybe(n int) int? {
+	if n > 0 {
+		return n
+	}
+	return none
+}
+
+// The argument that makes a value runs before the call, and the function literal with it.
+func literal(xs inout var []int) {
+	see(xs, call(func() { xs = append(xs, 5) }))
+	set(&xs, 0, call(func() { xs = append(xs, 5) }))
+	set(&xs, 0, once(func() { _ = pop(&xs) }))
+}
+
+func moved(fs inout var []file) {
+	open(&fs, call(func() { fs = []file{{name: "b"}} }))
+}
+
+// A function value, and a value that the slice is a part of, count as a change of the slice.
+func held(xs inout []int, t inout *tab, r inout row) {
+	g := func() int {
+		xs[1] = 5
+		return 1
+	}
+	set(&xs, 0, g())
+	set(&t.cells, 0, func() int {
+		t.cells[1] = 5
+		return 1
+	}())
+	h := func() int {
+		r[1] = 5
+		return 1
+	}
+	r.set(0, h())
+}
+
+// A window that a variable has is given another slice while a part of it is held.
+func window(xs []int, ys []int, w []int) {
+	v := xs[:]
+	see(v[:2], maybe(0) or {
+		v = ys[:]
+		1
+	})
+	see(w[1:], maybe(0) or {
+		w = ys[1:]
+		1
+	})
+}
+
+func main() {
+	xs, ys := []int{1, 2, 3}, []int{4, 5, 6}
+	literal(&xs)
+	fs := []file{{name: "a"}}
+	moved(&fs)
+	t, r := new(tab{cells: []int{1, 2}}), row{1, 2}
+	held(&xs, &t, &r)
+	window(xs, ys, xs[:])
+}

@@ -24,7 +24,7 @@ func main() {
 	names = append(names, Name{parts: []int{3}})
 	say()
 	grow := names[last(names)].Grow
-	println(len(names))
+	println(len(names[0].parts))
 	grow()
 	b := Box{names: names}
 	first := b.at(0).Grow

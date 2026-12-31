@@ -1108,7 +1108,7 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 			obj = l.info.Ref[at]
 		}
 		from := l.pathFor(fn, true)
-		rest = l.arguments(node, callee)
+		rest = l.argumentsBeside(from, node, callee)
 		at, _ = l.commit(from)
 		return l.yielding(node, callee, rest, false, func(args []mir.Arg, dests []mir.Place) mir.Term {
 			if l.calledOnce(obj) {
@@ -1123,8 +1123,10 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 		// Also a place seen through a conversion between names for one type, as
 		// `Fn(h.f)(1)`: the function is called where it is, as the checker held it.
 		// So is one that stays in what the expression made, as `mk().list[0](1)`.
+		// Where an argument gives a borrow on the way there another place, the function that is
+		// called would be another one than the call names.
 		from := l.pathFor(fn, l.info.Types.IsMutating(t))
-		rest = l.arguments(node, callee)
+		rest = l.argumentsBeside(from, node, callee)
 		at, _ = l.commit(from)
 	} else {
 		// A function value that is made for the call is held until the call is over.
@@ -1137,6 +1139,24 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 	return l.yielding(node, callee, rest, false, func(args []mir.Arg, dests []mir.Place) mir.Term {
 		return mir.Term{Kind: mir.TermCallValue, A: mir.Copy(at, t), Args: args, Dests: dests, Span: span}
 	}, span)
+}
+
+// argumentsBeside is arguments for a call of a function value that a path leads to, which is held meanwhile, as
+// reserveLed holds an argument. A mark on the local tells the messages what it is about: see mir.Local.
+func (l *lowerer) argumentsBeside(from path, node int32, callee check.Func) []pending {
+	n := l.tree.Node(node)
+	if from.cap != 0 {
+		from = l.resolve(from)
+	}
+	held, holding := l.holdLed(from.root, l.span(n.A), n.B, -1)
+	if holding {
+		l.f.Locals[held].Receiver, l.f.Locals[held].Part = true, true
+	}
+	args := l.arguments(node, callee)
+	if holding {
+		l.stand(mir.LocalPlace(held), l.f.Locals[held].Type, false, n.Span)
+	}
+	return args
 }
 
 // ---- Functions the compiler writes

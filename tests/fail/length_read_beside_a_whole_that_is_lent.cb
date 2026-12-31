@@ -1,0 +1,47 @@
+package main
+
+// The length is read beside a borrow of a part, and not beside one of the slice itself, which may give it
+// another length, nor of a map, whose length changes with its entries.
+type Row struct {
+	cells []int
+}
+
+func total(xs []int) int { return len(xs) }
+
+func slice() {
+	xs := []int{1, 2, 3}
+	p := &xs
+	n := len(xs)
+	p = []int{n}
+	println(len(xs))
+}
+
+func field() {
+	rows := []Row{{cells: []int{1}}, {cells: []int{2}}}
+	r := &rows[0]
+	n := cap(rows[0].cells)
+	r = Row{cells: []int{n}}
+	println(len(rows))
+}
+
+func table() {
+	m := map[string]int{"a": 1}
+	e := &m["a"] or { return }
+	e = len(m)
+	println(len(m))
+}
+
+func elements() {
+	xs := []int{1, 2, 3}
+	w := &xs[1:]
+	n := total(xs)
+	w[0] = n
+	println(len(xs))
+}
+
+func main() {
+	slice()
+	field()
+	table()
+	elements()
+}

@@ -355,7 +355,7 @@ func (c *staleCheck) divide() divided {
 				}
 			}
 			if s.Kind == StmtAssign && s.Rv == RvWindow {
-				window(s)
+				window(s) // a part that is held for a call is taken again when the call is made
 			}
 		}
 		t := block.Term
@@ -644,13 +644,33 @@ func (c *staleCheck) cutOut(made []reach, s Stmt, through int32) []reach {
 		return made
 	}
 	ends := [2]edge{}
-	for i, o := range []Operand{s.A, s.B} {
+	low, high, past := partTaken(s)
+	for i, o := range []Operand{low, high} {
 		ends[i] = numbered(o)
 		if o.Kind == OperandCopy && !o.Place.Global && len(o.Place.Proj) == 0 {
 			ends[i] = c.edgeAt(o.Place.Root)
 		}
 	}
-	return withSide(made, side{base: through, at: int32(len(s.Base.Proj)), low: ends[0], high: ends[1]})
+	return withSide(made, side{base: through, at: int32(len(s.Base.Proj)), low: ends[0], high: edgeEnd(ends[1], past)})
+}
+
+// partTaken returns the bounds of the part that a window is made of, or that is held for a call. past is
+// set for one element: the part ends one behind the second bound.
+func partTaken(s Stmt) (Operand, Operand, bool) {
+	if s.Kind == StmtBorrow && len(s.Args) != 0 {
+		return s.Args[0], s.Args[0], true
+	}
+	return s.A, s.B, false
+}
+
+// edgeEnd returns an edge, or with past the one that lies one behind it.
+func edgeEnd(e edge, past bool) edge {
+	if past && e.known && e.local < 0 {
+		e.num++
+	} else if past {
+		e.past = true
+	}
+	return e
 }
 
 // keepsParts reports whether everything that the steps of a place lead to is a part of what the

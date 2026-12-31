@@ -1,0 +1,108 @@
+error[E0810]: `xs` is captured by a function literal that writes it while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:38:24
+   |
+38 |     see(xs, call(func() { xs = append(xs, 5) }))
+   |         ~~ `xs` is lent to the call here, as it is at this point
+   |                           ^^ `xs` is captured by a function literal that writes it here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs`: a `clone`
+
+error[E0810]: `xs` is captured by a function literal that writes it while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:39:28
+   |
+39 |     set(&xs, 0, call(func() { xs = append(xs, 5) }))
+   |         ~~~ `&xs` is lent to the call here, as it is at this point
+   |                               ^^ `xs` is captured by a function literal that writes it here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `xs` is captured by a function literal that writes it while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:40:37
+   |
+40 |     set(&xs, 0, once(func() { _ = pop(&xs) }))
+   |         ~~~ `&xs` is lent to the call here, as it is at this point
+   |                                        ^^ `xs` is captured by a function literal that writes it here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `fs` is captured by a function literal that writes it while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:44:26
+   |
+44 |     open(&fs, call(func() { fs = []file{{name: "b"}} }))
+   |          ~~~ `&fs` is lent to the call here, as it is at this point
+   |                             ^^ `fs` is captured by a function literal that writes it here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `xs` may be changed through `g` while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:53:14
+   |
+50 |         xs[1] = 5
+   |         ~~ the function literal writes `xs` here
+  ...
+53 |     set(&xs, 0, g())
+   |         ~~~ `&xs` is lent to the call here, as it is at this point
+   |                 ^^^ `g` is used here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+note: what an argument does through a function value, or through a value that the slice is a part of, counts as a change of the slice itself, also where it writes an element alone
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `t` is lent for writing while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:55:3
+   |
+54 |     set(&t.cells, 0, func() int {
+   |         ~~~~~~~~ `&t.cells` is lent to the call here, as it is at this point
+55 |         t.cells[1] = 5
+   |         ^ `t` is lent for writing here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+note: what an argument does through a function value, or through a value that the slice is a part of, counts as a change of the slice itself, also where it writes an element alone
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `r` may be changed through `h` while the same call has it as its receiver
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:62:11
+   |
+59 |         r[1] = 5
+   |         ~ the function literal writes `r` here
+  ...
+62 |     r.set(0, h())
+   |     ~ the method is called on `r` here, as it is at this point
+   |              ^^^ `h` is used here, before the call is made
+   |
+note: a slice receiver declared `inout` without `var` is a window of the slice that is there where the call is written: an argument may change its elements, which the method sees, and may not grow or move the slice, or give the variable another one
+note: what an argument does through a function value, or through a value that the slice is a part of, counts as a change of the slice itself, also where it writes an element alone
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `v` is changed while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:69:3
+   |
+68 |     see(v[:2], maybe(0) or {
+   |         ~~~~~ `v[:2]` is lent to the call here, as it is at this point
+69 |         v = ys[:]
+   |         ^^^^^^^^^ `v` is changed here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `v[:2]`: a `clone`
+
+error[E0810]: `w` is changed while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_reached_otherwise.cb:73:3
+   |
+72 |     see(w[1:], maybe(0) or {
+   |         ~~~~~ `w[1:]` is lent to the call here, as it is at this point
+73 |         w = ys[1:]
+   |         ^^^^^^^^^^ `w` is changed here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `w[1:]`: a `clone`
+
+cb: found 9 errors; run `cb explain E0810` to read more about the first

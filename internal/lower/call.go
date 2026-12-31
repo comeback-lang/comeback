@@ -114,6 +114,14 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		x := l.value(l.tree.ListAt(n.B, 0), types.Invalid)
 		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvMember, A: x}, n.Span)}
 	case check.CallBuiltin:
+		switch target.Builtin {
+		case check.BuiltinReplace, check.BuiltinSwap, check.BuiltinDelete:
+			if held, holding := l.reserveChanged(node); holding {
+				out := l.builtin(node, target.Builtin)
+				l.stand(mir.LocalPlace(held), l.f.Locals[held].Type, false, n.Span)
+				return out
+			}
+		}
 		return l.builtin(node, target.Builtin)
 	case check.CallInterface:
 		return l.callInterface(node)
@@ -157,6 +165,11 @@ func (l *lowerer) call(node int32) []mir.Operand {
 				// lists the method.
 				window := recv.pass == mir.PassInout && l.info.Types.Under(recv.typ) == types.KindSlice && !l.obj(callee.Recv).Whole && !l.throughParam(node)
 				held, holding = l.heldReceiver(recv, window)
+				if !holding {
+					if held, holding = l.reserveLed(recv, n.B, -1); holding {
+						l.f.Locals[held].Receiver = true
+					}
+				}
 			}
 		} else {
 			p, _ := l.commit(receiver)
@@ -442,6 +455,8 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 					window := pass == mir.PassInout && T.Under(t) == types.KindSlice && !l.obj(obj).Whole && !l.listedWhole(node, i)
 					if local, ok := l.reserve(p, window); ok {
 						reserved = append(reserved, local)
+					} else if local, ok := l.reserveLed(p, n.B, i); ok {
+						reserved = append(reserved, local)
 					}
 				}
 				out = append(out, p)
@@ -635,7 +650,13 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 // ownership checker does the rest, and no index is checked here. It applies to what is
 // lent for reading, and to a window, whose ends are fixed where it is written: window
 // is set for an argument that a slice parameter declared `inout` without `var` takes,
-// which is a window however it is written. A variable that is lent whole for writing
+// which is a window however it is written. A window that is lent for writing holds its slice
+// as a loop holds what it walks (ruling of 2026-12-30): a later argument may change the
+// elements, which the call sees as in Go, and may not give the slice another value or another
+// length, as in `set(&xs, 0, grow(&xs))`. Nothing uses the window before the call is made, and it is
+// cut then. Where an index leads to the slice, everything that could be named until there is held,
+// with its elements. Of a slice or an array that is lent in part, or that an index leads into, only
+// that part is held: `sum(xs[:2], bump(&xs[2:]))` lends two that share nothing. A variable that is lent whole for writing
 // needs none: the call is lent the variable itself, and sees what a later argument did
 // to it in Go too. The same holds for a function value, which is lent to be called and
 // to nothing else. A part that is lent whole for writing is found through a slice or a
@@ -663,6 +684,8 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 		// A value that was made for the call: nothing else reaches it.
 		return 0, false
 	}
+	named := true // the part itself, and not only what leads to it
+	index := mir.Operand{}
 	for _, s := range from.steps {
 		if s.as != types.Invalid {
 			if T.Underlying(s.as) == T.Underlying(t) {
@@ -685,12 +708,24 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 			}
 		}
 		if s.field < 0 || T.Under(t) != types.KindStruct {
+			named, index = false, s.index
 			break
 		}
 		place = mir.Field(place, s.field)
 		t = T.Field(T.Underlying(t), s.field).Type
 	}
 	local := l.stand(place, t, false, p.span)
+	kind := T.Under(t)
+	switch held := &l.f.Blocks[l.cur].Stmts[len(l.f.Blocks[l.cur].Stmts)-1]; {
+	case named && !looks(p.pass):
+		held.Flag = true
+	case kind != types.KindSlice && kind != types.KindArray:
+		// All that could be named is held.
+	case named && p.wide:
+		held.A, held.B = p.cut.low, p.cut.high
+	case !named && index.Kind != mir.OperandNone:
+		held.Args = []mir.Operand{index}
+	}
 	l.f.Locals[local].Lent = true
 	return local, true
 }
@@ -810,6 +845,87 @@ func (l *lowerer) reservePart(p pending) (int32, bool) {
 	}
 	l.f.Locals[local].Lent, l.f.Locals[local].Part = true, true
 	return local, true
+}
+
+// reserveLed holds what an argument or a receiver that is lent whole for writing is reached through, where that is a borrow
+// which a later argument of the list gives another place (ruling of 2026-12-30), as in
+// `cur.Add(o or { cur = &rows[1]; 6 })`: the call is about the place that the borrow leads to where the argument is
+// written. What the place holds may change until the call is made, as reserve says, so the hold asks only that the borrow
+// goes on to lead there: it is one for writing (see mir.StmtBorrow). A function value that is lent is held in no other way
+// either: see reserve. i is the argument, or -1 for the receiver.
+func (l *lowerer) reserveLed(p pending, list int32, i int) (int32, bool) {
+	T := &l.info.Types
+	called := T.Under(p.typ) == types.KindFunc || p.as != 0 && T.Under(p.under) == types.KindFunc
+	if p.pass != mir.PassInout && !called || !p.late || p.wide {
+		return 0, false
+	}
+	from := p.path
+	if from.cap != 0 {
+		from = l.resolve(from)
+	}
+	return l.holdLed(from.root, p.span, list, i)
+}
+
+// reserveChanged is reserveLed for the place that a call of a builtin function changes: `append(cur.cells, ...)`.
+func (l *lowerer) reserveChanged(call int32) (int32, bool) {
+	list := l.tree.Node(call).B
+	if l.tree.ListLen(list) < 2 {
+		return 0, false
+	}
+	at := l.tree.ListAt(list, 0)
+	node := l.strip(at)
+	for {
+		n := l.tree.Node(node)
+		if n.Kind != syntax.NodeSelector && n.Kind != syntax.NodeIndex && n.Kind != syntax.NodeUnary {
+			break
+		}
+		node = l.strip(n.A)
+	}
+	obj := l.dependent(node)
+	if obj == 0 {
+		return 0, false
+	}
+	root, met := l.known(obj)
+	if !met {
+		return 0, false // a literal captured what it uses of the variable, which it may give no other place
+	}
+	return l.holdLed(root, l.span(at), list, 0)
+}
+
+// holdLed is what the two have in common. root is where the borrow is.
+func (l *lowerer) holdLed(root mir.Place, span source.Span, list int32, i int) (int32, bool) {
+	if root.Global || !l.f.Locals[root.Root].Ref {
+		return 0, false
+	}
+	for j := i + 1; j < l.tree.ListLen(list); j++ {
+		if l.leadsElsewhere(l.tree.ListAt(list, j), root.Root) {
+			local := l.stand(mir.LocalPlace(root.Root), l.f.Locals[root.Root].Type, true, span)
+			l.f.Locals[local].Lent = true
+			return local, true
+		}
+	}
+	return 0, false
+}
+
+// leadsElsewhere reports whether an expression has a statement that assigns to the borrow which a local is: in the block
+// of an `or`, as no other statement stands in an expression but those of a function literal, which may not do it.
+func (l *lowerer) leadsElsewhere(node int32, local int32) bool {
+	n := l.tree.Node(node)
+	if n.Kind == syntax.NodeAssign {
+		for i := 0; i < l.tree.ListLen(n.A); i++ {
+			if obj := l.dependent(l.tree.ListAt(n.A, i)); obj != 0 {
+				if at, met := l.known(obj); met && !at.Global && at.Root == local {
+					return true
+				}
+			}
+		}
+	}
+	for _, child := range l.tree.Children(node) {
+		if l.leadsElsewhere(child, local) {
+			return true
+		}
+	}
+	return false
 }
 
 // renamed returns what an argument is under conversions between names for one type of
@@ -1531,6 +1647,12 @@ func (l *lowerer) appendArgs(t types.Type, node int32) ([]mir.Operand, bool) {
 	T := &l.info.Types
 	n := l.tree.Node(node)
 	values := []mir.Operand{}
+	held, holding := l.reserveChanged(node)
+	release := func() {
+		if holding {
+			l.stand(mir.LocalPlace(held), l.f.Locals[held].Type, false, n.Span)
+		}
+	}
 	if n.Flag&syntax.FlagVariadic != 0 {
 		more := l.value(l.tree.ListAt(n.B, 1), types.Invalid)
 		if T.IsCopy(T.Elem(T.Underlying(t))) {
@@ -1540,12 +1662,14 @@ func (l *lowerer) appendArgs(t types.Type, node int32) ([]mir.Operand, bool) {
 			// The elements are moved, and the slice is given over with them.
 			values = append(values, l.give(l.fix(more, n.Span)))
 		}
+		release()
 		return values, true
 	}
 	elem := T.Elem(T.Underlying(t))
 	for i := 1; i < l.tree.ListLen(n.B); i++ {
 		values = append(values, l.fix(l.value(l.tree.ListAt(n.B, i), elem), n.Span))
 	}
+	release()
 	return values, false
 }
 

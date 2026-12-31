@@ -224,7 +224,8 @@ const (
 // it assigns as a whole, appends to, exchanges, takes the value out of or lends as the variable itself,
 // also in a literal inside of it. What a literal captured and has no mark is only
 // called, or has its elements or entries written. The parameter of a function that the compiler writes for a
-// deferred call has the mark where the capture that it is handed to has it (MarkCaptures).
+// deferred call has the mark where the capture that it is handed to has it (MarkCaptures). The model of the
+// proof (proof/) reads the mark, and takes it as given.
 //
 // Lent is set on a temporary that borrows, while the later arguments of a call are
 // computed, the place that an earlier argument lends. It is a borrow like any other;
@@ -232,7 +233,7 @@ const (
 // what is borrowed is what a part that the argument lends for writing is reached
 // through: the slice it is an element of, or the pointer that owns it. Receiver is set
 // with it when what is held is what the receiver of a method call is lent, and not an
-// argument.
+// argument. Both are set for a borrow that leads to the function value which is called.
 //
 // Holder is set on a holder: the optional that a function hands its deferred literals in
 // the place of a result whose type has no zero value, since the result may hold nothing
@@ -962,6 +963,13 @@ const (
 	// place itself stays as it is while the loop runs, so a slice keeps its length
 	// and its storage, and what it holds may still be written. The same Flag on an
 	// RvUse that gives a dependent local the bits of another says the same.
+	//
+	// The borrow that holds what an argument lends while the later ones are computed may be one of
+	// a part of a slice or an array (see HoldsPart): A and B are the bounds of the part then, as those of an
+	// RvWindow, or Args has the index of its one element. None of them was compared with the length yet. One
+	// for writing holds a borrow that an argument lends whole for writing, or that leads to a function value which is lent
+	// or called: what the place holds may change until the call is made, and the borrow may not be given another place
+	// (see HoldsLead).
 	StmtBorrow
 	// StmtEnd ends the storage of the locals in Locals: control leaves the scope that
 	// declared them. Lowering writes it on every way out of a scope, in the reverse
@@ -1024,6 +1032,17 @@ type Stmt struct {
 	// value of the program, and nothing is freed: a cleanup method is never called
 	// for them. A wrong Fresh leaks what the place held, and does nothing worse.
 	Fresh bool
+}
+
+// HoldsPart reports whether a borrow holds a part of the slice or the array Base, and not all of it.
+func (s Stmt) HoldsPart() bool {
+	return s.Kind == StmtBorrow && (s.A.Kind != OperandNone || len(s.Args) != 0)
+}
+
+// HoldsLead reports whether a borrow for writing holds another borrow for a call (see StmtBorrow): it asks that the other
+// one goes on to lead where it does. Nothing is written through it, so the other one may be for reading.
+func (f Func) HoldsLead(s Stmt) bool {
+	return s.Kind == StmtBorrow && s.Mut && !s.Dest.Global && f.Locals[s.Dest.Root].Lent
 }
 
 // Binds reports whether an assignment makes its destination, a local that stands for a

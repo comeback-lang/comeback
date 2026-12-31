@@ -1,0 +1,97 @@
+package main
+
+// What a call is lent for a slice that it may only write the elements of is held against a change of the
+// slice, and not of its elements: a later argument may write these, and the call sees it.
+type File struct {
+	id    int
+	lines []int
+}
+
+func (f inout File) cleanup() { println("close", f.id) }
+
+func open(id int) File { return File{id: id, lines: []int{id, id}} }
+
+type Tab []int
+
+func (t inout Tab) Set(i int, v int) int {
+	old := t[i]
+	t[i] = v
+	return old
+}
+
+func (t inout Tab) Swap(i int, v int) int { return t.Set(i, v) }
+
+func set(xs inout []int, i int, v int) int {
+	old := xs[i]
+	xs[i] = v
+	return old
+}
+
+func put(fs inout []File, i int, id int) int {
+	fs[i] = open(id)
+	return id + 10
+}
+
+func inc(p inout int) int {
+	p++
+	return p
+}
+
+func total(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+func numbers() {
+	xs := []int{1, 2, 3, 4}
+	println(set(&xs, 0, set(&xs, 1, 5)), xs[0], xs[1])
+	println(set(&xs[1:], 0, set(&xs, 1, 6)), xs[1])
+	println(set(&xs, 0, inc(&xs[0])), xs[0])
+	w := &xs[2:]
+	println(set(&w, 0, set(&w, 1, 7)), xs[2], xs[3])
+	set(&xs, 0, func() int { xs[1] = 70; return xs[1] + 1 }())
+	println(xs[0], xs[1])
+	var four [4]int
+	set(&four[:], 0, set(&four[:], 0, 5)+1)
+	println(four[0])
+}
+
+func receivers() {
+	t := Tab{1, 2, 3, 4}
+	println(t.Swap(0, t.Swap(1, 0)), t[0], t[1])
+	t.Set(0, inc(&t[1]))
+	println(t[0], t[1])
+	w := &t[2:]
+	t.Set(0, w.Set(1, 9))
+	println(t[0], t[3])
+	p := &t[1]
+	t.Set(0, inc(&p))
+	println(t[0], t[1])
+}
+
+func fields() {
+	f := open(1)
+	set(&f.lines, 0, set(&f.lines, 1, 5))
+	println(total(f.lines))
+	own := new(open(2))
+	set(&own.lines, 0, set(&own.lines, 0, 5)+1)
+	println(total(own.lines))
+}
+
+// What the earlier value of an element owned goes where the element is given another one.
+func owners() {
+	fs := []File{open(3), open(4)}
+	println(put(&fs, 0, put(&fs, 0, 5)))
+	println(put(&fs, 0, put(&fs, 1, 6)))
+	println(fs[0].id, fs[1].id)
+}
+
+func main() {
+	numbers()
+	receivers()
+	fields()
+	owners()
+}

@@ -1524,6 +1524,26 @@ func (l *lowerer) lendsReceiver(o check.Object) bool {
 	return o.Bound != 0 && l.info.Aux[o.Bound-1] == check.ValueLent
 }
 
+// known returns the place of a variable that this function has met. It is false for one that is declared further on, and for
+// a variable of another function that a literal captured in parts or not at all.
+func (l *lowerer) known(obj int32) (mir.Place, bool) {
+	if l.foreign(obj) {
+		for i, c := range l.caps {
+			if c.obj == obj && c.led != 0 {
+				return mir.LocalPlace(l.received[i]), true
+			}
+		}
+		return mir.Place{}, false
+	}
+	if g, ok := l.globals[obj]; ok {
+		return mir.GlobalPlace(g), true
+	}
+	if local, ok := l.locals[obj]; ok {
+		return mir.LocalPlace(local), true
+	}
+	return mir.Place{}, false
+}
+
 // variable returns the place of the variable an object is.
 func (l *lowerer) variable(obj int32) mir.Place {
 	if l.foreign(obj) {

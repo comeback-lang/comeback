@@ -3864,6 +3864,12 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			return
 		}
 		made, through, ok := c.resolve(s.Base, []Proj{})
+		if s.HoldsPart() {
+			made = c.cutOut(made, s, through)
+		}
+		if c.f.HoldsLead(s) {
+			made = []reach{} // it says what the call means, and nothing is read or written through it
+		}
 		made = c.ofViews(s.Base, made)
 		at := s.Base
 		if at.Leads() && !T.IsBorrow(PlaceType(c.p, c.f, at.Holding())) {

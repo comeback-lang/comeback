@@ -1,0 +1,99 @@
+package main
+
+// A loop that takes the indices of a slice alone, or nothing, asks for the length once, before the first turn. So
+// it runs beside a part of the slice that is lent for writing, and its body may write the elements.
+type Row struct {
+	cells []int
+	n     int
+}
+
+func total(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+func window() {
+	xs := []int{1, 2, 3, 4}
+	w := &xs[1:]
+	for i := range xs {
+		if i < len(w) {
+			w[i] = i * 10
+		}
+	}
+	println(total(w))
+	for range xs {
+		w[0]++
+	}
+	for i, _ := range xs {
+		w[1] += i
+	}
+	last := 0
+	for last = range xs {
+		w[2] = last
+	}
+	println(xs[1], xs[2], xs[3], last)
+}
+
+func element() {
+	rows := []Row{{cells: []int{1}, n: 1}, {cells: []int{2, 3}, n: 2}}
+	r := &rows[0]
+	for i := range rows {
+		r.cells = append(r.cells, i+5)
+	}
+	n := &rows[1].n
+	for i := range rows[1].cells {
+		for j := range rows {
+			n += i + j
+		}
+	}
+	println(len(rows[0].cells), rows[0].cells[2], rows[1].n)
+	arr := [3]int{1, 2, 3}
+	e := &arr[1]
+	for i := range arr {
+		e += i
+	}
+	println(arr[1])
+}
+
+// The elements of a slice that is reached through an index may change in the body too.
+func reached() {
+	rows := []Row{{cells: []int{1, 2, 3}}, {cells: []int{4, 5}}}
+	for i, x := range rows[0].cells {
+		rows[0].cells[i] = x * 2
+		rows[0].n += x
+	}
+	k := 0
+	for i := range rows[k].cells {
+		k = 1
+		rows[k].cells[0] += i
+	}
+	println(total(rows[0].cells), rows[0].n, rows[1].cells[0])
+	grid := [][]int{{1, 2}, {3}}
+	for i := range grid {
+		for j := range grid[i] {
+			grid[i][j] = i + j
+		}
+	}
+	println(grid[0][0], grid[0][1], grid[1][0])
+}
+
+// So may a loop over the window that a variable holds.
+func windows(xs inout []int) {
+	w := &xs[1:]
+	last := &w[2:]
+	for i := range w {
+		last[0] += i
+	}
+	println(xs[3])
+}
+
+func main() {
+	window()
+	element()
+	reached()
+	xs := []int{1, 2, 3, 4}
+	windows(&xs)
+}

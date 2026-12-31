@@ -1,0 +1,455 @@
+func main.set(_0 xs ref []int, _1 i int, _2 v int) (_3 int) {
+    _4 int
+    _5 int
+b0:
+    _4 = _1
+    _5 = len(_0)
+    check index _4 < _5 -> b1
+b1:
+    _0[_4] = _2
+    _3 = _2
+    return
+b2:
+    unreachable
+}
+
+func main.total(_0 xs lent []int, _1 n int) (_2 int) {
+    _3 int
+    _4 int
+b0:
+    _3 = len(_0)
+    _4 = _3 + _1
+    _2 = _4
+    return
+b1:
+    unreachable
+}
+
+func main.size(_0 r lent Row, _1 n int) (_2 int) {
+    _3 int
+    _4 int
+b0:
+    _3 = len(_0.cells)
+    _4 = _3 + _1
+    _2 = _4
+    return
+b1:
+    unreachable
+}
+
+func main.add(_0 xs ref whole []int, _1 v int) (_2 int) {
+    _3 int
+    _4 int
+b0:
+    _3 = _1
+    _4 = len(_0)
+    _0 = grow(_0, 1)
+    _0[_4] = _3, first value
+    _2 = _1
+    return
+b1:
+    unreachable
+}
+
+func main.maybe() (_0 int?) {
+    _1 int?
+b0:
+    _1 = build none
+    _0 = _1
+    end _1
+    return
+b1:
+    unreachable
+}
+
+func main.num(_0 x int, _1 n int) (_2 int) {
+    _3 int
+    _4 int
+b0:
+    _3 = _0 * 100
+    _4 = _3 + _1
+    _2 = _4
+    return
+b1:
+    unreachable
+}
+
+func main.elsewhere(_0 rows ref []Row) {
+    _1 int
+    _2 cur ref Row
+    _3 ref Row
+    _4 int?
+    _5 int
+    _6 int
+    _7 int
+    _8 ref Row
+    _9 int
+b0:
+    _1 = len(_0)
+    check index 0 < _1 -> b1
+b1:
+    _2 = &mut _0[0]
+    _3 = &mut _2
+    _4 = call main.maybe() -> b2
+b2:
+    switch _4 [none: b3, some: b4]
+b3:
+    end _4
+    _5 = len(_0)
+    check index 1 < _5 -> b5
+b4:
+    _7 = _4.some
+    end _4
+    _8 = &_3
+    _9 = call main.add(&_2.cells, _7) -> b8
+b5:
+    _2 = &mut _0[1]
+    _6 = len(_2.cells)
+    check index 0 < _6 -> b6
+b6:
+    _2.cells[0] = 1
+    return
+b7:
+    unreachable
+b8:
+    println(_9)
+    return
+}
+
+func main.apply(_0 f lent mutating func(int) int, _1 v int) (_2 int) {
+    _3 int
+b0:
+    _3 = call value _0(_1) -> b1
+b1:
+    _2 = _3
+    return
+b2:
+    unreachable
+}
+
+func main.called(_0 fs lent []func(int) int) {
+    _1 int
+    _2 f ref func(int) int
+    _3 ref func(int) int
+    _4 int?
+    _5 int
+    _6 int
+    _7 ref func(int) int
+    _8 int
+    _9 ref func(int) int
+    _10 int?
+    _11 int
+    _12 int
+    _13 ref func(int) int
+    _14 int
+b0:
+    _1 = len(_0)
+    check index 0 < _1 -> b1
+b1:
+    _2 = &_0[0]
+    _3 = &mut _2
+    _4 = call main.maybe() -> b2
+b2:
+    switch _4 [none: b3, some: b4]
+b3:
+    end _4
+    _5 = len(_0)
+    check index 1 < _5 -> b5
+b4:
+    _6 = _4.some
+    end _4
+    _7 = &_3
+    _8 = call main.apply(lend _2, _6) -> b7
+b5:
+    _2 = &_0[1]
+    return
+b6:
+    unreachable
+b7:
+    println(_8)
+    _9 = &mut _2
+    _10 = call main.maybe() -> b8
+b8:
+    switch _10 [none: b9, some: b10]
+b9:
+    end _10
+    _11 = len(_0)
+    check index 1 < _11 -> b11
+b10:
+    _12 = _10.some
+    end _10
+    _13 = &_9
+    _14 = call value _2(_12) -> b13
+b11:
+    _2 = &_0[1]
+    return
+b12:
+    unreachable
+b13:
+    println(_14)
+    return
+}
+
+func main.others(_0 rows ref []Row) {
+    _1 cur ref Row
+    _2 other ref Row
+    _3 int
+    _4 ref Row
+    _5 int
+    _6 ref Row
+    _7 int?
+    _8 int
+    _9 int
+    _10 int
+    _11 int
+    _12 ref Row
+    _13 int?
+    _14 int
+    _15 int
+    _16 cur ref Row
+    _17 int
+    _18 ref Row
+    _19 int
+    _20 ref Row
+    _21 int?
+    _22 int
+    _23 int
+    _24 int
+    _25 ref Row
+    _26 int
+b0:
+    _3 = len(_0)
+    check index 0 < _3 -> b1
+b1:
+    _4 = &_0[0]
+    _5 = len(_0)
+    check index 0 < _5 -> b2
+b2:
+    _6 = &_0[0]
+    _1 = &_4
+    _2 = &_6
+    _7 = call main.maybe() -> b3
+b3:
+    switch _7 [none: b4, some: b5]
+b4:
+    end _7
+    _9 = len(_0)
+    check index 1 < _9 -> b6
+b5:
+    _8 = _7.some
+    end _7
+    goto b7
+b6:
+    _1 = &_0[1]
+    _8 = 1
+    goto b7
+b7:
+    _10 = call main.size(lend _1, 1) -> b8
+b8:
+    _11 = call main.num(_8, _10) -> b9
+b9:
+    println(_11)
+    _12 = &_1
+    _13 = call main.maybe() -> b10
+b10:
+    switch _13 [none: b11, some: b12]
+b11:
+    end _13
+    _15 = len(_0)
+    check index 1 < _15 -> b13
+b12:
+    _14 = _13.some
+    end _13
+    goto b14
+b13:
+    _16 = &_0[1]
+    _17 = len(_16.cells)
+    _14 = _17
+    goto b14
+b14:
+    _18 = &_12
+    _19 = call main.size(lend _1, _14) -> b15
+b15:
+    println(_19)
+    _20 = &_1
+    _21 = call main.maybe() -> b16
+b16:
+    switch _21 [none: b17, some: b18]
+b17:
+    end _21
+    _23 = len(_0)
+    check index 1 < _23 -> b19
+b18:
+    _22 = _21.some
+    end _21
+    goto b20
+b19:
+    _2 = &_0[1]
+    _24 = len(_2.cells)
+    _22 = _24
+    goto b20
+b20:
+    _25 = &_20
+    _26 = call main.size(lend _1, _22) -> b21
+b21:
+    println(_26)
+    return
+}
+
+func main.main() {
+    _0 []int
+    _1 xs []int
+    _2 []Row
+    _3 Row
+    _4 []int
+    _5 Row
+    _6 []int
+    _7 rows []Row
+    _8 ref []int
+    _9 int
+    _10 ref []int
+    _11 int
+    _12 ref []int
+    _13 int
+    _14 ref []int
+    _15 int
+    _16 ref []int
+    _17 int
+    _18 lent []int
+    _19 int
+    _20 ref []int
+    _21 int
+    _22 lent []int
+    _23 int
+    _24 ref []Row
+    _25 int
+    _26 int
+    _27 ref []Row
+    _28 int
+    _29 int
+    _30 int
+    _31 int
+    _32 []func(int) int
+    _33 func(int) int
+    _34 func(int) int
+b0:
+    _0 = make([]int, 3, 3)
+    _0[0] = 1, first value
+    _0[1] = 2, first value
+    _0[2] = 3, first value
+    _1 = move _0
+    end _0
+    _2 = make([]Row, 2, 2)
+    _3 = zero Row
+    _4 = make([]int, 1, 1)
+    _4[0] = 4, first value
+    _3.cells = move _4, first value
+    _2[0] = move _3, first value
+    _5 = zero Row
+    _6 = make([]int, 1, 1)
+    _6[0] = 5, first value
+    _5.cells = move _6, first value
+    _2[1] = move _5, first value
+    _7 = move _2
+    end _6, _5, _4, _3, _2
+    _8 = hold _1
+    _9 = call main.set(&_1, 1, 5) -> b1 unwind b21
+b1:
+    _10 = &_8
+    _11 = call main.set(&_1, 0, _9) -> b2 unwind b21
+b2:
+    println(_11)
+    _12 = &_1
+    _13 = call main.total(lend _1, 1) -> b3 unwind b21
+b3:
+    _14 = &_12
+    _15 = call main.total(lend _1, _13) -> b4 unwind b21
+b4:
+    println(_15)
+    _16 = &_1[0:1]
+    _17 = len(_1)
+    check low bound 1 <= _17 -> b5 unwind b21
+b5:
+    _18 = &mut _1[1:_17]
+    _19 = call main.set(&_18, 0, 6) -> b6 unwind b21
+b6:
+    _20 = &_16
+    _21 = len(_1)
+    check high bound 1 <= _21 -> b7 unwind b21
+b7:
+    _22 = _1[0:1]
+    _23 = call main.total(lend _22, _19) -> b8 unwind b21
+b8:
+    println(_23)
+    _24 = &_7[0]
+    _25 = len(_7)
+    check index 1 < _25 -> b9 unwind b21
+b9:
+    _26 = call main.size(lend _7[1], 1) -> b10 unwind b21
+b10:
+    _27 = &_24
+    _28 = len(_7)
+    check index 0 < _28 -> b11 unwind b21
+b11:
+    _29 = call main.size(lend _7[0], _26) -> b12 unwind b21
+b12:
+    println(_29)
+    _30 = call main.add(&_1, 7) -> b13 unwind b21
+b13:
+    _31 = call main.add(&_1, _30) -> b14 unwind b21
+b14:
+    println(_31)
+    call main.elsewhere(&_7) -> b15 unwind b21
+b15:
+    call main.others(&_7) -> b16 unwind b21
+b16:
+    _32 = make([]func(int) int, 2, 2)
+    _33 = own closure main.main.func1[]
+    _32[0] = move _33, first value
+    _34 = own closure main.main.func2[]
+    _32[1] = move _34, first value
+    call main.called(lend _32) -> b17 unwind b18
+b17:
+    drop _32
+    end _34, _33, _32
+    drop _7
+    drop _1
+    end _7, _1
+    return
+b18:
+    end _34
+    goto b19
+b19:
+    end _33
+    goto b20
+b20:
+    drop _32
+    end _32
+    goto b21
+b21:
+    drop _7
+    end _7
+    goto b22
+b22:
+    drop _1
+    end _1
+    resume
+}
+
+func main.main.func1(_0 v int) (_1 int) {
+b0:
+    _1 = _0
+    return
+b1:
+    unreachable
+}
+
+func main.main.func2(_0 v int) (_1 int) {
+    _2 int
+b0:
+    _2 = -_0
+    _1 = _2
+    return
+b1:
+    unreachable
+}

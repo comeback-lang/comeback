@@ -1,0 +1,27 @@
+package main
+
+// A loop over one part of a slice lets its body change another part, where the indices show that they are two.
+type Row struct {
+	cells []int
+}
+
+func main() {
+	i := 1
+	rows := []Row{{cells: []int{1, 2}}, {cells: []int{3}}}
+	for _, v := range rows[0].cells {
+		rows[0].cells = append(rows[0].cells, v)
+	}
+	for _, v := range rows[0].cells {
+		rows[0] = Row{cells: []int{v}}
+	}
+	for _, v := range rows[0].cells {
+		rows[i].cells = []int{v}
+	}
+	for _, v := range rows[i].cells {
+		rows[1].cells = []int{v}
+	}
+	for _, v := range rows[1].cells {
+		rows = []Row{{cells: []int{v}}}
+	}
+	println(len(rows))
+}

@@ -1,0 +1,189 @@
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:44:9
+   |
+43 |     println(total(cur, next() or {
+   |                   ~~~ `cur` is lent to the call here: the place that `cur` leads to at this point
+44 |         cur = &rows[1]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:48:9
+   |
+47 |     println(total(cur, num(1, next() or {
+   |                   ~~~ `cur` is lent to the call here: the place that `cur` leads to at this point
+48 |         cur = &rows[0]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while the same call has what it leads to as its receiver
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:52:9
+   |
+51 |     println(cur.Sum(next() or {
+   |             ~~~ the method is called on `cur` here: the place that `cur` leads to at this point
+52 |         cur = &rows[1]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:60:9
+   |
+59 |     set(&cur, next() or {
+   |         ~~~~ `&cur` is lent to the call here: the place that `cur` leads to at this point
+60 |         cur = &rows[1]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while the same call has what it leads to as its receiver
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:65:10
+   |
+63 |     println(cur.Add(next() or {
+   |             ~~~ the method is called on `cur` here: the place that `cur` leads to at this point
+64 |         for i := range rows {
+65 |             cur = &rows[i]
+   |                   ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while the same call has what it leads to as its receiver
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:70:9
+   |
+69 |     defer cur.Add(next() or {
+   |           ~~~ the method is called on `cur` here: the place that `cur` leads to at this point
+70 |         cur = &rows[0]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:78:9
+   |
+77 |     inc(&cur.n, next() or {
+   |         ~~~~~~ `&cur.n` is lent to the call here: the place that `cur` leads to at this point
+78 |         cur = &rows[1]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:82:9
+   |
+81 |     fill(&cur.cells[1:], next() or {
+   |          ~~~~~~~~~~~~~~ `&cur.cells[1:]` is lent to the call here: the place that `cur` leads to at this point
+82 |         cur = &rows[0]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:90:9
+   |
+89 |     cur.cells = append(cur.cells, next() or {
+   |                        ~~~~~~~~~ `cur.cells` is lent to the call here: the place that `cur` leads to at this point
+90 |         cur = &rows[1]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:94:9
+   |
+93 |     println(replace(&cur.n, next() or {
+   |                     ~~~~~~ `&cur.n` is lent to the call here: the place that `cur` leads to at this point
+94 |         cur = &rows[0]
+   |               ^^^^^^^^ `cur` is given another place here, before the call is made
+   |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `m` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:100:7
+    |
+ 99 |     delete(m, word() or {
+    |            ~ `m` is lent to the call here: the place that `m` leads to at this point
+100 |         m = &tables[1]
+    |             ^^^^^^^^^^ `m` is given another place here, before the call is made
+    |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `f` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:115:7
+    |
+114 |     println(apply(f, next() or {
+    |                   ~ `f` is lent to the call here: the place that `f` leads to at this point
+115 |         f = &fs[1]
+    |             ^^^^^^ `f` is given another place here, before the call is made
+    |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `f` is given another place by an argument of a call that calls what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:119:7
+    |
+118 |     println(f(next() or {
+    |             ~ the function that is called here is the one that `f` leads to at this point
+119 |         f = &fs[0]
+    |             ^^^^^^ `f` is given another place here, before the call is made
+    |
+note: a call calls the function that it names where it is written. An argument is computed before the call is made, and may not have a borrow that leads to the function lead to another one
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `pick` is given another place by an argument of a call that calls what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:125:10
+    |
+124 |     println(pick.f(next() or {
+    |             ~~~~~~ the function that is called here is `pick.f`, which `pick` leads to at this point
+125 |         pick = &picks[1]
+    |                ^^^^^^^^^ `pick` is given another place here, before the call is made
+    |
+note: a call calls the function that it names where it is written. An argument is computed before the call is made, and may not have a borrow that leads to the function lead to another one
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:134:9
+    |
+133 |     swap(&cur.n, &rows[1].cells[next() or {
+    |          ~~~~~~ `&cur.n` is lent to the call here: the place that `cur` leads to at this point
+134 |         cur = &rows[1]
+    |               ^^^^^^^^ `cur` is given another place here, before the call is made
+    |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:143:3
+    |
+142 |     set(&cur, next() or {
+    |         ~~~~ `&cur` is lent to the call here: the place that `cur` leads to at this point
+143 |         n, cur = 6, &rows[1]
+    |         ^^^^^^^^^^^^^^^^^^^^ `cur` is given another place here, before the call is made
+    |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `cur` is given another place while an earlier argument of the same call lends what it leads to
+  at fail/borrow_led_elsewhere_by_a_later_argument.cb:152:10
+    |
+151 |         set(&cur, next() or {
+    |             ~~~~ `&cur` is lent to the call here: the place that `cur` leads to at this point
+152 |             cur = &rows[i]
+    |                   ^^^^^^^^ `cur` is given another place here, before the call is made
+    |
+note: a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+cb: found 17 errors; run `cb explain E0810` to read more about the first

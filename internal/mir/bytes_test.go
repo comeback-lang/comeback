@@ -121,3 +121,36 @@ func TestReadInPlaceGoesThroughLoops(t *testing.T) {
 		}
 	}
 }
+
+// TestCounted: a loop holds a slice and counts by its length. It asks for nothing else of the slice where neither a
+// statement nor the end of a block reads through what is held.
+func TestCounted(t *testing.T) {
+	const xs, held, count, x = 0, 1, 2, 3
+	T := types.New()
+	ints := T.Slice(types.Int)
+	hold := Stmt{Kind: StmtBorrow, Flag: true, Dest: LocalPlace(held), Base: LocalPlace(xs)}
+	length := Stmt{Kind: StmtAssign, Rv: RvLen, Dest: LocalPlace(count), A: Copy(LocalPlace(held), ints)}
+	element := Copy(Index(LocalPlace(held), count), types.Int)
+	for _, c := range []struct {
+		name  string
+		stmts []Stmt
+		term  Term
+		want  bool
+	}{
+		{"the length alone", []Stmt{hold, length}, Term{Kind: TermReturn}, true},
+		{"the length of a copy of the window", []Stmt{{Kind: StmtAssign, Rv: RvUse, Flag: true, Dest: LocalPlace(held), A: Copy(LocalPlace(xs), ints)}, length}, Term{Kind: TermReturn}, true},
+		{"nothing is held", []Stmt{{Kind: StmtBorrow, Dest: LocalPlace(held), Base: LocalPlace(xs)}, length}, Term{Kind: TermReturn}, false},
+		{"an element", []Stmt{hold, length, {Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(x), A: element}}, Term{Kind: TermReturn}, false},
+		{"an element, in a call", []Stmt{hold, length}, Term{Kind: TermCall, Args: []Arg{{Value: element, Pass: PassCopy}}, Dests: []Place{}}, false},
+	} {
+		f := Func{Name: "main.f", Params: []int32{xs}, Locals: []Local{
+			{Kind: LocalParam, Name: "xs", Type: ints, Dependent: true},
+			{Kind: LocalTemp, Type: ints, Dependent: true},
+			{Kind: LocalTemp, Type: types.Int},
+			{Kind: LocalVar, Name: "x", Type: types.Int},
+		}, Blocks: []Block{{Stmts: c.stmts, Term: c.term}}}
+		if got := Counted(f)[held]; got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+}

@@ -26,8 +26,9 @@ func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
 }
 
 // CheckAsOne is CheckBut where two parts of one slice or array count as one, whatever their
-// brackets show. The model in which the rules of ownership are proved knows of no brackets, and
-// this is what it is compared with.
+// brackets show, and where a slice is read whole when its length is read or when it is held for a
+// call. The model in which the rules of ownership are proved knows of no brackets and of no length
+// apart from the elements, and this is what it is compared with.
 func CheckAsOne(p mir.Program, skip []bool) []diag.Diagnostic {
 	return shown(p, followed(p, skip, len(skip) == 0, true))
 }

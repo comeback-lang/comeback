@@ -1,0 +1,111 @@
+error[E0810]: `xs` is lent for writing while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:46:19
+   |
+46 |     set(&xs, 0, grow(&xs))
+   |         ~~~ `&xs` is lent to the call here, as it is at this point
+   |                      ^^^ `xs` is lent for writing here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `xs` is lent for writing while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:47:23
+   |
+47 |     set(&xs[1:], 0, grow(&xs))
+   |         ~~~~~~~ `&xs[1:]` is lent to the call here, as it is at this point
+   |                          ^^^ `xs` is lent for writing here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `t` is lent for writing while the same call has it as its receiver
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:49:11
+   |
+49 |     t.Set(0, t.Grow())
+   |     ~ the method is called on `t` here, as it is at this point
+   |              ^ `t` is lent for writing here, before the call is made
+   |
+note: a slice receiver declared `inout` without `var` is a window of the slice that is there where the call is written: an argument may change its elements, which the method sees, and may not grow or move the slice, or give the variable another one
+help: compute the argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `xs` is lent for writing while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:55:27
+   |
+55 |     set(&xs, 0, func() int { xs = []int{8}; return 3 }())
+   |         ~~~ `&xs` is lent to the call here, as it is at this point
+   |                              ^^ `xs` is lent for writing here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `p` is lent for writing while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:57:32
+   |
+57 |     set(&p.cells, 0, func() int { p = new(Row{cells: []int{2}}); return 3 }())
+   |         ~~~~~~~~ `&p.cells` is lent to the call here, as it is at this point
+   |                                   ^ `p` is lent for writing here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+note: what an argument does through a function value, or through a value that the slice is a part of, counts as a change of the slice itself, also where it writes an element alone
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0703]: `xs` is used after it was moved
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:63:6
+   |
+63 |     set(&xs, 0, eat(xs))
+   |         ^^^ `xs` holds no value here
+   |                     ~~ `xs` is moved here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them
+help: to keep `xs`, move a copy of it: `clone(xs)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `xs` with its caller
+
+error[E0810]: `rows` is lent for writing while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:68:31
+   |
+68 |     set(&rows[0].cells, 0, renew(&rows))
+   |         ~~~~~~~~~~~~~~ `&rows[0].cells` is lent to the call here, as it is at this point
+   |                                  ^^^^^ `rows` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0810]: `xs` may be changed through `p` while an earlier argument of the same call lends it
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:75:19
+   |
+74 |     p := &xs
+   |          ~~~ `p` borrows `xs` here, to write through it
+75 |     set(&xs, 0, grow(&p))
+   |         ~~~ `&xs` is lent to the call here, as it is at this point
+   |                      ^^ `p` is used here, before the call is made
+   |
+note: a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one
+note: what an argument does through a function value, or through a value that the slice is a part of, counts as a change of the slice itself, also where it writes an element alone
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+
+error[E0812]: `xs` is lent for writing while `e` borrows from it for writing
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:77:6
+   |
+76 |     e := &xs[1]
+   |          ~~~~~~ `e` borrows `xs` here, to write through it
+77 |     set(&xs, 0, inc(&e))
+   |         ^^^ `xs` is lent for writing here
+   |                     ~~ `e` is written through here, while it borrows `xs`
+78 |     e = 5
+   |     ~~~~~ `e` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `e` for the last time before this, or reach the value through `e` until then
+
+error[E0814]: `xs` is lent for writing twice by one call
+  at fail/window_lent_to_a_call_and_its_slice_changes.cb:79:7
+   |
+79 |     both(&xs, &xs[1])
+   |          ^^^ `xs` is lent for writing here
+   |               ~~~~~~ and `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 10 errors; run `cb explain E0810` to read more about the first

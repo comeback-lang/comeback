@@ -188,13 +188,13 @@ func TestNetsOnSeveralLentValues(t *testing.T) {
 		{"what the block gives is read while the value that is written is used", `(t inout Two) {
 	more := Two{a: []int{1}, b: []int{2}}
 	x, y := &t.sides(false) or { more.a, more.b }
-	println(len(more.b))
+	println(more.b[0])
 	x[0], y[0] = 1, 2
 }`, `(t inout Two) {
 	more := Two{a: []int{1}, b: []int{2}}
 	x, y := &t.sides(false) or { more.a, more.b }
 	x[0], y[0] = 1, 2
-	println(len(more.b), len(t.b))
+	println(more.b[0], t.b[0])
 }`},
 	} {
 		if found := own.Check(loweredText(t, severalText+"func asked"+c.wrong+"\n")); len(found) != 1 || found[0].Code != diag.UsedWhileLent {

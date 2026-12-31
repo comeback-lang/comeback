@@ -21,9 +21,9 @@ help: make this value before the `return`: hold it in a variable, and return the
 error[E0812]: `r.buf` is read after `r.buf` was lent to the caller, in the same `return`
   at fail/lending_value_made_after_a_place.cb:27:23
    |
-27 |     return 1, r.buf, len(r.buf), ", ("
+27 |     return 1, r.buf, int(r.buf[0]), ", ("
    |               ~~~~~ `r.buf` is lent to the caller here, to be written
-   |                          ^^^^^ `r.buf` is read here, after that
+   |                          ^^^^^^^^ `r.buf` is read here, after that
    |
 note: the values of a `return` are made from left to right, and a place that is lent for writing is left to the caller alone from there on
 help: make this value before the `return`: hold it in a variable, and return the variable

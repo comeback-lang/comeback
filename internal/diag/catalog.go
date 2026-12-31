@@ -4555,7 +4555,8 @@ A loop that counts holds nothing, and its body may change the slice freely:
 For a map, build the new one in another variable and assign it after the loop.
 
 The same holds for something the slice or map is part of: inside a loop over
-x.tables[0], x.tables cannot be assigned.
+x.tables[0], x.tables cannot be assigned. x.tables[1] can, and x.tables[i] cannot, since
+i may be 0.
 
 The loop holds the variable against every way of replacing it, not only an assignment
 that is written in the body. Lending it for writing to a function that could replace
@@ -4687,7 +4688,20 @@ pointer.
 
 A variable that is lent whole for writing, as in grow(&st, push(&st)) with a parameter
 declared inout var, is the variable itself, so the call sees what the later argument
-did to it, as it does in Go. A part that is lent for writing is found through the slice
+did to it, as it does in Go. Where cur is a borrow, cur in an argument, or in front of
+the dot, is the place that cur leads to there, and a later argument may change what is in
+that place and may not have cur lead to another one:
+
+    cur := &rows[0]
+    cur.Add(next() or {
+        cur = &rows[1]
+        0
+    })
+
+Compute the later argument before the call. Such a block may do it where it leaves the
+call behind, with return, break or continue.
+
+A part that is lent for writing is found through the slice
 or the pointer it lives in, and that one stays as it is while the later arguments are
 computed:
 
@@ -4698,10 +4712,19 @@ Both are rejected: the call is to write the element, and the field, that the arg
 names where it is written, and pushRow and renew put them somewhere else. A later
 argument may change other parts, as in grow(&grid[0], push(&grid[1])) and
 grow(&p.items, push(&p.rest)). A field of a struct and an element of an array stay
-where they are, and are not held. A slice parameter declared inout without var takes a
-window, however the argument is written: fill(&st, push(&st)) is rejected like the call
-above. A function value is lent to be called and to nothing else, so run(f, f()) is
-accepted.
+where they are, and are not held. A function value is lent to be called and to nothing
+else, so run(f, f()) is accepted.
+
+A slice parameter declared inout without var takes a window of the slice that is there
+where the argument is written. A later argument may change the elements of that slice,
+which the call then sees. It may not grow or move the slice, or give the variable another
+one:
+
+    fill(&st, inc(&st[0]))       one element is changed
+    fill(&st, push(&st))         rejected: push may put the elements somewhere else
+
+Two parts of one slice that share nothing may stand in one call, each lent whole for
+writing: both(&grid[0], &grid[1]).
 
 What a method is called on follows these rules like an argument that stands in front of
 the others. st.fill(st.push(9)) and grid[0].grow(pushRow(&grid)) are rejected for a
@@ -4911,6 +4934,12 @@ xs[at:] do not, after at := n+1. The variable has to keep its value for as long 
 parts are used, and it has to be one of the function that nothing else can change: a field
 and a package variable do not count, nor does a variable that a deferred call writes or
 that unsafe.Addr was given. Copy such a value to a variable first.
+
+The length of a slice belongs to the slice, and not to its elements. So len(xs) and cap(xs)
+may be read while an element or a window of xs is lent for writing, and for i := range xs,
+which takes no element, may count its turns. Neither goes beside p := &xs, through which xs
+could be given another length, nor may the length of a map be read beside an entry that is
+lent for writing.
 
 The places that one return lends for writing are held together by the caller, so they have
 to share nothing either: return xs[:n], xs[n:] is right, and this is refused, since i and j

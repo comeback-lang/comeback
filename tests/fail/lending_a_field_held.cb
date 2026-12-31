@@ -52,8 +52,8 @@ func lentForWriting() {
 func readBeside() {
 	r := made()
 	w := &r.free()
-	n := len(r.buf)
-	w[0] = byte(n)
+	n := r.buf[0]
+	w[0] = n
 }
 
 func oneOfTwo() {

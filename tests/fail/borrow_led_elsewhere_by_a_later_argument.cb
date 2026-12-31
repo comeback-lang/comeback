@@ -1,0 +1,168 @@
+package main
+
+// A call is lent the place that a borrow leads to where the argument is written, so a later argument does not
+// give the borrow another place.
+type Row struct {
+	cells []int
+	n     int
+}
+
+func (r inout Row) Add(v int) int {
+	r.n += v
+	return r.n
+}
+
+func (r Row) Sum(v int) int { return r.n + v }
+
+func next() int? { return none }
+
+func word() string? { return none }
+
+func total(r Row, n int) int { return r.n + n }
+
+func num(x int, n int) int { return x*100 + n }
+
+func set(r inout Row, n int) { r.n = n }
+
+func inc(x inout int, n int) { x += n }
+
+func fill(xs inout []int, n int) { xs[0] = n }
+
+func upTo(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func read(rows []Row) {
+	cur := &rows[0]
+	println(total(cur, next() or {
+		cur = &rows[1]
+		6
+	}))
+	println(total(cur, num(1, next() or {
+		cur = &rows[0]
+		6
+	})))
+	println(cur.Sum(next() or {
+		cur = &rows[1]
+		6
+	}))
+}
+
+func written(rows inout []Row) {
+	cur := &rows[0]
+	set(&cur, next() or {
+		cur = &rows[1]
+		6
+	})
+	println(cur.Add(next() or {
+		for i := range rows {
+			cur = &rows[i]
+		}
+		6
+	}))
+	defer cur.Add(next() or {
+		cur = &rows[0]
+		6
+	})
+}
+
+func part(rows inout []Row) {
+	cur := &rows[0]
+	inc(&cur.n, next() or {
+		cur = &rows[1]
+		6
+	})
+	fill(&cur.cells[1:], next() or {
+		cur = &rows[0]
+		6
+	})
+}
+
+func builtins(rows inout []Row) {
+	cur := &rows[0]
+	cur.cells = append(cur.cells, next() or {
+		cur = &rows[1]
+		6
+	})
+	println(replace(&cur.n, next() or {
+		cur = &rows[0]
+		6
+	}))
+	tables := []map[string]int{{"a": 1}, {"a": 2}}
+	m := &tables[0]
+	delete(m, word() or {
+		m = &tables[1]
+		"a"
+	})
+}
+
+type Pick struct {
+	f func(int) int
+}
+
+func apply(f func(int) int, n int) int { return f(n) }
+
+func functions() {
+	fs := []func(int) int{func(v int) int { return v + 10 }, func(v int) int { return v + 20 }}
+	f := &fs[0]
+	println(apply(f, next() or {
+		f = &fs[1]
+		6
+	}))
+	println(f(next() or {
+		f = &fs[0]
+		6
+	}))
+	picks := []Pick{{f: func(v int) int { return v }}, {f: func(v int) int { return -v }}}
+	pick := &picks[0]
+	println(pick.f(next() or {
+		pick = &picks[1]
+		6
+	}))
+}
+
+// What the borrow is given is lent to the call besides: that is the same mistake.
+func both(rows inout []Row) {
+	cur := &rows[0]
+	swap(&cur.n, &rows[1].cells[next() or {
+		cur = &rows[1]
+		0
+	}])
+}
+
+// One of several that are assigned at once.
+func several(rows inout []Row) {
+	cur, n := &rows[0], 0
+	set(&cur, next() or {
+		n, cur = 6, &rows[1]
+		n
+	})
+}
+
+func turns(rows inout []Row) {
+	cur := &rows[0]
+	for i := range upTo(2) {
+		set(&cur, next() or {
+			cur = &rows[i]
+			6
+		})
+	}
+}
+
+func main() {
+	rows := []Row{{cells: []int{1, 2}, n: 1}, {cells: []int{3, 4}, n: 2}}
+	read(rows)
+	written(&rows)
+	part(&rows)
+	builtins(&rows)
+	functions()
+	both(&rows)
+	several(&rows)
+	turns(&rows)
+}

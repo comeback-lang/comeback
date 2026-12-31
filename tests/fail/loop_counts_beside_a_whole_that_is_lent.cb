@@ -1,0 +1,83 @@
+package main
+
+// A loop that takes the indices of a slice alone holds the slice still: it does not run beside a borrow of
+// the slice itself, which may give it another value, nor over a map beside one of its entries, and its
+// body gives the slice no other value and no other length.
+type Row struct {
+	cells []int
+}
+
+func grow(xs inout var []int) { xs = append(xs, 9) }
+
+func renew(r inout Row, n int) { r = Row{cells: []int{n}} }
+
+func slice() {
+	xs := []int{1, 2, 3}
+	p := &xs
+	for i := range xs {
+		p[i] = i
+	}
+	println(len(xs))
+}
+
+func field() {
+	rows := []Row{{cells: []int{1}}, {cells: []int{2}}}
+	r := &rows[0]
+	for i := range rows[0].cells {
+		r.cells = []int{i, 1}
+	}
+	println(len(rows))
+}
+
+func table() {
+	m := map[string]int{"a": 1}
+	e := &m["a"] or { return }
+	for range m {
+		e++
+	}
+	println(len(m))
+}
+
+func body() {
+	rows := []Row{{cells: []int{1}}, {cells: []int{2}}}
+	for i := range rows[0].cells {
+		grow(&rows[0].cells)
+		println(i)
+	}
+	for i := range rows[1].cells {
+		renew(&rows[1], i)
+	}
+}
+
+// The loop holds the slice of one element, and the slices of all are changed.
+func lists() {
+	grid := [][]int{{1, 2}, {3}}
+	for i := range grid[0] {
+		println(i)
+		clear(grid)
+	}
+}
+
+// The loop walks the slice of one element, which a method or a call gives another one.
+func (r inout Row) Renew() { r = Row{cells: []int{}} }
+
+func one() {
+	rows := []Row{{cells: []int{1}}, {cells: []int{2}}}
+	for _, x := range rows[0].cells {
+		rows[0].Renew()
+		println(x)
+	}
+	for _, x := range rows[0].cells {
+		grow(&rows[0].cells)
+		println(x)
+	}
+}
+
+func main() {
+	slice()
+	field()
+	table()
+	body()
+	lists()
+	one()
+}

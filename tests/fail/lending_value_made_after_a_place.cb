@@ -24,7 +24,7 @@ func (r inout Reader) two() (Reader, int) from r {
 }
 
 func (r inout Reader) three() (int, []byte, int, string) from r {
-	return 1, r.buf, len(r.buf), ", ("
+	return 1, r.buf, int(r.buf[0]), ", ("
 }
 
 func (r inout Reader) four() ([]byte, bool) from r {

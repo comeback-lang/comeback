@@ -1,0 +1,34 @@
+package main
+
+// A loop that gives the elements of a slice reads each of them, so a borrow or a window for writing may not
+// be used in the loop or after it. The length alone could be read beside them.
+func inTheLoop() {
+	xs := []int{1, 2, 3}
+	p := &xs[1]
+	for _, v := range xs {
+		p += v
+	}
+}
+
+func behindTheLoop() {
+	xs := []int{1, 2, 3}
+	p := &xs[1]
+	for _, v := range xs {
+		println(v)
+	}
+	p = 4
+}
+
+func besideAWindow() {
+	xs := []int{1, 2, 3}
+	w := &xs[1:]
+	for _, v := range xs {
+		w[0] += v
+	}
+}
+
+func main() {
+	inTheLoop()
+	behindTheLoop()
+	besideAWindow()
+}

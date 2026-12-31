@@ -1,0 +1,81 @@
+package main
+
+// What a call is lent is held while the arguments after it are computed: a slice whose elements alone the
+// call may write as a loop holds what it walks, a part of a slice by its bounds or its index, and a variable
+// that the call only reads as a borrow. A slice that the call may lengthen is not held. A borrow that a later argument
+// gives another place is held too, by one for writing.
+type Row struct {
+	cells []int
+}
+
+func set(xs inout []int, i int, v int) int {
+	xs[i] = v
+	return v
+}
+
+func total(xs []int, n int) int { return len(xs) + n }
+
+func size(r Row, n int) int { return len(r.cells) + n }
+
+func add(xs inout var []int, v int) int {
+	xs = append(xs, v)
+	return v
+}
+
+func maybe() int? { return none }
+
+func num(x int, n int) int { return x*100 + n }
+
+func elsewhere(rows inout []Row) {
+	cur := &rows[0]
+	println(add(&cur.cells, maybe() or {
+		cur = &rows[1]
+		cur.cells[0] = 1
+		return
+	}))
+}
+
+func apply(f func(int) int, v int) int { return f(v) }
+
+func called(fs []func(int) int) {
+	f := &fs[0]
+	println(apply(f, maybe() or {
+		f = &fs[1]
+		return
+	}))
+	println(f(maybe() or {
+		f = &fs[1]
+		return
+	}))
+}
+
+// An argument in front of it may lead the borrow on, and a later one another borrow, or one of its own with that
+// name: nothing is held for that.
+func others(rows inout []Row) {
+	cur, other := &rows[0], &rows[0]
+	println(num(maybe() or {
+		cur = &rows[1]
+		1
+	}, size(cur, 1)))
+	println(size(cur, maybe() or {
+		cur := &rows[1]
+		len(cur.cells)
+	}))
+	println(size(cur, maybe() or {
+		other = &rows[1]
+		len(other.cells)
+	}))
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	rows := []Row{{cells: []int{4}}, {cells: []int{5}}}
+	println(set(&xs, 0, set(&xs, 1, 5)))
+	println(total(xs, total(xs, 1)))
+	println(total(xs[:1], set(&xs[1:], 0, 6)))
+	println(size(rows[0], size(rows[1], 1)))
+	println(add(&xs, add(&xs, 7)))
+	elsewhere(&rows)
+	others(&rows)
+	called([]func(int) int{func(v int) int { return v }, func(v int) int { return -v }})
+}

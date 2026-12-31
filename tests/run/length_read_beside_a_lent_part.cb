@@ -1,0 +1,88 @@
+package main
+
+// The length and the capacity of a slice are read beside a borrow of a part of it, for writing too: who
+// has a part cannot change either.
+type Row struct {
+	cells []int
+	name  string
+}
+
+func (r inout Row) tail() []int from r.cells { return r.cells[1:] }
+
+func (r inout Row) Put(v int) { r.cells = append(r.cells, v) }
+
+func total(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+func window() {
+	xs := make([]int, 4, 8)
+	w := &xs[1:3]
+	w[0] = len(xs)
+	w[1] = cap(xs)
+	part := &w[1:]
+	part[0] += len(w)
+	println(xs[1], xs[2])
+	all := &xs[:]
+	all[0] = len(xs) * 10
+	println(xs[0])
+}
+
+func element() {
+	xs := []int{1, 2, 3}
+	e := &xs[2]
+	e += len(xs)
+	println(xs[2])
+	rows := []Row{{cells: []int{1, 2}, name: "a"}, {cells: []int{3}, name: "b"}}
+	list := &rows[0].cells
+	list = append(list, len(rows))
+	last := &rows[0].cells[2]
+	last += len(rows[0].cells) + len(rows)
+	println(len(rows[0].cells), rows[0].cells[2])
+	put := rows[1].Put
+	put(len(rows))
+	println(total(rows[1].cells))
+}
+
+func loops() {
+	xs := []int{1, 2, 3, 4}
+	w := &xs[1:]
+	for i := 0; i < len(xs)-1; i++ {
+		w[i] = len(xs) - i
+	}
+	for i := range len(xs) {
+		if i < len(w) {
+			w[i] += i
+		}
+	}
+	println(total(xs))
+}
+
+func fill(xs inout []int) {
+	first := &xs[0]
+	first = len(xs)
+	rest := &xs[1:]
+	for i := range len(rest) {
+		rest[i] = len(xs) + len(rest)
+	}
+}
+
+func returned() {
+	r := Row{cells: []int{1, 2, 3}}
+	t := &r.tail()
+	t[0] = len(r.cells) * 7
+	println(r.cells[1])
+	fill(&r.cells)
+	println(total(r.cells))
+}
+
+func main() {
+	window()
+	element()
+	loops()
+	returned()
+}

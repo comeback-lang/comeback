@@ -198,6 +198,11 @@ func (ls *loans) gifts(st *held, b int, j int) []gift {
 // reach adds to a set the loan with a number and the loans that its place is reached
 // through.
 func (ls *loans) reach(st *held, set []uint64, id int32) {
+	if l := ls.list[id]; l.kind == loanKeep && l.slot {
+		// It asks that a borrow goes on to lead where it does, and nothing of the place there.
+		set[id/64] |= 1 << (uint(id) % 64)
+		return
+	}
 	set[id/64] |= 1 << (uint(id) % 64)
 	through := ls.row(ls.list[id].place)
 	if through < 0 {

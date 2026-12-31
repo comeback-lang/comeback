@@ -1,0 +1,68 @@
+package main
+
+// Two arguments that are parts of one slice share nothing where their brackets show it: the later one is
+// lent for writing while the earlier one is held. So it is with a loop over one part and a change of another.
+type Row struct {
+	cells []int
+}
+
+func sum(xs []int, more int) int {
+	t := more
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+func bump(xs inout []int) int {
+	for i := range xs {
+		xs[i] += 10
+	}
+	return len(xs)
+}
+
+func first(r Row, more int) int { return r.cells[0]*100 + more }
+
+func renew(r inout Row, v int) int {
+	old := r.cells[0]
+	r = Row{cells: []int{v, v}}
+	return old
+}
+
+func windows() {
+	xs := []int{1, 2, 3, 4}
+	println(sum(xs[:2], bump(&xs[2:])), sum(xs, 0))
+	println(sum(xs[2:], bump(&xs[:2])), sum(xs, 0))
+	println(sum(xs[1:2], bump(&xs[:1])+bump(&xs[2:])), sum(xs, 0))
+	for i := range len(xs) {
+		println(sum(xs[:i], bump(&xs[i:])))
+	}
+	var four [4]int
+	println(sum(four[:2], bump(&four[2:])), sum(four[:], 0))
+}
+
+func elements() {
+	rows := []Row{{cells: []int{1}}, {cells: []int{2}}, {cells: []int{3}}}
+	println(first(rows[0], renew(&rows[1], 5)))
+	println(first(rows[2], renew(&rows[1], 6)), rows[1].cells[1])
+	two := [2]Row{{cells: []int{8}}, {cells: []int{9}}}
+	println(first(two[0], renew(&two[1], 7)), two[1].cells[1])
+}
+
+func loops() {
+	rows := []Row{{cells: []int{1, 2}}, {cells: []int{3}}}
+	for _, v := range rows[0].cells {
+		rows[1].cells = append(rows[1].cells, v)
+	}
+	println(sum(rows[1].cells, 0))
+	for _, v := range rows[1].cells {
+		rows[0] = Row{cells: []int{v}}
+	}
+	println(sum(rows[0].cells, 0))
+}
+
+func main() {
+	windows()
+	elements()
+	loops()
+}

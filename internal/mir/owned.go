@@ -272,7 +272,7 @@ func (v *verifier) ownership(index int) {
 				exchanged(s.Base)
 				continue
 			case StmtBorrow:
-				if s.Mut {
+				if s.Mut && !f.HoldsLead(s) {
 					lentWhole(s.Base)
 				}
 				continue
@@ -641,7 +641,7 @@ func lentToRead(p Program, f Func, s Stmt, can func(local int32) bool) bool {
 	dest := s.Dest.Root
 	switch {
 	case s.Kind == StmtBorrow:
-		if !s.Mut {
+		if !s.Mut || f.HoldsLead(s) {
 			return true
 		}
 	case s.Kind != StmtAssign || f.Locals[dest].Ref:

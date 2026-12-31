@@ -1009,8 +1009,11 @@ func (l *lowerer) rangeStmt(node int32) {
 		default:
 			// The loop reads the slice and does not use it up: it borrows it. What
 			// it borrows is held, not frozen: the body may assign elements.
-			before := len(l.f.Blocks[l.cur].Stmts)
+			at, before := l.cur, len(l.f.Blocks[l.cur].Stmts)
 			base = l.view(l.value(n.B, over), span)
+			if l.cur != at {
+				before = 0 // behind the check of an index, as in `range rows[k].cells`
+			}
 			if stmts := l.f.Blocks[l.cur].Stmts; len(stmts) > before && T.Kind(u) == types.KindSlice {
 				if last := stmts[len(stmts)-1]; l.bits(last.Dest) && last.Dest.Root == base.Root && (last.Kind == mir.StmtBorrow || last.Rv == mir.RvUse && last.A.Kind == mir.OperandCopy && !T.IsCopy(last.A.Type)) {
 					l.f.Blocks[l.cur].Stmts[len(stmts)-1].Flag = true

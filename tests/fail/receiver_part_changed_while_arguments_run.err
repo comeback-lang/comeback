@@ -75,7 +75,7 @@ error[E0810]: `st` is lent for writing while the same call has it as its receive
     |     ~~ the method is called on `st` here, as it is at this point
     |               ^^ `st` is lent for writing here, before the call is made
     |
-note: a slice receiver declared `inout` without `var` is a window of the caller's slice, which is cut where the call is written: the method changes the elements that the slice has there, so an argument may read the slice, and may not change or move it
+note: a slice receiver declared `inout` without `var` is a window of the slice that is there where the call is written: an argument may change its elements, which the method sees, and may not grow or move the slice, or give the variable another one
 help: compute the argument in a statement before the call, and pass the variable that holds the result
 
 error[E0810]: `stacks` is lent for writing while the same call has `stacks[0]` as its receiver
@@ -85,7 +85,7 @@ error[E0810]: `stacks` is lent for writing while the same call has `stacks[0]` a
     |     ~~~~~~~~~ the method is called on `stacks[0]` here, as it is at this point
     |                      ^^^^^^^^^ `stacks` is lent for writing here, before the call is made
     |
-note: a slice receiver declared `inout` without `var` is a window of the caller's slice, which is cut where the call is written: the method changes the elements that the slice has there, so an argument may read the slice, and may not change or move it
+note: a slice receiver declared `inout` without `var` is a window of the slice that is there where the call is written. This slice is found through another one, so nothing that is reached through that one may change while the arguments of the call are computed
 help: compute the argument in a statement before the call, and pass the variable that holds the result
 
 error[E0810]: `s` is lent for writing while the same call has `s.open[0]` as its receiver

@@ -1,0 +1,190 @@
+package main
+
+// A borrow in an argument, or in front of the dot, is the place that it leads to where it is written. A later
+// argument may change what is in that place, and may give the borrow another one where the call is not made.
+type Row struct {
+	cells []int
+	n     int
+}
+
+type Pair struct {
+	a, b int
+}
+
+func (r inout Row) Add(v int) int {
+	r.n += v
+	return r.n
+}
+
+func (p Pair) Of(v int) int { return p.a*100 + v }
+
+func next(n int) int? {
+	if n > 0 {
+		return n
+	}
+	return none
+}
+
+func bump(r inout Row) int? {
+	r.n += 10
+	return none
+}
+
+func total(r Row, n int) int { return r.n*100 + n }
+
+func small(p Pair, n int) int { return p.a*100 + n }
+
+func num(x int, n int) int { return x*100 + n }
+
+func set(r inout Row, n int) int {
+	old := r.n
+	r.n = n
+	return old
+}
+
+func leaves(rows inout []Row, k int) int {
+	cur := &rows[0]
+	return total(cur, next(k) or {
+		cur = &rows[1]
+		return cur.n
+	})
+}
+
+func turns(rows inout []Row) {
+	cur := &rows[0]
+	for i := range 3 {
+		println(set(&cur, next(1-i) or {
+			cur = &rows[1]
+			if i > 1 {
+				break
+			}
+			continue
+		}))
+	}
+	println(cur.n)
+}
+
+// What is computed before the call may lead the borrow anywhere, and the call is about the new place.
+func before(rows inout []Row) {
+	cur := &rows[0]
+	n := next(0) or {
+		cur = &rows[1]
+		6
+	}
+	println(total(cur, n), num(next(0) or {
+		cur = &rows[0]
+		7
+	}, total(cur, 1)))
+}
+
+// A value that was read, and a copy, are what they were.
+func values(rows inout []Row) {
+	cur := &rows[0]
+	println(num(cur.n, next(0) or {
+		cur = &rows[1]
+		6
+	}), cur.n)
+	pairs := []Pair{{a: 1, b: 2}, {a: 3, b: 4}}
+	p := &pairs[0]
+	println(small(p, next(0) or {
+		p = &pairs[1]
+		6
+	}), p.b)
+	println(p.Of(next(0) or {
+		p = &pairs[0]
+		5
+	}), p.b)
+}
+
+// The place changes, and the borrow leads there all the while.
+func written(rows inout []Row) {
+	cur := &rows[0]
+	println(set(&cur, bump(&cur) or { 6 }), cur.n)
+	println(cur.Add(next(0) or {
+		cur = Row{cells: []int{9}, n: 40}
+		2
+	}), cur.n, cur.cells[0])
+	cur.cells = append(cur.cells, next(0) or {
+		cur.cells = []int{1, 2}
+		3
+	})
+	println(len(rows[0].cells), rows[0].cells[2])
+}
+
+type Sides struct {
+	a, b int
+	list []int
+}
+
+func inc(x inout int, v int) { x += v }
+
+// A block that leaves gives the borrow another place and no call is made: what borrows another part of the place
+// goes on beside the argument.
+func beside(k int) {
+	ps := []Sides{{a: 1, b: 2, list: []int{1, 2}}, {a: 3, b: 4, list: []int{3}}}
+	cur := &ps[0]
+	x := &cur.a
+	inc(&cur.b, next(k) or {
+		cur = &ps[1]
+		println("left", cur.b)
+		return
+	})
+	x += 1
+	w := &cur.list[0:]
+	println(replace(&cur.b, next(k) or {
+		cur = &ps[1]
+		return
+	}))
+	w[0] = 9
+	for _, v := range &cur.list {
+		inc(&cur.a, next(k) or {
+			cur = &ps[1]
+			break
+		})
+		v += 1
+	}
+	println(ps[0].a, ps[0].b, ps[0].list[0], ps[0].list[1])
+}
+
+func apply(f func(int) int, v int) int { return f(v) }
+
+// So it is with a function that a borrow leads to.
+func functions(k int) {
+	fs := []func(int) int{func(v int) int { return v + 10 }, func(v int) int { return v + 20 }}
+	f := &fs[0]
+	println(apply(f, next(k) or {
+		f = &fs[1]
+		println("left", f(1))
+		return
+	}))
+	println(f(next(k) or {
+		f = &fs[1]
+		return
+	}))
+	println(f(f(1)))
+}
+
+// What the borrow led to before is changed in such a block, once it leads elsewhere or is not used any more.
+func changed(rows inout []Row, k int) int {
+	cur := &rows[0]
+	return set(&cur, next(k) or {
+		rows[0].n = 30
+		cur = &rows[1]
+		return cur.n
+	})
+}
+
+func main() {
+	changing := []Row{{cells: []int{1}, n: 1}, {cells: []int{2}, n: 2}}
+	println(changed(&changing, 0), changing[0].n, changed(&changing, 5), changing[0].n)
+	beside(0)
+	beside(5)
+	functions(0)
+	functions(5)
+	rows := []Row{{cells: []int{1}, n: 1}, {cells: []int{2}, n: 2}}
+	println(leaves(&rows, 0), leaves(&rows, 5))
+	turns(&rows)
+	before(&rows)
+	values(&rows)
+	written(&rows)
+}

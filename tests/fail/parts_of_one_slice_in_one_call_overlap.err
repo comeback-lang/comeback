@@ -1,0 +1,113 @@
+error[E0810]: `xs` is borrowed for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:34:28
+   |
+34 |     println(sum(xs[:3], bump(&xs[2:])))
+   |                 ~~~~~~ `xs[:3]` is lent to the call here, as it is at this point
+   |                               ^^^^^^ `xs` is borrowed for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs[:3]`: a `clone`
+
+error[E0810]: `xs` is borrowed for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:35:28
+   |
+35 |     println(sum(xs[1:], bump(&xs[:2])))
+   |                 ~~~~~~ `xs[1:]` is lent to the call here, as it is at this point
+   |                               ^^^^^^ `xs` is borrowed for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs[1:]`: a `clone`
+
+error[E0810]: `xs` is borrowed for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:36:24
+   |
+36 |     println(sum(xs, bump(&xs[2:])))
+   |                 ~~ `xs` is lent to the call here, as it is at this point
+   |                           ^^^^^^ `xs` is borrowed for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs`: a `clone`
+
+error[E0810]: `xs` is lent for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:37:27
+   |
+37 |     println(sum(xs[:2], grow(&xs)))
+   |                 ~~~~~~ `xs[:2]` is lent to the call here, as it is at this point
+   |                              ^^^ `xs` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs[:2]`: a `clone`
+
+error[E0810]: `xs` is borrowed for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:39:61
+   |
+39 |     println(sum(xs[:i], func() int { i = 3; return i }()+bump(&xs[i:])))
+   |                 ~~~~~~ `xs[:i]` is lent to the call here, as it is at this point
+   |                                                                ^^^^^^ `xs` is borrowed for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs[:i]`: a `clone`
+
+error[E0810]: `rows` is lent for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:45:31
+   |
+45 |     println(first(rows[0], renew(&rows[0])))
+   |                   ~~~~~~~ `rows[0]` is lent to the call here, as it is at this point
+   |                                  ^^^^^^^^ `rows` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `rows[0]`: a `clone`
+
+error[E0810]: `rows` is lent for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:46:31
+   |
+46 |     println(first(rows[i], renew(&rows[1])))
+   |                   ~~~~~~~ `rows[i]` is lent to the call here, as it is at this point
+   |                                  ^^^^^^^^ `rows` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `rows[i]`: a `clone`
+
+error[E0810]: `rows` is lent for writing while an earlier argument of the same call lends it
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:47:29
+   |
+47 |     println(first(rows[0], add(&rows)))
+   |                   ~~~~~~~ `rows[0]` is lent to the call here, as it is at this point
+   |                                ^^^^^ `rows` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `rows[0]`: a `clone`
+
+error[E0809]: `rows` cannot be lent for writing inside a loop that ranges over `rows[0].cells`
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:54:7
+   |
+53 |     for _, v := range rows[0].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[0].cells` until it ends
+54 |         add(&rows)
+   |             ^^^^^ the slice that the loop is walking is part of this
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[0].cells); i++`, holds nothing: its body may change `rows[0].cells` freely
+
+error[E0810]: `m` is changed while it is borrowed
+  at fail/parts_of_one_slice_in_one_call_overlap.cb:59:3
+   |
+58 |     for _, v := range (m[i] or { return }).cells {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |                        ~~~~~~~~~~~~~~~~~~ `m` is borrowed here
+59 |         m[2] = Row{cells: []int{v}}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `m` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 10 errors; run `cb explain E0810` to read more about the first

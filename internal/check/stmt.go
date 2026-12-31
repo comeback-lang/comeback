@@ -2275,7 +2275,8 @@ type ranged struct {
 }
 
 // placePath returns the path of a place from its variable: one entry for every field,
-// index and pointer on the way. ok is false for anything else.
+// index and pointer on the way, and an index that is a constant has its number there.
+// ok is false for anything else.
 func (c *checker) placePath(node int32) ([]string, bool) {
 	node = c.bare(node)
 	n := c.tree.Node(node)
@@ -2288,7 +2289,11 @@ func (c *checker) placePath(node int32) ([]string, bool) {
 		return path, ok
 	case syntax.NodeIndex:
 		path, ok := c.placePath(n.A)
-		path = append(path, "[]")
+		at := "[]"
+		if i, whole := constant.ToInt(c.info.ValueOf[n.B]); whole && c.info.ValueOf[n.B].Kind != constant.Unknown && i.Fits(63, true) && c.info.Types.Under(c.info.TypeOf[n.A]) != types.KindMap {
+			at = "[" + strconv.FormatUint(i.Uint64(), 10) + "]"
+		}
+		path = append(path, at)
 		return path, ok
 	case syntax.NodeUnary:
 		if n.Op == syntax.Mul {
@@ -2323,7 +2328,8 @@ func (c *checker) heldByLoop(node int32, x operand) bool {
 		}
 		prefix := true
 		for k := range written {
-			prefix = prefix && written[k] == held[k]
+			a, b := written[k], held[k]
+			prefix = prefix && (a == b || a == "[]" && b[0] == '[' || b == "[]" && a[0] == '[')
 		}
 		if !prefix {
 			continue

@@ -1,0 +1,41 @@
+error[E0812]: `xs` is borrowed while `p` borrows from it for writing
+  at fail/loop_reads_elements_beside_a_borrow.cb:8:20
+  |
+7 |     p := &xs[1]
+  |          ~~~~~~ `p` borrows `xs` here, to write through it
+8 |     for _, v := range xs {
+  |                       ^^ `xs` is borrowed here
+9 |         p += v
+  |         ~~~~~~ `p` is written through here, after that
+  |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0812]: `xs` is borrowed while `p` borrows from it for writing
+  at fail/loop_reads_elements_beside_a_borrow.cb:16:20
+   |
+15 |     p := &xs[1]
+   |          ~~~~~~ `p` borrows `xs` here, to write through it
+16 |     for _, v := range xs {
+   |                       ^^ `xs` is borrowed here
+  ...
+19 |     p = 4
+   |     ~~~~~ `p` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0812]: `xs` is borrowed while `w` borrows from it for writing
+  at fail/loop_reads_elements_beside_a_borrow.cb:25:20
+   |
+24 |     w := &xs[1:]
+   |           ~~~~~~ `w` borrows `xs` here, to write through it
+25 |     for _, v := range xs {
+   |                       ^^ `xs` is borrowed here
+26 |         w[0] += v
+   |         ~~~~ `w` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `w` for the last time before this, or reach the value through `w` until then
+
+cb: found 3 errors; run `cb explain E0812` to read more about the first

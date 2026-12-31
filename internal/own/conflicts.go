@@ -133,7 +133,23 @@ func (c *checker) borrowed() {
 	for _, x := range kept {
 		broken[x.loan] = broken[x.loan] || x.kind == clashLoan && !x.led
 	}
+	// A borrow that an argument of a call lends, and that a later one gives another place: that place may be the
+	// same as before, or lie in it, and it may hold what the call is lent besides, which is no second mistake.
+	elsewhere := map[source.Span]bool{}
 	for _, x := range kept {
+		if x.kind != clashLoan {
+			continue
+		}
+		if l := ls.list[x.loan]; l.holder >= 0 && int(l.holder) < len(c.f.Locals) && c.f.Locals[l.holder].Lent && c.ledElsewhere(x, l) {
+			elsewhere[x.acc.span] = true
+		}
+	}
+	for _, x := range kept {
+		if x.kind == clashLoan && !c.ledElsewhere(x, ls.list[x.loan]) {
+			if made := ls.list[x.loan].span; elsewhere[x.acc.span] || elsewhere[made] && x.acc.span.Start <= made.Start && made.End <= x.acc.span.End {
+				continue
+			}
+		}
 		if x.kind == clashLoan && (itself[x.acc.span] || selves[[2]int32{x.loan, x.user}]) || x.led && broken[x.before-1] {
 			continue
 		}
@@ -163,10 +179,11 @@ func (c *checker) borrowed() {
 			follows = append(follows, x)
 			continue
 		}
-		if x.kind == clashLoan && x.acc.captured && c.f.Locals[ls.list[x.loan].holder].Lent {
+		if x.kind == clashLoan && x.acc.captured && c.f.Locals[ls.list[x.loan].holder].Lent && ls.sameCall(ls.list[x.loan].holder, x) {
 			// A function literal among the later arguments of a call, which captures
 			// what an earlier argument lends: making the function value changes
 			// nothing, and what the call may do with the two has its own message.
+			// One that is an argument of a call inside of that argument has run by then.
 			continue
 		}
 		switch x.kind {
@@ -241,6 +258,21 @@ func (c *checker) asWritten(name string, place mir.Place, span source.Span) stri
 		return name
 	}
 	return strings.TrimPrefix(name, "*")
+}
+
+// elementText returns a place that lies in an element of a slice or an array as the program writes it, indices and all, and
+// nothing for any other place, or where the text at the span is not that of the place alone.
+func (c *checker) elementText(place mir.Place, span source.Span) string {
+	inside := false
+	for _, step := range place.Proj {
+		inside = inside || step.Kind == mir.ProjIndex
+	}
+	name, named := c.variable(mir.Place{Root: place.Root, Global: place.Global})
+	text := strings.TrimPrefix(c.text(span), "&")
+	if !inside || !named || !strings.HasPrefix(text, name) || strings.ContainsAny(text, " (") {
+		return ""
+	}
+	return "`" + text + "`"
 }
 
 // variable returns the name of a place for a message about borrows: the variable and
@@ -914,11 +946,17 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Primary = diag.Label{Span: x.use, Text: whose + " is used here, before the call is made"}
 		d.Related = []diag.Label{{Span: x.acc.span, Text: c.argument(x.acc.span) + " is lent to the call here, as it is at this point"}, made}
 		d.Notes = []string{heldNote}
+		if s.Flag && !c.f.Locals[s.Dest.Root].Part {
+			d.Notes = []string{windowHeld, windowThrough}
+		}
 		d.Help = []string{"compute the later argument in a statement before the call, and pass the variable that holds the result"}
 		if c.f.Locals[s.Dest.Root].Receiver {
 			d.Message = what + " may be changed through " + whose + " while the same call has " + c.receiving(x.acc.span, what) + " as its receiver"
 			d.Related[0].Text = "the method is called on " + c.argument(x.acc.span) + " here, as it is at this point"
 			d.Notes = []string{c.receiverNote(s.Dest.Root, false)}
+			if s.Flag && !c.f.Locals[s.Dest.Root].Part && c.changesReceiver(s.Dest.Root) {
+				d.Notes = append(d.Notes, windowThrough)
+			}
 			d.Help = []string{"compute the argument in a statement before the call, and pass the variable that holds the result"}
 		}
 	}
@@ -1607,6 +1645,10 @@ func (c *checker) deferredHelp(l loan, whose string, first string) []string {
 // argument of the same call lends: what an argument lends stays lent while the
 // arguments after it are computed.
 func (c *checker) heldForCall(x clash, l loan, what string) {
+	if c.ledElsewhere(x, l) {
+		c.ledBeforeCall(x, l)
+		return
+	}
 	if name, ok := c.part(x.acc.place); ok {
 		what = "`" + name + "`"
 	}
@@ -1625,6 +1667,14 @@ func (c *checker) heldForCall(x clash, l loan, what string) {
 		d.Primary.Text = what + " is called here, before the call is made: a call through a function value counts as a change of it, since the function may change what it holds"
 	}
 	d.Message = what + " " + does + " while an earlier argument of the same call lends it"
+	if l.kind == loanHold {
+		d.Notes = []string{windowHeld}
+	}
+	through := l.kind == loanHold && !c.f.Locals[l.holder].Part && len(x.acc.place.Proj) < len(l.place.Proj) && x.acc.how != accMove
+	if through {
+		// What is reached is more than the slice, and whether elements of it alone are written is not asked.
+		d.Notes = append(d.Notes, windowThrough)
+	}
 	if c.f.Locals[l.holder].Part {
 		// A part that is lent for writing, and what it is reached through is changed.
 		through := c.quoted(l.place, l.span)
@@ -1652,6 +1702,9 @@ func (c *checker) heldForCall(x clash, l loan, what string) {
 		d.Message = what + " " + does + " while the same call has " + c.receiving(l.span, what) + " as its receiver"
 		d.Related[0].Text = "the method is called on " + arg + " here, as it is at this point"
 		d.Notes = []string{c.receiverNote(l.holder, l.kind != loanHold)}
+		if through && c.changesReceiver(l.holder) {
+			d.Notes = append(d.Notes, windowThrough)
+		}
 		d.Help = []string{"compute the argument in a statement before the call, and pass the variable that holds the result"}
 		if text := c.text(l.span); text != "" && !c.changesReceiver(l.holder) && c.p.Types.Cloneable(c.f.Locals[l.holder].Type) {
 			d.Help = append(d.Help, "or call the method on a value of its own: a `clone` of "+arg+", made before the call, which does not have what the call changes")
@@ -1663,8 +1716,56 @@ func (c *checker) heldForCall(x clash, l loan, what string) {
 	c.diags = append(c.diags, d)
 }
 
+// ledElsewhere reports whether what breaks a loan is that the borrow which its place starts at is given another place.
+func (c *checker) ledElsewhere(x clash, l loan) bool {
+	at := x.acc.place
+	if x.acc.how != accWrite || at.Global || len(at.Proj) != 0 || at.Root != l.place.Root || !c.f.Locals[at.Root].Ref {
+		return false
+	}
+	block := c.f.Blocks[x.block]
+	if int(x.stmt) >= len(block.Stmts) {
+		return true // the place that a call lends: a value that it returns is stored by a statement
+	}
+	s := block.Stmts[x.stmt]
+	return s.Kind != mir.StmtAssign || s.Binds()
+}
+
+// ledBeforeCall reports a later argument of a call that gives a borrow another place, where an earlier argument or the receiver
+// is what the borrow leads to (ruling of 2026-12-30).
+func (c *checker) ledBeforeCall(x clash, l loan) {
+	what, arg := c.quoted(x.acc.place, x.acc.span), c.argument(l.span)
+	d := diag.Diagnostic{
+		Code:    diag.ChangedWhileBorrowed,
+		Message: what + " is given another place while an earlier argument of the same call lends what it leads to",
+		Primary: diag.Label{Span: x.acc.span, Text: what + " is given another place here, before the call is made"},
+		Related: []diag.Label{{Span: l.span, Text: arg + " is lent to the call here: the place that " + what + " leads to at this point"}},
+		Notes:   []string{"a call is lent the place that an argument names where the argument is written, and a borrow names the one that it leads to there. A later argument may change what is in that place where the call writes it too, and may not have the borrow lead to another one"},
+		Help:    []string{"compute the later argument in a statement before the call, and pass the variable that holds the result"},
+	}
+	if h := c.f.Locals[l.holder]; h.Receiver && h.Part && l.kind == loanKeep {
+		d.Message = what + " is given another place by an argument of a call that calls what it leads to"
+		d.Related[0].Text = "the function that is called here is " + arg + ", which " + what + " leads to at this point"
+		if arg == what {
+			d.Related[0].Text = "the function that is called here is the one that " + what + " leads to at this point"
+		}
+		d.Notes = []string{"a call calls the function that it names where it is written. An argument is computed before the call is made, and may not have a borrow that leads to the function lead to another one"}
+		d.Help = []string{"compute the argument in a statement before the call, and pass the variable that holds the result"}
+	} else if h.Receiver {
+		d.Message = what + " is given another place while the same call has what it leads to as its receiver"
+		d.Related[0].Text = "the method is called on " + arg + " here: the place that " + what + " leads to at this point"
+		d.Help = []string{"compute the argument in a statement before the call, and pass the variable that holds the result"}
+	}
+	c.diags = append(c.diags, d)
+}
+
 // heldNote is the rule on the arguments of one call, as the messages give it.
 const heldNote = "what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it"
+
+// windowHeld is the same rule for a slice that a parameter declared `inout` takes.
+const windowHeld = "a slice parameter declared `inout` without `var` is lent a window of the slice that is there where the argument is written. A later argument may change its elements, which the call sees, and may not grow or move the slice, or give the variable another one"
+
+// windowThrough goes with it where such an argument reaches the slice by another name than its own.
+const windowThrough = "what an argument does through a function value, or through a value that the slice is a part of, counts as a change of the slice itself, also where it writes an element alone"
 
 // receiving returns the words for what a method is called on, where what names the value that
 // an argument changes: "it" for the same value.
@@ -1684,8 +1785,10 @@ func (c *checker) receiverNote(holder int32, deep bool) string {
 		return "a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slices and the pointers it lives in, and this one lies behind more than one of them, so nothing that is reached through the first of them may change while the arguments of the call are computed"
 	case c.f.Locals[holder].Part:
 		return "a method that changes its receiver is called on the part that the call names where it is written. A part is found through the slice or the pointer it lives in, and that one stays as it is while the arguments of the call are computed: an argument may change other parts, and may not replace, grow or move what the part is reached through"
+	case c.changesReceiver(holder) && deep:
+		return "a slice receiver declared `inout` without `var` is a window of the slice that is there where the call is written. This slice is found through another one, so nothing that is reached through that one may change while the arguments of the call are computed"
 	case c.changesReceiver(holder):
-		return "a slice receiver declared `inout` without `var` is a window of the caller's slice, which is cut where the call is written: the method changes the elements that the slice has there, so an argument may read the slice, and may not change or move it"
+		return "a slice receiver declared `inout` without `var` is a window of the slice that is there where the call is written: an argument may change its elements, which the method sees, and may not grow or move the slice, or give the variable another one"
 	}
 	return "a receiver that is lent for reading stays lent while the arguments of the call are computed, as an argument does: the method sees the value as it is where the call is written, so an argument may read it, and may not change or move it"
 }
@@ -2473,7 +2576,14 @@ func (c *checker) madeForAfter(local int32, seen []int32) string {
 
 // heldByLoop reports a change to a slice or a map inside a loop that ranges over it.
 func (c *checker) heldByLoop(ls loans, x clash, l loan, what string, lent string) {
-	kind := c.walked(l.place)
+	kind, whole := c.walked(l.place), what == lent
+	if mine, walks := c.elementText(x.acc.place, x.acc.span), c.elementText(l.place, l.span); walks != "" {
+		// The loop walks a slice of one element, which the indices tell from those of the others.
+		whole, lent = mine != "" && len(x.acc.place.Proj) == len(l.place.Proj), walks
+		if mine != "" {
+			what = mine
+		}
+	}
 	verb := "changed"
 	would := "this would change the " + kind + " that the loop is walking"
 	switch x.acc.how {
@@ -2490,7 +2600,7 @@ func (c *checker) heldByLoop(ls loans, x clash, l loan, what string, lent string
 		Primary: diag.Label{Span: x.acc.span, Text: would},
 		Related: []diag.Label{{Span: l.span, Text: "the loop holds " + lent + " until it ends"}},
 	}
-	if what != lent {
+	if !whole {
 		d.Message = what + " cannot be " + verb + " inside a loop that ranges over " + lent
 		d.Primary.Text = "the " + kind + " that the loop is walking is part of this"
 	}
@@ -2509,7 +2619,7 @@ func (c *checker) heldByLoop(ls loans, x clash, l loan, what string, lent string
 		d.Notes = []string{"a `range` loop holds the " + kind + " it ranges over while it runs, and `" + owner + "` is the owner that it is reached through: were `" + owner + "` given another value, this one could end"}
 		d.Help = []string{"let the loop have an owner of its own: `" + name + " := " + owner + "` before the loop, and `range " + through + "`; the copy costs a count, and what is shared is not copied"}
 	}
-	if at, call := ls.givenAnew(x); at.End > at.Start && what == lent && !shared {
+	if at, call := ls.givenAnew(x); at.End > at.Start && whole && !shared {
 		// A function literal that is called in the body of the loop, or the body of a loop inside of
 		// it: what it does to an element or an entry is allowed, so this shows what is not.
 		d.Message = what + " cannot be given another value inside a loop that ranges over it"

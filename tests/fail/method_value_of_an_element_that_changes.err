@@ -18,13 +18,14 @@ error[E0812]: `names` is read while `grow` holds an element of it as its receive
    |
 26 |     grow := names[last(names)].Grow
    |             ~~~~~~~~~~~~~~~~~~ the method value borrows `names` here, and its method changes it
-27 |     println(len(names))
-   |                 ^^^^^ `names` is read here
+27 |     println(len(names[0].parts))
+   |                 ^^^^^^^^^^^^^^ `names` is read here
 28 |     grow()
    |     ~~~~~~ `grow` is used here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+note: the brackets do not show that `names[last(names)]` and `names[0].parts` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
 help: use `grow` for the last time before this, or reach the value through `grow` until then
 
 error[E0812]: `b.names` is lent for reading while `first` borrows from it for writing

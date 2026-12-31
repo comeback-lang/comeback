@@ -1,0 +1,52 @@
+error[E0812]: `xs` is read while `p` borrows from it for writing
+  at fail/length_read_beside_a_whole_that_is_lent.cb:14:11
+   |
+13 |     p := &xs
+   |          ~~~ `p` borrows `xs` here, to write through it
+14 |     n := len(xs)
+   |              ^^ `xs` is read here
+15 |     p = []int{n}
+   |     ~~~~~~~~~~~~ `p` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0812]: `rows` is read while `r` borrows from it for writing
+  at fail/length_read_beside_a_whole_that_is_lent.cb:22:11
+   |
+21 |     r := &rows[0]
+   |          ~~~~~~~~ `r` borrows `rows` here, to write through it
+22 |     n := cap(rows[0].cells)
+   |              ^^^^^^^^^^^^^ `rows` is read here
+23 |     r = Row{cells: []int{n}}
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ `r` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `r` for the last time before this, or reach the value through `r` until then
+
+error[E0812]: `m` is read while `e` borrows from it for writing
+  at fail/length_read_beside_a_whole_that_is_lent.cb:30:10
+   |
+29 |     e := &m["a"] or { return }
+   |           ~~~~~~~~~~~~~~~~~~~~ `e` borrows `m` here, to write through it
+30 |     e = len(m)
+   |     ~~~~~~~~~~ `e` is written through here, after that
+   |             ^ `m` is read here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `e` for the last time before this, or reach the value through `e` until then
+
+error[E0812]: `xs` is lent for reading while `w` borrows from it for writing
+  at fail/length_read_beside_a_whole_that_is_lent.cb:37:13
+   |
+36 |     w := &xs[1:]
+   |           ~~~~~~ `w` borrows `xs` here, to write through it
+37 |     n := total(xs)
+   |                ^^ `xs` is lent for reading here
+38 |     w[0] = n
+   |     ~~~~ `w` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `w` for the last time before this, or reach the value through `w` until then
+
+cb: found 4 errors; run `cb explain E0812` to read more about the first

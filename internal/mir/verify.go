@@ -947,6 +947,19 @@ func (v *verifier) stmt(s Stmt) {
 		if s.Mut && s.Flag {
 			v.fail("the hold of a loop is lent for writing")
 		}
+		if s.HoldsPart() {
+			if kind := v.kind(base); s.Mut || s.Flag || kind != types.KindSlice && kind != types.KindArray {
+				v.fail("a part of a " + v.name(base) + " is held for a call")
+			}
+			if len(s.Args) != 0 {
+				v.integer(s.Args[0], "the index of an element that is held")
+			} else {
+				v.integer(s.A, "a low bound")
+				if s.B.Kind != OperandNone {
+					v.integer(s.B, "a high bound")
+				}
+			}
+		}
 		if s.Mut && v.owned(s.Base) {
 			// The interface value has one owner, so what it holds can be written where
 			// it is: through a borrow of the interface value, which says that the

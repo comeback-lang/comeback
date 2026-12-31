@@ -17,7 +17,13 @@ What it brought:
   and `for i, v := range &s` lends each element in place of copying it. A borrow lasts as
   long as it is used, and while it is, what it borrows from cannot be changed, moved or
   freed. Two parts of one slice whose brackets show that they share nothing, as `s[:i]` and
-  `s[i:]` do, are borrowed and changed beside each other.
+  `s[i:]` do, are borrowed and changed beside each other, and `len(s)` may be read beside a
+  borrow of either, as may a loop that takes the indices of `s` alone. `x := &o or { d }`
+  borrows what an optional holds, or another place where it holds nothing.
+* What a call is lent is the place that is there where the argument is written. A later
+  argument may change the elements of a slice that goes to an `inout` parameter, and the call
+  sees that; it may not give the variable another slice or another length, nor lead a borrow
+  that an earlier argument names to another place.
 * Frees, inserted by the compiler where each owner dies, with drop flags where that depends
   on the path the program took.
 * Cleanup methods: `func (f inout File) cleanup()` runs where the owner of a value dies,

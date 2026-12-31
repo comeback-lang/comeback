@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
+	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/tests/golden"
 )
 
@@ -303,7 +305,7 @@ func cbVerdict(p mir.Program, f int) []string {
 }
 
 // refusedAsOne reports whether cb refuses the function f of a program for what the model names, where cb
-// does not tell the parts of a slice or array apart. detail is what the model prints: the use of a loan
+// does not tell the parts of a slice or array apart, nor the length of a slice from them. detail is what the model prints: the use of a loan
 // that is gone, and the statement or the terminator that makes it, as in "stale loan at b7.3". One of the
 // messages of cb has to point into that statement: a mistake of cb elsewhere in the function shows so.
 func refusedAsOne(p mir.Program, f int, detail string) bool {
@@ -319,6 +321,55 @@ func refusedAsOne(p mir.Program, f int, detail string) bool {
 	for _, d := range reported(own.CheckAsOne, p, f) {
 		for _, label := range append([]diag.Label{d.Primary}, d.Related...) {
 			if label.Span.Start < at.End && at.Start < label.Span.End {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// replacesLent reports whether each message of cb on the function f of a program is about a variable that has a window
+// and is given another one, or about a borrow that is given another place while an argument holds it for a call. Nothing
+// is freed by it, and the window or the place that was there stays what it was, so the model accepts it. cb refuses it
+// where a call was lent the variable, or a part of it, by an argument before: the call would see another window, or
+// another place, than the one that is written there.
+func replacesLent(p mir.Program, f int) bool {
+	locals := p.Funcs[f].Locals
+	held := make([]bool, len(locals)) // the borrows that an argument of a call leads through
+	for _, b := range p.Funcs[f].Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtBorrow && !s.Dest.Global && locals[s.Dest.Root].Lent && !s.Base.Global {
+				held[s.Base.Root] = true
+			}
+		}
+	}
+	given := []source.Span{}
+	for _, b := range p.Funcs[f].Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind != mir.StmtAssign && s.Kind != mir.StmtBorrow || s.Dest.Global || len(s.Dest.Proj) != 0 {
+				continue
+			}
+			if l := locals[s.Dest.Root]; s.Kind == mir.StmtAssign && l.Dependent && !l.Ref || s.Kind == mir.StmtBorrow && l.Ref && held[s.Dest.Root] {
+				given = append(given, s.Span)
+			}
+		}
+	}
+	found := reported(own.CheckBut, p, f)
+	for _, d := range found {
+		if d.Code != diag.ChangedWhileBorrowed || !slices.Contains(given, d.Primary.Span) {
+			return false
+		}
+	}
+	return len(found) > 0
+}
+
+// holdsLead reports whether a function holds a borrow for a call, so that no later argument of the call gives it
+// another place. To the model that is a borrow for writing as any other: it refuses what is read there meanwhile, and
+// it does not see that the borrow is given another place.
+func holdsLead(f mir.Func) bool {
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if f.HoldsLead(s) {
 				return true
 			}
 		}
@@ -375,6 +426,7 @@ type oracleTally struct {
 	funcs, inScope, bothAccept, bothReject int
 	outside                                map[string]int // the functions out of scope, by what part 1 leaves out
 	disagreements                          []string
+	apart                                  []string // the functions that only the model refuses, since it knows no parts of a slice
 }
 
 // newOracleTally returns a tally of nothing yet.
@@ -392,6 +444,7 @@ func (o *oracleTally) add(other *oracleTally) {
 		o.outside[what] += n
 	}
 	o.disagreements = append(o.disagreements, other.disagreements...)
+	o.apart = append(o.apart, other.apart...)
 }
 
 // judgement is what the oracle finds over one program: the tally of its functions, whether
@@ -444,6 +497,12 @@ func judge(name string, p mir.Program, mv []modelVerdict) judgement {
 			rejects = true
 			continue
 		}
+		if m.kind == "accept" && replacesLent(p, i) {
+			o.outside["a window or a borrow that a call is lent, and that a later argument gives another place"]++
+			inScope = false
+			rejects = true
+			continue
+		}
 		cb := "accepts"
 		if len(codes) > 0 {
 			cb = "rejects with " + strings.Join(codes, ", ")
@@ -451,6 +510,11 @@ func judge(name string, p mir.Program, mv []modelVerdict) judgement {
 		}
 		if takesWindowByItsBits(f) {
 			o.outside["a window for writing that a deferred call is lent by its bits"]++
+			inScope = inScope && len(codes) == 0
+			continue
+		}
+		if holdsLead(f) {
+			o.outside["a borrow for writing that is held for a call, and stays where it leads"]++
 			inScope = inScope && len(codes) == 0
 			continue
 		}
@@ -469,9 +533,10 @@ func judge(name string, p mir.Program, mv []modelVerdict) judgement {
 			}
 		case "reject":
 			if len(codes) == 0 && refusedAsOne(p, i, m.detail) {
-				// To the model two parts of a slice are one slice. Without that rule cb refuses
-				// the statement that the model does.
-				o.outside["two parts of a slice or array that share nothing"]++
+				// To the model two parts of a slice are one slice, and who reads the length reads all
+				// of it. Without these two rules cb refuses the statement that the model does.
+				o.outside["parts of a slice or array that share nothing, or its length beside one"]++
+				o.apart = append(o.apart, name+": "+f.Name)
 				continue
 			}
 			o.inScope++
@@ -562,5 +627,29 @@ func TestProofOracle(t *testing.T) {
 	t.Log("the oracle of the model:\n" + strings.Join(report, "\n"))
 	if len(o.disagreements) > 0 {
 		t.Fatalf("cb and the model disagree on %d functions:\n%s", len(o.disagreements), strings.Join(o.disagreements, "\n"))
+	}
+	keptApart(t, o.apart)
+}
+
+// keptApart holds the functions that cb accepts and the model refuses, because the model knows no parts of a slice, to the
+// list of them. A mistake in what cb says of the parts would add one, and nothing else would tell: each new one is read
+// before it is written down, with -update.
+func keptApart(t *testing.T, found []string) {
+	t.Helper()
+	const file = "proof_apart.txt"
+	sort.Strings(found)
+	list := strings.Join(found, "\n") + "\n"
+	if *update {
+		if err := os.WriteFile(file, []byte(list), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != list {
+		t.Errorf("the functions that the model refuses for the parts of a slice alone are not those of %s:\n%s", file, list)
 	}
 }

@@ -1,0 +1,56 @@
+error[E0809]: `rows[0].cells` cannot be assigned inside a loop that ranges over it
+  at fail/loop_over_a_part_that_changes.cb:12:3
+   |
+11 |     for _, v := range rows[0].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[0].cells` until it ends
+12 |         rows[0].cells = append(rows[0].cells, v)
+   |         ^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[0].cells); i++`, holds nothing: its body may change `rows[0].cells` freely
+
+error[E0809]: `rows[0]` cannot be assigned inside a loop that ranges over `rows[0].cells`
+  at fail/loop_over_a_part_that_changes.cb:15:3
+   |
+14 |     for _, v := range rows[0].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[0].cells` until it ends
+15 |         rows[0] = Row{cells: []int{v}}
+   |         ^^^^^^^ the slice that the loop is walking is part of this
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[0].cells); i++`, holds nothing: its body may change `rows[0].cells` freely
+
+error[E0809]: `rows[i].cells` cannot be assigned inside a loop that ranges over it
+  at fail/loop_over_a_part_that_changes.cb:18:3
+   |
+17 |     for _, v := range rows[0].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[0].cells` until it ends
+18 |         rows[i].cells = []int{v}
+   |         ^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[0].cells); i++`, holds nothing: its body may change `rows[0].cells` freely
+
+error[E0809]: `rows[1].cells` cannot be assigned inside a loop that ranges over it
+  at fail/loop_over_a_part_that_changes.cb:21:3
+   |
+20 |     for _, v := range rows[i].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[i].cells` until it ends
+21 |         rows[1].cells = []int{v}
+   |         ^^^^^^^^^^^^^ this would replace the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[i].cells); i++`, holds nothing: its body may change `rows[i].cells` freely
+
+error[E0809]: `rows` cannot be assigned inside a loop that ranges over `rows[1].cells`
+  at fail/loop_over_a_part_that_changes.cb:24:3
+   |
+23 |     for _, v := range rows[1].cells {
+   |                       ~~~~~~~~~~~~~ the loop holds `rows[1].cells` until it ends
+24 |         rows = []Row{{cells: []int{v}}}
+   |         ^^^^ the slice that the loop is walking is part of this
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(rows[1].cells); i++`, holds nothing: its body may change `rows[1].cells` freely
+
+cb: found 5 errors; run `cb explain E0809` to read more about the first

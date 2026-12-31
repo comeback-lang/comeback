@@ -67,6 +67,21 @@ func cutBy(low mir.Operand, high mir.Operand) cut {
 	return cut{from: endOf(low), to: endOf(high)}
 }
 
+// partHeld returns the part of a slice or an array that is held for a call: the one that two bounds
+// give, or one element.
+func partHeld(s mir.Stmt) cut {
+	if len(s.Args) == 0 {
+		return cutBy(s.A, s.B)
+	}
+	at := cut{from: endOf(s.Args[0]), to: endOf(s.Args[0])}
+	if at.to.kind == endAt {
+		at.to.num++
+	} else {
+		at.to.past = true
+	}
+	return at
+}
+
 // elementCut returns the part that a step of a place leads to.
 func elementCut(step mir.Proj) cut {
 	switch {
@@ -462,44 +477,4 @@ func indexed(p mir.Place) bool {
 		}
 	}
 	return false
-}
-
-// lengthsForBounds finds the lengths that the function reads only to compare an index or a bound
-// with, or to end a window at. No borrow of an element changes the length of a slice, and nothing
-// of an element is read there.
-func lengthsForBounds(f mir.Func) []bool {
-	bound, other := make([]bool, len(f.Locals)), make([]bool, len(f.Locals))
-	read := func(o mir.Operand, compared bool) {
-		if !o.Reads() || o.Place.Global {
-			return
-		}
-		if compared {
-			bound[o.Place.Root] = true
-		} else {
-			other[o.Place.Root] = true
-		}
-	}
-	for _, block := range f.Blocks {
-		for _, s := range block.Stmts {
-			window := s.Kind == mir.StmtAssign && s.Rv == mir.RvWindow
-			read(s.A, window)
-			read(s.B, window)
-			for _, o := range s.Args {
-				read(o, false)
-			}
-		}
-		t := block.Term
-		compared := t.Kind == mir.TermAssert && (t.Panic == mir.PanicIndex || t.Panic == mir.PanicSliceHigh || t.Panic == mir.PanicSliceLow)
-		read(t.A, false)
-		read(t.X, compared)
-		read(t.Y, compared)
-		for _, arg := range t.Args {
-			read(arg.Value, false)
-		}
-	}
-	out := []bool{}
-	for i, l := range f.Locals {
-		out = append(out, l.Kind == mir.LocalTemp && bound[i] && !other[i])
-	}
-	return out
 }

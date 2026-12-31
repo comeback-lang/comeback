@@ -314,6 +314,33 @@ func TestOwnershipRules(t *testing.T) {
 		{"the hold of a loop in a place that owns", put(stmtSpare, Stmt{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(ownB), A: Copy(LocalPlace(ownA), ot.ints), Flag: true}),
 			"the hold of a loop goes to something that does not hold the bits of a value"},
 
+		// What asks for a call that a borrow goes on to lead where it does is no way to write there.
+		{"what holds a borrow for a call is written through", func(p *Program) {
+			f := &p.Funcs[1]
+			f.Locals = append(f.Locals, Local{Kind: LocalTemp, Type: ot.ints, Ref: true, Dependent: true, Lent: true})
+			held := LocalPlace(int32(len(f.Locals) - 1))
+			f.Blocks[0].Stmts[stmtWindow+1] = Stmt{Kind: StmtBorrow, Dest: held, Base: LocalPlace(ownA), Mut: true}
+			f.Blocks[0].Stmts[stmtSpare] = use(IndexConst(held, 0), Int(1))
+		}, "a write through _15, which was not lent for writing"},
+
+		// What is held of an argument for a call may be a part of a slice, for reading.
+		{"a part that is held for writing", func(p *Program) {
+			f := &p.Funcs[1]
+			f.Locals = append(f.Locals, Local{Kind: LocalTemp, Type: ot.ints, Ref: true, Dependent: true})
+			f.Blocks[0].Stmts[stmtSpare] = Stmt{Kind: StmtBorrow, Dest: LocalPlace(int32(len(f.Locals) - 1)), Base: LocalPlace(ownA), A: Int(0), Mut: true}
+		}, "a part of a []int is held for a call"},
+		{"a part of what has none is held", func(p *Program) {
+			f := &p.Funcs[1]
+			f.Blocks[0].Stmts[stmtBorrow].Mut = false
+			f.Blocks[0].Stmts[stmtBorrow].Args = []Operand{Int(0)}
+			f.Blocks[0].Stmts[stmtWrite] = use(LocalPlace(ownInt), Int(0))
+		}, "is held for a call"},
+		{"a part that a truth value bounds is held", func(p *Program) {
+			f := &p.Funcs[1]
+			f.Locals = append(f.Locals, Local{Kind: LocalTemp, Type: ot.ints, Ref: true, Dependent: true})
+			f.Blocks[0].Stmts[stmtSpare] = Stmt{Kind: StmtBorrow, Dest: LocalPlace(int32(len(f.Locals) - 1)), Base: LocalPlace(ownA), Args: []Operand{Zero(types.Bool)}}
+		}, "the index of an element that is held"},
+
 		// A part of an entry of a map is lent to a local that stands for it, and a key
 		// is never lent to be written: the map finds the entry by it.
 		{"the value of an entry lent to a place that owns", put(stmtSpare, Stmt{Kind: StmtAssign, Rv: RvMapValue, Dest: LocalPlace(ownB), Base: LocalPlace(ownTable), A: Int(0), Flag: true}),
