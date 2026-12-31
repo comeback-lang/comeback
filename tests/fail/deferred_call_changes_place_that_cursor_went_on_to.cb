@@ -1,0 +1,91 @@
+// A deferred call that is lent a place through a cursor has it when the cursor goes on: a place
+// inside of it is not returned, since the call runs before the caller has it.
+
+package main
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Node struct {
+	it   Item
+	kids []Node
+}
+
+func item(n int) Item { return Item{name: "item", list: []int{n}} }
+
+func leaf(n int) Node { return Node{it: item(n), kids: []Node{}} }
+
+func tree(n int) Node { return Node{it: item(n), kids: []Node{Node{it: item(n + 1), kids: []Node{leaf(n + 3)}}, leaf(n + 2)}} }
+
+func grow(x inout Item) { x.list = append(x.list, 5, 6, 7) }
+
+func prune(n inout Node) { n.kids = []Node{} }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+func below(n inout Node) Item from n {
+	cur := &n
+	defer prune(&cur)
+	cur = &cur.kids[0]
+	return cur.it
+}
+
+func twoBelow(n inout Node) Item from n {
+	cur := &n
+	defer prune(&cur)
+	cur = &cur.kids[0]
+	cur = &cur.kids[0]
+	return cur.it
+}
+
+func throughAnother(n inout Node) Item from n {
+	cur := &n
+	defer prune(&cur)
+	first := &cur.kids[0]
+	cur = &first
+	return cur.it
+}
+
+func inALoop(n inout Node) Item from n {
+	cur := &n
+	for i := range 2 {
+		println(i)
+		defer prune(&cur)
+		cur = &cur.kids[0]
+	}
+	return cur.it
+}
+
+func ledOnByALoop(n inout Node) Item from n {
+	cur := &n
+	defer prune(&cur)
+	for i := range upTo(2) {
+		println(i)
+		cur = &cur.kids[0]
+	}
+	return cur.it
+}
+
+func whereItWas(n inout Node) Item from n {
+	cur := &n
+	defer grow(&cur.it)
+	for i := range upTo(2) {
+		println(i)
+		cur = &cur.kids[0]
+	}
+	return cur.it
+}
+
+func main() {
+	a := tree(1)
+	println(below(&a).name, twoBelow(&a).name, throughAnother(&a).name)
+	println(inALoop(&a).name, ledOnByALoop(&a).name, whereItWas(&a).name)
+}

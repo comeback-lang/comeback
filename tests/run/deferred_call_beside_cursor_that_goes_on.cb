@@ -1,0 +1,55 @@
+// A deferred call that is lent a place through a cursor changes that place alone when it runs,
+// and the cursor may have gone on to another one, which is returned.
+
+package main
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Node struct {
+	it   Item
+	kids []Node
+}
+
+func item(n int) Item { return Item{name: "item", list: []int{n}} }
+
+func leaf(n int) Node { return Node{it: item(n), kids: []Node{}} }
+
+func tree(n int) Node { return Node{it: item(n), kids: []Node{Node{it: item(n + 1), kids: []Node{leaf(n + 3)}}, leaf(n + 2)}} }
+
+func grow(x inout Item) { x.list = append(x.list, 5, 6, 7) }
+
+func prune(n inout Node) { n.kids = []Node{} }
+
+func below(n inout Node) Item from n {
+	cur := &n
+	defer grow(&cur.it)
+	cur = &cur.kids[0]
+	return cur.it
+}
+
+func eachOnTheWay(n inout Node, depth int) Item from n {
+	cur := &n
+	for range depth {
+		defer grow(&cur.it)
+		cur = &cur.kids[0]
+	}
+	return cur.it
+}
+
+func lengthBelow(n inout Node) int {
+	cur := &n
+	defer prune(&cur)
+	cur = &cur.kids[0]
+	return len(cur.kids)
+}
+
+func main() {
+	a := tree(1)
+	println(below(&a).list[0], len(a.it.list), len(a.kids[0].it.list))
+	println(eachOnTheWay(&a, 2).list[0], len(a.it.list), len(a.kids[0].it.list), len(a.kids[0].kids[0].it.list))
+	println(eachOnTheWay(&a, 0).list[0])
+	println(lengthBelow(&a), len(a.kids))
+}

@@ -238,6 +238,7 @@ type loans struct {
 	asOne   bool       // the parts of a slice or array are not told apart, nor its length from them
 	counted []bool     // by local: it holds a slice for a loop that asks for the length alone (mir.Counted), or empty
 	onward  []onward   // where a borrow is bound again that the calls of a loop go on using
+	carries []carried  // where a borrow is bound to a place in the one it had, which a deferred call has
 }
 
 // resultOf returns the call whose result borrows what a temporary stands for: a call
@@ -2248,7 +2249,7 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 			ls.keepApart(st, ls.number[local], ls.made[b][j], false, over)
 		}
 		// The loans of the places that start at such a holder end.
-		onward := ls.goOnAt(st, b, j)
+		onward, further := ls.goOnAt(st, b, j), ls.carriedAt(st, b, j)
 		for _, local := range defs {
 			if !lasting {
 				st.end(ls.rooted[ls.number[local]])
@@ -2256,6 +2257,9 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 		}
 		for _, o := range onward {
 			st.put(o.row, int(o.loan)/64, st.word(o.row, int(o.loan)/64)|1<<(uint(o.loan)%64))
+		}
+		for _, o := range further {
+			st.put(o.row, int(o.to)/64, st.word(o.row, int(o.to)/64)|1<<(uint(o.to)%64))
 		}
 		for k, local := range defs {
 			h := ls.number[local]
@@ -2390,6 +2394,7 @@ func borrows(p mir.Program, f mir.Func) loans {
 		}
 		ls.made = append(ls.made, made)
 	}
+	ls.carries = ls.carry()
 	ls.words = (len(ls.list) + 63) / 64
 	w := ls.words
 	ls.seats = append(ls.seats, make([]uint64, w)...)
