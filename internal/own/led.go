@@ -364,7 +364,7 @@ func (ls *loans) beginning(begun []bool, group []int, few int, known int, undone
 	for _, i := range group {
 		with[i] = true
 	}
-	if ls.beginsWith(with, group, known, undone) {
+	if ls.beginsWith(with, known, undone) {
 		return with
 	}
 	if len(group) == 1 {
@@ -388,8 +388,9 @@ func (ls *loans) beginning(begun []bool, group []int, few int, known int, undone
 }
 
 // beginsWith reports whether the body of a loop may begin with its borrows where the chosen leads have them: that breaks no
-// more loans than the known ones, and no call of the body undoes one of the group that it does not undo without them.
-func (ls *loans) beginsWith(chosen []bool, group []int, known int, undone []int32) bool {
+// more loans than the known ones, and no call of the body undoes a borrow that it does not undo without them, one of the leads
+// or one that is given what they lead to.
+func (ls *loans) beginsWith(chosen []bool, known int, undone []int32) bool {
 	from := []mir.Lead{}
 	for k, lead := range ls.f.Leads {
 		lead.Last = lead.Last && !chosen[k]
@@ -402,9 +403,8 @@ func (ls *loans) beginsWith(chosen []bool, group []int, known int, undone []int3
 	if begun.broken() != known {
 		return false
 	}
-	now := begun.undone()
-	for _, i := range group {
-		if slot := int32(ls.f.Leads[i].Slot); holdsLocal(now, slot) && !holdsLocal(undone, slot) {
+	for _, slot := range begun.undone() {
+		if !holdsLocal(undone, slot) {
 			return false
 		}
 	}

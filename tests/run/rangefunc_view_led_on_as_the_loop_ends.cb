@@ -1,0 +1,48 @@
+// The last turn of a loop over a function gives a view something else to borrow, which a call
+// that an earlier turn put off changes: no turn comes after it that could copy the view.
+
+package main
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Pair view struct {
+	a Row
+	b Row
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+func refresh(b inout var []byte) { b = []byte("a new text that is longer") }
+
+func show(r Row) { println(string(r.key), r.n) }
+
+func copied(b []byte, k int) {
+	d := []byte("other")
+	last := Row{key: b, n: 0}
+	pair := Pair{a: last, b: Row{key: b, n: 5}}
+	defer func() { show(pair.b) }()
+	for v := range upTo(3) {
+		if v == k {
+			last = Row{key: d, n: v}
+			return
+		}
+		pair.b = last
+		defer func() { refresh(&d) }()
+	}
+	println("to the end")
+}
+
+func main() {
+	copied([]byte("one"), 0)
+	copied([]byte("two"), 2)
+	copied([]byte("three"), 7)
+}

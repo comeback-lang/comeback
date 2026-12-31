@@ -21,6 +21,7 @@ func mk(k int) item { return item{name: "it" + string([]byte{byte(97 + k)}), lis
 func more(x inout item) { x.list = append(x.list, 5); x.list = append(x.list, 6); x.name += "!" }
 func move(b inout var []byte) []byte { return replace(&b, []byte{}) }
 func pick(a inout []item, b inout []item, k int) item from (a, b) { if k == 1 { return a[1] }; return b[2] }
+func refresh(b inout var []byte) { b = bytes(9) }
 func row(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
 func rrow(b []byte, i int) Row from b { return Row{Key: b[i:], n: i} }
 func say(x item) { println("say", x.name, len(x.list)) }
@@ -454,7 +455,7 @@ ok - ok func f(xs inout []item, k int) { p := &xs[0]; for v := range upTo(3) { p
 
 E0810 + no func f(xs inout var []item, ys []item) Rest from (xs, ys) { a := Rest{at: xs[2:]}; b := Rest{at: ys[:1]}; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = a; a = Rest{at: ys[:]}; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; println(a.at[0].name, b.at[0].name); return b }
 ok - ok func f(xs inout var []item, ys []item) Rest from (xs, ys) { a := Rest{at: ys[:1]}; b := Rest{at: ys[1:]}; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = a; a = Rest{at: ys[:]}; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; println(a.at[0].name, b.at[0].name); return b }
-E0810 - no func f(xs inout var []item, ys []item) Rest from (xs, ys) { a := Rest{at: xs[2:]}; b := Rest{at: ys[:1]}; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = a; a = Rest{at: ys[:]}; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; println(a.at[0].name, b.at[0].name); return a }
+E0810 + no func f(xs inout var []item, ys []item) Rest from (xs, ys) { a := Rest{at: xs[2:]}; b := Rest{at: ys[:1]}; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = a; a = Rest{at: ys[:]}; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; println(a.at[0].name, b.at[0].name); return a }
 E0812 + no func f(xs inout var []item, ys inout []item) item from (xs, ys) { a := &ys[0]; b := &xs[2]; for v := range upTo(4) { if v == 1 { defer longer(&xs); b = &a; break }; if v == 2 { a = &xs[1]; b = &xs[1]; break } }; println(a.name, b.name); return b }
 ok - ok func f(xs inout var []item, ys []item, k int) { a := Rest{at: ys[:1]}; b := Rest{at: ys[1:]}; defer func() { println(b.at[0].name) }(); for v := range upTo(4) { if v == 1 { b = a; defer longer(&xs); a = Rest{at: ys[k:k+1]}; b = a; break }; if v == 2 { a = Rest{at: xs[1:]}; break } }; _ = a }
 
@@ -813,3 +814,9 @@ E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7
 E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); cur = &rs[1]; rs[1] = Row{Key: d, n: 1}; d[1] = 66 }
 E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; cur = &rs[1]; defer func() { showr(cur) }(); rs[1].Key = d; d[1] = 66 }
 E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); for range 3 { rs[1].Key = d; swap(&rs[0], &rs[1]) }; d[1] = 66 }
+
+# The last turn leads a view to what a call of an earlier turn changes, which had what the view held copied to another one.
+
+ok - ok func f(b inout var []byte, k int) { d := bytes(2); t := Row{Key: b, n: 0}; u := Duo{a: t, b: Row{Key: b, n: 5}}; defer func() { showr(u.b) }(); for v := range upTo(3) { if v == k { t = Row{Key: d, n: v}; return }; u.b = t; defer func() { refresh(&d) }() } }
+E0810 + no func f(b inout var []byte, k int) { d := bytes(2); t := Row{Key: d, n: 0}; u := Duo{a: t, b: Row{Key: b, n: 5}}; defer func() { showr(u.b) }(); for v := range upTo(3) { if v == k { t = Row{Key: d, n: v}; return }; u.b = t; defer func() { refresh(&d) }() } }
+E0810 + no func f(b inout var []byte, k int) { d := bytes(2); t := Row{Key: b, n: 0}; u := Duo{a: t, b: Row{Key: b, n: 5}}; defer func() { showr(u.b) }(); for v := range upTo(3) { if v == k { t = Row{Key: d, n: v}; u.b = t; return }; u.b = t; defer func() { refresh(&d) }() } }

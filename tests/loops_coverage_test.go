@@ -89,7 +89,7 @@ var rangeFuncRules = []bodyRule{
 			{"rangefunc_body_returns_places", "return at"}, {"rangefunc_body_returns_places", "return xs[j]"},
 			{"rangefunc_body_returns_places", "xs[i].name += \"!\""}, {"rangefunc_body_returns_several", "return xs[v], Row{Key: b[v:], n: v}"}, {"rangefunc_body_returns_borrows_and_panics", "panic(\"after the last turn\")"},
 			{"rangefunc_view_follows_another", "old = last"}, {"rangefunc_view_follows_another", "all.rows = append(all.rows, Row{Key: b[v:], n: v})"}, {"rangefunc_borrow_led_by_the_last_turn", "last = Pick{at: q, n: v}"},
-			{"rangefunc_borrow_led_before_the_loop", "b = a"},
+			{"rangefunc_borrow_led_before_the_loop", "b = a"}, {"rangefunc_view_led_on_as_the_loop_ends", "last = Row{key: d, n: v}\n\t\t\treturn"},
 		},
 		fails: []string{
 			"rangefunc_led_into_a_view_of_the_turn", "rangefunc_given_behind_a_led_borrow", "rangefunc_list_of_its_own_type_behind_a_led_borrow",
