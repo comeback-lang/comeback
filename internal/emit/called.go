@@ -45,6 +45,65 @@ func (e *emitter) atBorder(at int32) string {
 	return global(f.Name + borderEnds)
 }
 
+// code returns the address that a pointer to a function has, for a function of C or one that C calls.
+func (e *emitter) code(at int32) string {
+	number, is := e.onlyInC[at]
+	if e.p.Funcs[at].Called {
+		if number, is = e.calledInC[at]; !is {
+			return e.atBorder(at)
+		}
+	}
+	if is {
+		return e.def("call ptr " + e.declaredInC("ptr", "cb_address_", number, []string{}) + "()")
+	}
+	return e.ofExtern(e.p.Funcs[at]).name
+}
+
+// firstForm returns the address that a pointer to a function has for the program. C may have a function at a second address,
+// where it has nothing behind a call (see mir.NeverBack), and whatever asks for the function behind a `c.Func` gets the first
+// one. t is the type of the value. A pointer of any other type is compared by its address: it may lead to data, in a loop that
+// has to be quick, or be a number that C gives out, which on WebAssembly may be the one of a function.
+func (e *emitter) firstForm(t types.Type, x string) string {
+	if len(e.twoForms) == 0 || !e.p.Types.IsCFunc(t) {
+		return x
+	}
+	for _, form := range e.twoForms {
+		x = e.def("select i1 " + e.def("icmp eq ptr "+x+", "+e.code(form[1])) + ", ptr " + e.code(form[0]) + ", ptr " + x)
+	}
+	return x
+}
+
+// swapping returns the name of the function that gives a place in memory another pointer to a function, where it has the
+// one that is asked for, in whichever form. It is generated when first asked for.
+func (e *emitter) swapping(t types.Type) string {
+	name := "@cb.code.swap"
+	if e.swaps {
+		return name
+	}
+	e.swaps = true
+	state := e.aside()
+	align := ", align " + strconv.FormatInt(e.p.Types.Align(t, e.on.Layout), 10)
+	want := e.firstForm(t, "%old")
+	e.line("br label %try")
+	e.mark("try")
+	e.line("%from = phi ptr [ %old, %entry ], [ %found, %other ]")
+	e.line("%both = cmpxchg ptr %at, ptr %from, ptr %new seq_cst seq_cst" + align)
+	e.line("%found = extractvalue { ptr, i1 } %both, 0")
+	e.line("br i1 " + e.def("extractvalue { ptr, i1 } %both, 1") + ", label %done, label %other")
+	e.mark("other")
+	e.line("br i1 " + e.def("icmp eq ptr "+e.firstForm(t, "%found")+", "+want) + ", label %try, label %differs")
+	e.mark("done")
+	e.line("ret i1 true")
+	e.mark("differs")
+	e.line("ret i1 false")
+	lines := []string{"define internal i1 " + name + "(ptr %at, ptr %old, ptr %new)" + e.attributes() + " {", "entry:"}
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	e.back(state)
+	e.made = append(e.made, strings.Join(lines, "\n"))
+	return name
+}
+
 // borderName returns the same without what LLVM writes around a name.
 func (e *emitter) borderName(at int32) string {
 	return definedName("define void " + e.atBorder(at) + "(")
@@ -215,12 +274,37 @@ func (e *emitter) border(at int32, awaits int32) string {
 	return strings.Join(lines, "\n")
 }
 
-// cameBack stands where a function returns that C declares as one that never does: the program ends with a report. It is
-// the same where the program calls the function itself.
+// placesShown is how many places a report names at which C was given a function, but for one more where that is the last.
+const placesShown = 3
+
+// cameBack stands where a function returns that C has for one that never does: the program ends with a report. It is
+// the same where the program calls the function itself. The report says where C was given the function, if the header
+// says it of the pointer and not of the function: all these places, since nothing says by which of them C had it.
 func (e *emitter) cameBack(t mir.Term) {
-	name := e.shown(e.f)
+	name, given := e.shown(e.f), ""
+	for i, at := range e.f.Given {
+		switch {
+		case i > 0 && i == len(e.f.Given)-1:
+			given += " and "
+		case i == placesShown:
+			given += " and " + strconv.Itoa(len(e.f.Given)-i) + " more places"
+		case i > 0:
+			given += ", "
+		}
+		if i == placesShown && i < len(e.f.Given)-1 {
+			break
+		}
+		_, line, column := e.p.File.Where(at.Start)
+		given += e.fileName(at.Start) + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column)
+	}
+	text := func(s string) string {
+		if s == "" {
+			return stringType + " zeroinitializer"
+		}
+		return stringType + " { ptr " + e.m.Constant(s) + ", i64 " + strconv.Itoa(len(s)) + ", ptr null }"
+	}
 	e.where(t.Span)
-	e.leaving(true, "", "void "+e.runtime("cameBack")+"("+stringType+" { ptr "+e.m.Constant(name)+", i64 "+strconv.Itoa(len(name))+", ptr null })", t.Span, t.Unwind)
+	e.leaving(true, "", "void "+e.runtime("cameBack")+"("+text(name)+", "+text(given)+")", t.Span, t.Unwind)
 	e.line("unreachable")
 }
 

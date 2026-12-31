@@ -684,13 +684,13 @@ func strayed(name string, number int64, above bool) {
 	}
 }
 
-// cameBack ends the program where a function returns that C declares as one that never does.
-func cameBack(name string) {
+// cameBack ends the program where a function returns that C has for one that never does, see writeCameBack.
+func cameBack(name string, given string) {
 	unsafe {
 		p := fatalStorage()
 		seek(p)
 		toErrorOutput()
-		writeCameBack(name)
+		writeCameBack(name, given)
 		writeTrace(p, false, 0)
 		writeEarlier()
 		flushOutput()

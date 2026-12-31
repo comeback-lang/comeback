@@ -418,7 +418,7 @@ func Front(file source.File) (string, []diag.Diagnostic) {
 	if len(problems) > 0 {
 		return "", mistake(problems)
 	}
-	return emit.Emit(cold.Apart(last), emit.Options{}), diags
+	return emit.Emit(cold.Apart(mir.NeverBack(last)), emit.Options{}), diags
 }
 
 // finished returns the program that code is generated for: the one that was checked, with counted
@@ -592,7 +592,7 @@ func Build(opts Options) (string, bool) {
 		last = program
 		warnings = append(warnings, countsKept(problems))
 	}
-	apart := cold.Apart(last)
+	apart := cold.Apart(mir.NeverBack(last))
 	opts.Target = target.Or(opts.Target)
 	opts.Target.Threads = emit.StartsGoroutines(apart)
 	ir := emit.Emit(apart, how)

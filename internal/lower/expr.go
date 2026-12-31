@@ -75,7 +75,10 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 		if fi := l.namedFunc(node); fi >= 0 {
 			if l.info.Funcs[fi].Extern || l.info.Funcs[fi].Called {
 				// Only a `c.Func` is made of a function of C, or of one that C calls: its address.
-				return l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvCode, Func: l.funcAt[fi]}, n.Span)
+				if l.never[node] {
+					fi = l.codeOf(fi)
+				}
+				return l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvCode, Func: l.funcAt[fi], Flag: l.never[node]}, n.Span)
 			}
 			// A function named by its declaration holds nothing.
 			return l.closure(l.typeOf(node), l.funcAt[fi], []mir.Arg{}, true, n.Span)
@@ -903,7 +906,9 @@ func (l *lowerer) composite(node int32) mir.Operand {
 			if e != v {
 				field = int(l.info.Aux[e])
 			}
-			if f := T.Field(u, field); T.Lent(f) {
+			f := T.Field(u, field)
+			l.neverComesBack(v, l.waysToField(t, f.Name))
+			if T.Lent(f) {
 				staged = append(staged, l.lentTo(f, v))
 			} else {
 				staged = append(staged, l.fix(l.value(v, f.Type), l.span(v)))
@@ -917,6 +922,7 @@ func (l *lowerer) composite(node int32) mir.Operand {
 				field = int(l.info.Aux[e])
 			}
 			f := T.Field(u, field)
+			l.neverComesBack(v, l.waysToField(t, f.Name))
 			switch {
 			case first:
 				l.fill(mir.Field(result, field), staged[i], l.span(v))

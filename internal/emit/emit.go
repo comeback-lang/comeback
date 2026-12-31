@@ -118,6 +118,10 @@ type emitter struct {
 	index   int32
 	// calledInC has the number of each function that C calls through one that cb writes in C (see mir.CalledThroughC).
 	calledInC map[int32]int
+	// twoForms has the functions that C may have at two addresses (see mir.Program.TwoForms), and swaps is set once the
+	// function is there that exchanges a pointer to one of them.
+	twoForms  [][2]int32
+	swaps     bool
 	setsErrno []bool // by function, whether C may call it and it may come to `c.SetErrno`: see border
 	// bordered has the names for C of the functions that the module defines: a header may declare one, and the program
 	// call it by that.
@@ -201,6 +205,7 @@ func Emit(p mir.Program, opts Options) string {
 	for _, at := range mir.CalledByC(p) {
 		e.bordered[p.Funcs[at].Symbol] = true
 	}
+	e.twoForms = p.TwoForms()
 	e.calledInC = map[int32]int{}
 	for i, at := range mir.CalledThroughC(p) {
 		e.calledInC[at] = len(e.onlyInC) + i + 1

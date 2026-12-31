@@ -1,0 +1,30 @@
+package main
+
+// A header says of a field that the function behind it never returns. What the program gives the field has an address
+// of its own for C, and is the same function for the program.
+
+import (
+	"c"
+	ops "ops.h"
+	"unsafe"
+)
+
+extern func tell(n c.int) {
+	println("step", int(n))
+}
+
+extern func ends(n c.int) {
+	println("too many:", int(n))
+}
+
+func main() {
+	first := ops.struct_ops{most: 3, step: tell, fail: tell}
+	println(first.step == tell, first.fail == tell, first.fail != ends, tell == first.fail)
+	first.fail = ends
+	println(first.fail == tell, first.fail == ends)
+	unsafe {
+		ops.ops_run(unsafe.Addr(&first), 2)
+		ops.ops_run(unsafe.Addr(&first), 9)
+	}
+	println("never")
+}

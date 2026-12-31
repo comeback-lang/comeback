@@ -468,6 +468,9 @@ type Func struct {
 	// nothing behind a call of it. Where it returns, the program ends with a report. A header of the program says so, or
 	// a C file, which is read when the program is linked.
 	NoReturn bool
+	// Given is set, with NoReturn, in the second form of a function that NeverBack makes: where the program gives it for
+	// a pointer that C has for one to a function that never returns. A report names the places.
+	Given []source.Span
 	// Dots is set for a function of C that takes any number of arguments, `...`: the place in Params, counted from
 	// one, of the first one behind those that C declares. A call passes such a parameter as C does there, a small
 	// integer as an `int` and a `float` as a `double`.
@@ -1012,7 +1015,8 @@ type Stmt struct {
 	Alt    int32
 	Mut    bool    // StmtBorrow, an RvWindow that elements are written through, an RvInterface or RvAs that lends for writing, an RvBuild that lends a function to be called, and an RvDefer that the body of a loop has
 	Locals []int32 // StmtEnd
-	// Func and Passes are set for an RvClosure and an RvDefer, and Func alone for an RvCode: the function, and how
+	// Func and Passes are set for an RvClosure and an RvDefer, and Func alone for an RvCode, with Flag where C has nothing
+	// behind the calls that it makes through the address (see NeverBack): the function, and how
 	// each of Args is passed to it.
 	Func   int32
 	Passes []PassKind

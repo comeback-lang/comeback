@@ -110,9 +110,10 @@ type writer struct {
 	pointer int64         // the size of a pointer, in bits
 	ofC     string
 	raw     string
-	written map[int]string    // see namesInC
-	looked  bool              // whether written was filled
-	taken   map[string]string // the functions that the file declares, by their names for the linker
+	written map[int]string         // see namesInC
+	looked  bool                   // whether written was filled
+	taken   map[string]string      // the functions that the file declares, by their names for the linker
+	fielded map[string][][2]string // the fields of each struct, by its name: each as a program writes it, and as C does
 	made    Made
 }
 
@@ -125,7 +126,7 @@ func Write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 
 func write(names []Name, ir string, refused map[int]bool, s Scan, label string) writer {
 	w := writer{facts: readFacts(ir), scan: s, label: label, called: map[int]string{}, named: map[string]int{}, wanted: map[int]string{}, used: map[string]bool{}, asked: map[int]int64{}, whole: []int{},
-		aligned: map[string]int64{}, opaque: map[string]bool{}, handles: map[string]string{}, asksFor: map[string]string{}, packs: map[string]string{}, partial: map[string]bool{}, own: map[int]int64{}, taken: map[string]string{}, ofC: "c", raw: "unsafe"}
+		aligned: map[string]int64{}, opaque: map[string]bool{}, handles: map[string]string{}, asksFor: map[string]string{}, packs: map[string]string{}, fielded: map[string][][2]string{}, partial: map[string]bool{}, own: map[int]int64{}, taken: map[string]string{}, ofC: "c", raw: "unsafe"}
 	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Packed: []string{}, Spelled: []Spelled{}, Through: []Spelled{}, Given: []string{}, Scan: s}
 	for _, n := range w.facts.nodes {
 		if n.fields["tag"] == "DW_TAG_pointer_type" {
@@ -1236,6 +1237,7 @@ func (w *writer) items(n node, base int64, owner string, taken map[string]bool) 
 			refuse(field, "is "+why, "comeback has no type for it", write)
 			continue
 		}
+		w.fielded[owner] = append(w.fielded[owner], [2]string{written(field), field})
 		found = append(found, item{name: written(field), text: text, id: m.ref("baseType"), at: at, size: w.held(m.ref("baseType")), align: w.ours(m.ref("baseType")), exact: w.exact(m.ref("baseType"))})
 	}
 	return found

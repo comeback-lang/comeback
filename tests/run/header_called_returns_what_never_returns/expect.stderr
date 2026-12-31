@@ -1,0 +1,4 @@
+fatal error: `main.closes` returns, and C was given it at main.cb:22:11 for a pointer to a function that never does
+note: C has nothing behind a call of it, and would run into whatever stands there: end the function with a `panic`, or with a call that never returns
+  at main.cb:12:1, in main.closes
+  called from main.cb:35:11, in main.main (through a function of C)

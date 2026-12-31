@@ -28,6 +28,7 @@ type Header struct {
 	From    int         // the package of that file, an index into Program.Packages once the program is made
 	Uses    []Use
 	ForC    []string // the names that functions of the program have for C, as C writes them
+	ByHand  []string // the names in C of functions that the program declares itself, `extern func`
 }
 
 // Use is a name that the program takes from a header, and the place where it first writes it.
@@ -257,10 +258,12 @@ func (l *loader) readHeaders(target int, reader Reader) {
 	if len(l.headers) == 0 || len(l.diags) > 0 || len(l.problems) > 0 {
 		return
 	}
+	byHand := l.byHand()
 	for p, known := range l.pkgs {
 		if known.header > 0 {
 			h := known.header - 1
 			l.headers[h].Uses, l.headers[h].ForC = l.usesOf(p)
+			l.headers[h].ByHand = byHand
 		}
 	}
 	root := l.root
@@ -352,6 +355,40 @@ func namesForC(text string, toks []syntax.Token) []source.Span {
 			}
 		}
 	}
+}
+
+// byHand returns the names in C of the functions that the program declares with `extern func`, each once: what a header says
+// of such a function holds for it as well. One that has a body is among them, which does no harm.
+func (l *loader) byHand() []string {
+	names, seen := []string{}, map[string]bool{}
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	for _, f := range l.files {
+		if f.held || !strings.Contains(f.text, "extern") {
+			continue
+		}
+		src := source.New(f.shown, f.text)
+		toks, _ := syntax.Lex(src)
+		for i := 0; i+2 < len(toks); i++ {
+			at := i + 1
+			if src.Slice(toks[at].Span) == "blocking" {
+				at++
+			}
+			if src.Slice(toks[i].Span) == "extern" && at+1 < len(toks) && toks[at].Kind == syntax.Func && toks[at+1].Kind == syntax.Ident {
+				add(src.Slice(toks[at+1].Span))
+			}
+		}
+		for _, line := range strings.Split(f.text, "\n") {
+			if name, is := strings.CutPrefix(strings.TrimSpace(line), "//cb:symbol "); is {
+				add(strings.TrimSpace(name))
+			}
+		}
+	}
+	return names
 }
 
 // usesOf returns the names that the program takes from a header, each once, in the order in which it writes

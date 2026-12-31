@@ -1,0 +1,37 @@
+package main
+
+// C asks the program for a function, and its header says of that one that it never returns.
+
+import (
+	"c"
+	handlers "handlers.h"
+)
+
+extern func closes(code c.int) {
+	println("closes with", int(code))
+}
+
+extern func gives_up(code c.int) {
+	panic("nothing to close")
+}
+
+//cb:symbol handlers_for
+extern func handler(kind c.int) c.Func[func(c.int)] {
+	for k := range kinds {
+		if k == int(kind) {
+			return closes
+		}
+	}
+	return gives_up
+}
+
+func kinds(yield func(int) bool) {
+	for k := 1; k < 4 && yield(k); k++ {
+	}
+}
+
+func main() {
+	defer println("not run")
+	unsafe { handlers.handlers_end_with(1, 4) }
+	println("never")
+}

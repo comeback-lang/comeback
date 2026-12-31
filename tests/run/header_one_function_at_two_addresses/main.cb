@@ -1,0 +1,165 @@
+package main
+
+// Where a header says of a pointer that the function behind it never returns, C has a function of the program at an address
+// of its own. As a `c.Func` both addresses are one function for the program: in each comparison, and as the key of a map.
+// A pointer of any other type has the address that C has. Where C says which one it has, a 1 stands for the second.
+
+import (
+	"c"
+	two "two.h"
+	"unsafe"
+)
+
+type named struct {
+	of c.Func[func(c.int)]
+	n  int
+}
+
+extern func ends(n c.int) {
+	println("ends", int(n))
+}
+
+extern func counts(n c.int) {
+	println("counts", int(n))
+}
+
+extern func wide(n c.long) {
+	println("wide", int(n))
+}
+
+//cb:symbol two_hand
+extern func hand(f c.Func[func(c.int)]) c.int
+
+//cb:symbol two_newer
+extern func newer(f c.Func[func(c.int)]) c.int
+
+func compared(o two.struct_two_ops, other two.struct_two_ops) {
+	println("structs", o == other, o != other)
+	println("arrays", o.list == [3]c.Func[func(c.int)]{ends, ends, 2: counts}, o.list == other.list)
+	var chosen c.Func[func(c.int)]? = o.fail
+	println("an optional", chosen == ends, chosen == counts, chosen == none)
+	names := map[c.Func[func(c.int)]]string{ends: "ends", counts: "counts"}
+	println("keys", names[o.step] or { "?" }, names[o.fail] or { "?" }, names[o.list[2]] or { "?" })
+	more := map[named]int{named{of: o.step, n: 1}: 7}
+	println("keys with more in them", more[named{of: o.fail, n: 1}] or { 0 }, more[named{of: o.fail, n: 2}] or { 0 })
+}
+
+func placed(o inout two.struct_two_ops) {
+	was := replace(&o.fail, ends)
+	println("replaced", was == ends, was == counts)
+	unsafe {
+		o.list[1] = ends
+		*unsafe.Addr(&o.list[2]) = ends
+		println("fields of C", int(two.two_listed(unsafe.Addr(&o))))
+
+		unsafe.Write(two.two_slot(0), ends)
+		unsafe.AtomicStore(two.two_slot(1), ends)
+		println("swapped", unsafe.AtomicSwap(two.two_slot(2), ends) == ends, unsafe.AtomicSwap(two.two_slot(2), ends) == ends)
+		unsafe.Slice(two.two_slot(0), 4)[3] = ends
+		*unsafe.Add(two.two_slot(0), 1) = ends
+		println("places of C", int(two.two_slots()))
+	}
+}
+
+func exchanged() {
+	unsafe {
+		// The place has the second address, or none. What is asked for is the first one in either.
+		at := two.two_slot(0)
+		first := *at
+		println("exchanged", unsafe.AtomicCompareAndSwap(at, counts, counts), unsafe.AtomicCompareAndSwap(at, ends, counts))
+		println("exchanged", unsafe.AtomicCompareAndSwap(at, first, ends), unsafe.AtomicCompareAndSwap(two.two_slot(0), counts, ends), int(two.two_slots()))
+	}
+}
+
+// from is a function of the program under the type that C has for it in another place.
+func from() c.Func[func(c.long)] {
+	unsafe { return c.Func[func(c.long)](unsafe.Pointer(ends)) }
+}
+
+func across() {
+	unsafe {
+		println("what C gives back", two.two_now() == ends, two.two_now_long() == from(), c.Func[func(c.int)](two.two_now_raw()) == ends)
+		kept := unsafe.Pointer(two.two_now())
+		println("and gets again", int(two.two_other(c.Func[func(c.int)](kept))), c.Func[func(c.int)](kept) == ends, c.Func[func(c.int)](kept) == counts)
+		println("a number", int(two.two_long(c.Func[func(c.int)](unsafe.Pointer(uintptr(1))))))
+	}
+}
+
+// told gives C the function by way of pointers to other things, and has it back as one.
+func told() {
+	unsafe {
+		far := unsafe.Pointer(unsafe.Ptr[c.int](unsafe.Pointer(two.two_now())))
+		println("by way of a pointer to a number", int(two.two_other(c.Func[func(c.int)](unsafe.Pointer(unsafe.Ptr[c.int](unsafe.Pointer(ends)))))), int(two.two_long(c.Func[func(c.int)](unsafe.Pointer(unsafe.Ptr[c.int](unsafe.Pointer(ends)))))), int(two.two_other(c.Func[func(c.int)](far))))
+		println("what C has as one", c.Func[func(c.int)](unsafe.Pointer(two.two_now_int())) == ends)
+	}
+}
+
+// windows are numbers, which C gives out as pointers. On WebAssembly the address of a function is such a small number too.
+func windows() {
+	names, found := map[unsafe.Ptr[c.int]]int{}, 0
+	unsafe {
+		for i := range 200 {
+			names[two.two_window(c.int(i))] = i
+		}
+		for i := range 200 {
+			if (names[two.two_window(c.int(i))] or { -1 }) == i && uintptr(two.two_window(c.int(i))) == uintptr(i) && unsafe.Pointer(two.two_window(c.int(i))) == unsafe.Pointer(uintptr(i)) {
+				found++
+			}
+		}
+	}
+	println("windows", len(names), found)
+}
+
+// besides gives the function to places, and to a function, of which the header says nothing, though it does of others near them.
+func besides(o inout two.struct_two_ops) {
+	unsafe {
+		*unsafe.Add(unsafe.Addr(&o.fail), -1) = ends
+		println("the field in front, by elements", int(two.two_other(o.step)))
+		o.step = counts
+		*unsafe.Ptr[c.Func[func(c.int)]](unsafe.Add(unsafe.Pointer(unsafe.Addr(&o.fail)), -int(unsafe.Sizeof(o.step)))) = ends
+		println("the same, by bytes", int(two.two_other(o.step)))
+		o.step = counts
+		unsafe.Slice(unsafe.Add(unsafe.Addr(&o.step), 0), 2)[0] = ends
+		println("the same, by an index", int(two.two_other(o.step)))
+		*unsafe.Add(unsafe.Addr(&o.list[2]), 1) = ends
+		println("the field behind an array", int(two.two_other(o.after)))
+		o.after = counts
+		unsafe.Slice(unsafe.Addr(&o.list[0]), 4)[3] = ends
+		println("the same, by an index", int(two.two_other(o.after)))
+		println("a function under its own type", int(c.Func[func(c.Func[func(c.int)]) c.int](unsafe.Pointer(two.two_look()))(ends)))
+		println("a place under its own type", int((*unsafe.Ptr[c.Func[func(c.Func[func(c.int)]) c.int]](unsafe.Pointer(two.two_table())))(ends)))
+	}
+}
+
+func unsayable() {
+	unsafe {
+		// comeback has the fields as pointers without a type, so C gets the function as it is.
+		o := two.struct_two_far_ops{step: unsafe.Pointer(c.Func[func(c.int)](ends)), fail: unsafe.Pointer(c.Func[func(c.int)](ends))}
+		*two.two_far_slot() = unsafe.Pointer(c.Func[func(c.int)](ends))
+		at := two.two_far_slot()
+		println("pointers without a type", int(two.two_far_listed(unsafe.Addr(&o))), o.step == o.fail, *at == unsafe.Pointer(ends))
+		names := map[unsafe.Pointer]string{o.step: "ends"}
+		println("as a key", names[o.fail] or { "?" }, names[unsafe.Pointer(counts)] or { "?" })
+		println("exchanged", unsafe.AtomicCompareAndSwap(at, unsafe.Pointer(counts), o.step), unsafe.AtomicCompareAndSwap(at, unsafe.Pointer(ends), o.step), int(two.two_far_listed(unsafe.Addr(&o))))
+	}
+}
+
+func main() {
+	var o two.struct_two_ops
+	unsafe {
+		two.two_plain(ends)
+		println("declared by hand", int(hand(ends)), int(newer(ends)))
+		println("a type that comeback has not", int(two.two_odd(unsafe.Pointer(c.Func[func(c.int)](ends)))))
+		println("another type of function", int(two.two_long(c.Func[func(c.int)](wide))), int(two.two_long(c.Func[func(c.int)](unsafe.Pointer(ends)))))
+		back := c.Func[func(c.long)](c.Func[func(c.int)](wide))
+		println("and back", back == wide)
+	}
+	placed(&o)
+	across()
+	told()
+	windows()
+	besides(&o)
+	unsayable()
+	exchanged()
+	compared(two.struct_two_ops{step: ends, fail: ends, list: [3]c.Func[func(c.int)]{ends, ends, 2: counts}}, two.struct_two_ops{step: o.fail, fail: o.fail, list: [3]c.Func[func(c.int)]{o.fail, o.list[2], 2: counts}})
+}

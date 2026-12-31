@@ -485,6 +485,9 @@ func (l *lowerer) assignment(node int32) {
 	n := l.tree.Node(node)
 	span := n.Span
 	left, right := l.tree.ListLen(n.A), l.tree.ListLen(n.B)
+	for i := 0; n.Op == syntax.Assign && left == right && i < left; i++ {
+		l.neverComesBack(l.tree.ListAt(n.B, i), l.waysInC(l.tree.ListAt(n.A, i)))
+	}
 	if n.Op != syntax.Assign && n.Op != syntax.Define {
 		// x op= y
 		op := assignOps[n.Op]
@@ -1297,6 +1300,9 @@ func (l *lowerer) returnStmt(node int32) {
 			if stays[i] = l.stays(node, n.A, i, results[i]); stays[i] {
 				values = append(values, mir.Operand{})
 				continue
+			}
+			if fi := l.returner(); fi >= 0 {
+				l.neverComesBack(l.tree.ListAt(n.A, i), l.waysToResult(l.info.Funcs[fi]))
 			}
 			v := l.value(l.tree.ListAt(n.A, i), l.f.Locals[results[i]].Type)
 			if count > 1 {

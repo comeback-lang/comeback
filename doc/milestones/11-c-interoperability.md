@@ -226,6 +226,31 @@ as to a function that ends what it is handed, the parameter has a type with a `c
 written with `sink`: `extern func forget(h sink Handle)`. The function owns the value then, and the
 method runs where the value dies.
 
+A header may declare that a function never returns, with `_Noreturn` or an attribute, and it
+may say so of the function behind a pointer, wherever that stands: a parameter, a field, an
+element of an array, or what a function gives back. C has no code behind such a call. So where
+a function of the program is written for that declaration, or is given there by its name, and
+returns all the same, the program ends with a report. For a pointer it shows where C was given it.
+
+C has the function at an address of its own there, and at another one where it is given for any
+other pointer. As a `c.Func` they are one function for the program: the two compare as equal, and
+a map finds an entry by either of them. C sees two, and so does a program that converts them to
+an `unsafe.Pointer` and compares those.
+
+`cb` has to see the name of the function where it is given, and the place that the header speaks of. It
+does not know a function that comes there in a variable, as the result of a call, out of an `or`,
+by way of a number, or among elements that `copy` copies. Nor does it know that a variable leads to such a
+place of C, what a place is that is found by counting from the address of another one or by converting
+an address, what a function of C asks for that is called under another type, what the member of a union
+is, what only a C file says of a pointer, or one whose type of function comeback does not have. And of a
+function of the program that C calls through a pointer, it knows neither what C gives it nor what it
+returns to C.
+A function that is given in one of these ways has to end with a `panic`, or with a call that never
+returns.
+
+What C gives back is what it had: `o.step = o.fail` gives C the function with the report in it for `step`
+as well, though `step` may return. Name the function there: `o.step = tell`.
+
 A library may call such a function in ways that no program could stand: on a thread of its
 own, in a handler of a signal, or before `main` has begun. The program ends with a message
 then, before the function has read anything.

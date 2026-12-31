@@ -27,6 +27,9 @@ type Scan struct {
 	// changes has the macros that are never asked for: such as stand for something else wherever or whenever they are
 	// read, by the place of the word in changing, and those with another reason (see WithExpanded).
 	changes map[string]int
+	// never has the pointers of which the header says that the function behind them never returns (see Never). "" is in it
+	// where the text says so of something other than a function, and clang is asked what that is.
+	never map[string]bool
 	// numbered says that the name of a macro has a letter written with its number, as in `\u00e9`. A macro that names
 	// it may write it in another way.
 	numbered bool
@@ -49,10 +52,11 @@ type token struct {
 
 // ReadText reads what clang writes for a header with `-E -dD`.
 func ReadText(text string) Scan {
-	s := Scan{macros: map[string]macro{}, tags: map[string]bool{}, words: map[string]bool{}, enums: map[string]string{}, params: map[string][]string{}, others: map[string]bool{}, bodies: map[string]string{}, outer: map[string]bool{}, labels: map[string][]string{}, static: map[string]bool{}, types: map[string]bool{}, inside: map[string]bool{}, odd: map[string]bool{}, changes: map[string]int{}}
+	s := Scan{macros: map[string]macro{}, tags: map[string]bool{}, words: map[string]bool{}, enums: map[string]string{}, params: map[string][]string{}, others: map[string]bool{}, bodies: map[string]string{}, outer: map[string]bool{}, labels: map[string][]string{}, static: map[string]bool{}, types: map[string]bool{}, inside: map[string]bool{}, odd: map[string]bool{}, changes: map[string]int{}, never: map[string]bool{}}
 	statement := []token{} // of the declaration that is read, without what stands in its braces
 	inside := []token{}    // what stands in the outermost braces
 	depth := 0
+	says := false // the declaration that is read says that something never returns
 	for at := 0; at < len(text); {
 		if text[at] == '#' && (at == 0 || text[at-1] == '\n') {
 			end := lineEnd(text[at:])
@@ -67,6 +71,18 @@ func ReadText(text string) Scan {
 		}
 		if t.kind == 'a' {
 			s.words[t.text] = true
+			switch t.text {
+			case "noreturn", "__noreturn__":
+				says = true
+				if depth > 0 || ofPointer(statement) {
+					s.never[""] = true
+				}
+			case "typeof", "__typeof__", "__typeof", "typeof_unqual":
+				// The type of a function that never returns, as in `__typeof__(exit) *fail`.
+				if depth == 0 || !opensBody(statement) {
+					s.never[""] = true
+				}
+			}
 		}
 		switch {
 		case t.kind == '{':
@@ -92,6 +108,10 @@ func ReadText(text string) Scan {
 				continue
 			}
 		case t.kind == ';' && depth == 0:
+			if says && namesType(statement) {
+				s.never[""] = true // the attribute may stand in front of `typedef`
+			}
+			says = false
 			s.declaration(statement)
 			statement = []token{}
 			continue

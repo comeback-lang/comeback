@@ -563,6 +563,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "extern " + f.Extern + "(" + strings.Join(parts, ", ") + ")"
 	case RvCode:
 		value = "code " + funcName(p, s.Func)
+		if s.Flag {
+			value += ", which never returns"
+		}
 	case RvErrno:
 		value = "errno"
 	case RvRunDefers:

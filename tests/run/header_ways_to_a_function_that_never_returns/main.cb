@@ -1,0 +1,95 @@
+package main
+
+// A header says of a pointer that the function behind it never returns, wherever the pointer stands. A function of the
+// program that is given for one ends the program where it returns, so C has it at another address there than elsewhere.
+// Here C says whether it does, a 1 for each such pointer.
+
+import (
+	"c"
+	"unsafe"
+	ways "ways.h"
+)
+
+extern func ends(n c.int) {
+	println("ends", int(n))
+}
+
+extern func counts(n c.int) {
+	println("counts", int(n))
+}
+
+//cb:symbol way_pick
+extern func pick(n c.int) (f c.Func[func(c.int)]) {
+	f = ends
+	if n > 1 {
+		return ends
+	}
+	return
+}
+
+// The header says of this one, which the program declares by hand, what it takes.
+//
+//cb:symbol way_param
+extern func param(f c.Func[func(c.int)], g c.Func[func(c.int)]) c.int
+
+type mine ways.struct_way_ops
+
+type around struct {
+	ways.struct_way_ops
+	n int
+}
+
+extern func fills(o unsafe.Ptr[ways.struct_way_ops]) {
+	unsafe {
+		o.step = ends
+		o.fail = ends
+		*unsafe.Addr(&o.in.last) = ends
+		*unsafe.Addr(&o.list[1]) = ends
+	}
+}
+
+func said(f c.Func[func(c.int)]) string {
+	switch f {
+	case counts:
+		return "counts"
+	case ends:
+		return "ends"
+	}
+	return "other"
+}
+
+func main() {
+	unsafe {
+		ways.way_plain(ends)
+		println("a plain pointer", int(ways.way_other(ends)))
+		println("a parameter", int(ways.way_param(ends, ends)), int(param(ends, ends)))
+		println("the type of a function", int(ways.way_both(ends, c.Func[func(c.int)](ends))))
+		*ways.way_slot() = ends
+		println("a place of C", int(ways.way_other(*ways.way_slot())))
+		println("a result", int(ways.way_picked(1)), int(ways.way_picked(2)))
+		println("through a pointer", int(ways.way_filled(fills)))
+	}
+	first := ways.struct_way_ops{step: ends, fail: ends, list: [2]c.Func[func(c.int)]{ends, 1: ends}}
+	first.in.last = ends
+	var second mine
+	second.step, second.fail = ends, ends
+	second.list[1] = ends
+	var third around
+	third.fail = ends
+	third.struct_way_ops.list[0] = ends
+	third.step = ends
+	var far ways.struct_way_packed
+	far.fail.Set(ends)
+	unsafe {
+		println("fields", int(ways.way_mixed(unsafe.Addr(&first))))
+		println("fields of a type of the program", int(ways.way_mixed(unsafe.Ptr[ways.struct_way_ops](unsafe.Addr(&second)))))
+		println("fields of an embedded struct", int(ways.way_mixed(unsafe.Addr(&third.struct_way_ops))))
+		println("a field at any address", int(ways.way_far(unsafe.Addr(&far))))
+	}
+
+	// For the program they are one function.
+	known := first.step
+	println(first.fail == ends, first.fail == known, known == first.fail, first.fail == first.step, first.fail == first.list[1])
+	println(first.fail != ends, first.fail != known, ends != far.fail.Get(), first.fail == third.fail)
+	println(said(first.fail), said(known), said(counts))
+}

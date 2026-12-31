@@ -287,19 +287,28 @@ func aboutWarnings(text string) bool {
 	return words[1] == "diagnostic" || strings.HasPrefix(words[1], "warning")
 }
 
-// Changes writes what WithExpanded found, to be kept, and WithChanges reads it.
+// Changes writes what WithExpanded and WithNever found, to be kept, and WithChanges reads it.
 func (s Scan) Changes() string {
 	text := ""
 	for _, name := range keys(s.changes) {
 		text += name + "=" + strconv.Itoa(s.changes[name]) + " "
+	}
+	for _, pointer := range keys(s.never) {
+		if pointer != "" {
+			text += "!" + pointer + " "
+		}
 	}
 	return text
 }
 
 // WithChanges returns the scan with what Changes wrote, which may stand between words of another kind.
 func (s Scan) WithChanges(text string) Scan {
-	s.changes = map[string]int{}
+	s.changes, s.never = map[string]int{}, map[string]bool{}
 	for _, part := range strings.Fields(text) {
+		if pointer, is := strings.CutPrefix(part, "!"); is {
+			s.never[pointer] = true
+			continue
+		}
 		name, number, is := strings.Cut(part, "=")
 		if why, err := strconv.Atoi(number); is && err == nil {
 			s.changes[name] = why

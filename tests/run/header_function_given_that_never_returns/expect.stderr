@@ -1,0 +1,4 @@
+fatal error: `main.tell` returns, and C was given it at main.cb:19:52 and main.cb:21:32 for a pointer to a function that never does
+note: C has nothing behind a call of it, and would run into whatever stands there: end the function with a `panic`, or with a call that never returns
+  at main.cb:14:1, in main.tell
+  called from main.cb:21:3, in main.main (through a function of C)

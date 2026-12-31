@@ -148,7 +148,7 @@ func readHeaderWith(opts Options, t tools, root string, h load.Header, file sour
 	if identity, known := t.clang.Identity(joined(flags, []string{"-c"}), "cpp-output"); known && kept.dir != "" && before.digest != "" {
 		// The place of the asking file is another in every build. The text alone does not tell two headers apart:
 		// clang leaves out of it some of the pragmas that change what the later runs find, such as `GCC poison`.
-		key = sha256.Sum(objectText("header 10 ", identity, flags, header.Ask(include, names, []string{}, map[int]bool{})+before.digest+strings.ReplaceAll(strings.ReplaceAll(text+final, base, "cb:h"), inMarkers(base), "cb:h")))
+		key = sha256.Sum(objectText("header 13 "+strings.Join(h.ByHand, " ")+" ", identity, flags, header.Ask(include, names, []string{}, map[int]bool{})+before.digest+strings.ReplaceAll(strings.ReplaceAll(text+final, base, "cb:h"), inMarkers(base), "cb:h")))
 	} else {
 		kept = objects{}
 	}
@@ -220,6 +220,11 @@ func readHeaderWith(opts Options, t tools, root string, h load.Header, file sour
 		if wrong || len(refused) == before {
 			// What clang said may be about code that it makes for a function of the header.
 			return alone(out)
+		}
+	}
+	if scan.AsksNever() {
+		if scan, diags = files.askNever(opts, t, flags, program, f, include, scan, header.Nevers(names, h.ByHand, ir, refused, scan, label), base); len(diags) > 0 {
+			return fails(diags)
 		}
 	}
 	if key != "" && contentsOf(read, files.asking) == before {
@@ -436,6 +441,31 @@ func (p *pages) askFor(opts Options, t tools, flags []string, program mir.Progra
 		}
 	}
 	return other, []diag.Diagnostic{}
+}
+
+// askNever has clang say which of the pointers that a program gets of a header lead to a function that never returns.
+func (p *pages) askNever(opts Options, t tools, flags []string, program mir.Program, f mir.CFile, include string, scan header.Scan, list []header.NeverGiven, base string) (header.Scan, []diag.Diagnostic) {
+	text, first := header.AskNever(include, list)
+	if err := host.WriteFile(p.asking, text); err != nil {
+		return scan, fileError("cannot write `"+p.asking+"`", err)
+	}
+	asked := joined(flags, []string{"-v", "-fsyntax-only", "-fno-caret-diagnostics", "-ferror-limit=0"}, listing(base+".n"), []string{p.asking})
+	out, err := host.RunWithout(takenAway, t.clang.Path, asked)
+	if err != nil {
+		return scan, clangFailed(opts, t.clang, asked, out, err, "", program)
+	}
+	if host.Exists(base + ".n") {
+		if _, found := p.readElsewhere(opts, program, f, out.Stderr, base+".n", false); len(found) > 0 {
+			return scan, found
+		}
+	}
+	answers := map[int]string{}
+	for _, m := range mistakes(behindFolders(out.Stderr)) {
+		if !m.note && m.path == p.asking && m.line >= first {
+			answers[m.line-first] = m.text
+		}
+	}
+	return scan.WithNever(list, answers), []diag.Diagnostic{}
 }
 
 // writtenLines writes numbers of lines as one text, and listedLines reads it.

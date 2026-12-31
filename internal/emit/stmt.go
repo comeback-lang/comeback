@@ -410,6 +410,10 @@ func (e *emitter) assign(s mir.Stmt) {
 		case mir.AtomicSwap:
 			set(e.def("atomicrmw xchg ptr " + at + ", " + values[0] + " seq_cst" + align))
 		case mir.AtomicCompareAndSwap:
+			if len(e.twoForms) > 0 && T.IsCFunc(elem) {
+				set(e.def("zext i1 " + e.def("call i1 "+e.swapping(elem)+"(ptr "+at+", "+values[0]+", "+values[1]+")") + " to i8"))
+				return
+			}
 			both := e.def("cmpxchg ptr " + at + ", " + values[0] + ", " + values[1] + " seq_cst seq_cst" + align)
 			set(e.def("zext i1 " + e.def("extractvalue { "+et+", i1 } "+both+", 1") + " to i8"))
 		case mir.AtomicAdd:
@@ -429,18 +433,7 @@ func (e *emitter) assign(s mir.Stmt) {
 	case mir.RvExtern:
 		e.extern(s)
 	case mir.RvCode:
-		number, is := e.onlyInC[s.Func]
-		if e.p.Funcs[s.Func].Called {
-			if number, is = e.calledInC[s.Func]; !is {
-				set(e.atBorder(s.Func))
-				return
-			}
-		}
-		if is {
-			set(e.def("call ptr " + e.declaredInC("ptr", "cb_address_", number, []string{}) + "()"))
-			return
-		}
-		set(e.ofExtern(e.p.Funcs[s.Func]).name)
+		set(e.code(s.Func))
 	case mir.RvErrno:
 		// The C library of each target keeps the number where a function of its own
 		// says, for the thread that asks. Nobody else ever writes it, yet to the thread
@@ -561,6 +554,7 @@ func (e *emitter) strings(op mir.Op, x string, y string) string {
 // compare returns the i1 of `x op y` for two values of one type held in registers.
 func (e *emitter) compare(op mir.Op, t types.Type, x string, y string) string {
 	ty := e.ty(t)
+	x, y = e.firstForm(t, x), e.firstForm(t, y)
 	switch {
 	case e.kind(t) == types.KindString:
 		args := "(ptr " + e.part(ty, x, 0) + ", i64 " + e.part(ty, x, 1) + ", ptr " + e.part(ty, y, 0) + ", i64 " + e.part(ty, y, 1) + ")"
@@ -745,10 +739,10 @@ func (e *emitter) convert(o mir.Operand, to types.Type) string {
 	}
 	switch {
 	case fromKind == types.KindRaw && toKind == types.KindRaw, fromKind == types.KindChan && toKind == types.KindChan:
-		// One address under another type.
+		// One address under another type. C may get it back, so it stays the one that C has to have (see firstForm).
 		return v
 	case fromKind == types.KindRaw:
-		// A pointer narrower than the number gets zeros above it.
+		// A number is compared by its bits. A pointer narrower than the number gets zeros above it.
 		return e.def("ptrtoint ptr " + v + " to " + tty)
 	case toKind == types.KindRaw:
 		return e.def("inttoptr " + fty + " " + v + " to ptr")

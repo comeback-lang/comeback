@@ -463,6 +463,7 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 				continue
 			}
 			v := mir.Operand{}
+			l.neverComesBack(l.tree.ListAt(n.B, i), l.waysToArgument(callee, n.A, i))
 			if node := l.tree.ListAt(n.B, i); l.info.Opened[node] {
 				place, at := l.commit(l.base(node)) // as for `*x`
 				if v = mir.Copy(place, at); l.after(n.B, i) {
@@ -1389,6 +1390,7 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvRead, A: p}, span)}
 	case check.BuiltinWrite:
 		// The first value of the storage: what was there is no value, and is not freed.
+		l.neverComesBack(arg(1), behindPointer(l.waysInC(arg(0))))
 		p := l.fix(l.value(arg(0), types.Invalid), span)
 		elem := T.Elem(T.Underlying(p.Type))
 		v := l.fix(l.value(arg(1), elem), span)
@@ -1398,6 +1400,9 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 	case check.BuiltinAtomicLoad, check.BuiltinAtomicStore, check.BuiltinAtomicSwap, check.BuiltinAtomicCompareAndSwap,
 		check.BuiltinAtomicAdd, check.BuiltinAtomicAnd, check.BuiltinAtomicOr:
 		op := mir.AtomicLoad + mir.AtomicOp(b-check.BuiltinAtomicLoad)
+		if count > 1 {
+			l.neverComesBack(arg(count-1), behindPointer(l.waysInC(arg(0)))) // the value that goes there
+		}
 		p := l.fix(l.value(arg(0), types.Invalid), span)
 		elem := T.Elem(T.Underlying(p.Type))
 		values := []mir.Operand{}
@@ -1557,6 +1562,7 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		// The new value is one of its own before the place is looked at: it is never
 		// read from the place it goes to.
 		t := l.typeOf(node)
+		l.neverComesBack(arg(1), l.waysInC(arg(0)))
 		into := l.pathFor(arg(0), true)
 		v := l.fix(l.value(arg(1), t), span)
 		v.Type = t

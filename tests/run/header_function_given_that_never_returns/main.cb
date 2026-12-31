@@ -1,0 +1,24 @@
+package main
+
+// A header says of a parameter that the function behind it never returns. C has nothing behind that call, so a function
+// of the program that is given there ends the program where it returns. Given for another parameter, the same function
+// returns as any other does.
+
+import (
+	"c"
+	steps "steps.h"
+)
+
+extern func tell(n c.int) {
+	println("step", int(n))
+}
+
+func main() {
+	unsafe {
+		steps.steps_each(2, tell)
+		steps.steps_most(2, 5, tell, c.Func[func(c.int)](tell))
+		println("in the bounds")
+		steps.steps_most(5, 2, tell, tell)
+	}
+	println("never")
+}

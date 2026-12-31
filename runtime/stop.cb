@@ -134,14 +134,14 @@ func tooSoon(name string) {
 	}
 }
 
-// cameBack ends the program where a function returns that C declares as one that never does.
+// cameBack ends the program where a function returns that C has for one that never does, see writeCameBack.
 //
 //cb:nopanic
-func cameBack(name string) {
+func cameBack(name string, given string) {
 	unsafe {
 		report := beginReport()
 		toErrorOutput()
-		writeCameBack(name)
+		writeCameBack(name, given)
 		writePlace(report)
 		flushOutput()
 		_exit(2)

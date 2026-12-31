@@ -46,6 +46,12 @@ type lowerer struct {
 	// or -1 for the function that gives the package variables their values.
 	fn int32
 	f  mir.Func
+	// never has the names of functions that are given for a pointer of C behind which nothing returns: see never.go.
+	never map[int32]bool
+	// nothing has the pointers of C behind which nothing returns, and alike the struct types of C with the same fields, by what
+	// they are declared over: see endless.
+	nothing map[string]bool
+	alike   map[types.Type][]types.Type
 	// from and to are the type parameters and the type arguments that the tables of
 	// the checker are read under, for an instance (see enter); root is that instance,
 	// or -1. instAt finds an instance by its template and its type arguments, and
@@ -245,7 +251,7 @@ type shown struct {
 func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	atOnce, waits, leaves := map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
 	for {
-		l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}, atOnce: atOnce, waits: waits, leaves: leaves}
+		l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}, never: map[int32]bool{}, atOnce: atOnce, waits: waits, leaves: leaves}
 		prog := l.program()
 		if len(l.ending) == 0 && len(l.needed) == 0 && len(l.unneeded) == 0 {
 			mir.MarkCaptures(prog)
@@ -267,6 +273,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 // program lowers the whole program once.
 func (l *lowerer) program() mir.Program {
 	tree, info := l.tree, l.info
+	l.endless()
 	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}, Hides: info.Hides}
 	for p, pkg := range info.Packages {
 		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name, Held: pkg.Held, Header: pkg.Header, Beside: pkg.Beside, Inline: []string{}})

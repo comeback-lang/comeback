@@ -30,6 +30,23 @@ func madeOf(t *testing.T, triple string, text string, written ...string) Made {
 // madeWith asks for the names that a program takes from a header, and for those that it gives functions of its own.
 func madeWith(t *testing.T, triple string, text string, written []string, given []string) Made {
 	t.Helper()
+	a := askedOf(t, triple, text, written, given)
+	return Write(a.names, a.ir, a.refused, a.scan, "cb_h1")
+}
+
+// answered is what clang said of a header, and clang itself, which runs beside it and returns what it writes to its
+// output and to its error output.
+type answered struct {
+	names   []Name
+	ir      string
+	refused map[int]bool
+	scan    Scan
+	write   func(name string, text string)
+	clang   func(args ...string) (string, string)
+}
+
+func askedOf(t *testing.T, triple string, text string, written []string, given []string) answered {
+	t.Helper()
 	found, diags := toolchain.FindClang()
 	if len(diags) > 0 {
 		t.Skip("no clang")
@@ -103,7 +120,7 @@ func madeWith(t *testing.T, triple string, text string, written []string, given 
 	if placed := Placed(names, ir, refused, scan, "cb_h1"); len(placed) > 0 {
 		ir = ask(placed)
 	}
-	return Write(names, ir, refused, scan, "cb_h1")
+	return answered{names: names, ir: ir, refused: refused, scan: scan, write: write, clang: clang}
 }
 
 // declarations returns what a header becomes, the lines of the file but for the package clause, the imports
