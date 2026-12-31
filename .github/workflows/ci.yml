@@ -103,10 +103,15 @@ jobs:
           # An install step that fell back to another version must fail the job, not pass it.
           "$CB_CLANG" --version | grep -q "clang version ${{ matrix.llvm }}\."
 
-      # `just check` is these recipes and `just golden`, which the jobs of its parts run.
+      # `just check` is these recipes, `just nets` and `just golden`, which the jobs of its parts run.
       - name: Unit tests
         if: matrix.suite == 'unit'
         run: just fmt-check vet test 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
+
+      # What the two passes say of a program depends on no processor and no version of LLVM.
+      - name: Each net alone
+        if: matrix.suite == 'unit' && matrix.os == 'ubuntu-24.04' && matrix.llvm == 23
+        run: just nets 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
 
       - name: Compare with Go
         if: matrix.suite == 'unit'

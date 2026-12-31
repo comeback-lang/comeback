@@ -29,7 +29,8 @@ just check
 ```
 
 It runs what CI runs, in the same order: the gofmt check, `go vet` and the Convertible Go
-analyzer, the unit tests and the golden suite. If your change touches generated code or what
+analyzer, the unit tests, the two passes that prove memory safety, each asked without the
+other (`just nets`), and the golden suite. If your change touches generated code or what
 a program needs at run time, run `just sanitize` as well, and `just panics` if it touches
 what is freed or where a panic goes, and `just race` if it touches how goroutines run or
 what they share. If it touches behavior that

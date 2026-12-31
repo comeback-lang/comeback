@@ -238,7 +238,8 @@ LLVM's.
 
 ```
 just build        # builds _OUT/cb
-just check        # formatting, static checks, unit tests and the golden suite
+just check        # formatting, static checks, unit tests, the two nets and the golden suite
+just nets         # the two passes that prove memory safety, each asked without the other
 just compat       # the programs that are also Go programs must print the same in Go
 just sanitize     # the golden programs again, under AddressSanitizer and its leak checker
 just panics       # every check of those programs made to fail in turn, under the same checker

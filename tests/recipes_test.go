@@ -16,11 +16,11 @@ import (
 // suites are the variables that turn a suite on. A test that asks for one of them is
 // skipped by `go test ./...`, and is run only where a recipe names it.
 var suites = []string{
-	"CB_GOLDEN", "CB_COMPAT", "CB_SANITIZE", "CB_PANICS", "CB_WASI", "CB_PROOF", "CB_EDITORS", "CB_RACE", "CB_STATIC", "CB_SQLITE",
+	"CB_GOLDEN", "CB_COMPAT", "CB_SANITIZE", "CB_PANICS", "CB_WASI", "CB_PROOF", "CB_EDITORS", "CB_RACE", "CB_STATIC", "CB_SQLITE", "CB_NETS",
 }
 
-// recipeOfTests finds the tests that a recipe asks `go test` for.
-var recipeOfTests = regexp.MustCompile(`go test \./tests -run '([^']+)'`)
+// recipeOfTests finds the tests that a recipe asks `go test` for, and the package they are in.
+var recipeOfTests = regexp.MustCompile(`go test \./(tests|internal/build) -run '([^']+)'`)
 
 // TestRecipesNameEveryTest: each test of a suite is named by a recipe of the justfile, or
 // no gate and no job of the CI would ever run it, and each name in a recipe is a test, or
@@ -32,7 +32,7 @@ func TestRecipesNameEveryTest(t *testing.T) {
 	}
 	asked := []string{}
 	for _, m := range recipeOfTests.FindAllStringSubmatch(string(text), -1) {
-		asked = append(asked, m[1])
+		asked = append(asked, m[2])
 	}
 	if len(asked) < 5 {
 		t.Fatalf("%d recipes that run tests were found in the justfile: %q", len(asked), asked)
@@ -55,14 +55,19 @@ func TestRecipesNameEveryTest(t *testing.T) {
 	}
 }
 
-// testsOfSuites returns the tests of this package that read the variable of a suite,
-// themselves or through a function they call, and all of its tests.
+// testsOfSuites returns the tests of this package and of internal/build that read the variable of a
+// suite, themselves or through a function they call, and all of their tests.
 func testsOfSuites(t *testing.T) (gated, all []string) {
 	t.Helper()
 	files, err := filepath.Glob("*_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+	more, err := filepath.Glob("../internal/build/*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, more...)
 	reads, calls := map[string]bool{}, map[string][]string{}
 	for _, path := range files {
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)

@@ -61,13 +61,22 @@ func (s *sharedText) needed(text string) string {
 // whether the second net finds it wrong without the ownership checker.
 func judged(t *testing.T, s sharedText, text string) (string, string) {
 	t.Helper()
+	first, stale, problem := verdict(s, text)
+	if problem != "" {
+		t.Fatal(problem)
+	}
+	return first, stale
+}
+
+// verdict is judged for a function that may not come to the nets: it returns what stands in the way then.
+func verdict(s sharedText, text string) (first, stale, problem string) {
 	prog, found := load.Single(source.New("turns.cb", "package main\n"+s.needed(text)+"\n"+text+"\nfunc main() {}\n"), target.Native, load.NoReader{})
 	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
-		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
+		return "", "", "the front end rejects the program: " + diags[0].Message
 	}
 	if problems := mir.Verify(program); len(problems) > 0 {
-		t.Fatalf("the verifier says: %s", strings.Join(problems, "\n"))
+		return "", "", "the verifier says: " + strings.Join(problems, "\n")
 	}
 	codes := []string{}
 	for _, d := range own.Check(program) {
@@ -76,14 +85,15 @@ func judged(t *testing.T, s sharedText, text string) (string, string) {
 			sort.Strings(codes)
 		}
 	}
-	built, stale := drop.Elaborate(program), "-"
+	built := drop.Elaborate(program)
+	stale = "-"
 	if len(mir.VerifyBorrows(built)) > 0 || len(mir.VerifyFrees(built)) > 0 {
 		stale = "+"
 	}
 	if len(codes) == 0 {
-		return "ok", stale
+		return "ok", stale, ""
 	}
-	return strings.Join(codes, ","), stale
+	return strings.Join(codes, ","), stale, ""
 }
 
 // TestTurns holds both nets to the functions of testdata/turns.txt, in which the body of a loop over a function leads

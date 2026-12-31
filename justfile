@@ -59,6 +59,18 @@ ucd dir="/usr/share/unicode":
 test:
     go test ./... -timeout 30m
 
+# Memory safety is proven twice, by two passes that know nothing of each other. This asks each of
+# them alone: about every function of the must-fail cases, and about two thousand random functions
+# whose loops lead borrows and views elsewhere, put calls off and return. A pass that has gone
+# silent fails here, though the other one still refuses the program. With seeds, `just nets
+# 5000-9000`, it judges the random functions of these alone.
+nets seeds="1":
+    CB_NETS="{{seeds}}" go test ./internal/build -run '^(TestTurns|TestEachNetAlone|TestRandomLoops)$' -count=1 -timeout 60m -v
+
+# Write down what each pass says alone now. Review the diff afterwards.
+nets-update:
+    CB_NETS=1 go test ./internal/build -run '^(TestTurns|TestEachNetAlone|TestRandomLoops)$' -count=1 -timeout 60m -args -update
+
 # Golden, must-fail and MIR suites, run through the freshly built cb. After the cases,
 # every fix the compiler offers in a must-fail case is applied and the result compiled,
 # every program that the README and doc/ show is run, and the exit program of the closed
@@ -312,7 +324,7 @@ signoff-check base="origin/main":
     echo "every commit after {{base}} is signed off by its author"
 
 # Everything CI runs, in the order CI runs it.
-check: fmt-check vet test golden
+check: fmt-check vet test nets golden
 
 # Release build for Linux on x86-64.
 release-linux-amd64:
