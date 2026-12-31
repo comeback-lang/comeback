@@ -36,8 +36,8 @@ What it brought:
 * Range over functions, as in Go: `for v := range f { ... }`. The package `iter` names
   the two types, `iter.Seq[V]` and `iter.Seq2[K, V]`. The loop variables are the
   parameters of `yield`, with their modes: a value is lent to the loop, lent to be
-  changed, or given to it. The body gives a variable away where it leaves the loop, and
-  a borrow another place, as the body of every loop does.
+  changed, or given to it. The body gives a variable away where it leaves the loop, gives
+  a borrow another place, and defers calls, as the body of every loop does.
 * The loop over an optional: `for v := next() { ... }` runs while a value is there.
 * The `from` clause on a function that returns a function value:
   `func (s Set[E]) All() iter.Seq[E] from s`. The value borrows from the set, which stays
@@ -735,6 +735,58 @@ from the variable is used for the last time before the loop. The place that a bo
 given is still there when the turn has ended: an item that the loop lends for the turn is
 not, and neither is what the body declares.
 
+A `defer` statement in the body defers its call until the function around the loop
+returns, as in every loop. Its arguments are computed where the statement stands:
+
+```go
+package main
+
+import "iter"
+
+type File struct {
+	name  string
+	lines []string
+}
+
+func (f sink File) Close() { println("close", f.name, len(f.lines)) }
+
+func Names() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		_ = yield("one") && yield("two")
+	}
+}
+
+func read() int {
+	total := 0
+	for name := range Names() {
+		f := File{name, []string{"first", "second"}}
+		total += len(f.lines)
+		defer f.Close()
+	}
+	defer func() { println("read", total) }()
+	return total
+}
+
+func main() {
+	println(read())
+}
+```
+
+```
+$ cb run files.cb
+read 4
+close two 2
+close one 2
+4
+```
+
+What a deferred call uses is still there when it runs. It is given a value of its own, as
+`f` is given above, or it uses what the function around the loop has. What the turn
+declares, and what the loop lends for the turn, has ended by then (E0813): a value of it
+that a call needs is passed as an argument, `defer func(v int) { ... }(v)`. A function
+literal that a variable of the turn holds ends with the turn as well, so the literal
+itself is deferred.
+
 A sequence is a `mutating func`, so it may have a state of its own, as the one of `Fib`
 has: a second loop over it goes on where the first one stopped. A sequence lends its
 items, and a function that keeps them asks for `cloneable` and clones them.
@@ -953,7 +1005,6 @@ Each of the following is reported as not supported yet, with a message of its ow
   declared inside a function with type parameters.
 * `iter.Pull`, which runs a sequence on a stack of its own. Until then a sequence is used
   by a loop, or handed on to another function.
-* A `defer` statement in the body of a loop over a function.
 * A `from` clause on a function value that is one of several results or has a name, on one
   that is returned by a function which can fail, and on an optional of a function value; an
   adapter that is written as a method whose receiver is given with `sink`; and a value that

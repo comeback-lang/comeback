@@ -414,6 +414,12 @@ type Func struct {
 	// function, or a method of a type that is no interface. It is -1 where the call goes
 	// through a value, and what it calls is known only when the program runs.
 	DeferTo []int32
+	// PutsOff is set for the body of a loop over a function that has a `defer` statement, or
+	// has the body of such a loop in it that does. The deferred calls are those of the function
+	// around the loops, which has Later for them: a variable that no name reaches and that stands
+	// for the list in which they wait. Every body on the way captures it.
+	PutsOff bool
+	Later   int32
 	// Handed lists the variables of the function, and the parts of them, that its deferred calls are given
 	// to keep, as the value a method is called on or as an argument (see handedLate).
 	Handed []Handing

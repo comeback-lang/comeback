@@ -1,0 +1,213 @@
+package main
+
+import "iter"
+
+// A `defer` statement in the body of a loop over a function puts its call off until the function
+// around the loop returns, as it does in the body of every loop.
+
+func upTo(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type file struct {
+	name string
+	rows []int
+}
+
+func (f sink file) Close() { println("close", f.name, len(f.rows)) }
+
+func (f file) show() { println("show", f.name) }
+
+func (f inout file) add(row int) { f.rows = append(f.rows, row) }
+
+func rows(tag string, xs []int) {
+	sum := 0
+	for _, x := range xs {
+		sum += x
+	}
+	println(tag, len(xs), sum)
+}
+
+func total(tag string, xs ...int) { rows(tag, xs) }
+
+// The calls of the function and those of the bodies run together, the last first.
+func order(n int) int {
+	defer println("first")
+	for v := range upTo(n) {
+		defer println("turn", v)
+		if v == 1 {
+			for w := range upTo(5) {
+				defer println("inner", v, w)
+				if w == 1 {
+					return 7
+				}
+			}
+		}
+	}
+	defer println("last")
+	return 0
+}
+
+func leaves() {
+outer:
+	for a := range upTo(3) {
+		defer println("a", a)
+		for b := range upTo(3) {
+			defer println("b", a, b)
+			if b == 1 {
+				continue outer
+			}
+			if a == 1 {
+				break outer
+			}
+		}
+	}
+	println("behind the loops")
+}
+
+// A literal uses the variables around the loop as they are when it runs, and what it is given as it
+// was at the statement.
+func literals() {
+	count, names := 0, []string{}
+	for v := range upTo(3) {
+		name := "n"
+		for range v {
+			name += "+"
+		}
+		defer func(name string, at int) {
+			count += at
+			names = append(names, name)
+			println("literal", name, at, count, len(names))
+		}(name, count)
+		count++
+	}
+	names = append(names, "behind")
+	println("counted", count)
+}
+
+// What a call takes over belongs to it: each of them frees what it was given.
+func files() {
+	for v := range upTo(4) {
+		f := file{"f", []int{}}
+		for i := range v {
+			f.add(i)
+		}
+		if v == 2 {
+			defer func(f sink file) { println("took", f.name, len(f.rows)) }(f)
+			continue
+		}
+		defer f.Close()
+	}
+	println("four files")
+}
+
+// A window, an element and a borrow that a call is given lie in what the function has.
+func windows() {
+	xs, table := []int{1, 2, 3, 4}, [][]int{{1}, {2, 3}, {4, 5, 6}}
+	for v := range upTo(3) {
+		defer rows("window", xs[v:])
+		defer rows("element", table[v])
+	}
+	most := &table[1]
+	for v := range upTo(2) {
+		defer func(v int) { println("most", len(most), v) }(v)
+	}
+	println("windows of", len(xs))
+}
+
+// A result with a name is still changed by what the bodies put off.
+func named(n int) (out []int, note string) {
+	for v := range upTo(n) {
+		defer func(v int) {
+			out = append(out, v)
+			note += "."
+		}(v)
+		if v == 2 {
+			return []int{10, 20, 30}, "early"
+		}
+	}
+	return []int{10}, "end"
+}
+
+type big struct{ words [20]int }
+
+func far(b big, at int) { println("big", b.words[at], b.words[19]) }
+
+func copies() {
+	var b big
+	for v := range upTo(3) {
+		b.words[v] = v + 10
+		b.words[19] = v
+		defer far(b, v)
+		defer total("rest", v, v*2, 5)
+	}
+	println("copied")
+}
+
+// The body of a loop in a literal, and of one in a function that is ranged over itself.
+func evens(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		seen := 0
+		for v := range upTo(n) {
+			seen++
+			defer func(v int) { println("left", v, seen) }(v)
+			if v%2 == 0 && !yield(v) {
+				return
+			}
+		}
+		println("all", seen)
+	}
+}
+
+func own[T cloneable](xs []T) int {
+	k := 0
+	for v := range upTo(len(xs)) {
+		k++
+		one := clone(xs[v])
+		defer func(one sink T, k int) { println("own", k) }(one, k)
+	}
+	return k
+}
+
+func (f inout file) fill() int {
+	for v := range upTo(2) {
+		defer func(v int) {
+			f.add(v)
+			f.show()
+		}(v)
+	}
+	return len(f.rows)
+}
+
+func main() {
+	println(order(1))
+	println(order(4))
+	leaves()
+	literals()
+	files()
+	windows()
+	for n := range 4 {
+		out, note := named(n)
+		rows(note, out)
+	}
+	copies()
+	for v := range evens(4) {
+		println("even", v)
+	}
+	for v := range evens(9) {
+		println("even", v)
+		if v == 2 {
+			break
+		}
+	}
+	println(own([]string{"a", "b"}), own([][]int{{1}, {2, 3}, {4}}))
+	f := file{"filled", []int{}}
+	before := f.fill()
+	println(before, len(f.rows))
+}

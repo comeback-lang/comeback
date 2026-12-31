@@ -1420,6 +1420,14 @@ func (t Table) HoldsBytes(x Type) bool {
 	})
 }
 
+// HoldsFunc reports whether a function value, or an interface value that may be one, lies in a value of
+// a type, or behind it.
+func (t Table) HoldsFunc(x Type) bool {
+	return t.leadsTo(x, map[Type]bool{}, func(at Type) bool {
+		return t.Under(at) == KindFunc || t.Under(at) == KindInterface
+	})
+}
+
 // leadsTo reports whether a value of a type is one that is asked for, or has one in it or
 // behind it: in a field, an element, or what a pointer leads to. The keys of a map are left
 // out, since a map lends none.

@@ -172,7 +172,8 @@ func typeKinds() map[string]*shape {
 // instance, whether it is the body of a loop over a function, whether it is a literal
 // that is called at most once, what such a literal gives away, and whether a goroutine runs it. It leaves out where
 // the body of a loop leads the borrows that it is handed in slots, and which of them it writes through: a program with
-// such a slot has a type that the form does not know. It leaves out that C
+// such a slot has a type that the form does not know. It leaves out in which list the body of a loop puts deferred
+// calls, and what it lends them: a function with a deferred call is outside of the model. It leaves out that C
 // calls it, by which name, and that C declares it as one that never returns: where it does, the program ends. What says that it is rare, or small, is set after the form
 // is written. A local leaves out which `once func` it is the one call of:
 // it is a value that is moved, and the rules on moves need to know no more. It leaves out as well
@@ -191,7 +192,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "each", "leads", "through", "carrier", "cold", "part", "small", "gave", "noted", "dots", "called", "symbol", "noReturn", "blocking"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "each", "leads", "through", "later", "lends", "carrier", "cold", "part", "small", "gave", "noted", "dots", "called", "symbol", "noReturn", "blocking"}, nil},
 		{Local{}, localShape, []string{"borrow", "carried", "once", "slot", "gives", "turn", "drain"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},

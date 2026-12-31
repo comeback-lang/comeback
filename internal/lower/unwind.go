@@ -249,6 +249,27 @@ func (l *lowerer) unwinds() {
 			}
 		}
 	}
+	// A panic that comes out of a loop over a function may find calls that the body has put off, which nothing says ahead
+	// of the loop (see putOffOnPanic).
+	tells := map[int]telling{}
+	for _, t := range l.telling {
+		if !reached[t.site] {
+			continue
+		}
+		tells[int(t.site)] = t
+		at[t.site][locals/64] |= uint64(1) << uint(locals%64)
+		for b := t.entry; b <= t.last; b++ {
+			for _, s := range l.f.Blocks[b].Stmts {
+				for _, arg := range s.Args {
+					if taken := l.handedAt(arg); taken >= 0 && s.Rv == mir.RvDefer {
+						for _, bit := range []int{locals + 1 + taken, locals + 1 + len(l.taking) + taken} {
+							at[t.site][bit/64] |= uint64(1) << uint(bit%64)
+						}
+					}
+				}
+			}
+		}
+	}
 	// due reports whether a deferred literal may wait for a place where the terminator of a
 	// block runs. Everywhere else the place stays with its variable.
 	due := func(i int, taken int) bool {
@@ -324,6 +345,9 @@ func (l *lowerer) unwinds() {
 	rest := map[string]int32{}
 	first := map[string]int32{}
 	last := int32(0) // the block that ends nothing, when there is one
+	// after has the block in which a panic leaves the body of a loop over a function that put calls
+	// off: they wait on, so everything that the body has ends before it.
+	after := int32(0)
 	// chain returns the block that a panic out of block i comes to, where the frees end
 	// in the block final when deferred calls are waiting; -1 where the panic leaves
 	// the function with nothing to do on the way.
@@ -332,6 +356,15 @@ func (l *lowerer) unwinds() {
 		any := false
 		to := int32(0)
 		defers := before(i)
+		waits := defers && l.inBody()
+		if waits {
+			if after == 0 {
+				deferred.Span = span
+				l.f.Blocks = append(l.f.Blocks, mir.Block{Stmts: []mir.Stmt{deferred}, Term: mir.Term{Kind: mir.TermResume, Span: span}})
+				after = int32(len(l.f.Blocks) - 1)
+			}
+			to, defers = after, false
+		}
 		if defers {
 			to = final
 		}
@@ -356,7 +389,7 @@ func (l *lowerer) unwinds() {
 			}
 			to = next
 		}
-		if !any && !defers {
+		if !any && !defers && !waits {
 			return -1
 		}
 		if defers {
@@ -421,6 +454,10 @@ func (l *lowerer) unwinds() {
 			}
 			to = entry
 		}
+		if t, tell := tells[i]; tell {
+			l.f.Blocks[t.last].Term = mir.Term{Kind: mir.TermGoto, Then: to, Span: l.f.Blocks[t.last].Term.Span}
+			to = t.entry
+		}
 		l.f.Blocks[i].Term.Unwind = to
 	}
 	// A chain was made from its far end, so each block came before the one that leads to
@@ -438,6 +475,7 @@ func (l *lowerer) unwinds() {
 	for i := 0; i < made; i++ {
 		b := l.f.Blocks[i]
 		b.Term.Unwind = turned(b.Term.Unwind)
+		b.Term.Then = turned(b.Term.Then)
 		blocks = append(blocks, b)
 	}
 	for i := total - 1; i >= made; i-- {

@@ -60,7 +60,7 @@ func (l *lowerer) takenOver(fi int32) {
 	all := []takenLate{}
 	for _, lit := range lits {
 		for _, c := range l.lits[lit] {
-			if c.given && !l.atOnce[litKey(fi, c.obj)] {
+			if c.given && !l.goesAtOnce(fi, c.obj) {
 				all = append(all, takenLate{obj: c.obj, fields: c.fields})
 			}
 		}
@@ -119,6 +119,12 @@ func (l *lowerer) takenOver(fi int32) {
 			l.prog.Funcs[l.funcAt[lit]] = l.signature(l.prog.Funcs[l.funcAt[lit]].Name, l.info.Funcs[lit], caps)
 		}
 	}
+}
+
+// goesAtOnce reports whether a deferred call takes a variable over where the statement stands: the block of the
+// variable may end before the call runs, as everything does that the body of a loop over a function has.
+func (l *lowerer) goesAtOnce(fi int32, obj int32) bool {
+	return l.info.Funcs[fi].Loop || l.atOnce[litKey(fi, obj)]
 }
 
 // endsEarly notes that the block of a variable may end while a deferred literal waits that takes it over.

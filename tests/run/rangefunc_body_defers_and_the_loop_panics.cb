@@ -1,0 +1,145 @@
+package main
+
+// The body of a loop over a function puts a call off and leaves the loop behind it, and a panic comes out of the
+// loop before the function around it goes on: from the body, or from the function that is ranged over.
+
+type File struct {
+	name string
+	ns   []int
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, ns: []int{1, 2}} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+func say(what string, n int) { println(what, n) }
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// angry panics once the body has ended the loop.
+func angry(yield func(int) bool) {
+	defer say("angry ends", 0)
+	for i := range 3 {
+		if !yield(i) {
+			panic("angry")
+		}
+	}
+}
+
+// calm stops the panic of the body, and returns.
+func calm(yield func(int) bool) {
+	defer func() { println("calm", recover() != none) }()
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func guard(what string, f func()) {
+	defer func() {
+		if recover() != none {
+			println(what, "panicked")
+		}
+	}()
+	f()
+}
+
+func inBody() {
+	xs := []int{1, 2, 3}
+	for v := range three {
+		defer say("in the body", len(xs[v:]))
+		if v == 0 {
+			panic("stop")
+		}
+		break
+	}
+	println("never")
+}
+
+func inBodyOfBody() {
+	for v := range three {
+		defer say("outer", v)
+		for w := range three {
+			defer say("inner", w)
+			if w == 0 {
+				panic("stop")
+			}
+			break
+		}
+		break
+	}
+	println("never")
+}
+
+func stops() (out int) {
+	for v := range three {
+		defer func() {
+			if recover() != none {
+				out = 9
+			}
+		}()
+		if v == 0 {
+			panic("stop")
+		}
+		return 1
+	}
+	return 2
+}
+
+func behindBreak() {
+	xs := []int{1, 2, 3}
+	for v := range angry {
+		defer say("behind a break", len(xs[v:]))
+		break
+	}
+	println("never")
+}
+
+func behindReturn() (out []int) {
+	defer func() { println("recovered", recover() != none, len(out)) }()
+	xs := []int{1, 2, 3}
+	for v := range angry {
+		defer func(at int) { println("late", at, len(out)) }(v)
+		return xs
+	}
+	return []int{}
+}
+
+func takesOver() (out File) {
+	out = open("out")
+	a := open("a")
+	defer func() { println("recovered", recover() != none, out.name) }()
+	for v := range angry {
+		defer func() { eat(a) }()
+		println("turn", v)
+		return open("b")
+	}
+	return open("c")
+}
+
+func recovered() {
+	for v := range calm {
+		defer say("behind calm", v)
+		panic("stop")
+	}
+	println("never")
+}
+
+func main() {
+	guard("inBody", inBody)
+	guard("inBodyOfBody", inBodyOfBody)
+	println(stops())
+	guard("behindBreak", behindBreak)
+	println(len(behindReturn()))
+	println(takesOver().name)
+	guard("recovered", recovered)
+}

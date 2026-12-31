@@ -33,6 +33,8 @@ const (
 	loopReturn  = 3 // a `return`, whose values the function around the loops holds
 	loopBare    = 4 // a `return` of the results as they stand
 	loopExits   = 5 // the first of check.Func.Exits, and the others after it
+
+	loopNever = mir.NoTurn // no loop is ever here: what a comparison with it guards is said, and never run
 )
 
 // What `runtime.rangeFailed` is told: which rule the function broke.
@@ -142,6 +144,7 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	// The loop: one call, which the function makes the turns of.
 	l.call(n.D)
 	l.ledBack(fi)
+	l.putOffOnPanic(fi, span)
 	// A panic may leave the call, or the check after it, when the body has returned
 	// already: the function that returns takes over what the body gave (see takeOver).
 	waits := cf.Returns && !l.inBody()
@@ -151,6 +154,7 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	// A body that did not return left the loop marked as running. The call returned
 	// all the same: the function recovered the panic and did not pass it on.
 	rest := l.stateIs(state, loopRunning, over)
+	l.putOffBehind(fi, loopRunning, over)
 	if waits {
 		l.sites = append(l.sites, l.cur)
 	}
@@ -158,22 +162,26 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	l.cur = rest
 	if cf.Returns {
 		rest = l.stateIs(state, loopReturn, end)
+		l.putOffBehind(fi, loopReturn, end)
 		l.takesBack(fi, loopReturn, end)
 		l.returned(false, end)
 		l.cur = rest
 	}
 	if cf.Bare {
 		rest = l.stateIs(state, loopBare, end)
+		l.putOffBehind(fi, loopBare, end)
 		l.takesBack(fi, loopBare, end)
 		l.returned(true, end)
 		l.cur = rest
 	}
 	for i, e := range cf.Exits {
 		rest = l.stateIs(state, int64(loopExits+i), end)
+		l.putOffBehind(fi, int64(loopExits+i), end)
 		l.takesBack(fi, int64(loopExits+i), end)
 		l.leaveTo(e.Continue, e.Target, end)
 		l.cur = rest
 	}
+	l.putOffBehind(fi, loopDone, end)
 	if l.differs(fi) {
 		// A `break` leaves less behind than the last turn does.
 		rest = l.stateIs(state, loopDone, end)

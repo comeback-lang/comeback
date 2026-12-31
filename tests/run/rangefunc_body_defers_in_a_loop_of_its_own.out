@@ -1,0 +1,25 @@
+deferred 2
+deferred 1
+deferred 0
+7
+left with 5
+all of 5
+a window of 4
+all of 5
+a window of 5
+last 1
+last 0
+inner 110
+behind 101
+behind 100
+inner 101
+inner 100
+inner 10
+behind 1
+behind 0
+inner 1
+inner 0
+two loops
+before the panic 1
+before the panic 0
+recovered

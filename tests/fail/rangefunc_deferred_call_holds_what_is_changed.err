@@ -1,0 +1,154 @@
+error[E0810]: `xs` is changed while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:17:3
+   |
+16 |         defer count(xs[v:])
+   |                     ~~~~~~ `xs` is lent to a deferred call here, until the function returns
+17 |         xs = append(xs, v)
+   |         ^^^^^^^^^^^^^^^^^^ `xs` is changed here
+18 |     }
+19 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `xs`: a literal uses the variable as it is when the function returns
+
+error[E0810]: `xs` is changed while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:26:2
+   |
+24 |         defer count(xs[v:])
+   |                     ~~~~~~ `xs` is lent to a deferred call here, until the function returns
+25 |     }
+26 |     xs[0] = 2
+   |     ^^^^^^^^^ `xs` is changed here
+27 |     println(len(xs))
+28 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `xs`: a literal uses the variable as it is when the function returns
+
+error[E0812]: `table` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:33:14
+   |
+33 |         defer fill(&table[v])
+   |                    ^^^^^^^^^ `table` is borrowed for writing here
+   |                    ~~~~~~~~~ `table` is lent to a deferred call here, until the function returns, to be written
+34 |     }
+35 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `table`: a literal uses the variable as it is when the function returns
+
+error[E0812]: `table` is changed while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:45:2
+   |
+41 |             defer fill(&table[v])
+   |                        ~~~~~~~~~ `table` is lent to a deferred call here, until the function returns, to be written
+  ...
+45 |     table = append(table, []int{3})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `table` is changed here
+46 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `table`: a literal uses the variable as it is when the function returns
+
+error[E0812]: `table` is borrowed for writing while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:52:16
+   |
+52 |             defer fill(&table[v+w])
+   |                        ~~~~~~~~~~~ `table` is lent to a deferred call here, until the function returns, to be written
+   |                         ^^^^^ `table` is borrowed for writing here
+  ...
+56 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call that was lent a value for writing has it to itself from the `defer` statement to the return of the function: until then no other name reads or changes the value
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `table`: a literal uses the variable as it is when the function returns
+
+error[E0810]: a deferred call changes `xs` while another deferred call has it lent
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:63:13
+   |
+61 |         defer count(xs)
+   |                     ~~ `xs` is lent to this deferred call until the function returns
+62 |     }
+63 |     defer grow(&xs)
+   |                ^^^ this deferred call changes `xs` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `xs` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the calls of the loop are meant to run first, write this `defer` statement before the loop: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: `x` is given another place while a deferred function literal uses it
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:71:7
+   |
+70 |         defer func() { println(x) }()
+   |                                ~ the deferred function literal uses `x` here, when the function returns
+71 |         x = &xs[v]
+   |             ^^^^^^ `x` is given another place here
+72 |     }
+73 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `x` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0810]: `x` is given another place while a deferred function literal uses it
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:79:7
+   |
+79 |         x = &xs[v]
+   |             ^^^^^^ `x` is given another place here
+80 |         defer func() { println(x) }()
+   |                                ~ the deferred function literal uses `x` here, when the function returns
+81 |     }
+82 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `x` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0810]: `x` is given another place while a deferred function literal uses it
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:94:6
+   |
+90 |             defer func() { println(x) }()
+   |                                    ~ the deferred function literal uses `x` here, when the function returns
+  ...
+94 |     x = &xs[2]
+   |         ^^^^^^ `x` is given another place here
+95 |     println(x)
+96 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `x` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0810]: `xs` is changed while it is lent to a deferred call
+  at fail/rangefunc_deferred_call_holds_what_is_changed.cb:101:3
+    |
+101 |         xs[0] = i
+    |         ^^^^^^^^^ `xs` is changed here
+102 |         for v := range three {
+103 |             defer count(xs[v:])
+    |                         ~~~~~~ `xs` is lent to a deferred call here, until the function returns
+   ...
+107 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `xs`: a literal uses the variable as it is when the function returns
+
+cb: found 10 errors; run `cb explain E0810` to read more about the first

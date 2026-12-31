@@ -1,0 +1,2 @@
+panic: in the body
+  at rangefunc_body_defers_and_panics.cb:40:4, in main.inBody.func2

@@ -38,10 +38,10 @@ var rangeFuncRules = []bodyRule{
 		},
 	},
 	{
-		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them; a `defer` statement in it waits for a later version",
+		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them",
 		accepts: []use{{"rangefunc_methods_and_modes", "long = append(long, s)"}, {"rangefunc_through_other_functions", "total += g(v)"}, {"rangefunc_body_scope", "e += j"}, {"rangefunc_element_changed_inside_plain_loop", "xs[i] += j"}, {"rangefunc_element_changed_inside_plain_loop", "m[k] = j"}},
 		fails: []string{
-			"rangefunc_variable_without_value_in_body", "rangefunc_defer_in_body",
+			"rangefunc_variable_without_value_in_body",
 			"rangefunc_result_first_assigned_in_body", "rangefunc_result_assigned_in_deferred_body", "rangefunc_body_replaces_what_a_plain_loop_walks",
 		},
 	},
@@ -69,6 +69,22 @@ var rangeFuncRules = []bodyRule{
 		fails: []string{
 			"rangefunc_borrow_around_given_another_place_in_body", "rangefunc_borrow_led_to_what_is_changed", "rangefunc_two_borrows_go_past_a_turn",
 			"rangefunc_borrow_led_in_literal_in_body", "rangefunc_borrow_led_that_deferred_call_uses", "rangefunc_borrow_led_to_a_package_variable", "rangefunc_borrow_for_writing_led_to_what_is_read",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "A `defer` statement in the body puts its call off until the function around the loop returns, with those of that function, the last one first. What the call uses is still there then: a value that it takes over, what an argument copied, and what lies in a variable of the function; nothing that the turn declares or that the loop lends for it",
+		accepts: []use{
+			{"rangefunc_body_defers", "defer println(\"inner\", v, w)"}, {"rangefunc_body_defers", "break outer"}, {"rangefunc_body_defers", "names = append(names, name)"},
+			{"rangefunc_body_defers", "defer f.Close()"}, {"rangefunc_body_defers", "defer rows(\"window\", xs[v:])"}, {"rangefunc_body_defers", "note += \".\""},
+			{"rangefunc_body_defers", "defer func(one sink T, k int) { println(\"own\", k) }(one, k)"}, {"rangefunc_body_defers_and_panics", "if v == 0 && recover() != none {"},
+			{"rangefunc_body_defers_and_panics", "panic(\"in a call\")"}, {"rangefunc_body_defers_in_a_loop_of_its_own", "defer say(\"deferred\", v*10+i)"},
+			{"rangefunc_body_defers_in_a_loop_of_its_own", "defer say(\"before the panic\", v*10+i)"}, {"rangefunc_body_defers_and_the_loop_panics", "defer say(\"in the body\", len(xs[v:]))"},
+			{"rangefunc_body_defers_and_the_loop_panics", "defer say(\"behind a break\", len(xs[v:]))"},
+			{"rangefunc_deferred_call_leaves_the_loop", "defer show(b)"}, {"rangefunc_deferred_call_leaves_the_loop", "break outer"},
+			{"rangefunc_deferred_call_leaves_the_loop", "defer sizes(some, 10*i+j)"},
+		},
+		fails: []string{
+			"rangefunc_deferred_call_uses_the_turn", "rangefunc_deferred_call_holds_what_is_changed", "rangefunc_deferred_call_takes_variable_over",
 		},
 	},
 	{

@@ -19,7 +19,9 @@ import (
 //     which does nothing but gather the results and return;
 //   - before the deferred calls run, the results that they are handed through holders are
 //     moved into those, as far as they hold a value;
-//   - before that, such a block may ask what the body of a loop over a function
+//   - before that, such a block may say which calls the body of a loop over a function has put
+//     off by then, on ways that no program goes (see NoTurn);
+//   - before the deferred calls run, such a block may ask what the body of a loop over a function
 //     handed over when it returned, by a switch on a local of Handed, and move what
 //     that local holds on: into a result, since the deferred calls may read it, and
 //     the function returns it if the panic is recovered.
@@ -65,6 +67,24 @@ func (v *verifier) unwinding() {
 	hands := func(s Stmt) bool {
 		from := s.Kind == StmtAssign && s.Rv == RvUse && (s.A.Kind == OperandCopy || s.A.Kind == OperandMove) && !s.A.Place.Global && handed[s.A.Place.Root]
 		return from && !s.Dest.Global && len(s.Dest.Proj) == 0
+	}
+	// tells reports whether a statement of a block says of calls that the body of a loop put them off, or guards that.
+	tells := func(b int, j int) bool {
+		s := f.Blocks[b].Stmts[j]
+		if of, n := compared(s); of >= 0 && n == NoTurn {
+			return !s.Dest.Global && len(s.Dest.Proj) == 0 && f.Locals[s.Dest.Root].Kind == LocalTemp
+		}
+		_, held := f.AheadOf(b, j)
+		return s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut || s.Kind == StmtHeld && held
+	}
+	// guards reports whether a block ends by a branch into what no program runs.
+	guards := func(b Block) bool {
+		if b.Term.Kind != TermBranch || len(b.Stmts) == 0 {
+			return false
+		}
+		last := b.Stmts[len(b.Stmts)-1]
+		of, n := compared(last)
+		return of >= 0 && n == NoTurn && b.Term.A.Kind == OperandCopy && samePlace(last.Dest, b.Term.A.Place)
 	}
 	cleanup := make([]bool, len(f.Blocks))
 	for _, b := range f.Blocks {
@@ -121,7 +141,7 @@ func (v *verifier) unwinding() {
 				continue
 			}
 			for j := range b.Stmts {
-				early[i] = early[i] || runs(int32(i), j)
+				early[i] = early[i] || runs(int32(i), j) && !f.Loop // where nothing runs yet
 			}
 			if b.Term.Kind == TermGoto || b.Term.Kind == TermBranch && !asks(b) {
 				early[i] = early[i] || early[b.Term.Then]
@@ -197,7 +217,7 @@ func (v *verifier) unwinding() {
 			}
 			continue
 		}
-		if b.Term.Kind != TermResume && b.Term.Kind != TermGoto && !(b.Term.Kind == TermBranch && flagged(b.Term.A)) && !asks(b) && !(takes(b) && early[i]) {
+		if b.Term.Kind != TermResume && b.Term.Kind != TermGoto && !(b.Term.Kind == TermBranch && flagged(b.Term.A)) && !asks(b) && !((takes(b) || guards(b)) && early[i]) && !(guards(b) && f.Loop) {
 			v.fail("a block that a panic comes through does more than end locals and go on unwinding")
 		}
 		// Until the deferred calls run, only the holders are filled, and what was left of a
@@ -206,7 +226,8 @@ func (v *verifier) unwinding() {
 		for j, s := range b.Stmts {
 			sets := s.Kind == StmtAssign && s.Rv == RvUse && s.A.Kind == OperandConst && !s.Dest.Global && len(s.Dest.Proj) == 0 && isFlag[s.Dest.Root]
 			fine := sets || s.Kind == StmtDrop || !waits && (s.Kind == StmtEnd || clears(s)) || waits && (fills(s) || hands(s))
-			if waits && runs(int32(i), j) {
+			fine = fine || (waits || f.Loop) && tells(i, j)
+			if (waits || f.Loop) && runs(int32(i), j) {
 				fine, waits = true, false
 			}
 			if !fine {

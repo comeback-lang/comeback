@@ -35,20 +35,7 @@ func (c *checker) deferStmt(node int32) {
 	n := c.tree.Node(node)
 	keyword := source.Span{Start: n.Span.Start, End: n.Span.Start + len("defer")}
 	inner := c.strip(n.A)
-	if c.inLoopBody() {
-		// The call would run when the function around the loop returns, which the
-		// body, a function of its own for the one that is ranged over, cannot arrange. The
-		// call is checked as it stands, with its literal as one that is deferred.
-		c.notYet(keyword, "`defer` statements in the body of a loop over a function", []string{"the call would run when the function around the loop returns; write the `defer` statement before the loop, or call the function where the body ends"})
-		before := c.deferring
-		c.deferring = c.literalCalled(inner)
-		x := c.expr(n.A)
-		c.deferring = before
-		if x.mode != modeNoValue {
-			c.discard(&x)
-		}
-		return
-	}
+	c.putsOff()
 	first := int32(len(c.info.Funcs))
 	before := c.deferring
 	c.deferring = c.literalCalled(inner)
@@ -192,8 +179,17 @@ func (c *checker) recoveries() {
 			if by.Recovers == 0 {
 				continue
 			}
-			f.Recovery = node
-			c.info.Funcs[fi] = f
+			// A call that the body of a loop over a function defers runs when the function around
+			// the loop returns.
+			home := int32(fi)
+			for c.info.Funcs[home].Loop {
+				home = c.info.Funcs[home].Outer
+			}
+			if home != int32(fi) && c.info.Funcs[home].Recovery != 0 {
+				break
+			}
+			c.info.Funcs[home].Recovery = node
+			f = c.info.Funcs[home]
 			c.enterFile(f.File)
 			c.resultsNamed(f, node, by)
 			break

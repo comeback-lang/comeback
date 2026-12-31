@@ -1,0 +1,63 @@
+== 0
+behind 3
+show before! 3
+now a!
+later a!
+turn 0 0
+out
+fill inner! 3
+3
+close given! 2
+== 1
+behind 4
+show before! 4
+now b!
+later b!
+fill again! 3
+turn 0 0
+turn 0 1
+out
+fill inner! 3
+104
+close given! 3
+== 2
+behind 5
+show before! 5
+now c!
+later c!
+fill again! 3
+fill again! 4
+turn 0 0
+turn 1 0
+turn 1 1
+turn 1 2
+out
+fill inner! 3
+in turn 0 2
+205
+close given! 4
+== 3
+behind 5
+now a!
+fill again! 3
+fill again! 4
+fill again! 5
+turn 0 0
+turn 1 0
+turn 2 0
+turn 2 1
+turn 2 2
+out
+fill outer! 3
+in turn 1 3
+in turn 0 3
+-1
+kept 5
+some 3
+some 2
+sizes 2 11
+sizes 2 10
+sizes 2 1
+sizes 3 1
+sizes 3 0
+sizes 3 0

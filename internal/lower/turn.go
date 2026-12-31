@@ -164,7 +164,8 @@ func (l *lowerer) putsBack(code int64, goesOn bool, span source.Span) {
 }
 
 // remaining asks what the body of a loop leaves of the places that it took over, and what the borrows
-// that it gave another place may refer to by then, once the body is lowered.
+// that it gave another place may refer to by then, once the body is lowered. What it lends the calls that it puts
+// off comes last: a call may be lent what an earlier turn led a borrow to.
 func (l *lowerer) remaining(fi int32) {
 	l.rests[fi] = []remains{}
 	for _, c := range l.lits[fi] {
@@ -173,6 +174,10 @@ func (l *lowerer) remaining(fi int32) {
 			l.prog.Funcs[at].Leads, l.prog.Funcs[at].Through = own.Leads(l.followed(), l.prog.Funcs[at])
 			break
 		}
+	}
+	if l.info.Funcs[fi].PutsOff {
+		at := l.funcAt[fi]
+		l.prog.Funcs[at].Lends = own.Lends(l.followed(), l.prog.Funcs[at])
 	}
 	if len(l.lefts) == 0 {
 		return

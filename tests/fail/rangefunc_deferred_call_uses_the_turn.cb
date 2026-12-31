@@ -1,0 +1,93 @@
+package main
+
+func three(yield func(int) bool) {
+	yield(1)
+}
+
+func rows(yield func([]int) bool) {
+	yield([]int{1, 2})
+}
+
+type file struct{ names []string }
+
+func (f file) show() { println(len(f.names)) }
+
+func count(xs []int) { println(len(xs)) }
+
+func run(f func()) { f() }
+
+func loopVariable() {
+	for v := range three {
+		defer func() { println(v) }()
+	}
+}
+
+func itemLent() {
+	for row := range rows {
+		defer count(row)
+	}
+}
+
+func variableOfTheBody() {
+	for range three {
+		f := file{[]string{"a"}}
+		defer f.show()
+	}
+}
+
+func borrowOfTheTurn(xs inout []int) {
+	for v := range three {
+		x := &xs[v]
+		defer func() { x = 7 }()
+	}
+}
+
+func windowThatTheBodyLeads(xs []int) {
+	rest := xs
+	for v := range three {
+		rest = xs[v:]
+		defer func() { println(len(rest)) }()
+	}
+	println(len(rest))
+}
+
+func functionOfTheTurn() {
+	n := 0
+	for range three {
+		step := func() { n++ }
+		defer step()
+	}
+	println(n)
+}
+
+func functionLent() {
+	n := 0
+	for range three {
+		step := func() { n++ }
+		defer run(step)
+	}
+	println(n)
+}
+
+func functionOfATurnAround() {
+	n := 0
+	for i := 0; i < 2; i++ {
+		step := func() { n++ }
+		for range three {
+			defer step()
+		}
+	}
+	println(n)
+}
+
+func main() {
+	loopVariable()
+	itemLent()
+	variableOfTheBody()
+	xs := []int{1, 2, 3}
+	borrowOfTheTurn(&xs)
+	windowThatTheBodyLeads(xs)
+	functionOfTheTurn()
+	functionLent()
+	functionOfATurnAround()
+}

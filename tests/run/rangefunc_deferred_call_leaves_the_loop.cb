@@ -1,0 +1,140 @@
+package main
+
+// A call that a loop over a function puts off right before it leaves the loop. No other turn follows, so what the call is
+// lent may be changed by the turns before it, and by the loop when the function comes to it again.
+
+type box struct {
+	name  string
+	cells []int
+}
+
+func (b sink box) Close() { println("close", b.name, len(b.cells)) }
+
+func show(b box) { println("show", b.name, len(b.cells)) }
+
+func fill(b inout box, k int) {
+	b.cells = append(b.cells, k)
+	println("fill", b.name, len(b.cells))
+}
+
+func sizes(xs []int, k int) { println("sizes", len(xs), k) }
+
+func each(f func()) { f() }
+
+func count(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func newBox(name string) box { return box{name: name + "!", cells: []int{1, 2}} }
+
+func changedBefore(k int) {
+	b := newBox("before")
+	for v := range count(3) {
+		b.cells = append(b.cells, v)
+		if v == k {
+			defer show(b)
+			break
+		}
+	}
+	println("behind", len(b.cells))
+}
+
+func placeOfTheLoop(k int) {
+	bs := []box{newBox("a"), newBox("b"), newBox("c")}
+	b := &bs[0]
+	for v := range count(3) {
+		if v == k {
+			b = &bs[v]
+			defer func() { println("later", b.name) }()
+			break
+		}
+	}
+	println("now", b.name)
+}
+
+func comesAgain(k int) {
+	b := newBox("again")
+	for i := range k {
+		for v := range count(3) {
+			if v == i {
+				defer fill(&b, v)
+				break
+			}
+		}
+	}
+}
+
+func twoLoops(k int) {
+	b, c := newBox("inner"), newBox("outer")
+outer:
+	for i := range count(3) {
+		for v := range count(3) {
+			println("turn", i, v)
+			if v == k {
+				defer fill(&b, v)
+				break outer
+			}
+			if i < k-1 {
+				defer func(at int) { println("in turn", at, len(c.cells)) }(i)
+				continue outer
+			}
+		}
+		defer fill(&c, i)
+	}
+	println("out")
+}
+
+func returns(k int) (n int) {
+	b := newBox("returned")
+	for i := range count(3) {
+		b.cells = append(b.cells, i)
+		if i == k {
+			defer func() { n += len(b.cells) }()
+			return i * 100
+		}
+	}
+	return -1
+}
+
+func givesAway(k int) {
+	b := newBox("given")
+	for i := range count(3) {
+		if i == k {
+			defer b.Close()
+			return
+		}
+		b.cells = append(b.cells, i)
+	}
+	println("kept", len(b.cells))
+}
+
+func windows(k int) {
+	xs := []int{1, 2, 3}
+	for i := range k {
+		some := xs[i:]
+		defer sizes(some, i)
+		for j := range count(2) {
+			defer sizes(some, 10*i+j)
+		}
+		each(func() { println("some", len(some)) })
+	}
+}
+
+func main() {
+	for k := range 4 {
+		println("==", k)
+		changedBefore(k)
+		placeOfTheLoop(k)
+		comesAgain(k)
+		twoLoops(k)
+		println(returns(k))
+		givesAway(k)
+	}
+	windows(2)
+}

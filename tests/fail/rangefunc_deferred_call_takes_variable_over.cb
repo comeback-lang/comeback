@@ -1,0 +1,42 @@
+package main
+
+func three(yield func(int) bool) {
+	yield(1)
+}
+
+func eat(xs sink []int) { println(len(xs)) }
+
+func inEveryTurn() {
+	xs := []int{1, 2, 3}
+	for range three {
+		defer eat(xs)
+	}
+}
+
+func usedBehindTheLoop() {
+	xs := []int{1, 2, 3}
+	for v := range three {
+		if v == 2 {
+			defer eat(xs)
+			break
+		}
+	}
+	println(len(xs))
+}
+
+func usedWhereItIs() {
+	xs := []int{1, 2, 3}
+	for v := range three {
+		if v == 2 {
+			eat(xs)
+			break
+		}
+		defer func() { println(len(xs)) }()
+	}
+}
+
+func main() {
+	inEveryTurn()
+	usedBehindTheLoop()
+	usedWhereItIs()
+}

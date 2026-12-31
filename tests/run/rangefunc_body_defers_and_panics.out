@@ -1,0 +1,27 @@
+mine 0
+cleanup mine
+mine 1
+cleanup mine
+mine 2
+cleanup mine
+use held 2
+use held 1
+use held 0
+cleanup held
+whole
+mine 0
+cleanup mine
+cleanup mine
+use held 1
+use held 0
+stopped at the end
+cleanup held
+ and stopped
+deferred 1
+deferred 0
+41
+4
+caught by 2
+nothing to catch 1
+nothing to catch 0
+stopped

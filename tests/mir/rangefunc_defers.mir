@@ -1,0 +1,157 @@
+func main.three(_0 yield lent mutating func(int) bool) {
+    _1 bool
+b0:
+    _1 = call value _0(1) -> b1
+b1:
+    return
+}
+
+func main.count(_0 xs lent []int) {
+    _1 int
+b0:
+    _1 = len(_0)
+    println(_1)
+    return
+}
+
+later _0 func main.main() {
+    _0 int
+    _1 lent int
+    _2 lent int
+    _3 xs []int
+    _4 n int
+    _5 []int
+    _6 int
+    _7 bool
+    _8 bool
+    _9 lent mutating func(int) bool
+    _10 bool
+    _11 int
+    _12 int
+b0:
+    _0 = 0
+    _1 = 0
+    _2 = 0
+    _5 = make([]int, 3, 3)
+    _5[0] = 1, first value
+    _5[1] = 2, first value
+    _5[2] = 3, first value
+    _3 = move _5
+    _4 = 0
+    end _5
+    _6 = 0
+    goto b1
+b1:
+    _7 = _6 == 2147483647
+    branch _7, b2, b3
+b2:
+    _1 = defer main.main.func1.defer1(lend its own []int), by the body of a loop
+    _1 held too by _3
+    goto b1
+b3:
+    _8 = _6 == 2147483647
+    branch _8, b4, b5
+b4:
+    _2 = defer main.main.func1.defer2(&_4, its own int), by the body of a loop
+    goto b1
+b5:
+    _9 = closure main.main.func1[ref _3, &_4, &_6, ref _0]
+    call main.three(lend _9) -> b6 unwind b12
+b6:
+    _10 = _6 == 1
+    branch _10, b7, b8
+b7:
+    call runtime.rangeFailed(2) -> b9 unwind b12
+b8:
+    end _6
+    println(_4)
+    _11 = run deferred _1, _2
+    check deferred calls returned -> b11 unwind b13
+b9:
+    unreachable
+b10:
+    return
+b11:
+    drop _3
+    end _4, _3, _0
+    return
+b12:
+    _12 = run deferred _1, _2
+    goto b13
+b13:
+    drop _3
+    end _3
+    resume
+}
+
+later _3 lends _6 _0[..] func main.main.func1(_0 xs ref read []int, _1 n ref int, _2 ref int, _3 ref read int, _4 v int) (_5 bool) {
+    _6 lent int
+    _7 lent int
+    _8 bool
+    _9 bool
+    _10 int
+    _11 int
+    _12 lent []int
+    _13 int
+    _14 int
+b0:
+    _6 = _3
+    _7 = _3
+    _8 = _2 == 0
+    branch _8, b1, b2
+b1:
+    _2 = 1
+    _10 = _4
+    _11 = len(_0)
+    check low bound _10 <= _11 -> b9
+b2:
+    _9 = _2 == 1
+    branch _9, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _2 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    _12 = _0[_10:_11]
+    _6 = defer main.main.func1.defer1(lend _12), in a loop
+    _7 = defer main.main.func1.defer2(&_1, _4), in a loop
+    _2 = 0
+    _5 = true
+    _13 = leave deferred _6, _7
+    return
+b10:
+    unreachable
+}
+
+func main.main.func1.func1(_0 n ref int, _1 v int) {
+    _2 int
+    _3 int
+b0:
+    _2 = _1
+    _3 = _0 + _2
+    _0 = _3
+    return
+}
+
+func main.main.func1.defer1(_0 lent []int) {
+b0:
+    call main.count(lend _0) -> b1
+b1:
+    return
+}
+
+func main.main.func1.defer2(_0 ref int, _1 int) {
+b0:
+    call main.main.func1.func1(&_0, _1) -> b1
+b1:
+    return
+}

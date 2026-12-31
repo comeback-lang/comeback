@@ -96,6 +96,9 @@ func (c *staleCheck) ledAfter() [][]Holding {
 			bodies = bodies || s.Kind == StmtAssign && s.Rv == RvClosure && s.Func >= 0 && int(s.Func) < len(c.p.Funcs) && len(c.p.Funcs[s.Func].Leads) > 0
 		}
 	}
+	for b, off := range c.putsOffAt() {
+		out[b] = append(out[b], off...)
+	}
 	for b, block := range c.f.Blocks {
 		for _, arg := range block.Term.Args {
 			if bodies {
@@ -120,7 +123,11 @@ func (c *staleCheck) leading() []ledSlot {
 			if y.Viewed && !y.Self {
 				continue
 			}
-			if made, _, ok := c.resolve(y.Named(), []Proj{}); ok {
+			place := y.Named()
+			if h.Type == types.Invalid {
+				place = y.Given.Value.Place // what a deferred call is lent, as it stands ahead of the loop
+			}
+			if made, _, ok := c.resolve(place, []Proj{}); ok {
 				at.to = append(at.to, made...)
 			}
 		}

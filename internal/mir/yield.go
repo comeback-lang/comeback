@@ -157,6 +157,8 @@ type Lead struct {
 	Global bool
 	// Within is set where the place is a slice, and only elements of it are borrowed.
 	Within bool
+	// Mut is set in Func.Lends, for a call that writes what it is lent.
+	Mut bool
 	// Span is where the body gives the borrow that place.
 	Span source.Span
 }

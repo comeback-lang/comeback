@@ -1,0 +1,99 @@
+package main
+
+// What the body of a loop over a function puts off runs when a panic leaves the function around the
+// loop as well, wherever the panic comes from, and may stop it.
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// angry panics behind its second turn.
+func angry(yield func(int) bool) {
+	if yield(0) && yield(1) {
+		panic("angry")
+	}
+}
+
+type file struct{ name string }
+
+func (f inout file) cleanup() { println("cleanup", f.name) }
+
+func use(f file, v int) { println("use", f.name, v) }
+
+// The panic is one of the body: what the turn has ends first, then the calls run.
+func inBody(n int) (out string) {
+	defer func() {
+		if recover() != none {
+			println("stopped at the end")
+			out += " and stopped"
+		}
+	}()
+	held := file{"held"}
+	for v := range three {
+		mine := file{"mine"}
+		defer use(held, v)
+		if v == n {
+			panic("in the body")
+		}
+		println(mine.name, v)
+	}
+	return "whole"
+}
+
+// The panic is one of the function that is ranged over.
+func inLoop() (out int) {
+	for v := range angry {
+		defer func(v int) {
+			println("deferred", v)
+			if v == 0 && recover() != none {
+				out = 40
+			}
+			out++
+		}(v)
+	}
+	return 1
+}
+
+// A call that was put off panics, and the ones before it run and may stop that.
+func inCall() (out []int) {
+	out = []int{1}
+	for v := range three {
+		defer func(v int) {
+			if recover() != none {
+				out = append(out, v)
+				return
+			}
+			if v > 0 {
+				panic("in a call")
+			}
+		}(v)
+	}
+	return []int{5, 6, 7}
+}
+
+// The nearest call that recovers has the panic, and the rest run as at a return.
+func behind() (out string) {
+	for v := range three {
+		defer func(v int) {
+			if recover() != none {
+				println("caught by", v)
+				out = "stopped"
+			} else {
+				println("nothing to catch", v)
+			}
+		}(v)
+	}
+	panic("behind the loop")
+}
+
+func main() {
+	println(inBody(9))
+	println(inBody(1))
+	println(inLoop())
+	println(len(inCall()))
+	println(behind())
+}

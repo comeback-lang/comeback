@@ -102,6 +102,7 @@ func VerifyEachBut(p Program, skip []bool) Findings {
 			v.borrowing()
 			v.borrows()
 			v.ledElsewhere()
+			v.putsOff()
 			v.lends(i)
 			if shares {
 				v.shares()
@@ -159,8 +160,10 @@ type verifier struct {
 	leads bool
 	holds bool
 	// behind is set while the base of a StmtHeld is checked, which may be what the fields of
-	// a view borrow.
+	// a view borrow. ahead is set for one that says what the body of a loop lends a call that it
+	// puts off.
 	behind bool
+	ahead  bool
 }
 
 func (v *verifier) fail(text string) {
@@ -280,6 +283,8 @@ func (v *verifier) function() {
 	for i, block := range v.f.Blocks {
 		for j, s := range block.Stmts {
 			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
+			_, ahead := v.f.AheadOf(i, j)
+			v.ahead = ahead && s.Kind == StmtHeld
 			v.stmt(s)
 			v.holds = false
 		}
@@ -910,7 +915,7 @@ func (v *verifier) stmt(s Stmt) {
 		v.behind = true
 		v.place(s.Base)
 		v.behind = false
-		if dest != types.Invalid && (s.Dest.Global || len(s.Dest.Proj) > 0 || !T.HoldsBorrow(dest)) {
+		if dest != types.Invalid && !v.ahead && (s.Dest.Global || len(s.Dest.Proj) > 0 || !T.HoldsBorrow(dest)) {
 			v.fail("a borrow is said to be held by something that holds none")
 		}
 		return
@@ -1288,7 +1293,7 @@ func (v *verifier) stmt(s Stmt) {
 		count := len(callee.Params)
 		if callee.Recovers {
 			count-- // the panic, which the function passes when the call runs
-			if !v.f.Stops {
+			if !v.f.Stops && !v.f.Loop {
 				v.fail("a deferred call of " + callee.Name + ", which can recover, in a function that stops no panic")
 			}
 		}
@@ -1536,6 +1541,12 @@ func (v *verifier) given(s Stmt, callee Func, count int, what string) {
 	}
 	for i, arg := range s.Args {
 		param := callee.Locals[callee.Params[i]]
+		if arg.Kind == OperandNone && s.Rv == RvDefer && s.Mut {
+			if !v.same(arg.Type, param.Type) {
+				v.fail("value " + strconv.Itoa(i+1) + " of " + what + " has the type " + v.name(arg.Type))
+			}
+			continue // the body of the loop has it
+		}
 		v.holds = i < int(callee.Captures) && callee.Loop && v.p.Types.IsBorrow(param.Type) // a slot
 		a := v.operand(arg)
 		if a != types.Invalid && !v.same(a, param.Type) {

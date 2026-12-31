@@ -195,6 +195,9 @@ func (l *lowerer) returns(span source.Span) {
 	if l.f.Blocks[l.cur].Term.Kind != mir.TermNone {
 		l.dead()
 	}
+	if l.inBody() && len(l.order) > 0 && !l.gone[l.cur] {
+		l.emit(l.running(span)) // the calls that it put off wait on (see later.go)
+	}
 	l.end(mir.Term{Kind: mir.TermReturn, Span: span})
 	l.dead()
 }

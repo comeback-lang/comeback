@@ -52,7 +52,7 @@ func (l *lowerer) waiting(fi int32, cf check.Func) []takenLate {
 // waitsItself reports whether a deferred call takes a place over when it runs. It is asked for each call: one may have
 // the first value of a variable at the statement, and another one wait for the next value.
 func (l *lowerer) waitsItself(fi int32, cf check.Func, h check.Handing, obj int32, fields []int32) bool {
-	if l.atOnce[litKey(fi, obj)] {
+	if l.goesAtOnce(fi, obj) {
 		return false // its block ends before the function does
 	}
 	if l.handedTwice(cf, h, obj, fields) {
@@ -296,7 +296,7 @@ func (l *lowerer) goes(call int32, v mir.Operand, late bool) {
 	if !is {
 		return
 	}
-	if obj, _ := l.handedPlace(h); !l.atOnce[litKey(l.fn, obj)] {
+	if obj, _ := l.handedPlace(h); !l.goesAtOnce(l.fn, obj) {
 		l.leavings = append(l.leavings, leaving{block: l.cur, stmt: len(l.f.Blocks[l.cur].Stmts), place: v.Place, key: litKey(l.fn, h.Place), late: late})
 	}
 }

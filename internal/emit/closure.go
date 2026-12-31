@@ -179,6 +179,9 @@ func (e *emitter) closure(s mir.Stmt) {
 		e.takes(int64(len(s.Args)) * e.layout.Pointer)
 		for i, arg := range s.Args {
 			place, _ := e.address(arg.Place)
+			if e.f.Later != 0 && !e.f.Loop && !arg.Place.Global && arg.Place.Root == e.f.Later-1 {
+				place = e.deferList() // the body puts its deferred calls there
+			}
 			e.line("store ptr " + place + ", ptr " + e.def("getelementptr inbounds ptr, ptr "+env+", i64 "+strconv.Itoa(i)))
 		}
 	}
@@ -310,6 +313,9 @@ func (e *emitter) recordType(s mir.Stmt) string {
 // deferCall emits an RvDefer: the record is filled, and put first in the list where the
 // function has one.
 func (e *emitter) deferCall(s mir.Stmt) {
+	if s.Mut {
+		return // the body of a loop does it
+	}
 	f := e.p.Funcs[s.Func]
 	ty := e.recordType(s)
 	rec := ""
@@ -374,7 +380,7 @@ func (e *emitter) deferCall(s mir.Stmt) {
 			e.line("call " + call)
 		}
 		d := definition{comment: "; runs a deferred call", name: run, needs: needs(f.Name)}
-		if e.f.Stops {
+		if e.f.Stops || e.f.Later != 0 {
 			d.comment += ", which may recover the panic that is kept at %from"
 			d.params = []string{"ptr %p", "ptr %from"}
 		}
@@ -384,7 +390,13 @@ func (e *emitter) deferCall(s mir.Stmt) {
 		e.line("store i8 1, ptr " + e.recordOf(s.Dest.Root).set)
 		return
 	}
-	list := e.deferList()
+	list := ""
+	if e.f.Loop {
+		// That of the function around the loop.
+		list, _ = e.address(mir.LocalPlace(e.f.Later - 1))
+	} else {
+		list = e.deferList()
+	}
 	e.line("store ptr " + e.def("load ptr, ptr "+list) + ", ptr " + rec)
 	e.line("store ptr " + run + ", ptr " + e.def("getelementptr inbounds "+ty+", ptr "+rec+", i32 0, i32 1"))
 	e.line("store ptr " + rec + ", ptr " + list)
@@ -401,6 +413,9 @@ func (e *emitter) deferCall(s mir.Stmt) {
 // Each is given the address of the place where the function keeps the panic, which a
 // call that recovers it empties: the records that are left then run as at a return.
 func (e *emitter) runDefers(s mir.Stmt) {
+	if e.f.Loop {
+		return // they wait for the function around the loop
+	}
 	span := s.Span
 	returning := e.next.Kind == mir.TermAssert && e.next.Panic == mir.PanicDeferred
 	if !returning {
@@ -505,6 +520,8 @@ func (e *emitter) runsOne(code string, rec string, head string, unwinds func(cal
 	call := "void " + code + "(ptr " + rec + ")"
 	if e.f.Stops {
 		call = "void " + code + "(ptr " + rec + ", ptr " + e.slotOfPanic() + ")"
+	} else if e.f.Later != 0 {
+		call = "void " + code + "(ptr " + rec + ", ptr null)"
 	}
 	if names := e.runners(); len(names) > 0 && len(e.putOff) == 0 {
 		e.body = append(e.body, callsOneOf+strings.Join(names, ", "))

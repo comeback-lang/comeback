@@ -1,0 +1,16 @@
+package main
+
+func three(yield func(int) bool) {
+	yield(1)
+}
+
+func count(xs []int) { println(len(xs)) }
+
+func main() {
+	xs, n := []int{1, 2, 3}, 0
+	for v := range three {
+		defer count(xs[v:])
+		defer func(v int) { n += v }(v)
+	}
+	println(n)
+}

@@ -177,24 +177,16 @@ func FuncText(p Program, f Func) string {
 		}
 	}
 	for _, lead := range f.Leads {
-		root := lead.Root(f)
-		name := "_" + strconv.Itoa(int(root.Root))
-		if root.Global {
-			name = "@" + strconv.Itoa(int(root.Root))
-		}
-		if lead.From.Self {
-			name = "&" + name
-		}
-		for _, field := range lead.From.Path {
-			name += "." + strconv.Itoa(int(field))
-		}
-		if lead.Within {
-			name += "[..]"
-		}
-		b.WriteString("leads _" + strconv.Itoa(int(f.Params[lead.Slot])) + " to " + name + " ")
+		b.WriteString("leads _" + strconv.Itoa(int(f.Params[lead.Slot])) + " to " + leadText(f, lead) + " ")
 	}
 	for _, slot := range f.Through {
 		b.WriteString("through _" + strconv.Itoa(int(f.Params[slot])) + " ")
+	}
+	if f.Later != 0 {
+		b.WriteString("later _" + strconv.Itoa(int(f.Later-1)) + " ")
+	}
+	for _, lead := range f.Lends {
+		b.WriteString("lends _" + strconv.Itoa(lead.Slot) + " " + leadText(f, lead) + " ")
 	}
 	b.WriteString("func " + f.Name + "(" + list(f.Params) + ")")
 	if len(f.Results) > 0 {
@@ -278,7 +270,33 @@ func operandText(p Program, f Func, o Operand) string {
 	case OperandZero:
 		return "zero " + p.Types.String(o.Type)
 	}
+	if o.Type != types.Invalid {
+		return "its own " + p.Types.String(o.Type)
+	}
 	return "?"
+}
+
+// leadText returns what the body of a loop leads a borrow to, or lends a call that waits, by the capture that it is
+// a part of.
+func leadText(f Func, lead Lead) string {
+	root := lead.Root(f)
+	name := "_" + strconv.Itoa(int(root.Root))
+	if root.Global {
+		name = "@" + strconv.Itoa(int(root.Root))
+	}
+	if lead.From.Self {
+		name = "&" + name
+	}
+	for _, field := range lead.From.Path {
+		name += "." + strconv.Itoa(int(field))
+	}
+	if lead.Within {
+		name += "[..]"
+	}
+	if lead.Mut {
+		name = "mut " + name
+	}
+	return name
 }
 
 func stmtText(p Program, f Func, s Stmt) string {
@@ -483,7 +501,10 @@ func stmtText(p Program, f Func, s Stmt) string {
 		}
 	case RvDefer:
 		value = "defer " + funcName(p, s.Func) + "(" + argsText(p, f, s.Passed()) + ")"
-		if s.Flag {
+		switch {
+		case s.Mut:
+			value += ", by the body of a loop"
+		case s.Flag:
 			value += ", in a loop"
 		}
 	case RvAddr:
@@ -528,6 +549,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 			parts = append(parts, operandText(p, f, arg))
 		}
 		value = "run deferred " + strings.Join(parts, ", ")
+		if f.Loop {
+			value = "leave deferred " + strings.Join(parts, ", ") // to the function around the loop
+		}
 	}
 	if s.Drops {
 		return placeText(p, f, s.Dest) + " = " + value + ", old dropped"

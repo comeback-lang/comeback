@@ -170,6 +170,9 @@ func (e *emitter) assign(s mir.Stmt) {
 	}
 	switch s.Rv {
 	case mir.RvUse:
+		if e.f.Loop && e.f.Later != 0 && s.A.Kind == mir.OperandCopy && !s.A.Place.Global && s.A.Place.Root == e.f.Later-1 {
+			return // what stands for deferred calls holds nothing, and the list is no number
+		}
 		at, _ := e.address(s.Dest)
 		if !e.inMemory(dt) {
 			e.line("store " + e.ty(dt) + " " + e.value(s.A) + ", ptr " + at)

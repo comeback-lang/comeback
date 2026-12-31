@@ -1524,7 +1524,7 @@ func (c *staleCheck) unnamedIn(i int, arg Arg, uses []bool) {
 func newStaleCheck(p Program, f Func) *staleCheck {
 	c := &staleCheck{p: p, f: f, number: []int32{}, deps: []int32{}, calls: []int32{}, beside: []int32{}, waiters: [][]int32{}, in: [][]blockState{}, origin: [][]int32{}, goes: [][]int32{}, dirty: [][]bool{}, sees: [][]int32{}, said: map[string]bool{}, before: map[int64]bool{}, problems: []string{}, equal: []int32{}}
 	for i, l := range f.Locals {
-		if (l.Dependent || l.Ref) && l.Kind != LocalParam || p.Types.HoldsBorrow(l.Type) {
+		if (l.Dependent || l.Ref) && l.Kind != LocalParam || p.Types.HoldsBorrow(l.Type) || int32(i) == f.later() {
 			c.number = append(c.number, int32(len(c.deps)))
 			c.deps = append(c.deps, int32(i))
 		} else {
@@ -3954,6 +3954,9 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			if s.Rv == RvClosure {
 				c.bind(s.Dest.Root, []reach{}, -1, true, false)
 			}
+			if s.Rv == RvDefer && c.f.Loop {
+				c.putOff(s)
+			}
 			captures := c.literalCaptures(s)
 			for i, arg := range s.Passed() {
 				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < len(captures) && captures[i], s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, c.f, s.Func, arg), s.Rv == RvClosure && c.elementsOnly(arg.Value, s.Func, i))
@@ -3961,6 +3964,10 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			return
 		}
 	case RvRunDefers:
+		if c.f.Loop {
+			c.outlived(s) // nothing runs here
+			break
+		}
 		// What one deferred call writes, another was not lent. The calls run the last
 		// one first, each to its end: a call that writes is harmless to one that was
 		// deferred after it on every way through the function, which has run by then.
@@ -3982,6 +3989,8 @@ func (c *staleCheck) stmtStep(s Stmt) {
 					continue
 				}
 				writer, reader := c.st[c.wholeDep(x.Place)], c.st[c.wholeDep(y.Place)]
+				writer.none = writer.none && !c.toldBeside(x.Place.Root)
+				reader.none = reader.none && !c.toldBeside(y.Place.Root)
 				for _, w := range writer.reach {
 					for _, r := range reader.reach {
 						c.work++
@@ -4887,6 +4896,7 @@ func (c *staleCheck) settle() (bool, bool) {
 	c.st = c.blank()
 	c.lentAtEntry()
 	c.slotsAtEntry()
+	c.laterAtEntry()
 	c.in[0] = append(c.in[0], c.packed(0))
 	c.dirty[0] = append(c.dirty[0], true)
 	rounds, limit := 0, maxRounds+roundsEach*len(c.deps)

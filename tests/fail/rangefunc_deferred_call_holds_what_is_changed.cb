@@ -1,0 +1,120 @@
+package main
+
+func three(yield func(int) bool) {
+	yield(1)
+}
+
+func count(xs []int) { println(len(xs)) }
+
+func fill(xs inout []int) { xs[0] = 1 }
+
+func grow(xs inout var []int) { xs = append(xs, 1) }
+
+func changedByTheBody() {
+	xs := []int{1, 2, 3}
+	for v := range three {
+		defer count(xs[v:])
+		xs = append(xs, v)
+	}
+}
+
+func changedBehindTheLoop() {
+	xs := []int{1, 2, 3}
+	for v := range three {
+		defer count(xs[v:])
+	}
+	xs[0] = 2
+	println(len(xs))
+}
+
+func lentForWritingInEachTurn() {
+	table := [][]int{{1}, {2}}
+	for v := range three {
+		defer fill(&table[v])
+	}
+}
+
+func lentForWritingBeforeTheLoopEnds() {
+	table := [][]int{{1}, {2}}
+	for v := range three {
+		if v == 1 {
+			defer fill(&table[v])
+			break
+		}
+	}
+	table = append(table, []int{3})
+}
+
+func lentForWritingInALoopOfTheBody() {
+	table := [][]int{{1}, {2}}
+	for v := range three {
+		for w := range three {
+			defer fill(&table[v+w])
+			break
+		}
+	}
+}
+
+func changedByAnotherCall() {
+	xs := []int{1, 2, 3}
+	for range three {
+		defer count(xs)
+	}
+	defer grow(&xs)
+}
+
+func givenAnotherPlace() {
+	xs := []int{1, 2, 3}
+	x := &xs[0]
+	for v := range three {
+		defer func() { println(x) }()
+		x = &xs[v]
+	}
+}
+
+func ledOnByTheNextTurn() {
+	xs := []int{1, 2, 3}
+	x := &xs[0]
+	for v := range three {
+		x = &xs[v]
+		defer func() { println(x) }()
+	}
+}
+
+func ledOnBehindTheLoop() {
+	xs := []int{1, 2, 3}
+	x := &xs[0]
+	for v := range three {
+		if v == 1 {
+			x = &xs[v]
+			defer func() { println(x) }()
+			break
+		}
+	}
+	x = &xs[2]
+	println(x)
+}
+
+func changedInTheNextRunOfTheLoop() {
+	xs := []int{1, 2, 3}
+	for i := range 2 {
+		xs[0] = i
+		for v := range three {
+			defer count(xs[v:])
+			break
+		}
+	}
+}
+
+func main() {
+	changedByTheBody()
+	changedBehindTheLoop()
+	lentForWritingInEachTurn()
+	lentForWritingBeforeTheLoopEnds()
+	lentForWritingInALoopOfTheBody()
+	changedByAnotherCall()
+	givenAnotherPlace()
+	ledOnByTheNextTurn()
+	ledOnBehindTheLoop()
+	changedInTheNextRunOfTheLoop()
+}

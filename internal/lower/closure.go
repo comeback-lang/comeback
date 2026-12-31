@@ -332,6 +332,9 @@ func (l *lowerer) capturedWith(fi int32, owning bool, span source.Span) ([]mir.A
 	callee := l.prog.Funcs[l.funcAt[fi]]
 	out := []mir.Arg{}
 	sources := []mir.Arg{}
+	if l.info.Funcs[fi].Loop {
+		l.putOffAhead(fi)
+	}
 	for i, c := range l.lits[fi] {
 		p := path{typ: l.obj(c.obj).Type, steps: []step{}, at: l.span(c.node)}
 		switch {
@@ -1108,9 +1111,10 @@ type frame struct {
 	received []int32
 	single   map[int32]int32
 	beside   map[int32]int32
-	// taking and mates are as in the lowerer.
-	taking []int32
-	mates  map[int32][]int32
+	// taking, mates and telling are as in the lowerer.
+	taking  []int32
+	mates   map[int32][]int32
+	telling []telling
 }
 
 // thunk writes a function of the compiler's own: parameters, results, and a body that
@@ -1125,7 +1129,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 // captured: lead says how many they are. The last of them is what a clause of sig that names
 // the receiver is about.
 func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, lead int32, sig types.Type, body func(params []int32, results []int32)) int32 {
-	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.beside, l.taking, l.mates}
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.beside, l.taking, l.mates, l.telling}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	f.From = []types.Source{}
 	for _, s := range l.info.Types.Sources(sig) {
@@ -1159,7 +1163,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.held = map[int32]int32{}
 	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
-	l.taking, l.mates = []int32{}, map[int32][]int32{}
+	l.taking, l.mates, l.telling = []int32{}, map[int32][]int32{}, []telling{}
 	carriers, literals, leads, parts := l.carriers, l.literals, l.leads, l.parts
 	l.carriers, l.literals, l.leads = map[int32]carried{}, map[int32]int32{}, map[int32]bool{}
 	l.parts = map[int32][]mir.Operand{}
@@ -1177,7 +1181,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.held = saved.held
 	l.received, l.single = saved.received, saved.single
 	l.beside = saved.beside
-	l.taking, l.mates = saved.taking, saved.mates
+	l.taking, l.mates, l.telling = saved.taking, saved.mates, saved.telling
 	l.carriers, l.literals, l.leads, l.parts = carriers, literals, leads, parts
 	return index
 }
@@ -1527,7 +1531,7 @@ func (l *lowerer) deferStmt(node int32) {
 			l.goes(call, ways[i].from, true)
 		}
 	}
-	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
+	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0 || l.inBody(), Span: span})
 	l.deferring, l.wraps, l.asWritten = around, wraps, asWritten
 }
 
@@ -1652,7 +1656,7 @@ func (l *lowerer) takesWhole(held heldCall, i int) bool {
 // control is about to leave it. results is set where the function returns its results,
 // and not where it leaves them behind for an error.
 func (l *lowerer) runDefers(span source.Span, results bool) {
-	if len(l.order) == 0 || l.f.Blocks[l.cur].Term.Kind != mir.TermNone || l.gone[l.cur] {
+	if len(l.order) == 0 || l.f.Blocks[l.cur].Term.Kind != mir.TermNone || l.gone[l.cur] || l.inBody() {
 		return
 	}
 	for _, s := range l.filled(!results, span) {
@@ -1676,6 +1680,11 @@ func (l *lowerer) runDefers(span source.Span, results bool) {
 // running returns the statement that runs the deferred calls of the function.
 func (l *lowerer) running(span source.Span) mir.Stmt {
 	args := []mir.Operand{}
+	if l.inBody() {
+		// The calls run where the function around the loop returns.
+		span = l.tree.Node(l.info.Funcs[l.returner()].Decl).Span
+		span.Start = span.End - 1
+	}
 	for _, holder := range l.order {
 		args = append(args, mir.Copy(mir.LocalPlace(holder), types.Int))
 	}

@@ -1074,6 +1074,8 @@ const (
 	deferCopied = "or give the deferred call a value of its own: a copy, or a `clone`"
 	deferCloned = "give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here"
 	oneTurn     = "put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn"
+	deferItself = "defer the function literal itself, as in `defer func() { ... }()`: what it captured is then kept for the call until it has run"
+	onceOutside = "do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again"
 	deferWhole  = "defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns"
 )
 
@@ -1780,6 +1782,9 @@ func (c *checker) isDeferred(at source.Span) bool {
 // heldByDefer reports a use of a place that a deferred call forbids: the call holds
 // what it was given until the function returns.
 func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
+	if c.usedAndGiven(x, l, lent) {
+		return
+	}
 	d := diag.Diagnostic{}
 	runs := "the deferred call runs here"
 	given := diag.Label{Span: l.span, Text: lent + " is lent to a deferred call here, until the function returns"}
@@ -1811,7 +1816,7 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		// A `continue`, a `break`, a `return` and the end of the block all end the variable.
 		// That is one mistake, and the last of these places is shown.
 		key := "deferred " + strconv.Itoa(int(l.span.Start)) + " " + strconv.Itoa(int(x.acc.place.Root))
-		turn := c.comesRound(x.block)
+		turn := c.f.Loop || c.comesRound(x.block)
 		_, named := c.variable(x.acc.place)
 		if at, told := c.told[key]; told {
 			if x.acc.span.Start > c.diags[at].Related[0].Span.Start {
@@ -1831,6 +1836,10 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		if !x.acc.place.Global && c.f.Locals[x.acc.place.Root].Dependent {
 			d.Related[0].Text = what + " ends here, with the block that declares it"
 			d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable ends where the block that declares it ends, and a variable that a loop declares at the end of every turn"}
+			if c.f.Loop && mir.BoundTo(c.f, x.acc.place.Root) >= 0 {
+				d.Related[0].Text = "the turn ends here, and the " + what + " that the body has in it"
+				d.Notes = []string{"the body of a loop over a function that gives " + what + " another window has a variable of its own for it in each turn; a deferred call runs when the function returns, and what it uses has to be there until then"}
+			}
 		}
 		d.Help = c.deferGone(l, what, method, turn)
 		if !named {
@@ -1981,8 +1990,18 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 				d.Message = what + " does not live until the function returns, where " + uses
 				d.Primary.Text = what + " is a borrow that the loop makes anew in every turn, and it ends with the turn"
 				d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn"}
-				d.Help = []string{"do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again"}
+				d.Help = []string{onceOutside}
 			}
+		}
+		if name := c.borrowOfTurn(x, l); name != "" {
+			// The body of a loop over a function makes a borrow while the call of an earlier turn
+			// has the one of that turn.
+			d.Code = diag.BorrowOutlives
+			d.Message = name + " does not live until the function returns, where a deferred call uses it"
+			d.Primary.Text = name + " is a borrow that the loop makes anew in every turn, and it ends with the turn"
+			d.Related = []diag.Label{}
+			d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn"}
+			d.Help = []string{onceOutside}
 		}
 	}
 	// A use that lies around the mistake is the way out of a call that panics, which
@@ -2003,6 +2022,12 @@ func (c *checker) deferGone(l loan, what string, method bool, turn bool) []strin
 	switch {
 	case method:
 		// The function value holds its receiver, and no other can be given to the call.
+	case !l.literal && T.Under(t) == types.KindFunc && c.isDeferred(l.span):
+		// It keeps what it captured in the frame of the function, or in that of the body of a
+		// loop, which ends with the turn.
+		help = append(help, deferItself)
+	case !l.literal && T.Under(t) == types.KindFunc:
+		help = append(help, deferWhole)
 	case c.f.Locals[l.place.Root].Carried && l.literal:
 		help = append(help, "make the function value in the deferred function literal: it is then made where it is used, when the function returns")
 	case c.f.Locals[l.place.Root].Carried:
@@ -2026,6 +2051,23 @@ func (c *checker) deferGone(l loan, what string, method bool, turn bool) []strin
 	}
 	help = append(help, out)
 	return help
+}
+
+// borrowOfTurn returns the name of the borrow that the statement of a clash declares in the body of a loop over
+// a function, where a call that an earlier turn put off holds what that turn borrowed there, or "".
+func (c *checker) borrowOfTurn(x clash, l loan) string {
+	if !c.f.Loop || x.acc.span != l.span || x.stmt < 0 || int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) {
+		return ""
+	}
+	s := c.f.Blocks[x.block].Stmts[x.stmt]
+	if s.Kind != mir.StmtBorrow || s.Dest.Global || len(s.Dest.Proj) > 0 || !c.f.Locals[s.Dest.Root].Ref || !c.placedOnce(s.Dest.Root) {
+		return ""
+	}
+	name, named := c.variable(s.Dest)
+	if !named {
+		return ""
+	}
+	return "`" + name + "`"
 }
 
 // placedOnce reports whether one statement of the function gives a borrow its place:
@@ -2194,7 +2236,8 @@ func (c *checker) keptView(ls loans, x clash, d *diag.Diagnostic, what string, l
 // they run in has to do with it. Two `defer` statements outside a loop may be written
 // the other way round, so that the call that was lent the value runs first; a `defer`
 // statement in a loop defers a call in every turn, and the calls of the turns take
-// turns, so no order of the statements helps.
+// turns, so no order of two such statements helps. Where one of the two stands outside the
+// loop, it can stand on the other side of the loop.
 // meant says of the call that is still waiting which one it is.
 func (c *checker) deferredOrder(ls loans, x clash, d *diag.Diagnostic, meant string) {
 	runs, waits := ls.deferredAt(x.runs), ls.deferredAt(x.waits)
@@ -2203,11 +2246,17 @@ func (c *checker) deferredOrder(ls loans, x clash, d *diag.Diagnostic, meant str
 	}
 	first := ls.f.Blocks[waits[0][0]].Stmts[waits[0][1]]
 	second := ls.f.Blocks[runs[0][0]].Stmts[runs[0][1]]
-	if first.Flag || second.Flag {
+	if first.Flag && second.Flag {
 		d.Notes = append(d.Notes, "a `defer` statement in a loop defers a call in every turn, and the calls of a later turn run before those of an earlier one, which still wait: no order of the two `defer` statements in the loop lets the calls of one run after all those of the other")
 		return
 	}
 	help := "if the call " + meant + " is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements"
+	switch {
+	case first.Flag:
+		help = "if the calls of the loop are meant to run first, write this `defer` statement before the loop: the deferred calls run in the reverse order of their `defer` statements"
+	case second.Flag:
+		help = "if the call " + meant + " is meant to run first, write its `defer` statement behind the loop: the deferred calls run in the reverse order of their `defer` statements"
+	}
 	if len(d.Help) > 0 {
 		help = "or, " + help
 	}

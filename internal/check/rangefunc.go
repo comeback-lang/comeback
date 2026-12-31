@@ -197,6 +197,22 @@ func (c *checker) returnsThrough(bare bool) {
 	c.info.Funcs[home] = h
 }
 
+// putsOff records a `defer` statement in the body of a loop over a function: the call runs when the
+// function around the loop returns, so every body on the way hands on the list in which it waits.
+func (c *checker) putsOff() {
+	home := c.returnsFrom()
+	if home < 0 || home == c.fn {
+		return
+	}
+	for fi := c.fn; fi != home; fi = c.info.Funcs[fi].Outer {
+		c.info.Funcs[fi].PutsOff = true
+	}
+	if c.info.Funcs[home].Later == 0 {
+		later := c.add(Object{Kind: ObjVar, Type: types.Int, Func: home, Used: true, state: resolved})
+		c.info.Funcs[home].Later = later
+	}
+}
+
 // viewOut reports a `return` in the body of a loop over a function that gives a result of a
 // type t which borrows: a view borrows from what the caller lent, and no variable carries that
 // out of the bodies yet. `none` and an error borrow nothing, and are not asked for here. value
@@ -590,6 +606,9 @@ func (c *checker) loopBody(node int32) operand {
 		for _, ret := range c.info.Funcs[home].Rets {
 			f.Captures = append(f.Captures, Capture{Obj: ret, Type: c.info.Objects[ret].Type})
 		}
+	}
+	if home := c.returnsFrom(); f.PutsOff && home >= 0 {
+		f.Captures = append(f.Captures, Capture{Obj: c.info.Funcs[home].Later, Type: types.Int})
 	}
 	// The body writes where the loop stands, whatever else it does.
 	f.Mutates = true

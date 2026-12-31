@@ -73,7 +73,9 @@ func PanicsOf(p Program) Panics {
 					free(PlaceType(p, f, s.Base))
 				case s.Kind != StmtAssign:
 				case s.Rv == RvDefer:
-					call(s.Func)
+					if !f.Loop {
+						call(s.Func) // what the body of a loop puts off runs in the function around the loop
+					}
 				case s.Rv == RvMapEntry, s.Rv == RvMapTake, s.Rv == RvWindow && s.Flag:
 					// What a key that is there already, an entry that is taken or
 					// given another value, and the elements past a cut leave over.

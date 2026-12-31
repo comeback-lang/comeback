@@ -234,6 +234,7 @@ type loans struct {
 	lengths []bool     // by local: a length that only bounds are compared with
 	bounds  bounds     // what the bounds of windows and the indices of elements name
 	asOne   bool       // the parts of a slice or array are not told apart
+	onward  []onward   // where a borrow is bound again that the calls of a loop go on using
 }
 
 // resultOf returns the call whose result borrows what a temporary stands for: a call
@@ -365,6 +366,18 @@ func conflicts(a access, l loan) bool {
 		return a.how == accMove || a.how == accFree
 	}
 	return false
+}
+
+// outOfReach reports whether an access is the end of a variable that has a window, and a loan is what
+// something has of it that was given the bits of the window for its own. The elements stay lent by the loans that the
+// window has itself.
+func (ls *loans) outOfReach(a access, l loan) bool {
+	at := l.place
+	if a.how != accFree || !l.bits || at.Global || len(at.Proj) != 0 {
+		return false
+	}
+	local := ls.f.Locals[at.Root]
+	return local.Dependent && !local.Ref && ls.p.Types.Under(local.Type) == types.KindSlice
 }
 
 // borrowsFor reports whether a statement gives a function value, or a deferred call, the
@@ -521,9 +534,11 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 			out = append(out, l)
 			continue
 		}
-		if arg.Pass != mir.PassLend {
+		if arg.Pass != mir.PassLend || s.Rv == mir.RvDefer && ls.f.Loop {
 			// A deferred literal that names the variable is given its address and calls
-			// what it holds when the literal runs, so the variable has to be there then.
+			// what it holds when the literal runs, so the variable has to be there then. In the
+			// body of a loop over a function what the value captured lies in the frame of the
+			// body, which is gone by then.
 			l.kind = loanKeep
 			l.reach = true
 			out = append(out, l)
@@ -815,6 +830,20 @@ func (ls *loans) begins(b int, j int) []loan {
 		return out
 	}
 	if s.Kind == mir.StmtHeld && ls.whole(s.Dest) >= 0 {
+		if call, ahead := ls.f.AheadOf(b, j); ahead {
+			// What the body of a loop lends a call that it puts off (see later.go). Where the call
+			// writes it and another turn follows, the body is refused: the call of the turn before
+			// has it still.
+			if s.Mut && ls.p.PutsOffAgain(ls.f, call.Func) {
+				return out
+			}
+			l := loan{kind: kindOf(s.Mut), place: s.Base, holder: s.Dest.Root, span: s.Span, via: viaDefer}
+			if ls.isSlice(s.Base) {
+				l.place = elems(s.Base)
+			}
+			out = append(out, l)
+			return out
+		}
 		return ls.heldBy(b, s)
 	}
 	if !ls.definesHolder(s) {
@@ -2007,10 +2036,14 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 			ls.keepApart(st, ls.number[local], ls.made[b][j], false, over)
 		}
 		// The loans of the places that start at such a holder end.
+		onward := ls.goOnAt(st, b, j)
 		for _, local := range defs {
 			if !lasting {
 				st.end(ls.rooted[ls.number[local]])
 			}
+		}
+		for _, o := range onward {
+			st.put(o.row, int(o.loan)/64, st.word(o.row, int(o.loan)/64)|1<<(uint(o.loan)%64))
 		}
 		for k, local := range defs {
 			h := ls.number[local]
@@ -2118,10 +2151,10 @@ func (ls *loans) back(live []bool, b int, j int) {
 
 // borrows follows the borrows of one function.
 func borrows(p mir.Program, f mir.Func) loans {
-	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, each: [][]int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}, parted: []int32{}, lengths: lengthsForBounds(f), bounds: bounds{copies: []copyAt{}, changes: [][][]int32{}, before: [][]int32{}, cuts: [][]cut{}}}
+	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, each: [][]int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}, parted: []int32{}, onward: []onward{}, lengths: lengthsForBounds(f), bounds: bounds{copies: []copyAt{}, changes: [][][]int32{}, before: [][]int32{}, cuts: [][]cut{}}}
 	ls.written = mir.Written(p, f)
 	for i, local := range f.Locals {
-		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam || p.Types.HoldsBorrow(local.Type) {
+		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam || p.Types.HoldsBorrow(local.Type) || int32(i) == later(f) {
 			ls.number = append(ls.number, int32(len(ls.holders)))
 			ls.holders = append(ls.holders, int32(i))
 		} else {
@@ -2131,6 +2164,7 @@ func borrows(p mir.Program, f mir.Func) loans {
 	ls.rows()
 	ls.entries()
 	ls.ledEntries()
+	ls.laterEntries()
 	for b, block := range f.Blocks {
 		made := [][]int32{}
 		for j := 0; j <= len(block.Stmts); j++ {
@@ -2177,6 +2211,7 @@ func borrows(p mir.Program, f mir.Func) loans {
 			ls.rooted[h][id/64] |= 1 << (uint(id) % 64)
 		}
 	}
+	ls.onward = ls.boundAgain()
 	for range f.Blocks {
 		ls.in = append(ls.in, heldAt{holders: []int32{}, sets: []uint64{}})
 		ls.reached = append(ls.reached, false)
@@ -2420,7 +2455,10 @@ func (ls *loans) check(names naming) []clash {
 					}
 				}
 			}
-			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
+			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers && ls.f.Loop {
+				// Nothing runs where a turn ends: the function around the loop compares the calls.
+				found = ls.outlived(found, &full, s, b, j)
+			} else if ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
 				// What each deferred call does with a variable it reaches where it
 				// is, against what the other deferred calls were lent.
 				found = ls.deferredPairs(found, &full, s.Args, []int32{}, b, j)
@@ -2438,7 +2476,9 @@ func (ls *loans) check(names naming) []clash {
 						break
 					}
 				}
-			} else if len(defs) > 0 {
+			} else if ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && ls.f.Loop {
+				found = ls.framed(found, s, b, j)
+			} else if len(defs) > 0 && !ls.f.Loop {
 				// The loans of the places that start at a borrow end where the borrow is
 				// given another place. The deferred calls that wait go on with the old
 				// one, so what they do to each other there is compared now: when they
@@ -2453,7 +2493,7 @@ func (ls *loans) check(names naming) []clash {
 					bit := uint64(1) << (uint(id) % 64)
 					held := across[id/64]&bit != 0
 					used := !a.late && (during[id/64]&bit != 0 || (a.how == accMove && into[id/64]&bit != 0))
-					if (!held && !used) || !conflicts(a, l) || ls.clearOfLoan(a, int32(id), b, j) || ls.ledThere(&full, later[j], defs, accs, a, int32(id), b, j) {
+					if (!held && !used) || !conflicts(a, l) || ls.outOfReach(a, l) || ls.clearOfLoan(a, int32(id), b, j) || ls.ledThere(&full, later[j], defs, accs, a, int32(id), b, j) || ls.lentAhead(&full, later[j], a, int32(id), b, j) {
 						continue
 					}
 					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && (ls.passes(b, j, l.holder) || ls.passesInside(b, j, l.holder)) {
@@ -2496,7 +2536,7 @@ func (ls *loans) check(names naming) []clash {
 				for _, d := range given {
 					for id, l := range ls.list {
 						bit := uint64(1) << (uint(id) % 64)
-						if !l.where || slots && !l.slot || l.place.Global || l.place.Root != d || len(l.place.Proj) != 0 || across[id/64]&bit == 0 {
+						if !l.where || slots && !l.slot || l.place.Global || l.place.Root != d || len(l.place.Proj) != 0 || across[id/64]&bit == 0 || ls.goesOnAt(int32(id), b, j) {
 							continue
 						}
 						a := access{place: mir.LocalPlace(d), how: accWrite, span: s.Span}
@@ -2529,7 +2569,7 @@ func (ls *loans) check(names naming) []clash {
 					}
 					for id, l := range ls.list {
 						bit := uint64(1) << (uint(id) % 64)
-						if (l.via != viaClosure && !l.literal && !l.reach) || l.place.Global || l.place.Root != d || across[id/64]&bit == 0 {
+						if (l.via != viaClosure && !l.literal && !l.reach) || l.place.Global || l.place.Root != d || across[id/64]&bit == 0 || ls.goesOnAt(int32(id), b, j) {
 							continue
 						}
 						if !ls.f.Locals[d].Ref && !l.reach {
@@ -2562,6 +2602,7 @@ func (ls *loans) check(names naming) []clash {
 					}
 				}
 			}
+			found = ls.lentBefore(found, &full, later[j], b, j)
 			if j == n {
 				for _, x := range ls.lentAndNamed(names, b, &full) {
 					found = append(found, clash{kind: clashNamed, acc: x.acc, named: x, loan: -1, block: int32(b), stmt: int32(j), user: -1})

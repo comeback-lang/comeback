@@ -360,7 +360,7 @@ func (v *verifier) borrows() {
 	}
 	for b, block := range f.Blocks {
 		for j, s := range block.Stmts {
-			if s.Kind == StmtHeld && !said[position{block: b, stmt: j}] {
+			if _, ahead := f.AheadOf(b, j); s.Kind == StmtHeld && !said[position{block: b, stmt: j}] && !ahead {
 				v.where = "b" + strconv.Itoa(b) + " statement " + strconv.Itoa(j)
 				v.fail("a borrow is said to be held where no call has yielded one")
 			}

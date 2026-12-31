@@ -1,0 +1,87 @@
+package main
+
+// A plain loop in the body of a loop over a function puts a call off in each of its turns, and the body
+// leaves the loop over the function behind it.
+
+func upTo(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func say(what string, n int) { println(what, n) }
+
+func returns() int {
+	for v := range upTo(3) {
+		for i := range 3 {
+			defer say("deferred", v*10+i)
+		}
+		return 7
+	}
+	return 8
+}
+
+func breaks() {
+	xs := []int{1, 2, 3}
+	for v := range upTo(3) {
+		xs = append(xs, v)
+		if v == 1 {
+			for i := range 2 {
+				defer println("a window of", len(xs[i:]))
+				defer func() { println("all of", len(xs)) }()
+			}
+			break
+		}
+	}
+	println("left with", len(xs))
+}
+
+func twoLoops() string {
+	for v := range upTo(3) {
+	inner:
+		for w := range upTo(3) {
+			for i := range 2 {
+				defer say("inner", v*100+w*10+i)
+				if w == 1 {
+					break inner
+				}
+			}
+			for i := range 2 {
+				defer say("behind", v*100+w*10+i)
+			}
+		}
+		if v == 1 {
+			for i := range 2 {
+				defer say("last", i)
+			}
+			return "two loops"
+		}
+	}
+	return "never"
+}
+
+func panics() (out string) {
+	defer func() {
+		if r := recover(); r != none {
+			out = "recovered"
+		}
+	}()
+	for v := range upTo(3) {
+		for i := range 2 {
+			defer say("before the panic", v*10+i)
+		}
+		panic("stop")
+	}
+	return "never"
+}
+
+func main() {
+	println(returns())
+	breaks()
+	println(twoLoops())
+	println(panics())
+}

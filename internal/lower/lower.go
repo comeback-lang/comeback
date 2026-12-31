@@ -108,6 +108,9 @@ type lowerer struct {
 	// a `return` in the body of a loop over a function may be on its way: the call
 	// that the loop is, and the check after it (see takeOver).
 	sites []int32
+	// telling has the calls of the function being lowered that are loops whose bodies put calls off which wait for no
+	// other turn, and what is said of these on the way of a panic (see putOffOnPanic).
+	telling []telling
 	// given has the results of each function, by its index, that its deferred literals are
 	// handed through holders, and held the holder of each in the function being lowered.
 	given map[int32][]int32
@@ -162,8 +165,11 @@ type lowerer struct {
 	lentOut map[int32][]handedOut
 	// ledOut has the borrows that the body of each loop over a function is handed in slots (see turn.go).
 	ledOut map[int32][]ledOut
-	lefts  []leftAt
-	rests  map[int32][]remains
+	// ahead has the locals that stand for the calls which the body of each loop over a function puts off
+	// (see later.go).
+	ahead map[int32][]int32
+	lefts []leftAt
+	rests map[int32][]remains
 	// carriers has, for each local of the function being lowered that is a carrier,
 	// the owner that it borrows and what that owner borrows from (see carry).
 	carriers map[int32]carried
@@ -820,13 +826,14 @@ func (l *lowerer) body(fi int32) {
 	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
 	l.lentOut, l.lefts = map[int32][]handedOut{}, []leftAt{}
-	l.ledOut = map[int32][]ledOut{}
+	l.ledOut, l.ahead = map[int32][]ledOut{}, map[int32][]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
 	l.parts = map[int32][]mir.Operand{}
 	l.outs = []int32{}
 	l.sites = []int32{}
+	l.telling = []telling{}
 	at := len(l.caps)
 	for i, c := range l.caps {
 		if len(c.fields) == 0 {
@@ -875,15 +882,18 @@ func (l *lowerer) body(fi int32) {
 		l.locals[src] = int32(len(l.f.Locals) - 1)
 		l.use(mir.LocalPlace(l.locals[src]), window, at)
 	}
+	waiting := l.waitsAlready(cf)
 	for _, node := range cf.Defers {
 		// What a `defer` statement holds back is known by a local of its own, which
-		// holds nothing until the statement runs.
+		// holds nothing until the statement runs, or, in the body of a loop over a function, what
+		// earlier turns of the loop put off.
 		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: types.Int, Dependent: true, Span: l.span(node)})
 		holder := int32(len(l.f.Locals) - 1)
 		l.holders[node] = holder
 		l.order = append(l.order, holder)
-		l.use(mir.LocalPlace(holder), mir.Int(0), l.span(node))
+		l.use(mir.LocalPlace(holder), waiting, l.span(node))
 	}
+	l.waitsInBodies(fi, cf, waiting)
 	for _, r := range declared {
 		// A result with a name starts at its zero value, as a variable does, and one of
 		// the type `! E` as success, which is what a function without values returns
@@ -969,7 +979,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 	l.caps = []capture{}
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
-	l.taking, l.mates = []int32{}, map[int32][]int32{}
+	l.taking, l.mates, l.telling = []int32{}, map[int32][]int32{}, []telling{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}

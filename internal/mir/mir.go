@@ -403,6 +403,16 @@ type Func struct {
 	// a place that it leads the borrow to itself, but the one that is there when a turn begins.
 	Leads   []Lead
 	Through []int32
+	// Later is the local, from 1, that stands for the list in which deferred calls wait, where the
+	// body of a loop over a function puts some off: in the function around the loop a variable of
+	// type `int` that holds nothing a program can see, and in each body on the way what was
+	// captured of it. An RvDefer in such a body puts its call into that list (see RvDefer).
+	//
+	// Lends says what those calls are lent of the function around the loop, beside the places that
+	// they are given to reach where they are: the slice of a window, the holder of an element, what a
+	// view borrows. The Slot of each is the local of the body that holds the call.
+	Later int32
+	Lends []Lead
 	// Carrier is set for the function behind a carrier: a function value that borrows
 	// an owner with Carried set, its first capture, and what that owner borrows from,
 	// its other captures. It calls the owner with what it is given. Every call and
@@ -808,6 +818,16 @@ const (
 	// calls of this statement: it holds nothing a program can see, and the loans of
 	// the places that are lent go to it. With Flag the statement may run more than
 	// once, in a loop: each time puts off another call, and the loans add up.
+	//
+	// In the body of a loop over a function the call waits until the function around the loop
+	// returns. An RvRunDefers there runs nothing. It stands on every way out of the body, after
+	// everything that the body has of its own has ended: what a call is lent has to be there then.
+	// The function that makes the body has an RvDefer with Mut for each of these: it says that the call
+	// may be put off from there on, and what it is lent, and does nothing. It stands right before the
+	// function value is made where the loop may go on after the call (see Func.GoesOn), and otherwise
+	// behind the loop, on each way that the body may leave by after it. An argument that the call does
+	// not reach where it is, in what the body captured, is an OperandNone there, and StmtHeld statements
+	// after it say what the body Lends to the call.
 	RvDefer
 	// RvRunDefers runs the calls that were put off, the last first. Lowering writes it
 	// on every way out of a function that has a `defer`, before the storage of its
@@ -965,7 +985,7 @@ type Stmt struct {
 	Args   []Operand
 	Flag   bool
 	Alt    int32
-	Mut    bool    // StmtBorrow, an RvWindow that elements are written through, an RvInterface or RvAs that lends for writing, and an RvBuild that lends a function to be called
+	Mut    bool    // StmtBorrow, an RvWindow that elements are written through, an RvInterface or RvAs that lends for writing, an RvBuild that lends a function to be called, and an RvDefer that the body of a loop has
 	Locals []int32 // StmtEnd
 	// Func and Passes are set for an RvClosure and an RvDefer, and Func alone for an RvCode: the function, and how
 	// each of Args is passed to it.

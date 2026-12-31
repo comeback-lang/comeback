@@ -1,0 +1,2 @@
+panic: stop
+  at rangefunc_body_defers_and_the_loop_panics.cb:61:4, in main.inBody.func1
