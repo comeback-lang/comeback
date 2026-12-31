@@ -472,7 +472,7 @@ func (v *verifier) borrowing() {
 					write := arg.Pass == PassInout
 					at, ok := stands(arg.Value)
 					if len(callee.Path) > 0 {
-						at, ok = partly(b, t, callee.Named(t), write, write)
+						at, ok = partly(b, t, callee.Named(), write, write)
 					}
 					if place, is := v.lentAgain(t, k, callee); is && write {
 						// The result only reads, and the caller has lent the place anew for that.
@@ -617,7 +617,7 @@ func (v *verifier) lentAgain(t Term, k int, y Yield) (Place, bool) {
 	if r := PlaceType(v.p, f, t.Dests[0]); T.Under(r) != types.KindFunc || T.IsMutating(r) {
 		return Place{}, false
 	}
-	place := y.Named(t)
+	place := y.Named()
 	if len(y.Path) == 0 {
 		// A temporary stands for the argument, and was given its place once.
 		at, found := t.Args[k].Value.Place, 0

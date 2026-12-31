@@ -1,0 +1,28 @@
+package main
+
+type item struct {
+	name string
+	x    int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// A deferred literal uses the borrow, and the window, as they are when it was deferred.
+func main() {
+	xs := []item{{name: "a", x: 1}, {name: "b", x: 2}}
+	q := &xs[0]
+	w := xs[0:1]
+	defer func() { println(q.name, len(w)) }()
+	for i := range upTo(2) {
+		q = &xs[i]
+		w = xs[i:]
+	}
+}

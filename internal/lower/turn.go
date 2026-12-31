@@ -9,7 +9,10 @@ import (
 )
 
 // This file lowers what the body of a loop over a function takes over from the function around
-// the loop: a variable, or a field of one, that the body gives away where it leaves the loop.
+// the loop: a variable, or a field of one, that the body gives away where it leaves the loop, and a
+// borrow or a window that the body gives another place.
+//
+// A variable that is given away comes first.
 //
 // The place moves into a slot of the function around the loop, an optional, right before the call that
 // the loop is, and the body is lent the slot. Where a turn begins, the body takes the value out into a
@@ -24,6 +27,13 @@ import (
 //
 // Where a panic leaves the body, its variable is freed as every other one. Where the panic comes from the
 // function that makes the turns, between two of them, the slot has the value, and is freed.
+//
+// A borrow that is given another place, as `best` is in `for i := range seq { best = &xs[i] }`, goes the
+// same way. The slot holds the address of the place that the borrow stands for, or the bits of the window.
+// The body binds a variable of its own to that where a turn begins, and what is said of every borrow holds
+// of it. Where the turn ends, on every way, the slot is given what the variable stands for by then, and
+// the function around the loop binds its borrow to it after the call. What it may stand for the body
+// says (see mir.Lead): the ownership checker finds it once the body is lowered.
 
 // A handedOut is a place that the body of a loop is handed in a slot: the number of the capture, the
 // slot, the place, and the type of the slot.
@@ -32,6 +42,14 @@ type handedOut struct {
 	slot  int32
 	place mir.Place
 	typ   types.Type
+}
+
+// A ledOut is a borrow or a window that the body of a loop is handed in a slot: the slot, the variable, and
+// the name in the body by which it is given another place first.
+type ledOut struct {
+	slot int32
+	obj  int32
+	at   int32
 }
 
 // A leftAt is a statement of the body of a loop that puts back what is left of a place where the loop
@@ -56,17 +74,59 @@ func (l *lowerer) takesOut() bool {
 		return false
 	}
 	for _, c := range l.caps {
-		if c.given {
+		if c.given || c.led != 0 {
 			return true
 		}
 	}
 	return false
 }
 
-// takeOut starts a turn: every place that the body gives away leaves its slot, for a variable of the body.
-// What the turn declares gets a scope of its own, which ends before these variables do.
+// lendsOut puts a borrow or a window in a slot, for the body of a loop that gives it another place, and
+// returns the slot as the function value takes it.
+func (l *lowerer) lendsOut(fi int32, c capture, place mir.Place, readOnly bool) mir.Arg {
+	at := l.span(c.led)
+	slot := mir.LocalPlace(l.temp(c.typ, at))
+	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: slot, Base: place, Mut: l.info.Types.Writes(c.typ), Span: at})
+	l.ledOut[fi] = append(l.ledOut[fi], ledOut{slot: slot.Root, obj: c.obj, at: c.led})
+	arg := mir.Arg{Value: mir.Copy(slot, c.typ), Pass: mir.PassInout}
+	arg.Value.Span = at
+	if readOnly {
+		arg.Pass = mir.PassRef
+	}
+	return arg
+}
+
+// boundTo binds a variable that is a borrow, or holds a window, to what a borrow leads to.
+func (l *lowerer) boundTo(obj int32, held mir.Place, span source.Span) {
+	o := l.obj(obj)
+	writes := l.info.Types.Writes(l.f.Locals[held.Root].Type)
+	if borrows(o) {
+		l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: l.variable(obj), Base: mir.Lent(held), Mut: writes, Span: span})
+		return
+	}
+	l.use(l.variable(obj), l.bitsOf(mir.Lent(held), o.Type, writes, span), span)
+}
+
+// ledBack binds the borrows that the body of a loop was handed in slots to what is there after the loop.
+func (l *lowerer) ledBack(fi int32) {
+	for _, led := range l.ledOut[fi] {
+		l.boundTo(led.obj, mir.LocalPlace(led.slot), l.span(led.at))
+	}
+}
+
+// takeOut starts a turn: every place that the body gives away leaves its slot, for a variable of the body,
+// and one is bound to every borrow that it gives another place. What the turn declares gets a scope
+// of its own, which ends before these variables do.
 func (l *lowerer) takeOut() {
 	for i, c := range l.caps {
+		if c.led != 0 {
+			o := l.obj(c.obj)
+			l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalVar, Name: o.Name, Type: o.Type, Ref: borrows(o), Dependent: !borrows(o), Span: l.span(o.Ident)})
+			l.received[i] = int32(len(l.f.Locals) - 1)
+			l.locals[c.obj] = l.received[i]
+			l.boundTo(c.obj, mir.LocalPlace(l.f.Params[i]), l.span(c.led))
+			continue
+		}
 		if !c.given {
 			continue
 		}
@@ -80,10 +140,16 @@ func (l *lowerer) takeOut() {
 }
 
 // putsBack ends a turn: what the turn declared ends, every place that the body took over goes back into
-// its slot, and the body returns.
+// its slot, every borrow is put there as it is by then, and the body returns.
 func (l *lowerer) putsBack(code int64, goesOn bool, span source.Span) {
 	l.ends(1, span)
 	for i, c := range l.caps {
+		if c.led != 0 {
+			held := mir.LocalPlace(l.temp(c.typ, span))
+			l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: held, Base: mir.LocalPlace(l.received[i]), Mut: l.info.Types.Writes(c.typ), Span: span})
+			l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: mir.LocalPlace(l.f.Params[i]), A: mir.Copy(held, c.typ), Span: span})
+			continue
+		}
 		if !c.given {
 			continue
 		}
@@ -97,9 +163,17 @@ func (l *lowerer) putsBack(code int64, goesOn bool, span source.Span) {
 	l.returns(span)
 }
 
-// remaining asks what the body of a loop leaves of the places that it took over, once the body is lowered.
+// remaining asks what the body of a loop leaves of the places that it took over, and what the borrows
+// that it gave another place may refer to by then, once the body is lowered.
 func (l *lowerer) remaining(fi int32) {
 	l.rests[fi] = []remains{}
+	for _, c := range l.lits[fi] {
+		if c.led != 0 {
+			at := l.funcAt[fi]
+			l.prog.Funcs[at].Leads, l.prog.Funcs[at].Through = own.Leads(l.followed(), l.prog.Funcs[at])
+			break
+		}
+	}
 	if len(l.lefts) == 0 {
 		return
 	}

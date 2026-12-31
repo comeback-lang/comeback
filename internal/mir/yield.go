@@ -3,20 +3,24 @@ package mir
 import (
 	"strconv"
 
+	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // This file says what a call through any kind of callee yields that borrows: a function that
 // the call names, a function value, whose type has the clause, or a method that an interface
-// lists.
+// lists. It says too what a borrow may refer to after a loop over a function whose body gives it
+// another place.
 
 // A Yield says of one argument of a call that what the call yields borrows from it. A clause
 // that names several parameters gives one for each.
 type Yield struct {
 	// Arg is an argument that the `from` clause names, by its place among Term.Args, and
-	// Path leads from there to the part that the clause names.
-	Arg  int
-	Path []int32
+	// Given is that argument. Path leads from there to the part that the clause names. For what
+	// the body of a loop leads a borrow to, Given is what the body captured, and Arg is -1.
+	Arg   int
+	Given Arg
+	Path  []int32
 	// Param is the type of the parameter, and Viewed is set where it holds a borrow: the
 	// result borrows what the argument borrows. With Self it borrows from the place of the
 	// argument as well.
@@ -44,8 +48,8 @@ func (y Yield) About(i int) bool {
 // Named returns the place that the result of a call borrows from by a Yield of it: the
 // argument, or the part of it that the clause names, or what the view there borrows, which
 // stays when the view ends or is given another value.
-func (y Yield) Named(t Term) Place {
-	place := t.Args[y.Arg].Value.Place
+func (y Yield) Named() Place {
+	place := y.Given.Value.Place
 	for _, field := range y.Path {
 		place = Field(place, int(field))
 	}
@@ -73,7 +77,7 @@ func (p *Program) Yields(t Term) []Yield {
 				return none
 			}
 			param := f.Locals[f.Params[s.At]]
-			out = append(out, Yield{Arg: s.At, Path: s.Path, Param: param.Type, Viewed: T.HoldsBorrow(param.Type), Self: s.Self, Over: param.Carried, Whole: param.Ref && (param.ReadOnly || param.Whole), Only: s.Only, Name: f.Name})
+			out = append(out, Yield{Arg: s.At, Given: t.Args[s.At], Path: s.Path, Param: param.Type, Viewed: T.HoldsBorrow(param.Type), Self: s.Self, Over: param.Carried, Whole: param.Ref && (param.ReadOnly || param.Whole), Only: s.Only, Name: f.Name})
 		}
 		return out
 	case TermCallValue:
@@ -93,7 +97,7 @@ func (p *Program) Yields(t Term) []Yield {
 	out := []Yield{}
 	for _, s := range T.Sources(sig) {
 		if s.At < 0 && skipped > 0 {
-			out = append(out, Yield{Arg: 0, Path: s.Path, Param: t.Args[0].Value.Type, Whole: true, Only: s.Only, Name: name})
+			out = append(out, Yield{Arg: 0, Given: t.Args[0], Path: s.Path, Param: t.Args[0].Value.Type, Whole: true, Only: s.Only, Name: name})
 			continue
 		}
 		if s.At < 0 || s.At+skipped >= len(t.Args) {
@@ -102,6 +106,7 @@ func (p *Program) Yields(t Term) []Yield {
 		param := T.At(sig, s.At)
 		out = append(out, Yield{
 			Arg:    s.At + skipped,
+			Given:  t.Args[s.At+skipped],
 			Path:   s.Path,
 			Param:  param,
 			Viewed: T.HoldsBorrow(param),
@@ -125,11 +130,104 @@ type Holding struct {
 	Type types.Type
 	// From has the arguments that it borrows from.
 	From []Yield
+	// Adds is set for a borrow that the call may have given another place: it may refer to that, or
+	// go on to refer to what it did.
+	Adds bool
+	// Span is with Adds where the body of the loop gives the borrow the other place.
+	Span source.Span
+}
+
+// A Lead says that the body of a loop over a function gives a borrow, or a window, of the function
+// around the loop another place to refer to.
+//
+// The borrow is handed to the body in a slot: a temporary of the function around the loop whose value
+// is the borrow, and which the body has as a captured place. Where a turn begins the body binds a
+// variable of its own to what the borrow in the slot leads to, and where the turn ends it puts the
+// borrow back that the variable is by then. After the call that the loop is, StmtHeld statements say of
+// each slot what else it may refer to now, one for each Lead, and the function takes the borrow back.
+type Lead struct {
+	// Slot is the slot, by its place among Func.Params.
+	Slot int
+	// From is what the body may lead the borrow to: a part of the captured place with the
+	// number From.At among Func.Params. Where that is a slot, or holds a view, it is what the
+	// borrow there led to when the loop began, or, with Self, a part of the view.
+	From types.Source
+	// Global is set where that is a package variable, which the body reaches by its name: From.At is then its
+	// number among Program.Globals. In an `init` function the body captures it as any other place.
+	Global bool
+	// Within is set where the place is a slice, and only elements of it are borrowed.
+	Within bool
+	// Span is where the body gives the borrow that place.
+	Span source.Span
+}
+
+// Root returns the place that a borrow is led to a part of, in the body of a loop: a parameter of it, or a
+// package variable.
+func (l Lead) Root(f Func) Place {
+	if l.Global {
+		return Place{Global: true, Root: int32(l.From.At), Proj: []Proj{}}
+	}
+	return LocalPlace(f.Params[l.From.At])
+}
+
+// ledBy returns what the borrows that an argument of a call is lent in slots may refer to after the
+// call, where the argument is the body of a loop over a function that leads them elsewhere.
+func (p *Program) ledBy(f Func, arg Arg) []Holding {
+	out := []Holding{}
+	at := arg.Value.Place
+	if !arg.Value.Reads() || at.Global || len(at.Proj) > 0 || f.Locals[at.Root].Kind != LocalTemp || p.Types.Under(f.Locals[at.Root].Type) != types.KindFunc {
+		return out
+	}
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != StmtAssign || s.Rv != RvClosure || s.Dest.Global || s.Dest.Root != at.Root || s.Func < 0 || int(s.Func) >= len(p.Funcs) {
+				continue
+			}
+			return p.Led(s)
+		}
+	}
+	return out
+}
+
+// Led returns what the borrows that a function value was handed in slots may refer to once it has been
+// called: s is the statement that makes the value. There is one Holding for each slot that the function
+// leads elsewhere, in the order of the slots.
+func (p *Program) Led(s Stmt) []Holding {
+	out := []Holding{}
+	body := p.Funcs[s.Func]
+	if len(body.Leads) == 0 {
+		return out
+	}
+	held := s.Passed()
+	for slot := 0; slot < int(body.Captures) && slot < len(held); slot++ {
+		h := Holding{Dest: held[slot].Value.Place, Type: body.Locals[body.Params[slot]].Type, From: []Yield{}, Adds: true}
+		for _, lead := range body.Leads {
+			if lead.Slot != slot || lead.From.At < 0 || !lead.Global && (lead.From.At >= len(held) || lead.From.At >= len(body.Params)) || lead.Global && lead.From.At >= len(p.Globals) {
+				continue
+			}
+			from, given := types.Invalid, Arg{Pass: PassRef}
+			if lead.Global {
+				from = p.Globals[lead.From.At].Type
+				given.Value = Copy(lead.Root(body), from)
+			} else {
+				from, given = body.Locals[body.Params[lead.From.At]].Type, held[lead.From.At]
+			}
+			h.From = append(h.From, Yield{Arg: -1, Given: given, Path: lead.From.Path, Param: from, Viewed: p.Types.HoldsBorrow(from), Self: lead.From.Self, Whole: !lead.Within, Name: body.Name})
+			if len(h.From) == 1 {
+				h.Span = lead.Span
+			}
+		}
+		if len(h.From) > 0 {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // HeldAfter returns what a call yields that holds a borrow, in the order in which the
 // statements after the call say what each of them borrows (StmtHeld): one statement for each
-// argument that it borrows from, of which all but the first for one place have Flag.
+// argument that it borrows from, of which all but the first for one place have Flag. The borrows that
+// the body of a loop gives another place come last, and all of their statements have Flag.
 func (p *Program) HeldAfter(f Func, t Term) []Holding {
 	out := []Holding{}
 	if t.Kind != TermCall && t.Kind != TermCallValue && t.Kind != TermCallMethod {
@@ -164,6 +262,9 @@ func (p *Program) HeldAfter(f Func, t Term) []Holding {
 				out = append(out, Holding{Dest: d, Part: int32(k) + 1, Type: one, From: about(k)})
 			}
 		}
+	}
+	for _, arg := range t.Args {
+		out = append(out, p.ledBy(f, arg)...)
 	}
 	return out
 }

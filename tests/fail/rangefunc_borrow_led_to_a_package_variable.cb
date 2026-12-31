@@ -1,0 +1,38 @@
+package main
+
+// A function names a package variable without capturing it, and so does the body of a loop over a function. What
+// the body leads a window to is known behind the loop all the same.
+
+var data = []byte("abcdef")
+
+type Row view struct {
+	Key []byte
+}
+
+func upTo(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func pick(xs []byte) []byte from xs {
+	p := xs[:]
+	for i := range upTo {
+		r := Row{Key: data[i:]}
+		p = r.Key
+	}
+	return p
+}
+
+func init() {
+	mine := []byte("mine")
+	r := pick(mine)
+	data = append(data, 'g')
+	println(string(r))
+}
+
+func main() {
+	println(string(data))
+}

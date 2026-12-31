@@ -1,0 +1,32 @@
+package main
+
+type item struct {
+	name string
+	x    int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// A parameter in the default mode is read: a borrow that is led to a part of it writes nothing.
+func change(xs []item) int {
+	mine := item{name: "mine", x: 1}
+	p := &mine
+	for i := range upTo(2) {
+		p = &xs[i]
+		p.x++
+	}
+	return mine.x
+}
+
+func main() {
+	xs := []item{{name: "a", x: 1}, {name: "b", x: 2}}
+	println(change(xs))
+}

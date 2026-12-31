@@ -1,0 +1,73 @@
+package main
+
+type item struct {
+	name string
+	x    int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// The slice grows after the loop, and the borrow that the loop gave a place of it is used behind that.
+func afterTheLoop(xs sink []item) int {
+	first := item{name: "none", x: 0}
+	p := &first
+	for i := range upTo(len(xs)) {
+		p = &xs[i]
+	}
+	xs = append(xs, item{name: "more", x: 1})
+	return p.x + len(xs)
+}
+
+// The body changes what it gave the borrow in the turn before.
+func inTheNextTurn(xs sink []item) int {
+	first := item{name: "none", x: 0}
+	p := &first
+	for i := range upTo(3) {
+		xs = append(xs, item{name: "more", x: i})
+		println(p.name)
+		p = &xs[i]
+	}
+	return len(xs)
+}
+
+// The body writes a variable that the borrow may lead to by then, and the loop goes on with the borrow.
+func readWhileWritten(n int) int {
+	first, second := 1, 2
+	p := &first
+	for i := range upTo(n) {
+		second += i
+		p += second
+		if i == 1 {
+			p = &second
+		}
+	}
+	return first
+}
+
+// A borrow for writing has the value to itself, also after the loop that gave it.
+func twoAfterTheLoop() int {
+	a, b := item{name: "a", x: 1}, item{name: "b", x: 2}
+	p := &a
+	for i := range upTo(2) {
+		if i == 1 {
+			p = &b
+		}
+	}
+	q := &b
+	q.x = 7
+	p.x = 8
+	return a.x + b.x
+}
+
+func main() {
+	println(afterTheLoop([]item{{name: "a", x: 1}}), inTheNextTurn([]item{{name: "a", x: 1}}))
+	println(readWhileWritten(3), twoAfterTheLoop())
+}

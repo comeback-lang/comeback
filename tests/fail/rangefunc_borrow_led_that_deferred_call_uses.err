@@ -1,0 +1,34 @@
+error[E0810]: `q` is given another place while a deferred function literal uses it
+  at fail/rangefunc_borrow_led_that_deferred_call_uses.cb:25:3
+   |
+23 |     defer func() { println(q.name, len(w)) }()
+   |                            ~~~~~~ the deferred function literal uses `q.name` here, when the function returns
+24 |     for i := range upTo(2) {
+25 |         q = &xs[i]
+   |         ^ `q` is given another place here
+  ...
+28 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `q` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0810]: `w` is given another value while a deferred function literal reaches it
+  at fail/rangefunc_borrow_led_that_deferred_call_uses.cb:26:3
+   |
+23 |     defer func() { println(q.name, len(w)) }()
+   |                                        ~ the deferred function literal uses `w` here, when the function returns
+  ...
+26 |         w = xs[i:]
+   |         ^ `w` is given another value here
+27 |     }
+28 | }
+   | ~ the deferred function literal runs here
+   |
+note: a deferred function literal reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the literal, and may be gone when the function returns
+help: declare a second variable for the other value, and leave `w` as it is
+help: or pass what `w` holds now to the deferred function as an argument that is only read
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

@@ -53,6 +53,104 @@ func (c *checker) inLoopBody() bool {
 	return c.fn >= 0 && c.info.Funcs[c.fn].Loop
 }
 
+// inTurnOf reports whether nothing but bodies of loops over functions stand between the code that is
+// being checked and the function that declares a variable. Such a body runs while that function waits
+// for the loop, so it may give a borrow or a window of the function another place, as the body of any
+// other loop does.
+func (c *checker) inTurnOf(obj int32) bool {
+	home := c.info.Objects[obj].Func
+	for fi := c.fn; fi >= 0 && c.info.Funcs[fi].Loop; {
+		if fi = c.info.Funcs[fi].Outer; fi == home {
+			return true
+		}
+	}
+	return false
+}
+
+// ledElsewhere records, for every body of a loop over a function around the code that is being checked,
+// that it gives a borrow or a window from outside of the loop another place, by the name at node.
+func (c *checker) ledElsewhere(obj int32, node int32) {
+	if !c.captured(obj) || !c.inTurnOf(obj) {
+		return
+	}
+	home := c.info.Objects[obj].Func
+	for fi := c.fn; fi >= 0 && fi != home; fi = c.info.Funcs[fi].Outer {
+		f := c.info.Funcs[fi]
+		f.Leads = append(f.Leads, node)
+		c.info.Funcs[fi] = f
+	}
+}
+
+// throughAt is a write through a borrow or a window, by the name at node.
+type throughAt struct {
+	obj  int32
+	node int32
+}
+
+// ledWrites finds, for every body of a loop over a function that gives a borrow or a window another
+// place, whether the program may write through the variable in the loop or after it. A write that comes
+// before the loop is no reason to have the new place for writing. It runs when every function has been
+// checked, since a write may come after the loop.
+func (c *checker) ledWrites() {
+	for fi, f := range c.info.Funcs {
+		for i, held := range f.Captures {
+			if held.Led != 0 && c.info.Objects[held.Obj].Written {
+				c.info.Funcs[fi].Captures[i].LedToWrite = c.writtenFrom(held.Obj, c.turnsFrom(held.Obj, held.Led))
+			}
+		}
+	}
+}
+
+// turnsFrom returns where the outermost loop begins that a name stands in and that begins behind the declaration
+// of a variable: the first place in the text that may run after what stands at the name.
+func (c *checker) turnsFrom(obj int32, node int32) int {
+	declared, at := c.span(c.info.Objects[obj].Ident).Start, c.span(node)
+	first := at.Start
+	for _, n := range c.tree.Nodes {
+		if (n.Kind == syntax.NodeFor || n.Kind == syntax.NodeRange) && declared < n.Span.Start && n.Span.Start < first && at.End <= n.Span.End {
+			first = n.Span.Start
+		}
+	}
+	return first
+}
+
+// writtenFrom reports whether the program writes through a borrow or a window behind a place in the text, by
+// the name of the variable or by that of a borrow which was made from it. A borrow that is written through
+// anywhere is made for writing everywhere, so one that is made of the variable there counts as well.
+func (c *checker) writtenFrom(obj int32, from int) bool {
+	made := []int32{obj}
+	seen := map[int32]bool{obj: true}
+	// also adds a borrow that is made of one of them, at a node or where it is declared.
+	also := func(borrow int32, at int32) bool {
+		if !seen[borrow] {
+			seen[borrow] = true
+			made = append(made, borrow)
+		}
+		if at == 0 {
+			at = c.info.Objects[borrow].Ident
+		}
+		return c.info.Objects[borrow].Written && c.span(at).Start >= from
+	}
+	for i := 0; i < len(made); i++ {
+		for k, o := range c.info.Objects {
+			if (o.Borrow || o.Window) && o.Source == made[i] && also(int32(k), 0) {
+				return true
+			}
+		}
+		for _, b := range c.binds {
+			if b.source == made[i] && also(b.borrow, b.at) {
+				return true
+			}
+		}
+	}
+	for _, w := range c.throughs {
+		if seen[w.obj] && c.span(w.node).Start >= from {
+			return true
+		}
+	}
+	return false
+}
+
 // returnsThrough records a `return` that leaves the function around the body of a
 // loop over a function: every body on the way is left by it, and the function has
 // variables that hold the values on their way out. A `return` without values (bare)

@@ -1,0 +1,16 @@
+error[E1501]: `pick` returns a borrow of the package variable `data`, and its result borrows from `xs` alone
+  at fail/rangefunc_borrow_led_to_a_package_variable.cb:26:2
+   |
+20 | func pick(xs []byte) []byte from xs {
+   |                             ~~~~~~~ the result borrows from `xs`
+  ...
+23 |         r := Row{Key: data[i:]}
+   |                       ~~~~~~~~ `data` is borrowed here
+  ...
+26 |     return p
+   |     ^^^^^^^^ this may refer to the package variable `data`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `xs` and nothing else
+help: return what refers to `xs` alone, or a value that owns what it holds, made with `clone`
+
+cb: found 1 error; run `cb explain E1501` to read more about it

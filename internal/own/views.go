@@ -511,6 +511,16 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		}
 		return found
 	}
+	if s := ls.f.Blocks[b].Stmts[j]; ls.fills(s) {
+		set := make([]uint64, ls.words)
+		for _, id := range ls.made[b][j] {
+			ls.reach(st, set, id)
+		}
+		if id := ls.strays(s.Dest.Root, set); id >= 0 {
+			found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[id].place, span: ls.ledSpan(id, s.Span)}, loan: id, block: int32(b), stmt: int32(j), user: s.Dest.Root, given: s.Dest, held: -1})
+		}
+		return found
+	}
 	for _, local := range ls.defines(b, j) {
 		// A view that is given another value as a whole, which borrows from the one it had.
 		if !ls.view(local) || ls.beside[ls.number[local]] >= 0 {
@@ -725,7 +735,7 @@ func (ls *loans) lentAlone(b int, held mir.Stmt) bool {
 		if !ok {
 			continue
 		}
-		return t.Args[callee.Arg].Pass == mir.PassInout && !leads(held.Base) && ls.p.Types.ReachesCell(ls.typeOf(held.Base))
+		return callee.Given.Pass == mir.PassInout && !leads(held.Base) && ls.p.Types.ReachesCell(ls.typeOf(held.Base))
 	}
 	return false
 }

@@ -18,8 +18,8 @@ import (
 //     nothing is moved out of a local that borrows, out of an element, or out of a
 //     package variable.
 //  3. Nothing is written through a borrow that was made for reading: a local that
-//     stands for a place, or holds a window, is written through only when every
-//     statement that gives it something to stand for lends it for writing.
+//     stands for a place, or holds a window, is written through only where every
+//     statement that may have given it what it stands for there lent it for writing.
 //  4. A package variable is written only by the functions that run before main.
 //  5. A slice that a function is lent for writing keeps its length and its storage:
 //     the parameter is a window of the caller's slice, and only elements are written
@@ -167,6 +167,7 @@ func (v *verifier) ownership(index int) {
 		}
 	}
 	writable := v.writable()
+	block, stmt := 0, 0
 	v.unchanged()
 	// written checks a place that a statement writes to or lends for writing.
 	written := func(p Place) {
@@ -178,7 +179,7 @@ func (v *verifier) ownership(index int) {
 		}
 		l := f.Locals[p.Root]
 		through := l.Ref || (l.Dependent && len(p.Proj) > 0)
-		if through && !writable[p.Root] {
+		if through && !writable[p.Root] && !v.writableThere(writable, p.Root, block, stmt, []int32{}) {
 			v.fail("a write through _" + strconv.Itoa(int(p.Root)) + ", which was not lent for writing")
 		}
 	}
@@ -187,7 +188,7 @@ func (v *verifier) ownership(index int) {
 	// in a map or copies elements into a slice does. A local that holds the bits of such a
 	// value, as a parameter that is lent for reading does, is written through there.
 	lentWhole := func(p Place) {
-		if v.isBits(p) && !writable[p.Root] {
+		if v.isBits(p) && !writable[p.Root] && !v.writableThere(writable, p.Root, block, stmt, []int32{}) {
 			v.fail("a write through _" + strconv.Itoa(int(p.Root)) + ", which was not lent for writing")
 			return
 		}
@@ -249,8 +250,9 @@ func (v *verifier) ownership(index int) {
 		}
 		lentWhole(p)
 	}
-	for i, block := range f.Blocks {
-		for j, s := range block.Stmts {
+	for i, code := range f.Blocks {
+		for j, s := range code.Stmts {
+			block, stmt = i, j
 			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
 			switch s.Kind {
 			case StmtDelete:
@@ -455,7 +457,8 @@ func (v *verifier) ownership(index int) {
 			}
 		}
 		v.where = "b" + strconv.Itoa(i) + " terminator"
-		t := block.Term
+		t := code.Term
+		block, stmt = i, len(code.Stmts)
 		switch t.Kind {
 		case TermCall:
 			if int(t.Func) < 0 || int(t.Func) >= len(v.p.Funcs) {
@@ -608,49 +611,8 @@ func Writable(p Program, f Func) []bool {
 				if !whole(s.Dest) || !can[s.Dest.Root] {
 					continue
 				}
-				dest := s.Dest.Root
-				switch {
-				case s.Kind == StmtBorrow:
-					if !s.Mut {
-						deny(dest)
-					}
-				case s.Kind != StmtAssign || f.Locals[dest].Ref:
-					// A local that stands for a place is given one by a borrow, by an
-					// entry of a map, by a part of one, or by a search in one: any
-					// other assignment to it is a write through it.
-					if s.Binds() && s.Rv != RvMapEntry && !s.Mut {
-						deny(dest)
-					}
-				case s.Rv == RvWindow || s.Rv == RvMapValue:
-					if !s.Mut {
-						deny(dest)
-					}
-				case s.Rv == RvUse && s.A.Kind == OperandCopy && whole(s.A.Place) && f.Locals[s.A.Place.Root].Dependent:
-					if !can[s.A.Place.Root] {
-						deny(dest)
-					}
-				case s.Rv == RvUse && !s.A.Reads():
-					// A window of nothing, which a variable holds before it is given
-					// one: there is nothing to write through it.
-				case s.Rv == RvRawSlice:
-					// A window of what a raw pointer points at: no owner lent it, and
-					// what is written through it is for the program to get right.
-				case s.Rv == RvClosure:
-					// A function value that borrows: it is there to be called.
-				case s.Rv == RvBuild && p.Types.HoldsMutating(f.Locals[dest].Type):
-					// An optional that borrows a function. One that may change what it
-					// captured was lent to be called or it was not, and a call of any
-					// other one changes nothing.
-					for _, arg := range s.Args {
-						if !s.Mut && Mutates(p, f, arg) {
-							deny(dest)
-						}
-					}
-				case (s.Rv == RvInterface || s.Rv == RvAs) && s.Mut:
-					// An interface value that holds the address of a place it was lent
-					// for writing.
-				default:
-					deny(dest)
+				if lentToRead(p, f, s, func(from int32) bool { return can[from] }) {
+					deny(s.Dest.Root)
 				}
 			}
 			if t := block.Term; t.Kind == TermFind && !t.Mut && len(t.Dests) == 1 && whole(t.Dests[0]) {
@@ -659,4 +621,110 @@ func Writable(p Program, f Func) []bool {
 		}
 	}
 	return can
+}
+
+// lentToRead reports whether a statement gives the local that it stores in something to stand for that it is
+// not to be written through. can says whether another local may be, whose bits it gets.
+func lentToRead(p Program, f Func, s Stmt, can func(local int32) bool) bool {
+	whole := func(p Place) bool {
+		return !p.Global && len(p.Proj) == 0
+	}
+	dest := s.Dest.Root
+	switch {
+	case s.Kind == StmtBorrow:
+		if !s.Mut {
+			return true
+		}
+	case s.Kind != StmtAssign || f.Locals[dest].Ref:
+		// A local that stands for a place is given one by a borrow, by an
+		// entry of a map, by a part of one, or by a search in one: any
+		// other assignment to it is a write through it.
+		if s.Binds() && s.Rv != RvMapEntry && !s.Mut {
+			return true
+		}
+	case s.Rv == RvWindow || s.Rv == RvMapValue:
+		if !s.Mut {
+			return true
+		}
+	case s.Rv == RvUse && s.A.Kind == OperandCopy && whole(s.A.Place) && f.Locals[s.A.Place.Root].Dependent:
+		if !can(s.A.Place.Root) {
+			return true
+		}
+	case s.Rv == RvUse && !s.A.Reads():
+		// A window of nothing, which a variable holds before it is given
+		// one: there is nothing to write through it.
+	case s.Rv == RvRawSlice:
+		// A window of what a raw pointer points at: no owner lent it, and
+		// what is written through it is for the program to get right.
+	case s.Rv == RvClosure:
+		// A function value that borrows: it is there to be called.
+	case s.Rv == RvBuild && p.Types.HoldsMutating(f.Locals[dest].Type):
+		// An optional that borrows a function. One that may change what it
+		// captured was lent to be called or it was not, and a call of any
+		// other one changes nothing.
+		for _, arg := range s.Args {
+			if !s.Mut && Mutates(p, f, arg) {
+				return true
+			}
+		}
+	case (s.Rv == RvInterface || s.Rv == RvAs) && s.Mut:
+		// An interface value that holds the address of a place it was lent
+		// for writing.
+	default:
+		return true
+	}
+	return false
+}
+
+// writableThere reports whether a local may be written through at one position of the function, though it may
+// not everywhere: what it stands for there was lent for writing on every way to the position. The borrow
+// that the body of a loop is handed may be for reading alone, where the program writes through the same
+// variable before the loop. asked has the locals that the answer is already sought for.
+func (v *verifier) writableThere(can []bool, local int32, block int, stmt int, asked []int32) bool {
+	f := v.f
+	if f.Locals[local].Kind == LocalParam {
+		return false
+	}
+	for _, other := range asked {
+		if other == local {
+			return false
+		}
+	}
+	asked = append(asked, local)
+	whole := func(p Place) bool {
+		return !p.Global && len(p.Proj) == 0 && p.Root == local
+	}
+	// behind returns whether the local may stand for something that is only read behind the first
+	// statements of a block, where it did or did not when the block began.
+	behind := func(at int, count int, reads bool) bool {
+		for j := 0; j < count; j++ {
+			s := f.Blocks[at].Stmts[j]
+			if s.Kind == StmtAssign && s.Rv == RvUse && !s.A.Reads() {
+				continue // a window of nothing says nothing of the others
+			}
+			if whole(s.Dest) && (s.Kind == StmtBorrow || s.Kind == StmtAssign && (s.Binds() || !f.Locals[local].Ref)) {
+				reads = lentToRead(v.p, f, s, func(from int32) bool {
+					return can[from] || v.writableThere(can, from, at, j, asked)
+				})
+			}
+		}
+		return reads
+	}
+	in, seen := make([]bool, len(f.Blocks)), make([]bool, len(f.Blocks))
+	seen[0] = true
+	work := []int{0}
+	for i := 0; i < len(work); i++ {
+		at := work[i]
+		reads := behind(at, len(f.Blocks[at].Stmts), in[at])
+		if t := f.Blocks[at].Term; t.Kind == TermFind && len(t.Dests) == 1 && whole(t.Dests[0]) {
+			reads = !t.Mut
+		}
+		for _, to := range Successors(f.Blocks[at].Term) {
+			if !seen[to] || reads && !in[to] {
+				seen[to], in[to] = true, in[to] || reads
+				work = append(work, int(to))
+			}
+		}
+	}
+	return !behind(block, stmt, in[block])
 }

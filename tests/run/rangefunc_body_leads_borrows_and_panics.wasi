@@ -1,0 +1,2 @@
+panic: the sequence is angry
+  at rangefunc_body_leads_borrows_and_panics.cb:20:3, in main.angry.func1

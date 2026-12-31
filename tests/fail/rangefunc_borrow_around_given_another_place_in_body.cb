@@ -12,8 +12,28 @@ func (s Set) All(yield func([]int) bool) {
 	}
 }
 
-func main() {
-	s := Set{items: [][]int{{1}, {2}}}
+type file struct{ name string }
+
+func (f inout file) cleanup() { println("close", f.name) }
+
+func eat(f sink file) {}
+
+func numbers(n int) []int { return []int{n, n + 1} }
+
+func at(xs []int, i int) int from xs { return xs[i] }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// What the loop lends for the turn, by an element and by a window.
+func lent(s Set) int {
 	xs := []int{1, 2, 3}
 	p := &xs[0]
 	w := xs[0:1]
@@ -21,5 +41,58 @@ func main() {
 		p = &v[0]
 		w = v[0:1]
 	}
-	println(p, len(w))
+	return p + len(w)
+}
+
+// What the body declares, by a borrow that is used again in the next turn and by one after the loop.
+func ownOfTheTurn(s Set) int {
+	xs := []int{1, 2, 3}
+	p := &xs[0]
+	w := xs[0:1]
+	sum := 0
+	for v := range s.All {
+		sum += p
+		mine := clone(v)
+		p = &mine[0]
+		w = mine[1:]
+	}
+	return sum + len(w)
+}
+
+// A value that no variable holds is gone even sooner, and so is the variable of the loop.
+func withoutName(s Set, xs []int) int {
+	p := at(xs, 0)
+	for v := range s.All {
+		p = at(numbers(len(v)), 0)
+	}
+	return p
+}
+
+func variableOfTheLoop(n int) int {
+	first := 0
+	p := &first
+	for i := range upTo(n) {
+		p = &i
+	}
+	return p
+}
+
+// What the body gives away is the loop's own while it runs.
+func givenAway(s Set) string {
+	f, g := file{name: "f"}, file{name: "g"}
+	p := &g
+	for v := range s.All {
+		p = &f
+		if len(v) == 2 {
+			eat(f)
+			break
+		}
+	}
+	return p.name
+}
+
+func main() {
+	s := Set{items: [][]int{{1}, {2}}}
+	println(lent(s), ownOfTheTurn(s), givenAway(s))
+	println(withoutName(s, []int{1}), variableOfTheLoop(3))
 }

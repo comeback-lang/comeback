@@ -1,0 +1,198 @@
+package main
+
+// The body of a loop over a function gives borrows and windows of the function around the loop another
+// place, as the body of every loop does: a borrow for reading here, and one that is written through in
+// rangefunc_body_leads_borrows_to_write.
+
+type item struct {
+	name string
+	x    int
+}
+
+type node struct {
+	name string
+	next *node?
+}
+
+type shape interface {
+	area() int
+}
+
+type square struct{ side int }
+
+func (s square) area() int { return s.side * s.side }
+
+type box struct{ w, h int }
+
+func (b box) area() int { return b.w * b.h }
+
+type shelf struct {
+	items []item
+	first item
+}
+
+func (s shelf) All(yield func(int, item) bool) {
+	for i := range s.items {
+		if !yield(i, s.items[i]) {
+			return
+		}
+	}
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func twice(yield func(int) bool) {
+	if yield(1) {
+		yield(2)
+	}
+}
+
+func pick(xs []item, i int) item from xs { return xs[i] }
+
+func ends(xs []int, n int) ([]int from xs, []int from xs) {
+	return xs[:n], xs[len(xs)-n:]
+}
+
+// best keeps the largest element found so far.
+func best(xs []item) string {
+	p := &xs[0]
+	for i := range upTo(len(xs)) {
+		if xs[i].x > p.x {
+			p = &xs[i]
+		}
+	}
+	return p.name + " " + string([]byte{byte('0' + p.x)})
+}
+
+// walk goes along a list, and says where it came to.
+func walk(list node, steps int) string {
+	cur := &list
+	for range upTo(steps) {
+		cur = &*cur.next or { break }
+	}
+	return cur.name
+}
+
+// find leaves the loop from its body, with what the borrow led to.
+func find(xs []item, want int) string {
+	p := &xs[0]
+	for i := range upTo(len(xs)) {
+		p = &xs[i]
+		if p.x == want {
+			return p.name + " found"
+		}
+	}
+	return p.name + " was the last"
+}
+
+// skip narrows the window that it was lent.
+func skip(xs []int, n int) int {
+	for range upTo(n) {
+		xs = xs[1:]
+	}
+	return xs[0] + len(xs)*100
+}
+
+// tail has a slice that is a window by what the loop gives it.
+func tail(s []byte, n int) int {
+	var part []byte
+	for i := range upTo(n) {
+		part = s[i:]
+	}
+	return len(part)
+}
+
+func last[T any](xs []T, show func(T)) {
+	p := &xs[0]
+	for i := range upTo(len(xs)) {
+		show(p)
+		p = &xs[i]
+	}
+	show(p)
+}
+
+func main() {
+	xs := []item{{"a", 3}, {"b", 9}, {"c", 5}}
+	println(best(xs), find(xs, 9), find(xs, 1))
+
+	list := node{name: "one", next: new(node{name: "two", next: new(node{name: "three"})})}
+	println(walk(list, 0), walk(list, 1), walk(list, 2), walk(list, 7))
+
+	// A window, with a turn that leaves it alone.
+	ns := []int{1, 2, 3, 4, 5, 6}
+	w := ns[0:2]
+	for i := range upTo(4) {
+		if i == 2 {
+			continue
+		}
+		w = ns[i : i+2]
+	}
+	println(len(w), w[0], w[1])
+	ns[0] = 7
+	println(ns[0], skip(ns, 2), tail([]byte("hello"), 3))
+
+	// An entry of a map, a field of what a pointer owns, an element of an array.
+	m := map[string]item{"k0": {"zero", 0}, "k1": {"one", 1}}
+	e := &xs[0]
+	for i := range upTo(5) {
+		key := "k" + string([]byte{byte('0' + i)})
+		e = &m[key] or { break }
+	}
+	println(e.name)
+	owner := new(shelf{items: []item{{"p", 1}}, first: item{"q", 2}})
+	three := [3]item{{"r", 1}, {"s", 2}, {"t", 3}}
+	for i := range twice {
+		if i == 1 {
+			e = &owner.first
+			println(e.name)
+		} else {
+			e = &three[i]
+		}
+	}
+	println(e.name)
+
+	// What a call lends, and two borrows that one call lends.
+	p := pick(xs, 0)
+	a, b := ends(ns, 1)
+	for i := range upTo(3) {
+		p = pick(xs, i)
+		a, b = ends(ns, i+1)
+	}
+	println(p.name, len(a), a[0], len(b), b[0])
+
+	// Two loops, of which the inner one gives the borrow of the outer function its place, and leaves both.
+	at := &xs[0]
+outer:
+	for i := range upTo(3) {
+		for _, one := range (shelf{items: []item{{"u", i}, {"v", 5}}}).All {
+			if one.x == 5 && i == 1 {
+				break outer
+			}
+			at = &xs[i+1]
+		}
+	}
+	println(at.name)
+
+	// An interface value, and a loop over a slice around the one over a function.
+	shapes := []shape{square{3}, box{2, 7}, square{1}}
+	big := &shapes[0]
+	for _, bound := range []int{1, 3} {
+		for i := range upTo(bound) {
+			if shapes[i].area() > big.area() {
+				big = &shapes[i]
+			}
+		}
+		println(big.area())
+	}
+	last(xs, func(x item) { print(x.name, " ") })
+	last(ns, func(n int) { print(n, " ") })
+	println()
+}

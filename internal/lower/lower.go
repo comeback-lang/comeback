@@ -160,8 +160,10 @@ type lowerer struct {
 	// puts such a place back as it leaves the loop, and rests what the bodies that were lowered leave
 	// there (see turn.go).
 	lentOut map[int32][]handedOut
-	lefts   []leftAt
-	rests   map[int32][]remains
+	// ledOut has the borrows that the body of each loop over a function is handed in slots (see turn.go).
+	ledOut map[int32][]ledOut
+	lefts  []leftAt
+	rests  map[int32][]remains
 	// carriers has, for each local of the function being lowered that is a carrier,
 	// the owner that it borrows and what that owner borrows from (see carry).
 	carriers map[int32]carried
@@ -317,6 +319,7 @@ func (l *lowerer) program() mir.Program {
 	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
 	l.lentOut, l.lefts, l.rests = map[int32][]handedOut{}, []leftAt{}, map[int32][]remains{}
+	l.ledOut = map[int32][]ledOut{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -646,7 +649,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		// a literal captures it.
 		taken := len(c.fields) == 0 && c.holder == mir.NotHolder && l.obj(c.obj).Param && len(l.obj(c.obj).Lenders) > 0
 		name := c.name
-		if c.given {
+		if c.given || c.led != 0 {
 			name = "" // the variable that the literal has of it is named so
 		}
 		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Slot: c.given && cf.Loop, Span: l.tree.Node(c.node).Span})
@@ -817,6 +820,7 @@ func (l *lowerer) body(fi int32) {
 	l.received, l.single = []int32{}, map[int32]int32{}
 	l.beside = map[int32]int32{}
 	l.lentOut, l.lefts = map[int32][]handedOut{}, []leftAt{}
+	l.ledOut = map[int32][]ledOut{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -1513,6 +1517,11 @@ func (l *lowerer) lendsReceiver(o check.Object) bool {
 // variable returns the place of the variable an object is.
 func (l *lowerer) variable(obj int32) mir.Place {
 	if l.foreign(obj) {
+		for i, c := range l.caps {
+			if c.obj == obj && c.led != 0 {
+				return mir.LocalPlace(l.received[i])
+			}
+		}
 		broken("a variable of another function that the literal did not capture whole")
 	}
 	if g, ok := l.globals[obj]; ok {

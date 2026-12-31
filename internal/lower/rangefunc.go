@@ -141,6 +141,7 @@ func (l *lowerer) rangeFunc(node int32, fi int32) {
 	l.use(state, mir.Int(loopReady), over)
 	// The loop: one call, which the function makes the turns of.
 	l.call(n.D)
+	l.ledBack(fi)
 	// A panic may leave the call, or the check after it, when the body has returned
 	// already: the function that returns takes over what the body gave (see takeOver).
 	waits := cf.Returns && !l.inBody()

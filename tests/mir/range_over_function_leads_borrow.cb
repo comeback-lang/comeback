@@ -1,0 +1,31 @@
+package main
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// The borrow and the window are handed to the body in slots, and back at the end of each turn: the one that
+// is written through where the loop begins says so.
+func largest(xs []int, ys inout []int) int {
+	p := &xs[0]
+	w := xs[0:1]
+	q := &ys[0]
+	for i := range three {
+		if xs[i] > p {
+			p = &xs[i]
+			w = xs[i:]
+		}
+		q += p
+		q = &ys[i]
+	}
+	return p + len(w)
+}
+
+func main() {
+	ys := []int{1, 2, 3}
+	println(largest([]int{4, 9, 5}, &ys), ys[0])
+}

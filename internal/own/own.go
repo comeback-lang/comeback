@@ -84,11 +84,12 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 	names := named(p)
 	again := runAgain(p)
 	copied, moved := map[usedIn][]kept{}, map[string]bool{}
+	begins, ends := map[int]int{}, map[int]bool{}
 	for i := range p.Funcs {
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, nth: -1, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, moved: moved, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
+		c := &checker{p: p, f: p.Funcs[i], names: names, nth: -1, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, begins: map[int]int{}, ends: ends, again: again[i], copied: copied, moved: moved, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -105,9 +106,12 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 		if len(c.diags) == 0 {
 			c.copies()
 		}
-		for _, d := range c.diags {
+		for i, d := range c.diags {
 			if !ours && d.Code == diag.InternalError {
 				continue
+			}
+			if at, is := c.begins[i]; is {
+				begins[len(diags)] = at
 			}
 			if c.f.Inst == "" {
 				diags = append(diags, d)
@@ -171,8 +175,14 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 		}
 		diags[in.at] = d
 	}
-	diag.Sort(diags)
-	return diags
+	kept := []diag.Diagnostic{}
+	for i, d := range diags {
+		if at, is := begins[i]; !is || !ends[at] {
+			kept = append(kept, d)
+		}
+	}
+	diag.Sort(kept)
+	return kept
 }
 
 // inInstances is a message about a function that is made of a function with type
@@ -201,6 +211,11 @@ type checker struct {
 	// told has where in diags the message on a variable stands that ends before a deferred
 	// call has run: the variable may end at several places, and the message is one.
 	told map[string]int
+	// begins has the messages of diags on a borrow that is handed to the body of a loop over a function (see
+	// goOn), by where its variable is declared, and ends the borrows of which one of the program says that
+	// they go on past a turn: it says of the same mistake where it is made.
+	begins map[int]int
+	ends   map[int]bool
 	// again is set for a function literal that is held as a value: it may run more
 	// than once, and what it captured is the same on every run.
 	again bool

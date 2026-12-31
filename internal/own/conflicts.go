@@ -103,7 +103,8 @@ func (c *checker) borrowed() {
 	left, given := map[int32]bool{}, map[[3]int32]bool{}
 	// A view that is given a borrow of itself is changed while it is borrowed, and that is
 	// the one mistake. So is what is done to the view later, while it borrows from itself, and
-	// what an `append` does to the slice that is given the view.
+	// what an `append` does to the slice that is given the view. What the body of a loop gives away
+	// moves where a turn of it ends too, back to the function around the loop.
 	itself, selves := map[source.Span]bool{}, map[[2]int32]bool{}
 	for _, x := range kept {
 		if x.kind == clashForeign {
@@ -118,7 +119,7 @@ func (c *checker) borrowed() {
 		if x.kind == clashLoan && (itself[x.acc.span] || selves[[2]int32{x.loan, x.user}]) {
 			continue
 		}
-		if x.kind == clashLoan && left[x.loan] && x.acc.how == accFree {
+		if x.kind == clashLoan && left[x.loan] && (x.acc.how == accFree || x.acc.how == accMove && c.handedBack(x.acc.place)) {
 			continue
 		}
 		if x.kind == clashLoan && deferred[spot{x.acc.span, ls.list[x.loan].span}] {
@@ -152,6 +153,10 @@ func (c *checker) borrowed() {
 		case clashDeferred:
 			c.deferredClash(ls, x)
 		case clashForeign:
+			if !x.returned && ls.slot(x.user) {
+				c.strayed(ls, x)
+				continue
+			}
 			// Two views that are exchanged are each given what the other borrows, by the
 			// one statement.
 			at := [3]int32{x.block, x.stmt, -1}
@@ -488,6 +493,13 @@ func (c *checker) breaks(ls loans, x clash) {
 		c.heldForCall(x, l, what)
 		return
 	}
+	if at, back, ok := c.handsOver(ls, x); ok && holder != "" && l.via == viaBorrow && !deferred {
+		if key := "over " + strconv.Itoa(int(at)); !c.said[key] {
+			c.said[key] = true
+			c.goOn(x, l, at, what, maker, holder, back)
+		}
+		return
+	}
 	if l.kind == loanHold {
 		if name, ok := c.part(l.place); ok {
 			lent = "`" + c.asWritten(name, l.place, l.span) + "`" // also behind a pointer or a shared value: `s.cfg.hosts`
@@ -641,6 +653,9 @@ func (c *checker) breaks(ls loans, x clash) {
 	if looped {
 		used.Text = it + " is used here again, in the next turn of the loop"
 	}
+	if c.turnEnds(x.use) {
+		used.Text = it + goesOn
+	}
 	if deferred {
 		used.Text = "a deferred call uses " + it + " here, when the function returns"
 		if unwrapped {
@@ -786,6 +801,8 @@ func (c *checker) breaks(ls loans, x clash) {
 				}
 			case name != "" && maker != "":
 				wrote.Text = "`" + name + "` is written through here, and it was made from `" + maker + "`"
+			case maker != "" && c.loopAt(at.span):
+				wrote.Text = "`" + maker + "` is written through in the body of this loop"
 			}
 			d.Related = append(d.Related, wrote)
 		}

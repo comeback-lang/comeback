@@ -4045,6 +4045,7 @@ func (c *checker) wrote(obj int32, node int32) {
 	}
 	if o.Borrow || o.Window || o.undecided {
 		c.info.Objects[obj].Written = true
+		c.throughs = append(c.throughs, throughAt{obj: obj, node: node})
 	}
 	if o.partAt == 0 && c.tree.Node(c.bare(node)).Kind != syntax.NodeIdent {
 		c.info.Objects[obj].partAt = node
@@ -4640,10 +4641,11 @@ func (c *checker) rebind(l int32, r int32) bool {
 		// known when every function has been checked, the cut shortens it in place.
 		c.lhs(l)
 		if x := c.expr(r); x.mode != modeInvalid {
-			cut := selfCut{obj: obj, target: l, value: c.strip(r), inLiteral: c.captured(obj)}
+			cut := selfCut{obj: obj, target: l, value: c.strip(r), inLiteral: c.captured(obj) && !c.inTurnOf(obj)}
 			if cut.inLiteral {
 				cut.rebound = c.givenInside(l, obj)
 			}
+			c.ledElsewhere(obj, inner)
 			c.selfCuts = append(c.selfCuts, cut)
 			c.changes(obj, l, changeAssign)
 		}
@@ -4663,7 +4665,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 	}
 	c.lhs(l)
 	name := "`" + o.Name + "`"
-	if c.captured(obj) && !o.undecided {
+	if c.captured(obj) && !o.undecided && !c.inTurnOf(obj) {
 		if c.isBorrow(r) {
 			c.borrowed(r)
 		} else {
@@ -4677,7 +4679,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 		if x.mode == modeInvalid || x.dropped || c.receiverBorrowed(r, "`"+o.Name+"`") {
 			return true
 		}
-		if c.captured(obj) {
+		if c.captured(obj) && !c.inTurnOf(obj) {
 			c.report(c.windowInLiteral(l, r, x, obj))
 			return true
 		}
@@ -4740,6 +4742,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 		if c.leadsAway(obj, r) {
 			return true
 		}
+		c.ledElsewhere(obj, inner)
 		c.binds = append(c.binds, bound{borrow: obj, source: x.root, at: r}, bound{borrow: obj, source: o.Source})
 		c.standsFor(obj, r)
 		switch {
@@ -4792,7 +4795,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 		c.kindMismatch(l, obj, before, r, c.valueText(r))
 		return true
 	}
-	if c.captured(obj) {
+	if c.captured(obj) && !c.inTurnOf(obj) {
 		c.report(c.windowInLiteral(l, r, before, obj))
 		return true
 	}
@@ -4804,6 +4807,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 	if c.leadsAway(obj, r) {
 		return true
 	}
+	c.ledElsewhere(obj, inner)
 	c.binds = append(c.binds, bound{borrow: obj, source: before.root, at: r})
 	switch {
 	case o.undecided:
@@ -4987,10 +4991,11 @@ func (c *checker) rebindParameter(l int32, r int32, obj int32) bool {
 	if x.mode == modeInvalid {
 		return true
 	}
-	if c.captured(obj) {
+	if c.captured(obj) && !c.inTurnOf(obj) {
 		c.report(c.givenInside(l, obj))
 		return true
 	}
+	c.ledElsewhere(obj, c.strip(l))
 	if inner := c.bare(r); c.tree.Node(inner).Kind == syntax.NodeIdent && before.root != 0 && c.info.Objects[before.root].undecided {
 		// A variable that was declared without a value and is given its windows
 		// further down: what it holds is known when the function has been checked.
@@ -5280,14 +5285,11 @@ func (c *checker) windowInLiteral(l int32, r int32, x operand, obj int32) diag.D
 	if !o.undecided {
 		return d
 	}
-	name, around, inside, mine := "`"+o.Name+"`", "the function around this literal", "inside it", "inside the literal"
-	if c.inLoopBody() {
-		around, inside, mine = "the function around the loop", "in the body of a loop over a function", "in the body of the loop"
-	}
-	d.Message = name + " belongs to " + around + ", and cannot be given a window " + inside
+	name := "`" + o.Name + "`"
+	d.Message = name + " belongs to the function around this literal, and cannot be given a window inside it"
 	d.Primary = diag.Label{Span: c.span(r), Text: "this refers to elements that something else owns"}
 	d.Notes = []string{name + " is declared without a value, and is a window or a slice of its own by what it is given first", d.Notes[0]}
-	d.Help = []string{"to look at the elements " + mine + " alone, declare a window there: `mine := ...`"}
+	d.Help = []string{"to look at the elements inside the literal alone, declare a window there: `mine := ...`"}
 	from := c.strip(r)
 	if c.isBorrow(r) {
 		from = c.operandOf(r)
@@ -5309,7 +5311,7 @@ func (c *checker) givenInside(l int32, obj int32) diag.Diagnostic {
 	if !o.Borrow {
 		what, other, help = "a window", "other elements", "to look at other elements inside the literal, declare a window there: `mine := ...`"
 	}
-	d := diag.Diagnostic{
+	return diag.Diagnostic{
 		Code:    diag.CaptureRebound,
 		Message: name + " is " + what + " of the function around this literal, and cannot be given " + other + " inside it",
 		Primary: diag.Label{Span: c.span(l), Text: "this would change what " + name + " refers to"},
@@ -5317,17 +5319,6 @@ func (c *checker) givenInside(l int32, obj int32) diag.Diagnostic {
 		Notes:   []string{"what " + what + " refers to must outlive it, and cb checks that in the function that declares it; a function literal runs when it is called, which that check cannot follow"},
 		Help:    []string{help, "or give " + name + " its new value in the function that declares it, with what the literal returns"},
 	}
-	if c.inLoopBody() {
-		// The body of a loop over a function is such a literal, which nobody wrote.
-		if !o.Borrow {
-			help = "to look at other elements in the body of the loop, declare a window there: `mine := ...`"
-		}
-		d.Message = name + " is " + what + " of the function around the loop, and cannot be given " + other + " in the body of a loop over a function"
-		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " is declared here, before the loop"}}
-		d.Notes = []string{"what " + what + " refers to must outlive it, and cb checks that in the function that declares it; the body of a loop over a function is called by that function for every turn, which that check cannot follow"}
-		d.Help = []string{help, "or keep in a variable what says where " + name + " is to refer to, an index or a key, and give " + name + " its new value after the loop"}
-	}
-	return d
 }
 
 // readOnlyWindow reports a window to read through that is assigned to a variable

@@ -396,6 +396,13 @@ type Func struct {
 	// result, which is empty for a result without one.
 	Clause source.Span
 	Each   []source.Span
+	// Leads says, for the body of a loop over a function, which borrows and windows of the
+	// function around the loop it gives another place to refer to, and which places those may
+	// be. Such a borrow is handed to the body in a slot (see Lead). Through has those slots, by
+	// their numbers among what the body captured, that lead to a place which the body writes: not
+	// a place that it leads the borrow to itself, but the one that is there when a turn begins.
+	Leads   []Lead
+	Through []int32
 	// Carrier is set for the function behind a carrier: a function value that borrows
 	// an owner with Carried set, its first capture, and what that owner borrows from,
 	// its other captures. It calls the owner with what it is given. Every call and

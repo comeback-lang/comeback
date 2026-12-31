@@ -1,0 +1,128 @@
+package main
+
+// The body of a loop over a function gives another place to borrows that are written through: in the body,
+// after the loop, or both.
+
+type item struct {
+	name string
+	x    int
+}
+
+type counter struct {
+	log   []string
+	total int
+}
+
+func (c inout counter) add(s string) {
+	c.log = append(c.log, s)
+	c.total += len(s)
+}
+
+type cur view struct {
+	rest []int
+	n    int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func at(xs inout []item, i int) item from xs { return xs[i] }
+
+// written writes through the borrow before and after it is given another place.
+func written(xs inout []item) {
+	n := len(xs)
+	p := &xs[0]
+	for i := range upTo(n) {
+		p.x += 10
+		p = &xs[i]
+		p.x++
+	}
+	p.x += 100
+}
+
+// after writes behind the loop alone: what the loop reads through the borrow meanwhile is no write.
+func after(xs inout []item, n int) int {
+	p := &xs[0]
+	sum := 0
+	for i := range upTo(n) {
+		sum += xs[0].x
+		p = &xs[i]
+		sum += p.x
+	}
+	p.name = "written " + p.name
+	return sum
+}
+
+// cells writes elements through a window that moves along.
+func cells(grid inout [3][4]int) {
+	row := &grid[0]
+	for i := range upTo(3) {
+		row = &grid[i]
+		for j := range upTo(4) {
+			cell := &row[j]
+			cell = i*4 + j
+		}
+	}
+	row[0] = 50
+}
+
+func main() {
+	xs := []item{{"a", 0}, {"b", 0}, {"c", 0}}
+	written(&xs)
+	println(xs[0].x, xs[1].x, xs[2].x)
+	println(after(&xs, 2), xs[0].name, xs[1].name)
+
+	var grid [3][4]int
+	cells(&grid)
+	println(grid[0][3], grid[1][0], grid[2][0], grid[2][3])
+
+	// A method that changes what the borrow leads to, for two values of which each owns a slice.
+	left, right := counter{}, counter{}
+	c := &left
+	for i := range upTo(4) {
+		c.add("abc"[:i])
+		c = &right
+		if i == 2 {
+			c = &left
+		}
+	}
+	c.add("the end")
+	println(len(left.log), left.total, len(right.log), right.total)
+
+	// A borrow that a call lends for writing, and a window.
+	p := &at(&xs, 0)
+	w := &xs[0:]
+	w[0].x = 1
+	for i := range upTo(3) {
+		w = &xs[i:]
+		w[0].x = 1000 + i
+	}
+	p = &at(&xs, 1)
+	p.x++
+	for i := range upTo(2) {
+		p = &at(&xs, i+1)
+		p.x++
+	}
+	p.x++
+	println(xs[0].x, xs[1].x, xs[2].x)
+
+	// A view that is written through a borrow of it, and goes on with what it borrows.
+	ones, twos := []int{1, 1, 1}, []int{2, 2}
+	x, y := cur{rest: ones}, cur{rest: twos}
+	v := &x
+	for i := range upTo(5) {
+		if i == 3 {
+			v = &y
+		}
+		v.n += v.rest[0]
+	}
+	v.n += 100
+	println(x.n, y.n, len(x.rest), len(y.rest))
+}

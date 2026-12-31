@@ -102,8 +102,12 @@ type loan struct {
 	// the place.
 	second bool
 	// entry is set for the loan that a view parameter holds where the function starts: what
-	// the caller gave the view to borrow.
+	// the caller gave the view to borrow. So is that of a slot (see led.go).
 	entry bool
+	// led is set for what the body of a loop gives a borrow of the function around the loop to
+	// refer to: in the body, for what a slot holds where a turn starts, and in that function for
+	// what it holds after the loop.
+	led bool
 	// part is set where a call that can fail lends several values, which stand together in the
 	// one result that holds the loan: the number of the value that the loan is of, from 1.
 	part int32
@@ -119,6 +123,8 @@ type written struct {
 	through int32       // the local that is written through
 	// returned is set where the function returns the place for the caller to write to.
 	returned bool
+	// within is set where the function writes there itself, also where returned is set.
+	within bool
 }
 
 const (
@@ -773,7 +779,7 @@ func (ls *loans) definesHolder(s mir.Stmt) bool {
 	case !ls.f.Locals[s.Dest.Root].Ref:
 		return true
 	}
-	return s.Binds()
+	return s.Binds() || ls.fills(s)
 }
 
 // makes returns the loans a position of a block makes.
@@ -816,6 +822,10 @@ func (ls *loans) begins(b int, j int) []loan {
 	}
 	dest := s.Dest.Root
 	ref := ls.f.Locals[dest].Ref
+	if ls.fills(s) {
+		out = append(out, ls.copied(s.A, dest, s.Span))
+		return out
+	}
 	if s.Kind == mir.StmtBorrow && leads(s.Base) && !T.IsBorrow(ls.typeOf(s.Base.Holding())) {
 		// What a view borrows, for the carrier of a function value that has a copy of the
 		// view.
@@ -1009,7 +1019,13 @@ func (ls *loans) heldFor(b int, s mir.Stmt) []loan {
 	T := ls.p.Types
 	dest := s.Dest.Root
 	l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span, via: viaResult, lends: true, byUse: true}
-	l.carrier, l.place = ls.calledFor(b, s)
+	l.carrier, l.place, l.led = ls.calledFor(b, s)
+	if l.led {
+		// The body of a loop says which place that is: nothing there is more than a borrow.
+		l.via, l.lends, l.carrier = viaBorrow, false, source.Span{}
+		out = append(out, l)
+		return out
+	}
 	if s.Mut && T.ReachesCell(ls.typeOf(s.Base)) {
 		// The function had the place alone, so what it returns may lie behind a cell that
 		// it did not go through, and whoever reads the place could go through the cell.
@@ -1057,19 +1073,23 @@ func (ls *loans) copied(o mir.Operand, holder int32, at source.Span) loan {
 
 // calledFor returns the call that yields what a StmtHeld is about, and the place that is
 // borrowed for as long as its result is used: the one that the call was lent, or the
-// elements of it where the call has the bits of a slice.
-func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place) {
+// elements of it where the call has the bits of a slice. The last result says that the call is a loop,
+// whose body gave a borrow that place.
+func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place, bool) {
 	for _, block := range ls.f.Blocks {
 		callee, ok := ls.yieldOf(block.Term, held)
+		if !ok {
+			callee, ok = ls.ledYield(block.Term, held)
+		}
 		if !ok {
 			continue
 		}
 		if ls.isSlice(held.Base) && !callee.Whole {
-			return block.Term.Span, elems(held.Base)
+			return block.Term.Span, elems(held.Base), callee.Arg < 0
 		}
-		return block.Term.Span, held.Base
+		return block.Term.Span, held.Base, callee.Arg < 0
 	}
-	return held.Span, held.Base
+	return held.Span, held.Base, false
 }
 
 // yieldOf returns what a terminator says of the argument that a StmtHeld is about, and
@@ -1083,7 +1103,7 @@ func (ls *loans) yieldOf(t mir.Term, held mir.Stmt) (mir.Yield, bool) {
 			i = int(held.Part) - 1
 		}
 		for _, y := range ls.p.Yields(t) {
-			if relate(y.Named(t), held.Base) == same && (y.About(i) || held.Part == 0 && ls.severalIn(d) != types.Invalid) {
+			if relate(y.Named(), held.Base) == same && (y.About(i) || held.Part == 0 && ls.severalIn(d) != types.Invalid) {
 				return y, true
 			}
 		}
@@ -1158,6 +1178,11 @@ func (ls *loans) writes(b int, j int) []through {
 				}
 				out = append(out, through{place: at, span: t.Span})
 			}
+			for _, slot := range ls.slots() {
+				if ls.p.Types.Writes(ls.f.Locals[slot].Type) {
+					out = append(out, through{place: mir.LocalPlace(slot), span: t.Span})
+				}
+			}
 		}
 		return out
 	}
@@ -1176,7 +1201,7 @@ func (ls *loans) writes(b int, j int) []through {
 			out = append(out, through{place: s.Base, span: s.Span})
 		}
 	case mir.StmtAssign:
-		if !bits(s.Dest) && !(s.Binds() && len(s.Dest.Proj) == 0) {
+		if !bits(s.Dest) && !(s.Binds() && len(s.Dest.Proj) == 0) && !ls.fills(s) {
 			out = append(out, through{place: s.Dest, span: s.Span})
 		}
 		switch s.Rv {
@@ -1201,6 +1226,9 @@ func (ls *loans) writes(b int, j int) []through {
 			}
 		case mir.RvClosure, mir.RvDefer:
 			for k, arg := range s.Passed() {
+				if ls.p.Types.IsBorrow(arg.Value.Type) && !ls.writtenThrough(s.Func, k) {
+					continue // the borrow in a slot is given another place, and what it leads to is read
+				}
 				if (arg.Pass == mir.PassInout && arg.Value.Reads()) || (called(arg) && !mir.OnlyReadHeld(ls.p, s, k)) {
 					out = append(out, through{place: arg.Value.Place, span: pick(arg.Value, s.Span)})
 				}
@@ -1272,9 +1300,12 @@ func (ls *loans) decide() {
 						if word&1 != 0 {
 							// The first write in the text is the one a message shows.
 							id := i*64 + k
+							returned := j == len(block.Stmts) && block.Term.Kind == mir.TermReturn
+							within := ls.wrote[id].within || !returned
 							if at := ls.wrote[id]; !at.found || wr.span.Start < at.span.Start {
-								ls.wrote[id] = written{found: true, span: wr.span, through: wr.place.Root, returned: j == len(block.Stmts) && block.Term.Kind == mir.TermReturn}
+								ls.wrote[id] = written{found: true, span: wr.span, through: wr.place.Root, returned: returned}
 							}
+							ls.wrote[id].within = within
 						}
 						word >>= 1
 					}
@@ -1616,6 +1647,10 @@ func (ls *loans) termAccesses(b int) []access {
 		for _, r := range ls.lends() {
 			out = append(out, access{place: mir.LocalPlace(r), how: accRead, span: t.Span})
 		}
+		for _, slot := range ls.slots() {
+			// The next turn, or the function around the loop, goes on with the borrow.
+			out = append(out, access{place: mir.LocalPlace(slot), how: accRead, span: t.Span})
+		}
 	case mir.TermFind:
 		read(t.X)
 		for _, l := range ls.at(b, len(ls.f.Blocks[b].Stmts)) {
@@ -1955,7 +1990,9 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 				if l.holder != local || l.adds {
 					continue
 				}
-				if l.second {
+				if lasting && ls.onlyLed(b, j, l) {
+					fresh[k*w+int(id)/64] |= 1 << (uint(id) % 64)
+				} else if l.second {
 					ls.reach(st, second[k*w:(k+1)*w], id)
 				} else {
 					ls.reach(st, fresh[k*w:(k+1)*w], id)
@@ -2093,6 +2130,7 @@ func borrows(p mir.Program, f mir.Func) loans {
 	}
 	ls.rows()
 	ls.entries()
+	ls.ledEntries()
 	for b, block := range f.Blocks {
 		made := [][]int32{}
 		for j := 0; j <= len(block.Stmts); j++ {
@@ -2112,11 +2150,19 @@ func borrows(p mir.Program, f mir.Func) loans {
 	for range ls.holders {
 		ls.rooted = append(ls.rooted, make([]uint64, w))
 	}
-	for id, l := range ls.list {
-		if l.entry {
-			ls.entry.holders = append(ls.entry.holders, ls.number[l.holder])
-			set := make([]uint64, w)
-			set[id/64] |= 1 << (uint(id) % 64)
+	for h, local := range ls.holders {
+		set, some := make([]uint64, w), false
+		for id, l := range ls.list {
+			if l.made > 0 {
+				break // the loans that hold where the function starts come first
+			}
+			if l.holder == local {
+				set[id/64] |= 1 << (uint(id) % 64)
+				some = true
+			}
+		}
+		if some {
+			ls.entry.holders = append(ls.entry.holders, int32(h))
 			ls.entry.sets = append(ls.entry.sets, set...)
 		}
 	}
@@ -2407,7 +2453,7 @@ func (ls *loans) check(names naming) []clash {
 					bit := uint64(1) << (uint(id) % 64)
 					held := across[id/64]&bit != 0
 					used := !a.late && (during[id/64]&bit != 0 || (a.how == accMove && into[id/64]&bit != 0))
-					if (!held && !used) || !conflicts(a, l) || ls.clearOfLoan(a, int32(id), b, j) {
+					if (!held && !used) || !conflicts(a, l) || ls.clearOfLoan(a, int32(id), b, j) || ls.ledThere(&full, later[j], defs, accs, a, int32(id), b, j) {
 						continue
 					}
 					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && (ls.passes(b, j, l.holder) || ls.passesInside(b, j, l.holder)) {

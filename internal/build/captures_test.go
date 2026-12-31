@@ -25,6 +25,11 @@ type Pair struct {
 	b File
 }
 
+type Part view struct {
+	at []byte
+	n  int
+}
+
 type Group struct {
 	name  string
 	files []File

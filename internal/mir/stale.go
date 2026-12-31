@@ -1095,6 +1095,10 @@ type staleCheck struct {
 	parts  divided
 	equal  []int32
 	report bool
+	// led has, by block, the slots that the call at its end leads elsewhere, and good those that it
+	// does while what the call writes is followed (see stale_slots.go).
+	led  [][]Holding
+	good []ledSlot
 	// gone is set while a change is followed that takes a value away: a move, or the
 	// end of the storage.
 	gone  bool
@@ -1583,6 +1587,7 @@ func newStaleCheck(p Program, f Func) *staleCheck {
 	}
 	c.parts = c.divide()
 	c.defers = c.deferAt()
+	c.led = c.ledAfter()
 	c.limit = maxWork + workEach*len(f.Blocks)*len(c.deps)
 	return c
 }
@@ -1690,6 +1695,9 @@ func (c *staleCheck) named() [][]bool {
 			// What the function returns is used by the caller, after its deferred calls.
 			for _, r := range c.f.Results {
 				local(r)
+			}
+			for _, slot := range c.slots() {
+				local(slot)
 			}
 		}
 		out = append(out, in)
@@ -2681,7 +2689,7 @@ func (c *staleCheck) changed(targets reaches, through int32, skip int32) {
 				if r.keep && !c.gone {
 					continue // the variable is still there
 				}
-				if !c.gone && c.spared(t, r, through) {
+				if !c.gone && c.spared(t, r, through) || len(c.good) > 0 && c.ledThere(int32(d), r) {
 					continue
 				}
 				if !anyTime(t.made, int32(d)) && struck(t, r) && onOneWay(t, targets, r, c.st[d]) {
@@ -2956,7 +2964,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, th
 		led = through + 1
 	}
 	for i := range made {
-		made[i].writes, made[i].within = arg.Pass == PassInout, arg.Pass == PassInout && within
+		made[i].writes, made[i].within = arg.Pass == PassInout && !c.onlyReads(o), arg.Pass == PassInout && within
 		made[i].keep = keep
 		made[i].then = then
 		// The borrow leads where it leads, whether the pass followed it to the end
@@ -3878,7 +3886,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		c.use(s.Base)
 	}
 	d := c.wholeDep(s.Dest)
-	defines := d >= 0 && (!c.f.Locals[s.Dest.Root].Ref || s.Binds())
+	defines := d >= 0 && (!c.f.Locals[s.Dest.Root].Ref || s.Binds() || c.slot(s.Dest.Root))
 	if !defines {
 		c.assigned(s.Dest)
 	}
@@ -4052,6 +4060,9 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		if through >= 0 && ok && !s.Flag && len(s.A.Place.Proj) == 0 {
 			c.sameBits(local, s.A.Place, through)
 			c.withViews(local, more)
+			if c.slot(local) {
+				c.strays(local)
+			}
 			return
 		}
 		made = c.taken(local, s.A.Place, made, through)
@@ -4183,6 +4194,9 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 				c.carriesOut(r)
 			}
 		}
+		for _, slot := range c.slots() {
+			c.use(LocalPlace(slot))
+		}
 		c.handsApart()
 	case TermGoto:
 		edge(t.Then)
@@ -4196,6 +4210,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 	case TermCall, TermCallMethod, TermCallValue:
 		c.aloneIn(t)
 		c.unnamed(t)
+		c.good = c.leading()
 		captures := 0
 		if t.Kind == TermCall && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) {
 			captures = int(c.p.Funcs[t.Func].Captures)
@@ -4238,6 +4253,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 				}
 			}
 		}
+		c.good = []ledSlot{}
 		if t.Unwind != 0 {
 			edge(t.Unwind)
 		}
@@ -4870,6 +4886,7 @@ func placesHeld(state []reaches) int {
 func (c *staleCheck) settle() (bool, bool) {
 	c.st = c.blank()
 	c.lentAtEntry()
+	c.slotsAtEntry()
 	c.in[0] = append(c.in[0], c.packed(0))
 	c.dirty[0] = append(c.dirty[0], true)
 	rounds, limit := 0, maxRounds+roundsEach*len(c.deps)

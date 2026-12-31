@@ -365,6 +365,9 @@ type Func struct {
 	// that it gives away, as the body names them.
 	Once  bool
 	Gives []int32
+	// Leads has, for the body of a loop over a function, the names in it by which it gives a
+	// borrow or a window of a function around the loop another place.
+	Leads []int32
 	// Undecided is set with Once while the body is looked at, where nothing else says that the
 	// literal is called at most once: the body does, by what it gives away.
 	Undecided bool
@@ -1080,6 +1083,8 @@ type checker struct {
 	// selfWindows has the assignments that give a slice parameter a window held in a
 	// local variable, to be checked when every function has been.
 	selfWindows []selfWindow
+	// throughs has every write through a borrow or a window.
+	throughs []throughAt
 	// selfCuts has the cuts `s = s[a:b]` of slices declared without a value that came
 	// before any assignment said what the slices are, to be checked when every
 	// function has been.
@@ -1757,6 +1762,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.throughCleanups()
 	c.initOrder()
 	c.spreadWrites()
+	c.ledWrites()
 	c.narrowedWindows()
 	c.sealedBorrows()
 	c.ofParameter()

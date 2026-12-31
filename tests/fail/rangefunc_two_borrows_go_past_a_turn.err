@@ -1,0 +1,46 @@
+error[E0812]: `row` and `cell` both go on past the turn, and `cell` borrows from `row` for writing
+  at fail/rangefunc_two_borrows_go_past_a_turn.cb:25:10
+   |
+25 |         cell = &row[i]
+   |                ^^^^^^^ `cell` borrows from `row` here
+26 |         cell.x = i + 4
+27 |     }
+   |     ~ both go on from here, to the next turn and to what follows the loop
+   |
+note: the function that is ranged over calls the body of the loop, which is handed `row` as it is where the loop begins, and hands it back at the end of each turn
+note: what is written through one borrow is not reached through another one meanwhile: of `row` and `cell`, only one can go on
+help: declare `row` in the body of the loop, where it is not used past the turn
+help: or declare `cell` there
+
+error[E0810]: `w` and `p` both go on past the turn, and `p` borrows from `w`
+  at fail/rangefunc_two_borrows_go_past_a_turn.cb:39:7
+   |
+39 |         p = &w[0]
+   |             ^^^^^ `p` borrows from `w` here
+40 |         println(p.name)
+41 |     }
+   |     ~ both go on from here, to the next turn and to what follows the loop
+   |
+note: the function that is ranged over calls the body of the loop, which is handed `w` as it is where the loop begins, and hands it back at the end of each turn
+note: what is written through one borrow is not reached through another one meanwhile: of `w` and `p`, only one can go on
+help: declare `w` in the body of the loop, where it is not used past the turn
+help: or declare `p` there
+
+error[E0812]: `row` is handed to the body of the loop while `cell` borrows from it for writing
+  at fail/rangefunc_two_borrows_go_past_a_turn.cb:52:3
+   |
+50 |     cell := &row[0]
+   |             ~~~~~~~ `cell` borrows from `row` here
+51 |     for i := range upTo(3) {
+52 |         row = &other[i]
+   |         ^^^ the body of the loop gives `row` another place here
+  ...
+55 |     cell.x++
+   |     ~~~~~~~~ `cell` is used here, after that
+   |
+note: the function that is ranged over calls the body of the loop, which is handed `row` as it is where the loop begins, and hands it back at the end of each turn
+note: what is written through one borrow is not reached through another one meanwhile: of `row` and `cell`, only one can go on
+help: declare `row` in the body of the loop, where it is not used past the turn
+help: or use `cell` for the last time before the loop
+
+cb: found 3 errors; run `cb explain E0812` to read more about the first

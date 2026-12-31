@@ -36,6 +36,11 @@ type Capture struct {
 	// it is written: see Func.Once. Gave is where it does so first.
 	Given bool
 	Gave  int32
+	// Led is set for a variable that the body of a loop over a function gives another place to
+	// borrow, or other elements to look at: the name by which it does so first. LedToWrite is set
+	// with it where the program may write through the variable in the loop or after it.
+	Led        int32
+	LedToWrite bool
 }
 
 // How the function value that is about to be checked is used.
@@ -693,6 +698,13 @@ func (c *checker) captures(fi int32) {
 			// A literal inside this one takes the place whole, of which the program names
 			// only a part.
 			list = append(list, Capture{Obj: obj, Node: at, Type: c.info.TypeOf[at], Given: true, Gave: node})
+		}
+	}
+	for _, node := range f.Leads {
+		for i := range list {
+			if list[i].Obj == c.info.Ref[node] && list[i].Led == 0 && c.tree.Node(c.bare(list[i].Node)).Kind == syntax.NodeIdent {
+				list[i].Led = node
+			}
 		}
 	}
 	f.Captures = list

@@ -1,0 +1,42 @@
+package main
+
+type item struct {
+	name string
+	x    int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func now(f func()) { f() }
+
+// The literal runs when it is called, and the body of the loop runs for the loop alone.
+func main() {
+	xs := []item{{name: "a", x: 1}, {name: "b", x: 2}}
+	ns := []int{1, 2, 3}
+	p := &xs[0]
+	w := ns[0:1]
+	for i := range upTo(2) {
+		now(func() {
+			p = &xs[i]
+			w = ns[i:]
+		})
+	}
+	println(p.name, len(w))
+
+	// The other way round, the loop stands in the literal.
+	now(func() {
+		for i := range upTo(2) {
+			p = &xs[i]
+			w = ns[i:]
+		}
+	})
+	println(p.name, len(w))
+}

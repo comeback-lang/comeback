@@ -1,0 +1,61 @@
+package main
+
+type item struct {
+	name string
+	x    int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// The one that is made from the other is for writing.
+func written() int {
+	var grid [3][3]item
+	row := &grid[0]
+	cell := &row[0]
+	for i := range upTo(3) {
+		row = &grid[i]
+		cell = &row[i]
+		cell.x = i + 4
+	}
+	cell.x++
+	return grid[2][2].x
+}
+
+// It only reads, and the other one is written through after the loop.
+func read() int {
+	xs := []item{{name: "a", x: 1}, {name: "b", x: 2}}
+	w := &xs[0:]
+	p := &w[0]
+	for i := range upTo(2) {
+		w = &xs[i:]
+		p = &w[0]
+		println(p.name)
+	}
+	w[0].x = 9
+	return xs[1].x
+}
+
+// The body gives the one it was made from another place, and the borrow waits for what follows the loop.
+func waits() int {
+	var grid, other [3][3]item
+	row := &grid[0]
+	cell := &row[0]
+	for i := range upTo(3) {
+		row = &other[i]
+		row[1].x = i
+	}
+	cell.x++
+	return grid[0][0].x + other[2][1].x
+}
+
+func main() {
+	println(written(), read(), waits())
+}

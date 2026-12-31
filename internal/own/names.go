@@ -282,18 +282,10 @@ func (ls *loans) lentAndNamed(n naming, b int, st *held) []lentNamed {
 		if a.how != accLendMut || a.late {
 			continue
 		}
-		globals := []int32{}
-		if a.place.Global {
-			globals = append(globals, a.place.Root)
-		} else if h := ls.row(a.place); h >= 0 && st.words > 0 {
-			// What is lent is reached through a borrow: of a package variable, when
-			// one of the loans it carries is.
-			for id, l := range ls.list {
-				if l.place.Global && st.has(h, int32(id)) {
-					globals = append(globals, l.place.Root)
-				}
-			}
-		}
+		// What is lent may be reached through a borrow: of a package variable, when one of the loans that it
+		// carries is. Nothing is written through a loan for reading, though what holds it is given another place,
+		// as a window that the body of a loop leads on.
+		globals := ls.globalsOf(a.place, st, true)
 		for _, g := range globals {
 			uses, where := false, source.Span{}
 			switch {

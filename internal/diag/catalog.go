@@ -4978,6 +4978,18 @@ or keep a value that owns what it holds in place of the borrow, with clone:
         println(len(kept))
     }
 
+In a loop over a function the turn is a call, and a borrow that is declared outside of the
+loop goes on from one turn to the next. It is given nothing that ends with the turn, also
+where nothing uses it later:
+
+    last := &first
+    for i := range count(3) {
+        one := Item{n: i}
+        last = &one              refused: one ends with the turn
+    }
+
+Declare the borrow in the body of the loop where only the turn needs it.
+
 A deferred call runs when the function returns. A function literal that is deferred
 uses the variables it names as they are then, so each of them has to live until the
 function returns. A variable that a loop declares ends with every turn:
@@ -5230,6 +5242,16 @@ given first. A literal may give it elements of its own, and no window:
 
     var head []int
     pick := func() { head = clone(b[0:1]) }
+
+The body of a loop is no such literal, whatever the loop goes through. Also in a loop over
+a function a borrow and a window are given another place:
+
+    best := &rows[0]
+    for i := range table.Sorted() {
+        if rows[i].score > best.score {
+            best = &rows[i]
+        }
+    }
 
 To write the value a borrow refers to, assign without &: u = v writes through u, and
 u = &v would make u refer to v.

@@ -18,7 +18,7 @@ import (
 //
 //   - a borrow is no part of a value but of a view: nothing else holds one than an optional
 //     and a result that a function returns, and no variable is of such a type, no parameter,
-//     and nothing that a function value captures;
+//     and nothing that a function value captures, but for a slot (see below);
 //   - a value that holds a borrow is given to a whole local and to nothing else: by a
 //     call, by a copy or a move of another, by the statement that builds an optional or a
 //     result, and by a StmtBorrow. It is never passed on, stored or borrowed;
@@ -31,6 +31,17 @@ import (
 //     borrow is a part of: the place that the argument for the parameter of From lends, or
 //     one after the other where From names several. No StmtHeld stands anywhere else;
 //   - a borrow is not made of the storage of a local of the function itself.
+//
+// The body of a loop over a function may give a borrow of the function around the loop another place.
+// It is handed the borrow in a slot (see Lead): a temporary of the function around the loop, whose
+// address the body has as a captured place. So:
+//
+//   - only the body of a loop has a captured place of the type of a borrow, and every slot that it
+//     gives another borrow is named by its Leads. It lends what it borrows from as the type of
+//     the slot says: for writing, where the slot is one for writing;
+//   - a function value that is made of such a body is held by a temporary, and given to one call, whose
+//     StmtHeld statements say after it what each slot may refer to by then. All of them have Flag:
+//     where the body made no turn, the slot refers to what it did.
 //
 // A view is a value whose fields may be borrows, made for reading. It is held by locals of
 // every kind, by optionals, results, arrays, slices and other views, and by nothing that
@@ -147,10 +158,11 @@ func (v *verifier) holder(local int32) {
 		}
 		return
 	}
-	if l.Kind != LocalTemp && l.Kind != LocalResult {
+	slot := v.f.Loop && v.f.Captured(local) && v.p.Types.Kind(l.Type) == types.KindBorrow
+	if l.Kind != LocalTemp && l.Kind != LocalResult && !slot {
 		v.fail("_" + strconv.Itoa(int(local)) + " holds a borrow, and is neither a temporary nor a result")
 	}
-	if l.Ref || l.Dependent || l.Carried || l.Holder != NotHolder {
+	if l.Ref != slot || l.Dependent || l.Carried || l.Holder != NotHolder {
 		v.fail("_" + strconv.Itoa(int(local)) + " holds a borrow, and is marked as a local that does not have its value")
 	}
 	for _, b := range v.p.Types.BorrowsOf(l.Type) {
@@ -320,10 +332,13 @@ func (v *verifier) borrows() {
 			// What is lent can be written through where every argument was lent for that.
 			writes := len(T.BorrowsOf(h.Type)) > 0
 			for _, callee := range h.From {
-				writes = writes && t.Args[callee.Arg].Pass == PassInout && !callee.Viewed
+				writes = writes && callee.Given.Pass == PassInout && !callee.Viewed
+			}
+			if h.Adds {
+				writes = T.Writes(h.Type) // see ledElsewhere
 			}
 			for k, callee := range h.From {
-				says = append(says, saying{of: h, callee: callee, writes: writes, again: k > 0 || i > 0 && samePlace(held[i-1].Dest, h.Dest)})
+				says = append(says, saying{of: h, callee: callee, writes: writes, again: k > 0 || h.Adds || i > 0 && samePlace(held[i-1].Dest, h.Dest)})
 			}
 		}
 		for _, say := range says {
@@ -335,9 +350,9 @@ func (v *verifier) borrows() {
 			s := f.Blocks[at].Stmts[stmt]
 			said[position{block: at, stmt: stmt}] = true
 			// A function that takes a view over hands on what the view borrowed.
-			arg := t.Args[callee.Arg]
+			arg := callee.Given
 			over := callee.Viewed && arg.Pass == PassMove && arg.Value.Kind == OperandMove
-			if !samePlace(s.Dest, say.of.Dest) || s.Part != say.of.Part || arg.Value.Kind != OperandCopy && !over || !samePlace(s.Base, callee.Named(t)) || s.Flag != say.again || s.Mut != say.writes {
+			if !samePlace(s.Dest, say.of.Dest) || s.Part != say.of.Part || arg.Value.Kind != OperandCopy && !over || !samePlace(s.Base, callee.Named()) || s.Flag != say.again || s.Mut != say.writes {
 				v.fail("the result of " + callee.Name + " is said to borrow from another place than the one that the call lends")
 			}
 			stmt++
@@ -351,6 +366,89 @@ func (v *verifier) borrows() {
 			}
 		}
 	}
+}
+
+// ledElsewhere checks what the body of a loop says of the slots that it gives another borrow, and that the
+// function around a loop hands such a body to one call, after which it says the same.
+func (v *verifier) ledElsewhere() {
+	f, T := v.f, v.p.Types
+	v.where = "signature"
+	for _, slot := range f.Through {
+		if !f.Loop || slot < 0 || slot >= f.Captures || T.Kind(f.Locals[f.Params[slot]].Type) != types.KindBorrow || !T.Writes(f.Locals[f.Params[slot]].Type) {
+			v.fail("something is written through that is no borrow for writing in a slot")
+			return
+		}
+	}
+	for _, lead := range f.Leads {
+		if lead.Slot < 0 || lead.Slot >= int(f.Captures) || lead.From.At < 0 || !lead.Global && lead.From.At >= int(f.Captures) || lead.Global && lead.From.At >= len(v.p.Globals) {
+			v.fail("a borrow is led to something that the body of a loop did not capture")
+			return
+		}
+		slot, from := f.Locals[f.Params[lead.Slot]], Local{ReadOnly: true}
+		if lead.Global {
+			from.Type = v.p.Globals[lead.From.At].Type
+		} else {
+			from = f.Locals[f.Params[lead.From.At]]
+		}
+		if !f.Loop || T.Kind(slot.Type) != types.KindBorrow {
+			v.fail("a borrow is led elsewhere, and is not handed to the body of a loop in a slot")
+		}
+		viewed := T.HoldsBorrow(from.Type)
+		t := from.Type
+		for _, field := range lead.From.Path {
+			if t != types.Invalid {
+				t = Step(T, t, Proj{Kind: ProjField, Field: field})
+			}
+		}
+		if t == types.Invalid || lead.From.Self && !(viewed && !T.IsBorrow(from.Type)) || lead.Within && (viewed || v.kind(t) != types.KindSlice) {
+			v.fail("a borrow is led to a part of what has none")
+		}
+		if T.Writes(slot.Type) && !v.ledToWrite(slot, from, viewed && !lead.From.Self) {
+			v.fail("a borrow for writing is led to what the body of a loop only reads")
+		}
+	}
+	for b, block := range f.Blocks {
+		for j, s := range block.Stmts {
+			if s.Kind != StmtAssign || s.Rv != RvClosure && s.Rv != RvDefer || s.Func < 0 || int(s.Func) >= len(v.p.Funcs) || len(v.p.Funcs[s.Func].Leads) == 0 {
+				continue
+			}
+			v.where = "b" + strconv.Itoa(b) + " statement " + strconv.Itoa(j)
+			if s.Rv != RvClosure || s.Flag || s.Dest.Global || len(s.Dest.Proj) > 0 || f.Locals[s.Dest.Root].Kind != LocalTemp || !v.givenOnce(s.Dest.Root) {
+				v.fail("the body of a loop that leads a borrow elsewhere is not handed to one call alone")
+			}
+		}
+	}
+}
+
+// ledToWrite reports whether a slot for writing may be led to what the body of a loop captured, or, with lent,
+// to what that was lent. A slot of a view also names what the view borrows, and writes nothing there.
+func (v *verifier) ledToWrite(slot Local, from Local, lent bool) bool {
+	T := v.p.Types
+	if !lent {
+		return !from.ReadOnly
+	}
+	return T.LentToWrite(from.Type) || T.HoldsBorrow(T.Elem(slot.Type))
+}
+
+// givenOnce reports whether a temporary that holds a function value is made once, given to one call, and
+// named by nothing else but the end of its storage.
+func (v *verifier) givenOnce(local int32) bool {
+	calls, ends := 0, 0
+	for _, block := range v.f.Blocks {
+		for _, s := range block.Stmts {
+			for _, other := range s.Locals {
+				if s.Kind == StmtEnd && other == local {
+					ends++
+				}
+			}
+		}
+		for _, arg := range block.Term.Args {
+			if arg.Value.Reads() && !arg.Value.Place.Global && arg.Value.Place.Root == local && len(arg.Value.Place.Proj) == 0 {
+				calls++
+			}
+		}
+	}
+	return calls == 1 && timesNamed(v.f, local) == 2+ends
 }
 
 // returnsBorrow reports whether a result of the function holds a borrow.

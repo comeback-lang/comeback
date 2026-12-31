@@ -1724,7 +1724,7 @@ func (c *checker) readsAnother(l int32, r int32, obj int32) bool {
 	if x.mode == modeInvalid {
 		return true
 	}
-	if c.captured(obj) {
+	if c.captured(obj) && !c.inTurnOf(obj) {
 		c.report(c.givenInside(l, obj))
 		return true
 	}
@@ -1740,6 +1740,7 @@ func (c *checker) readsAnother(l int32, r int32, obj int32) bool {
 	if T.Under(x.typ) == types.KindSlice || !c.rooted(x, r, false, "") || c.leadsAway(obj, r) {
 		return true
 	}
+	c.ledElsewhere(obj, c.strip(l))
 	c.binds = append(c.binds, bound{borrow: obj, source: x.root, at: r})
 	return true
 }

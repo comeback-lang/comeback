@@ -101,6 +101,7 @@ func VerifyEachBut(p Program, skip []bool) Findings {
 			v.ownership(i)
 			v.borrowing()
 			v.borrows()
+			v.ledElsewhere()
 			v.lends(i)
 			if shares {
 				v.shares()
@@ -1535,6 +1536,7 @@ func (v *verifier) given(s Stmt, callee Func, count int, what string) {
 	}
 	for i, arg := range s.Args {
 		param := callee.Locals[callee.Params[i]]
+		v.holds = i < int(callee.Captures) && callee.Loop && v.p.Types.IsBorrow(param.Type) // a slot
 		a := v.operand(arg)
 		if a != types.Invalid && !v.same(a, param.Type) {
 			v.fail("value " + strconv.Itoa(i+1) + " of " + what + " has the type " + v.name(a))
@@ -1546,6 +1548,7 @@ func (v *verifier) given(s Stmt, callee Func, count int, what string) {
 			v.exact(arg, i >= int(callee.Captures) && !param.Whole && v.p.Types.CalledUnder(param.Type), "value "+strconv.Itoa(i+1)+" of "+what)
 		}
 		v.lent(arg, s.Passes[i], "value "+strconv.Itoa(i+1)+" of "+what)
+		v.holds = false
 	}
 }
 

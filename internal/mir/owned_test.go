@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -293,12 +294,12 @@ func TestOwnershipRules(t *testing.T) {
 			f.Blocks[0].Stmts[stmtSpare] = Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(int32(len(f.Locals) - 1)), Base: LocalPlace(ownWindow), A: Int(0), B: Int(1), Mut: true}
 		}, "a write through _4, which was not lent for writing"},
 		{"a window for reading that takes the place of one for writing", func(p *Program) {
-			// The local is written through on one path, and on another it was given
-			// a window that may only be read.
+			// The local held a window for writing, and is written through once it was given
+			// one that may only be read.
 			f := &p.Funcs[1]
 			f.Blocks[0].Stmts[stmtWindow].Mut = true
-			f.Blocks[0].Stmts[stmtWindow+1] = use(IndexConst(LocalPlace(ownWindow), 0), Int(1))
-			f.Blocks[0].Stmts[stmtSpare] = Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(ownWindow), Base: LocalPlace(ownA), A: Int(0), B: Int(1)}
+			f.Blocks[0].Stmts[stmtWindow+1] = Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(ownWindow), Base: LocalPlace(ownA), A: Int(0), B: Int(1)}
+			f.Blocks[0].Stmts[stmtSpare] = use(IndexConst(LocalPlace(ownWindow), 0), Int(1))
 		}, "a write through _4, which was not lent for writing"},
 
 		{"a window of nothing does not make a window writable", func(p *Program) {
@@ -365,6 +366,66 @@ func TestOwnershipRules(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			named(t, p, c.wants)
 		})
+	}
+}
+
+// TestWindowWrittenThroughWhereItIsForWriting: a local that is given windows for writing and for reading is
+// written through where every way to the write gave it one for writing last.
+func TestWindowWrittenThroughWhereItIsForWriting(t *testing.T) {
+	const a, w, other, yes = 0, 1, 2, 3
+	table := types.New()
+	ints := table.Slice(types.Int)
+	window := func(dest int32, mut bool) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(dest), Base: LocalPlace(a), A: Int(0), B: Int(1), Mut: mut}
+	}
+	made := Stmt{Kind: StmtAssign, Rv: RvMakeSlice, Dest: LocalPlace(a), A: Int(2), B: Int(2)}
+	nothing := func(dest int32) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(dest), A: Zero(ints)}
+	}
+	write := func(through int32) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvUse, Dest: IndexConst(LocalPlace(through), 0), A: Int(1)}
+	}
+	same := Stmt{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(other), A: Copy(LocalPlace(w), ints)}
+	goes := func(to int32, list ...Stmt) Block {
+		return Block{Stmts: list, Term: Term{Kind: TermGoto, Then: to}}
+	}
+	either := func(then int32, els int32, list ...Stmt) Block {
+		return Block{Stmts: list, Term: Term{Kind: TermBranch, A: Copy(LocalPlace(yes), types.Bool), Then: then, Else: els}}
+	}
+	ends := func(list ...Stmt) Block {
+		return Block{Stmts: list, Term: Term{Kind: TermReturn}}
+	}
+	refused := "a write through _1, which was not lent for writing"
+	for _, c := range []struct {
+		name   string
+		blocks []Block
+		wants  string
+	}{
+		{"the window for reading comes after the write", []Block{ends(made, window(w, true), write(w), window(w, false))}, ""},
+		{"the window for writing comes after the one for reading", []Block{ends(made, window(w, false), window(w, true), write(w))}, ""},
+		{"the window for reading comes before the write", []Block{ends(made, window(w, true), window(w, false), write(w))}, refused},
+		{"only a window of nothing comes after the one for reading", []Block{ends(made, window(w, false), nothing(w), write(w))}, refused},
+		{"the first of two ways has the window for reading", []Block{either(1, 2, made, window(w, true)), goes(3, window(w, false)), goes(3), ends(write(w))}, refused},
+		{"the second of two ways has the window for reading", []Block{either(1, 2, made, window(w, true)), goes(3), goes(3, window(w, false)), ends(write(w))}, refused},
+		{"both ways have a window for writing again", []Block{either(1, 2, made, window(w, false)), goes(3, window(w, true)), goes(3, window(w, true)), ends(write(w))}, ""},
+		{"a turn of a loop leaves a window for reading to the next one", []Block{goes(1, made, window(w, true)), either(2, 3), goes(1, write(w), window(w, false)), ends()}, refused},
+		{"every turn of a loop begins with a window for writing", []Block{goes(1, made, window(w, false)), either(2, 3), goes(1, window(w, true), write(w), window(w, false)), ends()}, ""},
+		{"a copy of the window is for writing where the window was", []Block{ends(made, window(w, true), same, window(w, false), write(other))}, ""},
+		{"a copy of the window is for reading where the window was", []Block{ends(made, window(w, true), window(w, false), same, write(other))}, "a write through _2, which was not lent for writing"},
+	} {
+		main := Func{Name: "main.main", Locals: []Local{
+			{Kind: LocalVar, Name: "a", Type: ints},
+			{Kind: LocalVar, Name: "w", Type: ints, Dependent: true},
+			{Kind: LocalVar, Name: "other", Type: ints, Dependent: true},
+			{Kind: LocalTemp, Type: types.Bool},
+		}, Blocks: c.blocks}
+		first := main.Blocks[0]
+		first.Stmts = append([]Stmt{{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(yes), A: Const(constant.MakeBool(true), types.Bool)}, nothing(other)}, first.Stmts...)
+		main.Blocks[0] = first
+		found := strings.Join(Verify(Program{Types: table, File: source.New("windows.cb", ""), Funcs: []Func{main}, Start: []int32{}, Main: 0}), "\n")
+		if c.wants == "" && strings.Contains(found, "not lent for writing") || !strings.Contains(found, c.wants) {
+			t.Errorf("%s: the verifier says %q, want %q", c.name, found, c.wants)
+		}
 	}
 }
 

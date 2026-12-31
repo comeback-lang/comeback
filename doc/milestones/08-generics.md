@@ -36,7 +36,8 @@ What it brought:
 * Range over functions, as in Go: `for v := range f { ... }`. The package `iter` names
   the two types, `iter.Seq[V]` and `iter.Seq2[K, V]`. The loop variables are the
   parameters of `yield`, with their modes: a value is lent to the loop, lent to be
-  changed, or given to it.
+  changed, or given to it. The body gives a variable away where it leaves the loop, and
+  a borrow another place, as the body of every loop does.
 * The loop over an optional: `for v := next() { ... }` runs while a value is there.
 * The `from` clause on a function that returns a function value:
   `func (s Set[E]) All() iter.Seq[E] from s`. The value borrows from the set, which stays
@@ -668,6 +669,71 @@ and `return` returns from the function around the loop. What the loop ranges ove
 computed once and held until the loop has ended: in `range box.Each` the inbox stays lent
 for writing, so the body does not use it. A method is ranged over by its name, and is
 passed by its name where a sequence is expected.
+
+What a plain loop does with the variables around it, the body does as well. A variable is
+given away by it where the loop is left right after, or where the variable has another
+value before the turn ends. And a borrow or a window is given another place:
+
+```go
+package main
+
+import "iter"
+
+type Item struct {
+	name  string
+	price int
+}
+
+func Count(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// The borrow goes from item to item.
+func dearest(items []Item) string {
+	best := &items[0]
+	for i := range Count(len(items)) {
+		if items[i].price > best.price {
+			best = &items[i]
+		}
+	}
+	return best.name
+}
+
+// The list is given away where the loop is left.
+func upTo(seq iter.Seq[int], stop int) []int {
+	seen := []int{}
+	for v := range seq {
+		if v == stop {
+			return seen
+		}
+		seen = append(seen, v)
+	}
+	return seen
+}
+
+func main() {
+	items := []Item{{"tea", 3}, {"cake", 7}, {"milk", 2}}
+	println(dearest(items))
+	println(len(upTo(Count(9), 4)))
+}
+```
+
+```
+$ cb run dearest.cb
+cake
+4
+```
+
+The loop has a variable that its body gives away for as long as it runs, so what borrows
+from the variable is used for the last time before the loop. The place that a borrow is
+given is still there when the turn has ended: an item that the loop lends for the turn is
+not, and neither is what the body declares.
 
 A sequence is a `mutating func`, so it may have a state of its own, as the one of `Fib`
 has: a second loop over it goes on where the first one stopped. A sequence lends its

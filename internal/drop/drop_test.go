@@ -227,6 +227,8 @@ func TestElaborationKeepsWhatAFunctionIs(t *testing.T) {
 				field.Set(reflect.ValueOf([]int32{7})) // a list of locals
 			case []types.Source:
 				field.Set(reflect.ValueOf([]types.Source{{At: 0, Self: true, Path: []int32{1}}}))
+			case []mir.Lead:
+				field.Set(reflect.ValueOf([]mir.Lead{{Slot: 1, From: types.Source{At: 0, Self: true, Path: []int32{1}}}}))
 			default:
 				field.Set(reflect.ValueOf([]source.Span{{Start: 3, End: 9}}))
 			}

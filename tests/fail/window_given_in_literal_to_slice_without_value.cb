@@ -6,16 +6,6 @@ type Page struct {
 
 func (p Page) view(f func(pg Page)) { f(p) }
 
-func parts(n int) func(yield func(i int) bool) {
-	return func(yield func(i int) bool) {
-		for i := range n {
-			if !yield(i) {
-				return
-			}
-		}
-	}
-}
-
 func main() {
 	p := Page{Data: []byte("abc")}
 
@@ -31,12 +21,6 @@ func main() {
 		tail = &p.Data[1:]
 	})
 	println(string(tail))
-
-	var part []byte
-	for i := range parts(2) {
-		part = p.Data[i:]
-	}
-	println(string(part))
 
 	// What is no copy is given none.
 	type unique struct {

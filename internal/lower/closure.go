@@ -41,6 +41,12 @@ type capture struct {
 	given bool
 	once  bool
 	gave  int32 // for given: where the literal gives it away first
+	// led is set for a borrow or a window of the function around a loop over a function that
+	// the loop's body gives another place: the name by which it does so first. typ is then the
+	// type of a borrow, and the body is handed it in a slot (see turn.go).
+	led int32
+	// toWrite is set with led where the program may write through it in the loop or after it.
+	toWrite bool
 	// late is set for a place of a deferred literal that one of the deferred literals of the
 	// function takes over when it runs: its number among those of the function (see
 	// takenLate), plus one. The literal is handed the holder of the place.
@@ -96,7 +102,7 @@ func (l *lowerer) effective(cf check.Func) []capture {
 			continue
 		}
 		obj, fields := l.capturedPlace(c.Node)
-		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent, given: c.Given, gave: c.Gave})
+		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent, given: c.Given, gave: c.Gave, led: c.Led, toWrite: c.LedToWrite})
 	}
 	for _, c := range all {
 		// A place is taken over with every place that it lies in.
@@ -124,11 +130,17 @@ func (l *lowerer) effective(cf check.Func) []capture {
 			continue
 		}
 		c.typ, c.name = l.fieldsOf(c.obj, c.fields)
+		if o := l.obj(c.obj); c.led != 0 && !borrows(o) && !windows(o) && !o.Param {
+			c.led = 0 // a slice declared without a value, which another assignment made an owner
+		}
 		switch {
 		case c.given && l.calledOnce(c.obj):
 			c.given, c.once = false, true
 		case c.given:
 			c.typ = T.Optional(c.typ)
+		case c.led != 0:
+			o := l.obj(c.obj)
+			c.typ = T.Borrow(c.typ, c.toWrite, !borrows(o))
 		}
 		out = append(out, c)
 	}
@@ -278,7 +290,7 @@ func (l *lowerer) resolve(p path) path {
 	if l.caps[found].holder != mir.NotHolder {
 		out = l.opened(l.caps[found], l.f.Params[found], p.at)
 	}
-	if l.caps[found].given {
+	if l.caps[found].given || l.caps[found].led != 0 {
 		at := l.received[found]
 		out = path{root: mir.LocalPlace(at), typ: l.f.Locals[at].Type, steps: []step{}}
 	}
@@ -341,6 +353,10 @@ func (l *lowerer) capturedWith(fi int32, owning bool, span source.Span) ([]mir.A
 			p.steps = append(p.steps, step{field: int(f)})
 		}
 		place, _ := l.commit(p)
+		if c.led != 0 {
+			out = append(out, l.lendsOut(fi, c, place, callee.Locals[callee.Params[i]].ReadOnly))
+			continue
+		}
 		v := mir.Copy(place, c.typ)
 		v.Span = l.span(c.node) // where the literal uses the place
 		if owning {

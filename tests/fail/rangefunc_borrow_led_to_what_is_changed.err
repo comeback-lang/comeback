@@ -1,0 +1,72 @@
+error[E0810]: `xs` is changed while `p` borrows from it
+  at fail/rangefunc_borrow_led_to_what_is_changed.cb:25:2
+   |
+23 |         p = &xs[i]
+   |             ~~~~~~ `p` borrows `xs` here
+24 |     }
+25 |     xs = append(xs, item{name: "more", x: 1})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `xs` is changed here
+26 |     return p.x + len(xs)
+   |            ~~~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is changed while `p` borrows from it
+  at fail/rangefunc_borrow_led_to_what_is_changed.cb:34:3
+   |
+34 |         xs = append(xs, item{name: "more", x: i})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `xs` is changed here
+35 |         println(p.name)
+   |                 ~~~~~~ `p` is used here, after that
+36 |         p = &xs[i]
+   |             ~~~~~~ `p` borrows `xs` here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `second` is changed while `p` borrows from it for writing
+  at fail/rangefunc_borrow_led_to_what_is_changed.cb:46:3
+   |
+46 |         second += i
+   |         ^^^^^^^^^^^ `second` is changed here
+47 |         p += second
+   |         ~~~~~~~~~~~ `p` is used here, after that
+48 |         if i == 1 {
+49 |             p = &second
+   |                 ~~~~~~~ `p` borrows `second` here, to write through it
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0812]: `second` is read while `p` borrows from it for writing
+  at fail/rangefunc_borrow_led_to_what_is_changed.cb:47:8
+   |
+47 |         p += second
+   |         ~~~~~~~~~~~ `p` is used here, after that
+   |              ^^^^^^ `second` is read here
+48 |         if i == 1 {
+49 |             p = &second
+   |                 ~~~~~~~ `p` borrows `second` here, to write through it
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0812]: `b` is borrowed for writing while `p` borrows from it for writing
+  at fail/rangefunc_borrow_led_to_what_is_changed.cb:64:7
+   |
+61 |             p = &b
+   |                 ~~ `p` borrows `b` here, to write through it
+  ...
+64 |     q := &b
+   |          ^^ `b` is borrowed for writing here
+65 |     q.x = 7
+66 |     p.x = 8
+   |     ~~~~~~~ `p` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

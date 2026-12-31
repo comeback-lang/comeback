@@ -1,0 +1,46 @@
+package main
+
+// The loop is left by a panic while a borrow leads to another place than before it: what was borrowed is
+// freed once, and the borrow is not used again.
+
+type file struct{ name string }
+
+func (f inout file) cleanup() { println("close", f.name) }
+
+func open(name string) file { return file{name: name} }
+
+func angry(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		defer println("the sequence ends")
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+		panic("the sequence is angry")
+	}
+}
+
+func work(n int, stop int) (said string) {
+	fs := []file{open("a"), open("b"), open("c")}
+	defer func() {
+		if recover() != none {
+			said = "recovered"
+		}
+	}()
+	p := &fs[0]
+	for i := range angry(n) {
+		p = &fs[i]
+		println("at", p.name)
+		if i == stop {
+			return "stopped at " + p.name
+		}
+	}
+	return p.name
+}
+
+func main() {
+	println(work(3, 1))
+	println(work(2, 5))
+	println(work(4, 5))
+}

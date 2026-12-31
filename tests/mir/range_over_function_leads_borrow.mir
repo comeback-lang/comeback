@@ -1,0 +1,224 @@
+func main.three(_0 yield lent mutating func(int) bool) {
+    _1 int
+    _2 bool
+    _3 i int
+    _4 bool
+    _5 bool
+b0:
+    _1 = 0
+    goto b1
+b1:
+    _2 = _1 < 3
+    branch _2, b2, b4
+b2:
+    _3 = _1
+    _4 = call value _0(_3) -> b5
+b3:
+    _1 = _1 + 1
+    goto b1
+b4:
+    return
+b5:
+    _5 = !_4
+    branch _5, b6, b7
+b6:
+    end _3
+    return
+b7:
+    end _3
+    goto b3
+b8:
+    goto b7
+}
+
+func main.largest(_0 xs lent []int, _1 ys ref []int) (_2 int) {
+    _3 int
+    _4 p ref int
+    _5 int
+    _6 lent []int
+    _7 w lent []int
+    _8 int
+    _9 q ref int
+    _10 int
+    _11 &int
+    _12 &[]int
+    _13 &inout int
+    _14 lent mutating func(int) bool
+    _15 lent []int
+    _16 bool
+    _17 int
+    _18 int
+b0:
+    _3 = len(_0)
+    check index 0 < _3 -> b1
+b1:
+    _4 = &_0[0]
+    _5 = len(_0)
+    check high bound 1 <= _5 -> b2
+b2:
+    check low bound 0 <= 1 -> b3
+b3:
+    _6 = _0[0:1]
+    _7 = _6
+    _8 = len(_1)
+    check index 0 < _8 -> b4
+b4:
+    _9 = &mut _1[0]
+    _10 = 0
+    _11 = &_4
+    _12 = &_7
+    _13 = &mut _9
+    _14 = closure main.largest.func1[ref _0, &_11, &_12, &_13, &_1, &_10]
+    call main.three(lend _14) -> b5
+b5:
+    _11 held too by _0
+    _12 held too by _0
+    _13 held too by mut _1
+    _4 = &_11.^
+    _15 = &_12.^
+    _7 = _15
+    _9 = &mut _13.^
+    _16 = _10 == 1
+    branch _16, b6, b7
+b6:
+    call runtime.rangeFailed(2) -> b8
+b7:
+    end _10
+    _17 = len(_7)
+    _18 = _4 + _17
+    _2 = _18
+    end _7
+    return
+b8:
+    unreachable
+b9:
+    unreachable
+b10:
+    unreachable
+}
+
+func main.main() {
+    _0 []int
+    _1 ys []int
+    _2 []int
+    _3 int
+    _4 int
+b0:
+    _0 = make([]int, 3, 3)
+    _0[0] = 1, first value
+    _0[1] = 2, first value
+    _0[2] = 3, first value
+    _1 = move _0
+    end _0
+    _2 = make([]int, 3, 3)
+    _2[0] = 4, first value
+    _2[1] = 9, first value
+    _2[2] = 5, first value
+    _3 = call main.largest(lend _2, &_1) -> b1 unwind b3
+b1:
+    _4 = len(_1)
+    check index 0 < _4 -> b2 unwind b3
+b2:
+    println(_3, _1[0])
+    drop _2
+    end _2
+    drop _1
+    end _1
+    return
+b3:
+    drop _2
+    end _2
+    goto b4
+b4:
+    drop _1
+    end _1
+    resume
+}
+
+leads _1 to _0[..] leads _2 to _0[..] leads _3 to _4[..] through _3 func main.largest.func1(_0 xs ref read []int, _1 ref &int, _2 ref &[]int, _3 ref &inout int, _4 ys ref []int, _5 ref int, _6 i int) (_7 bool) {
+    _8 bool
+    _9 bool
+    _10 p ref int
+    _11 w lent []int
+    _12 lent []int
+    _13 q ref int
+    _14 int
+    _15 int
+    _16 bool
+    _17 int
+    _18 int
+    _19 int
+    _20 int
+    _21 lent []int
+    _22 int
+    _23 int
+    _24 int
+    _25 int
+    _26 &int
+    _27 &[]int
+    _28 &inout int
+b0:
+    _8 = _5 == 0
+    branch _8, b1, b2
+b1:
+    _5 = 1
+    _10 = &_1.^
+    _12 = &_2.^
+    _11 = _12
+    _13 = &mut _3.^
+    _14 = _6
+    _15 = len(_0)
+    check index _14 < _15 -> b9
+b2:
+    _9 = _5 == 1
+    branch _9, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _5 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    _16 = _0[_14] > _10
+    branch _16, b10, b11
+b10:
+    _17 = _6
+    _18 = len(_0)
+    check index _17 < _18 -> b12
+b11:
+    _22 = _10
+    _23 = _13 + _22
+    _13 = _23
+    _24 = _6
+    _25 = len(_4)
+    check index _24 < _25 -> b14
+b12:
+    _10 = &_0[_17]
+    _19 = _6
+    _20 = len(_0)
+    check low bound _19 <= _20 -> b13
+b13:
+    _21 = _0[_19:_20]
+    _11 = _21
+    goto b11
+b14:
+    _13 = &mut _4[_24]
+    _5 = 0
+    _7 = true
+    _26 = &_10
+    _1 = _26
+    _27 = &_11
+    _2 = _27
+    _28 = &mut _13
+    _3 = _28
+    return
+b15:
+    unreachable
+}

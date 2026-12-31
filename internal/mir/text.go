@@ -176,6 +176,26 @@ func FuncText(p Program, f Func) string {
 			b.WriteString("from (" + strings.Join(names, ", ") + ") ")
 		}
 	}
+	for _, lead := range f.Leads {
+		root := lead.Root(f)
+		name := "_" + strconv.Itoa(int(root.Root))
+		if root.Global {
+			name = "@" + strconv.Itoa(int(root.Root))
+		}
+		if lead.From.Self {
+			name = "&" + name
+		}
+		for _, field := range lead.From.Path {
+			name += "." + strconv.Itoa(int(field))
+		}
+		if lead.Within {
+			name += "[..]"
+		}
+		b.WriteString("leads _" + strconv.Itoa(int(f.Params[lead.Slot])) + " to " + name + " ")
+	}
+	for _, slot := range f.Through {
+		b.WriteString("through _" + strconv.Itoa(int(f.Params[slot])) + " ")
+	}
 	b.WriteString("func " + f.Name + "(" + list(f.Params) + ")")
 	if len(f.Results) > 0 {
 		b.WriteString(" (" + list(f.Results) + ")")

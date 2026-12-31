@@ -41,6 +41,13 @@ func (l *lowerer) sub(t types.Type) types.Type {
 // reading and never called.
 func (l *lowerer) obj(obj int32) check.Object {
 	o := l.info.Objects[obj]
+	if o.Written {
+		for _, c := range l.caps {
+			if c.obj == obj && c.led != 0 {
+				o.Written = c.toWrite
+			}
+		}
+	}
 	if len(l.from) == 0 || o.Type == types.Invalid {
 		return o
 	}

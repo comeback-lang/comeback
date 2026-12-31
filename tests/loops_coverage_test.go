@@ -38,10 +38,10 @@ var rangeFuncRules = []bodyRule{
 		},
 	},
 	{
-		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them, and gives no borrow of that function another place; a `defer` statement in it waits for a later version",
+		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them; a `defer` statement in it waits for a later version",
 		accepts: []use{{"rangefunc_methods_and_modes", "long = append(long, s)"}, {"rangefunc_through_other_functions", "total += g(v)"}, {"rangefunc_body_scope", "e += j"}, {"rangefunc_element_changed_inside_plain_loop", "xs[i] += j"}, {"rangefunc_element_changed_inside_plain_loop", "m[k] = j"}},
 		fails: []string{
-			"rangefunc_variable_without_value_in_body", "rangefunc_defer_in_body", "rangefunc_borrow_around_given_another_place_in_body",
+			"rangefunc_variable_without_value_in_body", "rangefunc_defer_in_body",
 			"rangefunc_result_first_assigned_in_body", "rangefunc_result_assigned_in_deferred_body", "rangefunc_body_replaces_what_a_plain_loop_walks",
 		},
 	},
@@ -57,6 +57,18 @@ var rangeFuncRules = []bodyRule{
 			"rangefunc_body_gives_away_variable_around", "rangefunc_literal_in_body_takes_variable_around", "rangefunc_variable_given_away_used_after_loop",
 			"rangefunc_body_gives_away_what_is_borrowed", "rangefunc_body_gives_away_what_has_an_address",
 			"rangefunc_body_fills_what_was_empty",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "The body gives a borrow or a window of the function around the loop another place, as the body of every loop does: a place that is still there when the turn ends. The loop is handed the borrow where it begins and hands it back at the end of each turn, so that of a borrow and one that is made from it, one of them for writing, only one goes on; a function literal, in the body or around the loop, gives it no other place",
+		accepts: []use{
+			{"rangefunc_body_leads_borrows", "cur = &*cur.next or { break }"}, {"rangefunc_body_leads_borrows", "xs = xs[1:]"}, {"rangefunc_body_leads_borrows", "a, b = ends(ns, i+1)"},
+			{"rangefunc_body_leads_borrows", "e = &m[key] or { break }"}, {"rangefunc_body_leads_borrows_to_write", "p = &at(&xs, i+1)"}, {"rangefunc_body_leads_borrows_to_write", "v.n += v.rest[0]"},
+			{"rangefunc_body_leads_borrows_and_panics", "return \"stopped at \" + p.name"},
+		},
+		fails: []string{
+			"rangefunc_borrow_around_given_another_place_in_body", "rangefunc_borrow_led_to_what_is_changed", "rangefunc_two_borrows_go_past_a_turn",
+			"rangefunc_borrow_led_in_literal_in_body", "rangefunc_borrow_led_that_deferred_call_uses", "rangefunc_borrow_led_to_a_package_variable", "rangefunc_borrow_for_writing_led_to_what_is_read",
 		},
 	},
 	{

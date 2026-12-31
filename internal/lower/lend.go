@@ -271,10 +271,12 @@ func (l *lowerer) says(t mir.Term) {
 		}
 		for _, callee := range held.From {
 			span := t.Span
-			if at := t.Args[callee.Arg].Value.Span; at.End > at.Start {
+			if at := callee.Given.Value.Span; held.Adds {
+				span = held.Span
+			} else if at.End > at.Start {
 				span = at
 			}
-			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: held.Dest, Part: held.Part, Base: callee.Named(t), Mut: now.Types.LentToWrite(held.Type), Flag: held.Dest.Root == last, Span: span})
+			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: held.Dest, Part: held.Part, Base: callee.Named(), Mut: now.Types.LentToWrite(held.Type), Flag: held.Adds || held.Dest.Root == last, Span: span})
 			last = held.Dest.Root
 		}
 	}
@@ -285,6 +287,14 @@ func (l *lowerer) says(t mir.Term) {
 func (l *lowerer) typed() mir.Program {
 	now := l.prog
 	now.Types = l.info.Types
+	return now
+}
+
+// followed is typed for the questions that follow what a function borrows: in the types that the passes
+// get, a field of a view that borrows is of the type of a borrow (see types.Table.Backend).
+func (l *lowerer) followed() mir.Program {
+	now := l.prog
+	now.Types = l.info.Types.Backend()
 	return now
 }
 
