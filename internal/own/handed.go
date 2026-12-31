@@ -475,6 +475,9 @@ func (c *checker) returnedElse(ls loans, x clash) {
 		}
 		if other != "" && other != "_" {
 			d.Fixes = c.clauseFix(other, "say that "+c.theResult()+" borrows from `"+other+"`, if that is what is meant")
+			for i := range d.Fixes {
+				d.Fixes[i].Choice = true
+			}
 		}
 	}
 	if c.borrowsReturned() {

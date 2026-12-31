@@ -1,0 +1,534 @@
+cb fix     E0001 take it out
+cb fix     E0001 use plain double quotes
+cb fix     E0001 write it as an escape sequence
+cb fix     E0004 text of more than one character is a string; use double quotes
+cb fix     E0006 to write a backslash itself, double it
+cb fix     E0008 write the name in form C, with `_` as U+00FC
+cb fix     E0008 write the name in form C, with one code point for each letter
+cb fix     E0101 a fallback value goes in braces
+cb fix     E0101 a function without parameters has an empty list
+cb fix     E0101 add a comma after the last argument
+cb fix     E0101 admit every type
+cb fix     E0101 call it
+cb fix     E0101 call the literal
+cb fix     E0101 close the enum after its last member
+cb fix     E0101 for one optional result with a name, write the `_` behind its type
+cb fix     E0101 for one optional result, put the whole type in parentheses
+cb fix     E0101 give the field a name
+cb fix     E0101 give the function a name that comeback can write
+cb fix     E0101 in a list that goes over several lines, a comma stands behind the last name as well
+cb fix     E0101 make the value, and share it
+cb fix     E0101 move the `_` up
+cb fix     E0101 name the function of C in a directive, and give the function another name
+cb fix     E0101 name the package after its directory
+cb fix     E0101 name the type parameters alone
+cb fix     E0101 one clause names everything that the result may borrow from, in parentheses
+cb fix     E0101 put the literal in parentheses
+cb fix     E0101 put the names in parentheses
+cb fix     E0101 put the result in parentheses, so that the clause ends the signature of the method
+cb fix     E0101 put the results in parentheses
+cb fix     E0101 remove `_`
+cb fix     E0101 remove one of the two
+cb fix     E0101 remove the brackets
+cb fix     E0101 remove the commas: each member stands on a line of its own, or after `_`
+cb fix     E0101 remove the name
+cb fix     E0101 remove the parentheses
+cb fix     E0101 remove the third index
+cb fix     E0101 remove the type parameters
+cb fix     E0101 remove the word
+cb fix     E0101 separate the arguments with a comma
+cb fix     E0101 separate the members with `_`
+cb fix     E0101 separate the parameters with a comma
+cb fix     E0101 to compare with a negative value, put a space between `_` and `_`
+cb fix     E0101 to go on with the value, put parentheses around the `_`
+cb fix     E0101 write `_`
+cb fix     E0101 write `_` alone
+cb fix     E0101 write `_` between `_` and `_`
+cb fix     E0101 write `_` if a header declares `_`
+cb fix     E0101 write `_` in front of the name
+cb fix     E0101 write `_` once
+cb fix     E0101 write a function literal that receives, and call it
+cb fix     E0101 write a function literal that sends, and call it
+cb fix     E0101 write it there
+cb fix     E0101 write parentheses around the `_` to call what it gives
+cb fix     E0101 write parentheses around the `_` to read a part of what it gives
+cb fix     E0101 write the clause behind the result
+cb fix     E0101 write the mode in front of the type
+cb fix     E0101 write the type first
+cb fix     E0101 write the word after the name
+cb fix     E0201 ask whether there are elements
+cb fix     E0201 for a parameter named `_` that holds only an error, put its type in parentheses
+cb fix     E0201 for a result named `_` that holds only an error, put its type in parentheses
+cb fix     E0201 for names, give each its type
+cb fix     E0201 import the package
+cb fix     E0201 import the package under its name
+cb fix     E0201 use the name that the receiver gives
+cb fix     E0201 use the name the file knows it by
+cb fix     E0201 write the slice that has no elements
+cb fix     E0202 name the package
+cb fix     E0204 remove the second import
+cb fix     E0205 to call it, add parentheses
+cb fix     E0205 to call it, add parentheses after it
+cb fix     E0205 to start the goroutine and nothing more, write the statement
+cb fix     E0206 call it without arguments
+cb fix     E0206 make an empty room, and convert that
+cb fix     E0206 use the room as it is
+cb fix     E0206 write `_` without `_`
+cb fix     E0207 read the value
+cb fix     E0207 use the value that is shared
+cb fix     E0208 `_` returns what its function returns
+cb fix     E0209 switch on the type alone
+cb fix     E0209 to ask only whether a value is there, compare with `_`
+cb fix     E0209 to test without naming the value, write `_`
+cb fix     E0211 remove the label
+cb fix     E0213 share the value
+cb fix     E0217 a `_` is an `_`: declare `_` with that type
+cb fix     E0217 remove the type parameters
+cb fix     E0218 assign instead
+cb fix     E0219 call it on the cursor
+cb fix     E0219 name the member
+cb fix     E0219 read the value
+cb fix     E0219 that is what `_` does here
+cb fix     E0221 name the field that is consumed
+cb fix     E0223 declare the receiver `_`
+cb fix     E0223 remove the type parameters
+cb fix     E0224 a field that nothing reads is named `_`
+cb fix     E0312 name it for C
+cb fix     E0401 compare the Refs
+cb fix     E0401 compare the Refs: the value itself has the Ref
+cb fix     E0401 compare the addresses, whatever they point at
+cb fix     E0401 compare with the null pointer
+cb fix     E0401 convert it to `_`
+cb fix     E0401 convert one side to the type of the other
+cb fix     E0401 convert the member to its number
+cb fix     E0401 move the pointer with `_`
+cb fix     E0401 name the member: `_` is the value of `_` of `_`
+cb fix     E0401 read both values
+cb fix     E0401 read it
+cb fix     E0401 read the value
+cb fix     E0401 use the value that is shared
+cb fix     E0401 use the value that the cursor is at
+cb fix     E0402 convert it
+cb fix     E0402 convert it to `_`, the form that every type of `_` is built as, and take the step from there
+cb fix     E0402 convert the address to a number
+cb fix     E0402 convert the member to its number
+cb fix     E0402 convert the member to its number, and that to `_`
+cb fix     E0402 convert the value
+cb fix     E0402 copy the value that is shared
+cb fix     E0402 declare the parameter `_`, as the type asks
+cb fix     E0402 end the signature of the literal with the clause, and return what borrows from `_`
+cb fix     E0402 lend the value that is shared
+cb fix     E0402 make a cursor of the Ref in the graph
+cb fix     E0402 make the call alone
+cb fix     E0402 move the value out of the pointer, and share that
+cb fix     E0402 name the member: `_` is the value of `_` of `_`
+cb fix     E0402 pass the address
+cb fix     E0402 read the Ref itself, from the value
+cb fix     E0402 read the value
+cb fix     E0402 read the value and convert it
+cb fix     E0402 say in the type that the function is called at most once
+cb fix     E0402 say in the type that the function may change what it captured
+cb fix     E0402 share the value
+cb fix     E0402 take the Ref of the value
+cb fix     E0402 to lend the caller the place, declare the result with its type
+cb fix     E0402 to lend what the pointer owns, name that
+cb fix     E0402 use the Ref
+cb fix     E0402 write the conversion
+cb fix     E0402 write the conversion around the optional, under the `_`: the place itself is lent, seen as a `_`, and the `_` unwraps the borrow
+cb fix     E0402 write the conversion under `_`: the place itself is lent, seen as a `_`
+cb fix     E0402 write the conversion under `_`: the place itself is lent, seen as an `_`
+cb fix     E0402 write the conversion under `_`: the window is lent, seen as a `_`
+cb fix     E0402 write the conversion: the optional takes the value over, so `_` is moved into it, and holds no value after that
+cb fix     E0402 write the conversion: the place itself is lent, seen as a `_`
+cb fix     E0402 write the null pointer
+cb fix     E0402 write the value
+cb fix     E0402 write them in the other order
+cb fix     E0403 call it without `_`
+cb fix     E0403 compute it here
+cb fix     E0403 for booleans, write the operator twice
+cb fix     E0403 read both values
+cb fix     E0403 read it
+cb fix     E0403 read the value
+cb fix     E0403 read the value, and compare it with zero
+cb fix     E0403 read the value, and write the new one
+cb fix     E0403 remove the `_`
+cb fix     E0403 to order two addresses, compare them as numbers
+cb fix     E0403 to test a number for zero, compare it
+cb fix     E0403 use the value that is shared
+cb fix     E0403 use the value that the pointer owns
+cb fix     E0408 copy the value
+cb fix     E0408 name the member: `_` is the value of `_` of `_`
+cb fix     E0408 read the value
+cb fix     E0408 use the value that is shared
+cb fix     E0408 write the null pointer
+cb fix     E0410 declare the receiver `_`
+cb fix     E0410 make the window with `_`
+cb fix     E0410 to write through `_`, bind it with `_`
+cb fix     E0413 declare the result
+cb fix     E0413 declare the result in front of the clause
+cb fix     E0413 return the error alone
+cb fix     E0413 return the value alone
+cb fix     E0413 return the values alone
+cb fix     E0413 return without a value
+cb fix     E0413 to leave the function, write `_` alone
+cb fix     E0413 to return no value, say so with `_`
+cb fix     E0414 compare it with the empty string
+cb fix     E0414 compare it with zero
+cb fix     E0414 read it
+cb fix     E0414 read the value, and compare it with zero
+cb fix     E0414 use the value that is shared
+cb fix     E0415 remove it
+cb fix     E0418 convert it to its number
+cb fix     E0418 index what the pointer owns
+cb fix     E0418 index what the pointer points at, in an `_` block
+cb fix     E0418 read the value
+cb fix     E0418 remove the brackets
+cb fix     E0418 remove the comma
+cb fix     E0418 use the value that is shared
+cb fix     E0420 make an empty one
+cb fix     E0420 make the value, and share it
+cb fix     E0421 call it, and range over what it returns
+cb fix     E0421 convert it to its number
+cb fix     E0421 count over the number that `_` holds
+cb fix     E0421 read the value
+cb fix     E0421 use the value that the pointer owns
+cb fix     E0422 call it
+cb fix     E0422 convert it to its number
+cb fix     E0422 declare the parameter `_`: the lock lends the variable that owns the slice
+cb fix     E0422 read it
+cb fix     E0422 read the value
+cb fix     E0422 use the value that is shared
+cb fix     E0422 use the value that the cursor is at
+cb fix     E0422 use the value that the pointer owns
+cb fix     E0422 write the text that `_` returns
+cb fix     E0423 assign the result back
+cb fix     E0424 convert it to its number
+cb fix     E0424 read the value
+cb fix     E0424 use the value that is shared
+cb fix     E0425 read both values
+cb fix     E0426 convert it to its number
+cb fix     E0502 remove the parentheses
+cb fix     E0502 without `_`, the loop makes the call for each turn, and ends when it yields no value
+cb fix     E0503 compare with the null pointer
+cb fix     E0503 receive from the channel, and ask whether something came
+cb fix     E0503 receive from the channel, and handle that nothing comes
+cb fix     E0503 remove the `_`
+cb fix     E0503 to loop over the characters of a string, write `_`
+cb fix     E0503 to loop over the elements of a `_`, write `_`
+cb fix     E0503 to loop over the entries of a `_`, write `_`
+cb fix     E0503 to loop over what a function yields, write `_`
+cb fix     E0503 to loop over what comes on the channel, write `_`
+cb fix     E0503 to test the value itself, name it as the condition
+cb fix     E0512 put the value in the block
+cb fix     E0512 remove the name
+cb fix     E0603 remove the second one
+cb fix     E0606 an interface names the whole of the value that a method is called on, and no field of it: name that in the method as well
+cb fix     E0606 to let the callers know, list the clause in the interface
+cb fix     E0607 remove the second one
+cb fix     E0701 exchange the two values in place
+cb fix     E0701 take the part from the `_` that `_` holds: it is a `_`
+cb fix     E0701 to lend the caller a `_` that stays in `_`, say so in the signature
+cb fix     E0701 to look at the entry where it is, borrow it
+cb fix     E0701 to look at the value where it is, borrow it
+cb fix     E0701 to take the caller's function over, declare the parameter `_`: its type is then the one that is written
+cb fix     E0701 write a function literal that calls the method: it takes `_` over as a whole
+cb fix     E0702 copy the value that the cursor is at
+cb fix     E0703 to keep `_`, borrow each element where it is
+cb fix     E0703 to keep `_`, borrow each entry where it is
+cb fix     E0801 make the pointer with `_`
+cb fix     E0801 pass the address of the place
+cb fix     E0801 remove the `_`
+cb fix     E0801 remove the `_`: `_` takes the value itself, and moves it to the heap
+cb fix     E0801 take the address of the place
+cb fix     E0801 to share the value, write `_`
+cb fix     E0801 write the `_` in front
+cb fix     E0802 add the `_`
+cb fix     E0803 remove the `_`
+cb fix     E0803 remove the `_`, and `_` holds the value itself
+cb fix     E0803 to share the value, write `_`
+cb fix     E0804 say in the signature that what `_` returns borrows from `_`
+cb fix     E0804 say in the signature that what `_` returns borrows from `_` and `_`
+cb fix     E0805 to look at `_` through `_`, take a window of it
+cb fix     E0806 declare the parameter `_`: it is then lent the variable that holds the function value
+cb fix     E0806 declare the parameter `_`: the lock lends the variable that owns the slice
+cb fix     E0806 declare the receiver `_`: it is then lent the variable that holds the function value
+cb fix     E0807 say in the signature that what `_` returns borrows from `_`
+cb fix     E0817 give each parameter a name, `_` where none is needed
+cb fix     E0817 give each parameter a name, `_` where none is needed: `_` is then the mode of the last one
+cb fix     E0817 write the mode after the name
+cb fix     E0817 write the mode after the name, and leave `_` out: what is given by `_` is owned already
+cb fix     E0817 write the mode after the names
+cb fix     E0817 write the mode after the names, and leave `_` out: what is given by `_` is owned already
+cb fix     E0819 declare the parameter `_`: it is then lent the variable that owns the slice
+cb fix     E0820 remove `_`
+cb fix     E0821 write two statements: this order writes through `_` as it is before the statement, which is what Go does
+cb fix     E0822 give the parameter this name
+cb fix     E0822 name `_`
+cb fix     E0822 name `_`: the result may then refer to anything in it
+cb fix     E0823 keep `_`
+cb fix     E0823 leave out `_`
+cb fix     E0824 remove the clause
+cb fix     E0826 remove the clause
+cb fix     E0826 to lend the caller a place of `_`, name that
+cb fix     E0827 take `_` over: the result then borrows from what `_` borrowed from
+cb fix     E0902 add the line
+cb fix     E0902 name the version of comeback
+cb fix     E0902 name the version this cb compiles
+cb fix     E0902 remove the line
+cb fix     E0903 the directory `_` of this module is the package `_`
+cb fix     E0903 write the path as the directories are named: `_`
+cb fix     E0908 remove the import
+cb fix     E0910 the type exports a method with this name
+cb fix     E0911 a goroutine gives its turn to the others with `_`
+cb fix     E0911 a goroutine keeps its thread from `_` on
+cb fix     E0911 it lets go of the thread once `_` was called as often as `_`
+cb fix     E0911 write `_`
+cb fix     E0911 write the kind before the name
+cb fix     E0913 write the path as `_`, the spelling the program already uses
+cb fix     E0913 write the path as `_`, the spelling the program already uses, with `_` as U+00FC
+cb fix     E0913 write the path as `_`, with the module path as `_` has it
+cb fix     E0913 write the path as `_`, with the module path as `_` has it and the directories as they are named
+cb fix     E0915 write the whole path of the package
+cb fix     E1004 remove the word `_`, which leaves a plain block
+cb fix     E1005 remove the word `_`, which leaves a plain block
+cb fix     E1008 remove the word `_`; what the function does through raw pointers stays in `_` blocks inside it
+cb fix     E1101 leave `_` out
+cb fix     E1101 write `_` alone, as C does
+cb fix     E1102 pass it as a `_` of C
+cb fix     E1102 pass it as an `_` of C
+cb fix     E1102 pass it as the address of anything
+cb fix     E1102 pass the address of the text
+cb fix     E1102 pass the number of the member
+cb fix     E1102 remove `_`
+cb fix     E1102 write `_` alone, as C does
+cb fix     E1103 remove `_`
+cb fix     E1105 add the `_` that `_` has in C
+cb fix     E1110 remove the line of Go
+cb fix     E1110 write `_`
+cb fix     E1110 write `_`, and above the block comment, where only blank lines and line comments may stand in front of it
+cb fix     E1112 remove the directive
+cb fix     E1112 remove the second one
+cb fix     E1112 remove what follows the name
+cb fix     E1112 write a blank in place of the comma
+cb fix     E1112 write the name alone
+cb fix     E1113 close it at the end of the line
+cb fix     E1113 remove both
+cb fix     E1113 write `_`
+cb fix     E1114 write `_`
+cb fix     E1120 name it after its file
+cb fix     E1121 write the path as the file is named
+cb fix     E1203 convert the member to its number
+cb fix     E1203 convert the member to its number, and the number to a `_`
+cb fix     E1205 convert the member to its number first
+cb fix     E1206 remove the type
+cb fix     E1206 separate the members with `_` or new lines
+cb fix     E1302 name the result
+cb fix     E1302 name the results
+cb fix     E1302 name the whole result: the deferred function can then give it an error
+cb fix     E1402 remove `_`
+cb fix     E1402 remove `_`: `_` admits `_` already
+cb fix     E1402 remove the `_`
+cb fix     E1402 remove the `_`, to admit `_` itself
+cb fix     E1402 remove the second one
+cb fix     E1403 to let the callers know, list the clause in the interface
+cb fix     E1404 remove the brackets
+cb fix     E1409 take the Ref of the value
+cb fix     E1409 write the conversion
+cb fix     E1409 write the conversion under `_`: the place itself is lent, seen as a `_`
+cb fix     E1409 write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds
+cb fix     E1409 write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds: `_` is moved into it
+cb fix     E1410 name the type parameters
+cb fix     E1410 name the type parameters as the type does
+cb fix     E1501 a `_` is copied, so the function can return any: remove the clause
+cb fix     E1501 an `_` is copied, so the function can return any: remove the clause
+cb fix     E1501 declare the result with the type of the place: what is lent can be passed where a `_` is asked for
+cb fix     E1501 lend the view itself as well: the caller then keeps `_` where it is for as long as it uses the result
+cb fix     E1501 lend the whole of `_`: the caller then leaves all of it alone for as long as it uses the result
+cb fix     E1501 say that result 2 borrows from `_` as well: the caller then keeps both in use for as long as it uses the result
+cb fix     E1501 say that result 3 borrows from `_` as well: the caller then keeps both in use for as long as it uses the result
+cb fix     E1501 say that the result borrows from `_` as well: the caller then keeps both in use for as long as it uses the result
+cb fix     E1501 to lend the caller a place of `_`, name that
+cb fix     E1501 to return places of `_` as well, name it too: the caller then keeps all of them in use for as long as it uses the result
+cb fix     E1501 to return places of `_` as well, name it too: the caller then keeps both in use for as long as it uses the result
+cb fix     E1501 to return places of `_` as well, name it too: the caller then keeps both in use for as long as it uses the result, and only reads through it, since `_` is lent for reading
+cb fix     E1501 to return the element itself, borrow the elements
+cb fix     E1501 to return the place itself, bind `_` to it with `_`
+cb fix     E1502 to lend this place where `_` has none, return it
+cb fix     E1504 give the field a name, and reach what it holds through that
+cb fix     E1504 take the receiver in the default mode
+cb fix     E1506 it returns a part of `_`: say so
+cb fix     E1506 it returns a part of each: name them
+cb fix     E1506 when it refers to `_`, say so
+cb fix     E1506 when it refers to a part of `_`, say so
+cb fix     E1510 follow the Ref in the graph of `_`
+cb fix     E1510 lend the graph itself
+programmer E0101 for a slice of optional values, put the element type in parentheses
+programmer E0101 to compare with a negative value, put a space between `_` and `_`
+programmer E0101 to go on with the value, put parentheses around the `_`
+programmer E0101 to return a value of its own, use a block
+programmer E0101 write parentheses around the `_` to read a part of what it gives
+programmer E0103 declare the receiver `_`
+programmer E0201 a builtin with a similar name exists
+programmer E0201 a constant with a similar name exists
+programmer E0201 a function with a similar name exists
+programmer E0201 a package with a similar name exists
+programmer E0201 a type with a similar name exists
+programmer E0201 a variable with a similar name exists
+programmer E0201 for a parameter named `_` that holds only an error, put its type in parentheses
+programmer E0201 for a result named `_` that holds only an error, put its type in parentheses
+programmer E0205 remove the statement
+programmer E0205 to print it, pass it to `_`
+programmer E0207 to print the string, pass it to `_`
+programmer E0209 to change `_`, borrow it with `_`
+programmer E0209 to change the elements of `_`, borrow them with `_`
+programmer E0210 a label with a similar name exists
+programmer E0219 a cursor has a method with a similar name
+programmer E0219 a field or method with a similar name exists
+programmer E0219 a field with a similar name exists
+programmer E0219 a method with a similar name exists
+programmer E0219 the constraint lists a method with a similar name
+programmer E0225 or, to name only the value, leave the conversion out: an untyped constant becomes a `_` where it is given that type
+programmer E0225 or, to name only the value, leave the type out: an untyped constant becomes a `_` where it is given that type
+programmer E0225 to hold one value of `_`, declare a variable in its place: `_` in place of `_` makes one value, and its cleanup method runs once, where the block ends
+programmer E0402 make a copy of it
+programmer E0402 make a copy of the value
+programmer E0402 say that the address holds a `_`
+programmer E0402 say that the address holds an `_`
+programmer E0402 to keep the data, call the method `_`, which makes an `_` of the view
+programmer E0402 write the conversion under `_`: the place itself is lent, seen as a `_`
+programmer E0403 call it without `_`
+programmer E0410 declare the receiver `_`
+programmer E0410 make the window with `_`
+programmer E0410 to write through `_`, bind it with `_`
+programmer E0422 declare the parameter `_`: it is then lent the variable that owns the slice
+programmer E0422 write its number
+programmer E0426 add a comma: a list of type parameters
+programmer E0431 to use each element in place, borrow them
+programmer E0431 to use each key in place, borrow them
+programmer E0431 to use each value in place, borrow them
+programmer E0433 remove `_`
+programmer E0437 to change the caller's value, declare the receiver `_`
+programmer E0502 to leave the function when there is no value, write `_`
+programmer E0502 to leave the function when there is no value, write `_` where `_` is declared
+programmer E0502 to leave the function when there is no value, write `_`, and `_` to lend the value
+programmer E0502 to let the caller see that there may be none, declare the result `_`
+programmer E0502 to pass the error on to the caller, write `_`
+programmer E0502 to pass the error on to the caller, write `_` where `_` is declared
+programmer E0502 without `_`, the loop makes the call for each turn, and ends when it yields no value
+programmer E0503 handle what `_` owns
+programmer E0503 remove the `_`
+programmer E0503 to loop over the numbers below an integer, write `_`
+programmer E0504 a `_` cleans itself up when its owner dies: to rely on that, remove the statement
+programmer E0504 add the `_` block; left empty, it discards the error in plain sight
+programmer E0504 to discard the error on purpose, assign the result to `_`
+programmer E0504 to discard the error on purpose, defer a function literal that says so
+programmer E0504 to discard the error on purpose, start a function literal that says so
+programmer E0504 to discard the value on purpose, with the error it may hold, assign it to `_`
+programmer E0504 to pass the error on to the caller, write `_`
+programmer E0510 for the error, convert to its type
+programmer E0510 for the value, say so with a conversion
+programmer E0510 or the other one
+programmer E0510 say which member is meant with a conversion
+programmer E0510 to store the optional itself, say so with a conversion
+programmer E0602 add a `_`: `_` cannot be named outside its package
+programmer E0602 add the missing cases
+programmer E0606 to accept both kinds of types, list the clause here too
+programmer E0606 to lend the place for writing, declare the receiver of `_` `_`
+programmer E0606 to return what the interface lists, say so in the signature
+programmer E0701 add copies of the elements
+programmer E0701 lend `_` itself as well: the caller then keeps it where it is for as long as it uses the result
+programmer E0701 let the function value borrow from `_` as well: the caller then keeps all of them in use for as long as it uses the function value
+programmer E0701 let the function value borrow from `_` as well: the caller then keeps both in use for as long as it uses the function value
+programmer E0701 let the function value borrow from `_`, and name that in the clause: the caller then keeps it in use for as long as it uses the function value
+programmer E0701 say in the signature that what `_` returns borrows from `_`
+programmer E0701 say in the signature that what the function literal returns borrows from `_`
+programmer E0701 to lend the caller a `_` that stays in `_`, say so in the signature
+programmer E0701 to lend the caller an `_` that stays in `_`, say so in the signature
+programmer E0701 to lend the caller elements that stay in `_` or `_`, say so in the signature
+programmer E0701 to lend the caller elements that stay in `_`, say so in the signature
+programmer E0701 to lend the caller the elements where they are, say so in the signature with `_`
+programmer E0701 to look at the entry where it is, borrow it
+programmer E0701 to look at the value where it is, borrow it
+programmer E0701 to make `_` stand for `_` from here on, borrow it
+programmer E0701 write a function literal that calls the method: it takes `_` over as a whole
+programmer E0702 to keep the data, call the method that returns a `_`
+programmer E0702 to keep the data, call the method that returns an `_`
+programmer E0703 defer a function literal that makes the call: it takes `_` over when the function returns, and `_` can be used until then
+programmer E0703 to keep `_`, borrow each element where it is
+programmer E0801 for a result that refers to what `_` borrows, remove the `_`
+programmer E0801 remove the `_`
+programmer E0803 call `_` on `_`
+programmer E0803 call `_` on the part of `_`
+programmer E0803 lend `_` itself
+programmer E0803 lend the part of `_`
+programmer E0803 remove the `_`, and `_` holds the value itself
+programmer E0804 let the result borrow from `_` as well: the caller then keeps both in use for as long as it uses the function value
+programmer E0804 let the result borrow from `_`, and name that in the clause: the caller then keeps it in use for as long as it uses the function value
+programmer E0804 to give the goroutine a copy, clone it
+programmer E0804 to keep the elements, copy them into a slice of their own
+programmer E0804 to lend the caller elements that `_` borrows, say so in the signature
+programmer E0804 to lend the caller elements that stay in `_` or `_`, say so in the signature
+programmer E0804 to lend the caller elements that stay in `_`, say so in the signature
+programmer E0804 to lend the caller the elements where they are, say so in the signature with `_`
+programmer E0805 to keep the elements, copy them into a slice of their own
+programmer E0806 declare the parameter `_`: it is then lent the variable that owns the slice
+programmer E0806 declare the receiver `_`: it is then lent the variable that owns the slice
+programmer E0807 or hold a function literal that calls the method: it uses the view where it is, for as long as the variable is only called or lent
+programmer E0811 defer a function literal that makes this call: it uses `_` when the function returns, before the other call takes it over
+programmer E0816 to keep the elements, copy them into a slice of their own
+programmer E0817 name the parameter `_`, and `_` is its mode
+programmer E0818 to let the literal use the caller's `_` where it is, name that in the clause: the caller then leaves it alone for as long as it uses the result
+programmer E0818 where the call is meant to find the change, defer a function literal that makes it
+programmer E0822 name `_`
+programmer E0822 remove the clause
+programmer E0822 to lend a place of the value that the method is called on, name `_`
+programmer E0824 remove the clause: the caller is then given a string of its own
+programmer E0825 remove the clause
+programmer E0826 remove the clause
+programmer E0826 to lend the caller a place of `_`, name that
+programmer E0827 leave out `_`
+programmer E0828 call the method
+programmer E0828 call the method: its result is the function value
+programmer E0903 a package of this module with a name close to it is `_`
+programmer E0903 the one package below it is `_`
+programmer E0903 write the path as the directories are named: `_`, with `_` as U+0075 U+0308
+programmer E0904 name the package `_` here too
+programmer E0908 remove the import
+programmer E0911 the header has `_`, a similar name
+programmer E0911 the package has a function with a similar name
+programmer E0911 the package has a type with a similar name
+programmer E1001 for a raw pointer that does not say what it points at, write `_`
+programmer E1003 put the statement in an `_` block
+programmer E1102 pass it as an `_` of C
+programmer E1103 remove `_`
+programmer E1112 remove the directive
+programmer E1204 add a `_`
+programmer E1204 add the cases that can be written and a `_`: `_` is not exported, so it cannot be named outside package `_`
+programmer E1204 add the missing case
+programmer E1204 add the missing cases
+programmer E1206 declare `_` as another name of `_`
+programmer E1301 defer a function literal that calls it, which stops the panic and drops its value
+programmer E1402 to admit `_` alone, remove the `_`
+programmer E1402 to admit every type declared as a `_`, `_` among them
+programmer E1403 to accept both kinds of types, list the clause here too
+programmer E1403 to return what the interface lists, say so in the signature
+programmer E1501 an `_` is copied, so the function can return any: remove the clause
+programmer E1501 lend the whole of `_`: the caller then leaves all of it alone for as long as it uses the result
+programmer E1501 name `_`
+programmer E1501 name `_` as well
+programmer E1501 say that result 1 borrows from `_` as well: the caller then keeps both in use for as long as it uses the result
+programmer E1501 say that result 1 borrows from `_`, if that is what is meant
+programmer E1501 say that result 2 borrows from `_`, if that is what is meant
+programmer E1501 say that the result borrows from `_` as well: the caller then keeps all of them in use for as long as it uses the result
+programmer E1501 say that the result borrows from `_` as well: the caller then keeps both in use for as long as it uses the result
+programmer E1501 say that the result borrows from `_`, if that is what is meant
+programmer E1501 to give the caller a `_` to own, write the clause behind the result that borrows
+programmer E1501 to lend the caller the place itself, leave out `_`
+programmer E1502 to ask only whether it is there, compare it with `_`
+programmer E1502 to ask only whether it is there, compare it with `_`: comeback has no `_`
+programmer E1502 to ask only whether there is none, compare it with `_`
+programmer E1502 to hand on what `_` lends, say in the signature what it borrows from
+programmer E1506 when it may refer to either, name both
+programmer E1506 when it refers to `_`, say so
+programmer E1506 when it refers to the value that it is called on, say so
+programmer E1604 to leave the loop, name its label

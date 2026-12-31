@@ -40,7 +40,7 @@ var commands = []command{
 	{"check", "check a package without building it"},
 	{"test", "run package tests"},
 	{"fmt", "format source files"},
-	{"fix", "update code for a newer language version"},
+	{"fix", "make the changes that the messages of cb offer"},
 	{"convert", "translate Go source to comeback"},
 	{"get", "add or update a dependency"},
 	{"mod", "maintain the module file"},
@@ -65,6 +65,8 @@ func Run(args []string) Result {
 		return runRun(args)
 	case "check":
 		return runCheck(args)
+	case "fix":
+		return runFix(args)
 	case "explain":
 		return runExplain(args)
 	case "mod":
@@ -215,6 +217,35 @@ Flags:
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
+const fixUsage = `usage: cb fix [flags] [package]
+
+Checks a package as cb check does, and makes the changes that its errors offer. The
+package is a directory, or the files of one package; without one it is the current
+directory.
+
+A change is made where it is the only help that a message gives. Where a message names
+several ways, the programmer chooses one, and a change that only the programmer can want
+is left as well: one that discards an error, leaves the function without a word, copies
+data, vouches for an unsafe operation, or takes a name that is no more than similar. The
+package is checked again after every step, since a repaired error may uncover the next,
+and a change that does not repair its error is not made.
+
+Only files of the package are written, and the cb.mod of its module. cb fix prints a line
+for each change, and then the messages that are left. It exits with 0 when the package is
+correct in the end, with 1 when it is not, and with 2 when the command line is wrong.
+
+Flags:
+
+    --show                print the changes as a diff, and write nothing
+    --target=wasm32-wasip1
+                          check the package for WebAssembly with WASI
+    --link=static         check the package for a static program
+    --c-include=folder    look for the headers of C that the program imports in this folder
+                          too, before those of the system; it may be given several times
+    --diagnostics=json    report the errors that are left as JSON, one object a line
+                          (default: text)
+`
+
 const modUsage = `usage: cb mod init <module path>
 
 Creates the file cb.mod in the current directory, which makes the directory the root of
@@ -231,10 +262,11 @@ Prints the explanation of a diagnostic code, such as E0201: the rule, an example
 the mistake and an example of the fix. Without a code it lists every code.
 `
 
-// request is a parsed build, run or check command line.
+// request is a parsed build, run, check or fix command line.
 type request struct {
 	opts build.Options
 	args []string // run only: the arguments for the program
+	show bool     // fix only: print the changes, and write nothing
 	help bool
 }
 
@@ -245,7 +277,7 @@ func usageError(name string, problem string) Result {
 	}
 }
 
-// parseRequest reads the command line of build, run or check. The string it returns is
+// parseRequest reads the command line of build, run, check or fix. The string it returns is
 // the problem with the command line, empty when there is none.
 func parseRequest(name string, args []string) (request, string) {
 	req := request{}
@@ -271,7 +303,9 @@ func parseRequest(name string, args []string) (request, string) {
 		case arg == "--diagnostics":
 			return request{}, "the format is part of the flag: write --diagnostics=json or --diagnostics=text"
 		case !isBuild && !isRun && buildsSomething(arg):
-			return request{}, checkRefuses(arg)
+			return request{}, refuses("cb "+name, arg)
+		case name == "fix" && arg == "--show":
+			req.show = true
 		case arg == "-O":
 			req.opts.Optimize = true
 		case strings.HasPrefix(arg, "--target") && isRun:
@@ -470,7 +504,8 @@ func runBuild(args []string) Result {
 }
 
 // buildsSomething reports whether a flag of cb build or cb run is about the code they
-// generate, the files they write or the program they run, which cb check does not have.
+// generate, the files they write or the program they run, which cb check and cb fix do not
+// have.
 func buildsSomething(arg string) bool {
 	switch {
 	case arg == "-O", arg == "-o", arg == "--emit-ll", arg == "--emit-mir":
@@ -479,22 +514,22 @@ func buildsSomething(arg string) bool {
 	return arg == "--c-asm" || arg == "--c-lib" || strings.HasPrefix(arg, "--c-lib=") || arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
 }
 
-// checkRefuses says why cb check takes no such flag, and which command does.
-func checkRefuses(arg string) string {
+// refuses says why cb check and cb fix take no such flag, and which command does.
+func refuses(command string, arg string) string {
 	flag, _, _ := strings.Cut(arg, "=")
 	switch flag {
 	case "-O":
-		return "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"
+		return command + " generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"
 	case "--c-lib":
-		return "cb check links nothing, so it looks for no library: --c-lib belongs to cb build and cb run"
+		return command + " links nothing, so it looks for no library: --c-lib belongs to cb build and cb run"
 	case "--c-asm":
-		return "cb check compiles no C file: --c-asm belongs to cb build and cb run"
+		return command + " compiles no C file: --c-asm belongs to cb build and cb run"
 	case "--stack-size":
-		return "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"
+		return command + " runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"
 	case "--sanitize":
-		return "cb check runs no program, so it has nothing to sanitize: --sanitize belongs to cb build and cb run"
+		return command + " runs no program, so it has nothing to sanitize: --sanitize belongs to cb build and cb run"
 	}
-	return "cb check writes no file: " + flag + " belongs to cb build"
+	return command + " builds no program: " + flag + " belongs to cb build"
 }
 
 // runCheck checks a package as cb build would, and stops before generating code; a
@@ -512,6 +547,22 @@ func runCheck(args []string) Result {
 		return Result{Code: ExitError, Stderr: stderr}
 	}
 	return Result{Code: ExitOK, Stderr: stderr}
+}
+
+// runFix makes the changes that the errors of a package offer, and reports what is left.
+func runFix(args []string) Result {
+	req, problem := parseRequest("fix", args)
+	if problem != "" {
+		return usageError("fix", problem)
+	}
+	if req.help {
+		return Result{Code: ExitOK, Stdout: fixUsage}
+	}
+	fixed := build.Fix(req.opts, req.show)
+	if !fixed.OK {
+		return Result{Code: ExitError, Stdout: fixed.Changes, Stderr: fixed.Report}
+	}
+	return Result{Code: ExitOK, Stdout: fixed.Changes, Stderr: fixed.Report}
 }
 
 func runRun(args []string) Result {

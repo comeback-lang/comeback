@@ -479,7 +479,7 @@ func (c *checker) changedAfter(from handing, holder int32, name string, x change
 		d.Help = append(d.Help, made+besides)
 	} else if alone && !strings.Contains(call, "\n") {
 		at := source.Span{Start: from.whole.End - len(call), End: from.whole.End}
-		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "func() { " + call + " }()", Text: made})
+		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "func() { " + call + " }()", Text: made, Choice: true})
 	} else {
 		d.Help = append(d.Help, made+": `defer func() { ... }()`")
 	}

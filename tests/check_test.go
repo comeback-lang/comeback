@@ -40,7 +40,8 @@ func foundByClang(name string, want string) bool {
 }
 
 // TestCheck holds cb check to cb build (step 5c). Every must-fail case gives, through cb
-// check, the very text it gives through cb build, except a library and one whose mistakes
+// check, the very text it gives through cb build, but for the last line of cb check, which says
+// what cb fix can repair, and except a library and one whose mistakes
 // lie in its C files, which cb check accepts; every run and MIR case checks clean with no output at all. The cases of
 // tests/check are libraries, which only cb check takes: one with a file .err beside it
 // must give that text, the others must check clean, and cb build refuses each. The
@@ -110,7 +111,7 @@ func TestCheck(t *testing.T) {
 				if res.Exit != 1 {
 					t.Errorf("exit code %d, want 1", res.Exit)
 				}
-				if res.Stderr != string(want) {
+				if withoutOffer(res.Stderr) != string(want) {
 					t.Errorf("cb check and cb build differ:\n got:\n%s\nwant:\n%s", res.Stderr, want)
 				}
 			})

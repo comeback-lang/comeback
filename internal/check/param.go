@@ -313,7 +313,7 @@ func (c *checker) needsDefault(node int32, tag int32, t types.Type) {
 		Message: "this `switch` on " + c.a(t) + " needs a `default`: `" + name + "` may stand for a closed enum",
 		Primary: diag.Label{Span: c.span(tag), Text: "this is " + c.a(t) + ", a type parameter"},
 		Notes:   []string{"a `switch` on a closed enum has a case for every member, or a `default`. The function is checked once, for every type `" + name + "` may stand for, and which members a closed enum has is known for each use only"},
-		Fixes:   []diag.Fix{{Span: source.Span{Start: c.lineStart(n.Span.End - 1), End: c.lineStart(n.Span.End - 1)}, Replacement: c.indentOf(node) + "default:\n", Text: "add a `default`"}},
+		Fixes:   []diag.Fix{{Span: source.Span{Start: c.lineStart(n.Span.End - 1), End: c.lineStart(n.Span.End - 1)}, Replacement: c.indentOf(node) + "default:\n", Text: "add a `default`", Choice: true}},
 	}
 	if label, ok := c.declaredParam(t); ok {
 		d.Related = append(d.Related, label)

@@ -782,7 +782,7 @@ func (c *checker) staysInside(node int32, i int) {
 				c.labels[j].used = true // by what is offered here
 			}
 		}
-		d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "break " + around.label, Text: "to leave the loop, name its label"}}
+		d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "break " + around.label, Text: "to leave the loop, name its label", Choice: true}}
 		d.Help = []string{}
 	} else {
 		d.Help = []string{"to leave the loop, give it a label, `loop: for { ... }`, and write `or { break loop }`"}

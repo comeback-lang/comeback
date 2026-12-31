@@ -241,6 +241,7 @@ type jsonDiagnostic struct {
 		End         struct{ Offset int }
 		Label       string
 		Replacement string
+		Choice      bool // only the programmer can say that the change is meant: cb fix does not make it
 	}
 }
 
@@ -283,7 +284,8 @@ func jsonDiagnosticsOf(t *testing.T, run golden.Runner, targets []string, out st
 // TestFixes holds the compiler to its word. For every must-fail case it reads the JSON
 // form of the diagnostics, checks that it tells the same story as the text form, and
 // applies every fix the compiler offers. A fix must make its diagnostic go away, and
-// when it was the only diagnostic, the program must then compile.
+// when it was the only diagnostic, the program must then compile. Each kind of fix has to
+// stand in testdata/fixes.txt, which says of it whether cb fix makes it by itself.
 func TestFixes(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
@@ -297,7 +299,9 @@ func TestFixes(t *testing.T) {
 	cases = inPart(shard, cases)
 	// The cases run side by side, and the counts are read once the last has ended.
 	var applied, compiled atomic.Int64
+	kinds := newKinds()
 	t.Cleanup(func() {
+		kinds.compare(t, len(cases), shard.Count <= 1)
 		fmt.Printf("fixes%s: %d applied, %d of them had to make the program compile\n", ofPart(shard), applied.Load(), compiled.Load())
 		if applied.Load() == 0 {
 			t.Errorf("no must-fail case offers a fix; the test checks nothing")
@@ -336,6 +340,7 @@ func TestFixes(t *testing.T) {
 
 			for at, d := range diags {
 				for n, fix := range d.Fixes {
+					kinds.add(d.Code, fix.Label, fix.Choice)
 					// The fix is applied to a copy of the case: of the one file, or
 					// of the whole directory, in whichever file of it the fix lies.
 					// Each fix of each diagnostic gets a copy of its own.
@@ -384,6 +389,7 @@ func TestFixes(t *testing.T) {
 					}
 				}
 			}
+			kinds.ended()
 		})
 	}
 }

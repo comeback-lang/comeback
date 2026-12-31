@@ -69,7 +69,7 @@ func (c *checker) call(node int32) operand {
 			Notes:   []string{"only functions can be called"},
 		}
 		if count == 0 {
-			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "println(" + c.tree.Text(n.A) + ")", Text: "to print the string, pass it to `println`"}}
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "println(" + c.tree.Text(n.A) + ")", Text: "to print the string, pass it to `println`", Choice: true}}
 		}
 		c.report(d)
 		c.rest(n.B, 0)
@@ -2194,7 +2194,7 @@ func (c *checker) givesElements(to int32, from int32, x operand, elem types.Type
 	}
 	switch copied, ok := c.cloneText(from, x.typ, whole); {
 	case ok && c.cloneable(elem):
-		d.Fixes = []diag.Fix{{Span: c.span(from), Replacement: copied, Text: "add copies of the elements"}}
+		d.Fixes = []diag.Fix{{Span: c.span(from), Replacement: copied, Text: "add copies of the elements", Choice: true}}
 	case c.cloneable(elem) && itself:
 		// The slice grows while the loop runs: its length is taken before.
 		d.Help = []string{"add the elements one by one, each as a value of its own, up to the length that the slice has before: `n := len(" + text + ")`, and then `for i := 0; i < n; i++ { " + taker + " = append(" + taker + ", clone(" + c.indexed(from) + "[i])) }`"}

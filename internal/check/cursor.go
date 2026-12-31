@@ -976,7 +976,7 @@ func (c *checker) cursorWanted(d *diag.Diagnostic, node int32, target types.Type
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "*" + c.enclose(node), Text: "copy the value that the cursor is at"}}
 	case c.cloneable(of) && c.uncloneable(of, map[types.Type]bool{}) == "":
 		d.Notes = []string{"the value stays in the graph, which a cursor only reads"}
-		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "clone(*" + c.enclose(node) + ")", Text: "make a copy of the value"}}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "clone(*" + c.enclose(node) + ")", Text: "make a copy of the value", Choice: true}}
 	default:
 		d.Notes = []string{"the value stays in the graph, which a cursor only reads"}
 	}

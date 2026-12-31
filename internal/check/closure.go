@@ -1595,7 +1595,7 @@ func (c *checker) viewTaken(node int32, t types.Type, sig types.Type, held bool)
 		Help:    []string{"call the method where the view is given away: `" + call + "`, or `defer " + call + "` for the end of the function"},
 	}
 	if held && c.writtenPlace(n.A) && T.Count(sig) == 0 {
-		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.callingLiteral(node, sig), Text: "or hold a function literal that calls the method: it uses the view where it is, for as long as the variable is only called or lent"}}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.callingLiteral(node, sig), Text: "or hold a function literal that calls the method: it uses the view where it is, for as long as the variable is only called or lent", Choice: true}}
 	}
 	c.report(d)
 }

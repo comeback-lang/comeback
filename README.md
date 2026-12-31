@@ -200,9 +200,15 @@ for a mistake in the program.
 * `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
 * `cb check file.cb` runs every check of `cb build` and stops before generating code: it
   writes no file, needs clang only for a program that imports a header of C, and reports
-  exactly what `cb build` would, also as JSON with `--diagnostics=json`. A package that is not `package main` is checked as a
-  library, which `cb build` would refuse as not a program. It is what an editor runs on
-  save.
+  what `cb build` would, also as JSON with `--diagnostics=json`. A package that is not
+  `package main` is checked as a library, which `cb build` would refuse as not a program. It
+  is what an editor runs on save. Its last line says how many of the errors `cb fix` can
+  repair.
+* `cb fix file.cb` checks a package in the same way and makes the changes that the errors
+  offer. A change is made where it is the only help that a message gives; where there are
+  several ways, or where the change would discard an error, copy data, vouch for an `unsafe`
+  operation or take a name that is only similar, the choice is yours. `--show` prints the
+  changes as a diff and writes nothing.
 * `cb mod init path` writes the `cb.mod` of a new program.
 * `cb explain [code]` explains a diagnostic code, or lists them all.
 * `cb version`

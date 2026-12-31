@@ -5,3 +5,7 @@ type Meters int
 func Double(m Meters) Meters {
 	return m * 2
 }
+
+func init() {
+	println("units are ready")
+}

@@ -338,7 +338,7 @@ func (c *checker) sharedWanted(d *diag.Diagnostic, node int32, target types.Type
 	default:
 		d.Notes = []string{"a shared value may have any number of owners, so none of them gives the value away"}
 		if c.cloneable(target) && c.uncloneable(target, map[types.Type]bool{}) == "" {
-			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "clone(*" + c.enclose(node) + ")", Text: "make a copy of it"}}
+			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "clone(*" + c.enclose(node) + ")", Text: "make a copy of it", Choice: true}}
 		} else {
 			d.Help = []string{"what keeps the value is declared as " + c.a(found) + ", and is one more owner; a parameter that only reads or calls it is declared as " + c.a(target) + " without `sink`"}
 		}

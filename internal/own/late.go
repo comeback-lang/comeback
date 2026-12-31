@@ -739,7 +739,7 @@ func (c *checker) besideGiven(d diag.Diagnostic, h handing, x clash, l loan, nam
 				if call, _ := c.callOf(s.Span); !strings.Contains(call, "\n") {
 					at := source.Span{Start: s.Span.End - len(call), End: s.Span.End}
 					d.Help = []string{}
-					d.Fixes = []diag.Fix{{Span: at, Replacement: "func() { " + call + " }()", Text: "defer a function literal that makes this call: it uses " + named + " when the function returns, before the other call takes it over"}}
+					d.Fixes = []diag.Fix{{Span: at, Replacement: "func() { " + call + " }()", Text: "defer a function literal that makes this call: it uses " + named + " when the function returns, before the other call takes it over", Choice: true}}
 				}
 			}
 		}

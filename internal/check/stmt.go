@@ -1823,7 +1823,7 @@ func (c *checker) exprStmt(node int32) {
 			Code:    diag.UnusedValue,
 			Message: "this string is not used",
 			Primary: diag.Label{Span: c.span(n.A), Text: "a value by itself does nothing"},
-			Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: "println(" + c.tree.Text(n.A) + ")", Text: "to print it, pass it to `println`"}},
+			Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: "println(" + c.tree.Text(n.A) + ")", Text: "to print it, pass it to `println`", Choice: true}},
 		})
 	default:
 		// A function or a method that stands alone was most likely meant to be called.
@@ -2809,7 +2809,7 @@ func (c *checker) branch(node int32) {
 			Primary: diag.Label{Span: c.span(n.A), Text: "no statement has this label"},
 		}
 		if similar, found := closest(name, names); found {
-			d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: similar, Text: "a label with a similar name exists"}}
+			d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: similar, Text: "a label with a similar name exists", Choice: true}}
 			// The label that was most likely meant is not also reported as unused.
 			for i, l := range c.labels {
 				if l.name == similar {

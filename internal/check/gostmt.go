@@ -312,7 +312,7 @@ func (c *checker) nothingStarted(node int32, keyword source.Span, message string
 		Message: message,
 		Primary: diag.Label{Span: c.span(c.tree.Node(node).A), Text: "this only computes a value, and nobody could see it"},
 		Related: []diag.Label{{Span: keyword, Text: "`go` runs a call for what it does, while the function goes on"}},
-		Fixes:   []diag.Fix{{Span: c.lineOf(node), Replacement: "", Text: "remove the statement"}},
+		Fixes:   []diag.Fix{{Span: c.lineOf(node), Replacement: "", Text: "remove the statement", Choice: true}},
 	})
 }
 
@@ -392,7 +392,7 @@ func (c *checker) startedError(node int32, keyword source.Span, x operand) {
 		}
 	}
 	d.Help = []string{"to handle the error, start a function literal that does: `go func() { " + text + " or { ... } }()`"}
-	d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + c.tree.Text(n.A) + " }()", Text: "to discard the error on purpose, start a function literal that says so"}}
+	d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + c.tree.Text(n.A) + " }()", Text: "to discard the error on purpose, start a function literal that says so", Choice: true}}
 	c.report(d)
 }
 

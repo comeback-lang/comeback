@@ -651,7 +651,7 @@ func (c *checker) methodOfCursor(d *diag.Diagnostic, node int32, t types.Type, n
 			if nearer, other := closest(name, all); other && nearer != similar {
 				return false
 			}
-			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "a cursor has a method with a similar name"}}
+			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "a cursor has a method with a similar name", Choice: true}}
 		}
 		return found
 	case has == types.Invalid:

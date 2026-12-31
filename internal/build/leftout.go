@@ -155,7 +155,7 @@ func declaredOutside(prog load.Program, pkg load.Package, built map[string]bool,
 	}
 	plain := map[string]string{}
 	for _, name := range files {
-		text, err := host.ReadSource(filepath.Join(pkg.Dir, name))
+		text, err := prog.Texts.Read(filepath.Join(pkg.Dir, name))
 		if err != nil {
 			continue
 		}

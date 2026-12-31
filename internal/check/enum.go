@@ -971,7 +971,7 @@ func (c *checker) enumSwitch(node int32, t types.Type, named map[int64]bool, opa
 			Notes:   []string{"a `switch` on a closed enum names every member in its cases, or has a `default`; a case that is computed when the program runs names none"},
 		}
 		if open && lineStart >= 0 {
-			d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: indent + "default:\n", Text: "add a `default`"}}
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: indent + "default:\n", Text: "add a `default`", Choice: true}}
 		} else {
 			d.Help = []string{"add a `default:`"}
 		}
@@ -1020,7 +1020,7 @@ func (c *checker) enumSwitch(node int32, t types.Type, named map[int64]bool, opa
 	}
 	switch {
 	case open && lineStart >= 0:
-		d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: add, Text: adding}}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: add, Text: adding, Choice: true}}
 	case len(unnamed) > 0:
 		d.Help = []string{"add a `default:`; " + private}
 	default:

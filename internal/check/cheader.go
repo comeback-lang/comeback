@@ -116,7 +116,7 @@ func (c *checker) notInHeader(node int32, q int32) {
 	}
 	if len(d.Fixes) == 0 {
 		if similar, found := closest(name, near); found {
-			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "the header has `" + similar + "`, a similar name"}}
+			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "the header has `" + similar + "`, a similar name", Choice: true}}
 		} else {
 			d.Notes = []string{"a name of C is written as C writes it, and that of a struct, a union or an enum with its kind before it, as in `" + o.Name + ".struct_tm` for `struct tm`"}
 		}

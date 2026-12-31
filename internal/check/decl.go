@@ -1073,10 +1073,10 @@ func (c *checker) constantWithCleanup(o Object, from syntax.Node, value int32, t
 		// The type is left out: the constant is untyped, and a value of the type is
 		// made where the constant is given it.
 		at := source.Span{Start: c.span(c.tree.ListAt(names, c.tree.ListLen(names)-1)).End, End: c.span(from.B).End}
-		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "", Text: "or, to name only the value, leave the type out: an untyped constant becomes a `" + name + "` where it is given that type"})
+		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "", Text: "or, to name only the value, leave the type out: an untyped constant becomes a `" + name + "` where it is given that type", Choice: true})
 	case v.Kind == syntax.NodeCall && c.tree.ListLen(v.B) == 1 && c.tree.ListLen(names) == 1:
 		arg := c.tree.ListAt(v.B, 0)
-		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(value), Replacement: c.text(arg), Text: "or, to name only the value, leave the conversion out: an untyped constant becomes a `" + name + "` where it is given that type"})
+		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(value), Replacement: c.text(arg), Text: "or, to name only the value, leave the conversion out: an untyped constant becomes a `" + name + "` where it is given that type", Choice: true})
 	}
 	if sel := c.info.Types.Lookup(t, types.Cleanup); sel.Kind == types.MethodSel {
 		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
@@ -2649,7 +2649,7 @@ func (c *checker) copyWritten(o Object) bool {
 	}
 	if o.Func >= 0 && o.Func == c.info.Objects[root].Func && !c.sealed(root, of) || c.info.Objects[root].Mode == types.ModeInout && !c.sealed(root, of) {
 		at := c.span(of).Start
-		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to change " + whole + ", borrow " + pick(elements, "them", "it") + " with `&`"}}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to change " + whole + ", borrow " + pick(elements, "them", "it") + " with `&`", Choice: true}}
 	} else {
 		d.Help = []string{"remove " + name + ", or read what was written to it"}
 	}

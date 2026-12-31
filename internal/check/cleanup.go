@@ -521,7 +521,7 @@ func (c *checker) copyChanged(fi int32) {
 		Primary: diag.Label{Span: c.span(c.recvWrite), Text: "this changes the copy, which is gone when the method returns"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode: the method gets a copy of the caller's `" + c.typeName(o.Type) + "`"}},
 		Notes:   []string{"a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed"},
-		Fixes:   []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "to change the caller's value, declare the receiver `inout`"}},
+		Fixes:   []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "to change the caller's value, declare the receiver `inout`", Choice: true}},
 	}
 	if c.recvCall != 0 {
 		// The call may do more than change the copy.

@@ -59,7 +59,7 @@ func TestStubsReportNotImplemented(t *testing.T) {
 	stubs := 0
 	for _, c := range commands {
 		switch c.name {
-		case "version", "build", "run", "check", "explain", "mod":
+		case "version", "build", "run", "check", "fix", "explain", "mod":
 			continue
 		}
 		stubs++
@@ -69,7 +69,7 @@ func TestStubsReportNotImplemented(t *testing.T) {
 			t.Errorf("%s: got code %d, stderr %q", c.name, res.Code, res.Stderr)
 		}
 	}
-	if stubs != 5 {
+	if stubs != 4 {
 		t.Errorf("%d commands are stubs; update this test when one is implemented", stubs)
 	}
 }
@@ -129,10 +129,10 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 		{[]string{"check", "--stack-size=8MB", "a.cb"}, "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"},
 		{[]string{"check", "-O", "a.cb"}, "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"},
 		{[]string{"check", "--sanitize=address", "a.cb"}, "cb check runs no program, so it has nothing to sanitize: --sanitize belongs to cb build and cb run"},
-		{[]string{"check", "-o", "x", "a.cb"}, "cb check writes no file: -o belongs to cb build"},
-		{[]string{"check", "--emit-ll", "a.cb"}, "cb check writes no file: --emit-ll belongs to cb build"},
-		{[]string{"check", "--emit-mir", "a.cb"}, "cb check writes no file: --emit-mir belongs to cb build"},
-		{[]string{"check", "--manifest=m", "a.cb"}, "cb check writes no file: --manifest belongs to cb build"},
+		{[]string{"check", "-o", "x", "a.cb"}, "cb check builds no program: -o belongs to cb build"},
+		{[]string{"check", "--emit-ll", "a.cb"}, "cb check builds no program: --emit-ll belongs to cb build"},
+		{[]string{"check", "--emit-mir", "a.cb"}, "cb check builds no program: --emit-mir belongs to cb build"},
+		{[]string{"check", "--manifest=m", "a.cb"}, "cb check builds no program: --manifest belongs to cb build"},
 		{[]string{"check", "--fast", "a.cb"}, "unknown flag --fast"},
 		{[]string{"check", "--target=x86", "a.cb"}, `unknown target "x86"`},
 		{[]string{"check", "a.cb", "hello"}, `"hello" is not a comeback source file`},

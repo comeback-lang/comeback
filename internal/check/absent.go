@@ -606,9 +606,9 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		leaves, lent = leaves && declared, true
 	}
 	if leaves {
-		fix := diag.Fix{Span: source.Span{Start: c.span(x.node).End, End: c.span(x.node).End}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`"}
+		fix := diag.Fix{Span: source.Span{Start: c.span(x.node).End, End: c.span(x.node).End}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`", Choice: true}
 		if failing {
-			fix.Text = "to pass the error on to the caller, write `or return`"
+			fix.Text, fix.Choice = "to pass the error on to the caller, write `or return`", false
 		}
 		if enclosed {
 			fix.Span = c.span(x.node)
@@ -1212,9 +1212,9 @@ func (c *checker) lendsAbsent(x operand, headline string, amp bool) {
 	default:
 		if leaves {
 			end := c.span(x.node).End
-			fix := diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`"}
+			fix := diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`", Choice: true}
 			if failing {
-				fix.Text = "to pass the error on to the caller, write `or return`"
+				fix.Text, fix.Choice = "to pass the error on to the caller, write `or return`", false
 			}
 			if !amp {
 				fix.Text += ", and `&` to lend the value"
@@ -1655,7 +1655,7 @@ func (c *checker) fixAtDeclarations() {
 		if c.info.Types.Under(c.info.Objects[u.obj].Type) == types.KindResult {
 			fix.Text = "to pass the error on to the caller, write `or return` where `" + name + "` is declared"
 		} else {
-			fix.Text = "to leave the function when there is no value, write `or return` where `" + name + "` is declared"
+			fix.Text, fix.Choice = "to leave the function when there is no value, write `or return` where `"+name+"` is declared", true
 		}
 		d.Fixes = []diag.Fix{fix}
 	}
@@ -2860,7 +2860,7 @@ func (c *checker) ifPresent(node int32) {
 				Primary: diag.Label{Span: c.span(value), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
 				Related: []diag.Label{{Span: source.Span{Start: end - 1, End: end}, Text: "an `else` block is expected here"}},
 				Notes:   []string{"a test for presence on a result needs its `else` block, which sees the error as `err`; the only way to discard an error is to write the discard, and an empty `else` block is that"},
-				Fixes:   []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: " else {\n" + c.indentOf(node) + "}", Text: "add the `else` block; left empty, it discards the error in plain sight"}},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: " else {\n" + c.indentOf(node) + "}", Text: "add the `else` block; left empty, it discards the error in plain sight", Choice: true}},
 			})
 		}
 		return
@@ -3002,7 +3002,7 @@ func (c *checker) ignoredError(node int32, x operand) {
 			blanks += ", _"
 		}
 	}
-	d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: span.Start, End: span.Start}, Replacement: blanks + " = ", Text: "to discard the error on purpose, assign the result to `_`"})
+	d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: span.Start, End: span.Start}, Replacement: blanks + " = ", Text: "to discard the error on purpose, assign the result to `_`", Choice: true})
 	c.report(d)
 }
 
@@ -3110,7 +3110,7 @@ func (c *checker) ignoredParam(node int32, x operand, p types.Type, keyword sour
 		c.report(d)
 		return
 	}
-	d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: span.Start, End: span.Start}, Replacement: blanks + " = ", Text: "to discard the value on purpose, with the error it may hold, assign it to `_`"})
+	d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: span.Start, End: span.Start}, Replacement: blanks + " = ", Text: "to discard the value on purpose, with the error it may hold, assign it to `_`", Choice: true})
 	c.report(d)
 }
 

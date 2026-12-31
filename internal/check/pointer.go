@@ -466,7 +466,7 @@ func (c *checker) cloneCall(node int32) operand {
 					text = "(" + text + ")"
 				}
 				d.Help = []string{}
-				d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: text + ".Own()", Text: "to keep the data, call the method that returns " + c.a(owned)}}
+				d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: text + ".Own()", Text: "to keep the data, call the method that returns " + c.a(owned), Choice: true}}
 			}
 			c.report(d)
 			return invalid()

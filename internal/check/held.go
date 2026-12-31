@@ -659,6 +659,7 @@ func (c *checker) rawWanted(d *diag.Diagnostic, node int32, found types.Type, ta
 	case T.IsRaw(target) && T.IsRaw(found) && T.IsRawTyped(target):
 		d.Notes = []string{"a raw pointer that says what it points at can stand where " + article(u+".Pointer") + " is asked for; the other way round is a claim about what lies at the address, and the program writes it"}
 		convert("say that the address holds " + c.a(T.Elem(T.Underlying(target))))
+		d.Fixes[0].Choice = true
 		return true
 	case T.IsRaw(target) && T.IsRaw(found):
 		d.Notes = []string{"`" + c.typeName(found) + "` is a type of its own over a raw pointer, and comeback never converts between types by itself"}

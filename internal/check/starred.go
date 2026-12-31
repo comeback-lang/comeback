@@ -72,7 +72,7 @@ func (c *checker) starConverted(d *diag.Diagnostic, node int32, arg int32, t typ
 		if T.IsCopy(target) {
 			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "*" + c.enclose(arg), Text: "copy the value"}}
 		} else if c.cloneable(target) && c.uncloneable(target, map[types.Type]bool{}) == "" {
-			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "clone(*" + c.enclose(arg) + ")", Text: "make a copy of the value"}}
+			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "clone(*" + c.enclose(arg) + ")", Text: "make a copy of the value", Choice: true}}
 		}
 		return true
 	}

@@ -2159,7 +2159,7 @@ func (c *checker) typeSwitch(node int32, label string) {
 			// With empty cases the switch can reach its end. That changes nothing when it
 			// could before; otherwise the code after it may have to change too.
 			if lineStart := c.lineStart(end - 1); open && lineStart >= 0 {
-				d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: add, Text: adding}}
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: lineStart, End: lineStart}, Replacement: add, Text: adding, Choice: true}}
 			} else if len(unnamed) > 0 {
 				d.Help = []string{"add a `default:`; " + list(unnamed) + " cannot be named outside " + pick(len(unnamed) == 1, "its package", "their package")}
 			} else {

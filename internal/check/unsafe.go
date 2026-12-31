@@ -287,7 +287,7 @@ func (c *checker) wrapInBlock(d *diag.Diagnostic) {
 	text := c.tree.File.Text
 	stmt := text[n.Span.Start:n.Span.End]
 	if !strings.Contains(stmt, "\n") {
-		d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "unsafe { " + stmt + " }", Text: "put the statement in an `unsafe` block"}}
+		d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "unsafe { " + stmt + " }", Text: "put the statement in an `unsafe` block", Choice: true}}
 		return
 	}
 	if strings.Contains(stmt, "`") {
@@ -315,7 +315,7 @@ func (c *checker) wrapInBlock(d *diag.Diagnostic) {
 		out += "\n\t" + line
 	}
 	out += "\n" + indent + "}"
-	d.Fixes = []diag.Fix{{Span: n.Span, Replacement: out, Text: "put the statement in an `unsafe` block"}}
+	d.Fixes = []diag.Fix{{Span: n.Span, Replacement: out, Text: "put the statement in an `unsafe` block", Choice: true}}
 }
 
 // rawPointee checks `*p` and the left side of `p.f` where p is a raw pointer: the

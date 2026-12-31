@@ -29,6 +29,11 @@ type Fix struct {
 	Span        source.Span
 	Replacement string
 	Text        string // what the change does, as a short phrase; the changed code is shown below it
+	// Choice is set where only the programmer can say that the change is meant: it takes a name that is
+	// no more than similar, discards an error or a case, leaves the function without a word, copies data,
+	// vouches for an `unsafe` operation, has a call see another value, takes out or prints what does nothing,
+	// or has a change reach the value itself where it was lost in a copy. See Sure.
+	Choice bool
 }
 
 // Diagnostic is one message from the compiler.
@@ -628,15 +633,30 @@ func JSONWith(file source.File, d Diagnostic, digests map[int]string) string {
 		b.WriteString(labelJSON(file, label.Span, label.Text, digests))
 	}
 	b.WriteString(`],"notes":` + stringsJSON(d.Notes) + `,"help":` + stringsJSON(d.Help) + `,"fixes":[`)
+	_, sure := d.Sure()
 	for i, fix := range d.Fixes {
 		if i > 0 {
 			b.WriteString(",")
 		}
 		body := labelJSON(file, fix.Span, fix.Text, digests)
-		b.WriteString(body[:len(body)-1] + `,"replacement":` + quote(fix.Replacement) + "}")
+		b.WriteString(body[:len(body)-1] + `,"replacement":` + quote(fix.Replacement))
+		if !sure {
+			b.WriteString(`,"choice":true`)
+		}
+		b.WriteString("}")
 	}
 	b.WriteString("]}")
 	return b.String()
+}
+
+// Sure returns the change that `cb fix` makes for a message, and whether there is one. It is the only help
+// that the message gives: where there is another way, in words or as a change, the programmer says which
+// one is meant, and so it is where the one change is a choice by itself.
+func (d Diagnostic) Sure() (Fix, bool) {
+	if len(d.Fixes) != 1 || len(d.Help) > 0 || d.Fixes[0].Choice {
+		return Fix{}, false
+	}
+	return d.Fixes[0], true
 }
 
 // labelJSON returns a span with its text. The file is the one that holds the start of

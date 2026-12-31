@@ -47,7 +47,7 @@ func (c *checker) afterDefer(d *diag.Diagnostic, pr problem, move site, waits de
 		d.Help = []string{"defer a function literal that makes the call, " + literal + ": it takes over what `" + gone + "` holds when the function returns, which is another value where `" + gone + "` was given one"}
 	case wraps && stays && !strings.Contains(call, "\n"):
 		d.Help = []string{}
-		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "func() { " + call + " }()", Text: "defer a function literal that makes the call: it takes `" + gone + "` over when the function returns, and `" + used + "` can be used until then"})
+		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "func() { " + call + " }()", Text: "defer a function literal that makes the call: it takes `" + gone + "` over when the function returns, and `" + used + "` can be used until then", Choice: true})
 	case wraps && stays:
 		d.Help = []string{"defer a function literal that makes the call, " + literal + ": it takes `" + gone + "` over when the function returns, and `" + used + "` can be used until then"}
 	case !itself && stays:

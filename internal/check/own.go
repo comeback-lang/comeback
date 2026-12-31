@@ -4637,7 +4637,7 @@ func (c *checker) escapes(x operand, how string) {
 	switch {
 	case stands && len(d.Help) > 0:
 	case stands && c.givenToGoroutine(c.strip(x.node)) && c.cloneable(x.typ):
-		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(x.node), Replacement: "clone(" + c.tree.Text(x.node) + ")", Text: "to give the goroutine a copy, clone it"})
+		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(x.node), Replacement: "clone(" + c.tree.Text(x.node) + ")", Text: "to give the goroutine a copy, clone it", Choice: true})
 	case stands:
 		// A copy is not what a borrow of the whole slice is for.
 		d.Help = []string{"use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it"}
@@ -4648,7 +4648,7 @@ func (c *checker) escapes(x operand, how string) {
 			text = c.tree.Text(c.operandOf(x.node))
 		}
 		if copied, ok := c.cloneText(x.node, x.typ, text); ok {
-			d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(x.node), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"})
+			d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(x.node), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own", Choice: true})
 		} else {
 			// A type with a cleanup method is not cloned.
 			d.Help = append(d.Help, "`"+c.typeName(x.typ)+"` has a cleanup method, so `clone` makes no second value of it: use a value that owns its elements, made where the type's package makes them")
@@ -4720,7 +4720,7 @@ func (c *checker) kindMismatch(l int32, obj int32, x operand, value int32, what 
 			if c.info.Types.IsShared(o.Type) && !strings.HasPrefix(copied, "shared(") {
 				copied = "shared(" + copied + ")"
 			}
-			d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"}}
+			d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own", Choice: true}}
 		}
 		d.Help = []string{"to look at the elements without a copy, declare a new variable for the window"}
 	}
@@ -5429,7 +5429,7 @@ func (c *checker) windowInLiteral(l int32, r int32, x operand, obj int32) diag.D
 		from = c.operandOf(r)
 	}
 	if copied, ok := c.cloneText(from, x.typ, c.tree.Text(from)); ok && c.cloneable(c.info.Types.Elem(x.typ)) {
-		d.Fixes = []diag.Fix{{Span: c.span(r), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"}}
+		d.Fixes = []diag.Fix{{Span: c.span(r), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own", Choice: true}}
 	}
 	return d
 }

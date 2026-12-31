@@ -225,6 +225,37 @@ func ReplaceFile(dir string, name string, text string) error {
 	return err
 }
 
+// RewriteFile replaces the text of a file that is there, in one step as ReplaceFile does. The file keeps
+// who may read and write it, and where the path is a link, the file is replaced that it leads to.
+func RewriteFile(path string, text string) error {
+	real, err := RealPath(path)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(real), TemporaryPrefix)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	if err == nil {
+		err = f.Chmod(info.Mode().Perm())
+	}
+	if closed := f.Close(); err == nil {
+		err = closed
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), real)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
 // TemporaryPrefix starts the name of a file that ReplaceFile has not finished.
 const TemporaryPrefix = "cb-unfinished-"
 

@@ -55,6 +55,8 @@ type Options struct {
 	// Assembly says that the C files of the program may hold assembly, which can put any file of this
 	// machine into it.
 	Assembly bool
+	// Texts has the files that are read from memory and not from the disk.
+	Texts load.Texts
 }
 
 // Middle runs the passes that understand the program, on one file, and returns its
@@ -560,7 +562,7 @@ func fileError(message string, err error) []diag.Diagnostic {
 func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Diagnostic) {
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
-	prog, found := load.LoadWith(targets, opts.Target, headerReader{opts: opts})
+	prog, found := load.LoadFrom(opts.Texts, targets, opts.Target, headerReader{opts: opts})
 	return middle(prog, found, opts.Target, asProgram, opts.Turns)
 }
 
@@ -571,7 +573,7 @@ func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Dia
 // main is checked as a library: it need not be a program.
 func Check(opts Options) (string, bool) {
 	_, file, diags := analyze(opts, false)
-	return Report(file, diags, opts), !diag.Failed(diags)
+	return Report(file, diags, opts) + mendable(file, diags, opts), !diag.Failed(diags)
 }
 
 // Build compiles a program. It returns the text for standard error and whether the

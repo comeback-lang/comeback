@@ -64,7 +64,7 @@ func (c *checker) deferStmt(node int32) {
 				Message: "`defer recover()` never stops a panic",
 				Primary: diag.Label{Span: c.span(n.A), Text: "no deferred function calls `recover` here: it is the deferred call itself"},
 				Related: []diag.Label{{Span: keyword, Text: "`recover` stops a panic when a function that a `defer` statement names calls it"}},
-				Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: "func() { " + c.tree.Text(n.A) + " }()", Text: "defer a function literal that calls it, which stops the panic and drops its value"}},
+				Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: "func() { " + c.tree.Text(n.A) + " }()", Text: "defer a function literal that calls it, which stops the panic and drops its value", Choice: true}},
 			})
 			return
 		case BuiltinClear, BuiltinCopy, BuiltinDelete, BuiltinPop, BuiltinSwap, BuiltinWrite,
@@ -89,7 +89,7 @@ func (c *checker) deferStmt(node int32) {
 			Message: message,
 			Primary: diag.Label{Span: c.span(n.A), Text: "this only computes a value, and a deferred call drops what it returns"},
 			Related: []diag.Label{{Span: keyword, Text: "`defer` runs a call for what it does, when the function returns"}},
-			Fixes:   []diag.Fix{{Span: c.lineOf(node), Replacement: "", Text: "remove the statement"}},
+			Fixes:   []diag.Fix{{Span: c.lineOf(node), Replacement: "", Text: "remove the statement", Choice: true}},
 		})
 	}
 	switch {
@@ -140,7 +140,7 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 	}
 	if recv != types.Invalid && T.HasCleanup(recv) {
 		// The value releases what it holds when its owner dies, with no call written.
-		d.Fixes = append(d.Fixes, diag.Fix{Span: c.lineOf(node), Replacement: "", Text: c.a(recv) + " cleans itself up when its owner dies: to rely on that, remove the statement"})
+		d.Fixes = append(d.Fixes, diag.Fix{Span: c.lineOf(node), Replacement: "", Text: c.a(recv) + " cleans itself up when its owner dies: to rely on that, remove the statement", Choice: true})
 	}
 	blanks := "_"
 	if T.Kind(x.typ) == types.KindTuple {
@@ -148,7 +148,7 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 			blanks += ", _"
 		}
 	}
-	d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + c.tree.Text(n.A) + " }()", Text: "to discard the error on purpose, defer a function literal that says so"})
+	d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + c.tree.Text(n.A) + " }()", Text: "to discard the error on purpose, defer a function literal that says so", Choice: true})
 	d.Help = append(d.Help, "to handle the error, defer a function literal that does: `defer func() { "+text+" or { ... } }()`")
 	c.report(d)
 }

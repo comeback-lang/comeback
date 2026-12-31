@@ -490,9 +490,9 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 			d.Help = []string{"a method with a similar name exists, `" + similar + "`, and a method is called: `" + c.text(c.tree.Node(node).A) + "." + similar + pick(sig != types.Invalid && T.Count(sig) > 0, "(...)`", "()`")}
 			break
 		}
-		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar + "()", Text: "a method with a similar name exists"}}
+		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar + "()", Text: "a method with a similar name exists", Choice: true}}
 	case found:
-		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar, Text: "a " + what + " with a similar name exists"}}
+		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar, Text: "a " + what + " with a similar name exists", Choice: true}}
 	case T.IsUnion(t) && literal == "":
 		d.Primary.Text = "a union has no fields of its own"
 		d.Notes = []string{c.a(t) + " holds exactly one of: " + c.members(t)}
@@ -644,7 +644,7 @@ func (c *checker) noSuchNameInParam(node int32, t types.Type, name string) {
 		d.Notes = []string{"a constraint lists types and methods, and no fields: `" + p + "` stands for every type its constraint admits, and the function is checked once, for all of them"}
 		d.Help = []string{"list a method in the constraint that returns the field, and call that; or take the struct type itself as the parameter, where the function needs no other"}
 	case found:
-		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "the constraint lists a method with a similar name"}}
+		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: similar, Text: "the constraint lists a method with a similar name", Choice: true}}
 	case method && sig != types.Invalid:
 		d.Message = "the constraint of `" + p + "` does not list a method `" + name + "`"
 		d.Primary.Text = "every type `" + p + "` stands for has this method, but the constraint does not ask for it"

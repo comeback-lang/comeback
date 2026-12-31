@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
-	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -83,7 +82,7 @@ func leftFiles(prog load.Program, at int, name string) []string {
 	}
 	pkg := prog.Packages[at]
 	for _, f := range pkg.Left {
-		text, err := host.ReadSource(filepath.Join(pkg.Dir, f.Name))
+		text, err := prog.Texts.Read(filepath.Join(pkg.Dir, f.Name))
 		if err != nil {
 			continue
 		}

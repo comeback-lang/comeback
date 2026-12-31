@@ -424,6 +424,16 @@ func (c *checker) wholeLines(span source.Span) source.Span {
 	return source.Span{Start: start, End: end}
 }
 
+// startsItself reports whether a package has an `init` function, for which it can be imported alone.
+func (c *checker) startsItself(pkg int32) bool {
+	for _, fi := range c.info.Inits {
+		if c.info.Funcs[fi].Pkg == pkg {
+			return true
+		}
+	}
+	return false
+}
+
 // unusedImports reports every import that its file does not use.
 func (c *checker) unusedImports() {
 	if c.tree.Broken {
@@ -454,11 +464,10 @@ func (c *checker) unusedImports() {
 			Primary: diag.Label{Span: c.span(s.B), Text: "nothing in this file uses `" + o.Name + "`"},
 			Notes:   []string{"an import that nothing uses is a mistake more often than not: a name that was removed, or a package that was meant"},
 			Fixes:   []diag.Fix{{Span: c.wholeLines(c.importSpan(spec)), Replacement: "", Text: "remove the import"}},
-			Help:    []string{"to import a package only for what its `init` functions do, name it `_`: `import _ " + c.text(s.B) + "`"},
 		}
-		if p.Builtin || p.Held || p.Header != "" {
-			// A package that is part of cb has no `init` function that a program could want, nor has a header.
-			d.Help = []string{}
+		if !p.Builtin && !p.Held && c.startsItself(o.Imported) {
+			// A package that is part of cb has no `init` function that a program could want.
+			d.Help = []string{"to import a package only for what its `init` functions do, name it `_`: `import _ " + c.text(s.B) + "`"}
 		}
 		if p.Header != "" {
 			d.Message = "the header `" + p.Header + "` is imported and not used"
@@ -676,7 +685,7 @@ func (c *checker) notInPackage(node int32, q int32) {
 		if what == "builtin" {
 			what = "function" // of a package that cb holds itself
 		}
-		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: best, Text: "the package has a " + what + " with a similar name"}}
+		d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: best, Text: "the package has a " + what + " with a similar name", Choice: true}}
 	case lower != "":
 		at := c.info.Objects[names[lower]]
 		d.Related = []diag.Label{{Span: c.span(at.Ident), Text: "`" + lower + "` is declared here, and it is not exported: its name starts with a lower case letter"}}

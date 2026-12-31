@@ -2578,7 +2578,7 @@ func (c *checker) undefinedAs(ident int32, typed bool) {
 			found = false // a builtin can only be called, and this name is not
 		}
 		if found {
-			d.Fixes = []diag.Fix{{Span: span, Replacement: similar, Text: "a " + kind + " with a similar name exists"}}
+			d.Fixes = []diag.Fix{{Span: span, Replacement: similar, Text: "a " + kind + " with a similar name exists", Choice: true}}
 			// The variable that was most likely meant is not also reported as unused:
 			// one mistake, one message.
 			if obj := c.lookup(similar); obj != 0 && c.info.Objects[obj].Kind == ObjVar {

@@ -288,7 +288,7 @@ func (c *checker) ownerWanted(d *diag.Diagnostic, node int32, target types.Type)
 	switch c.tree.Node(node).Kind {
 	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeCall, syntax.NodeIndex, syntax.NodeParen:
 		end := c.span(node).End
-		d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: ".Own()", Text: text}}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: ".Own()", Text: text, Choice: true}}
 	default:
 		d.Help = []string{text}
 	}

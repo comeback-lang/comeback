@@ -121,7 +121,9 @@ type Program struct {
 	// Root is the directory of `cb.mod`, or that of the package for a program without one, from the
 	// root of the file system. The C files of the program read no other file but those of the system.
 	Root string
-	name string
+	// Texts has what the program was read from where that is not what the disk has.
+	Texts Texts
+	name  string
 }
 
 // PackageOf returns the package of a file of the build.
@@ -223,6 +225,7 @@ type problem struct {
 
 type loader struct {
 	on      target.Target // what the program is built for, which decides its files
+	texts   Texts         // of the files that have another text in memory than on the disk
 	runtime int           // the package `runtime` among the packages, or 0 before it has a place
 	// libraries has the packages that come with cb and that the program imports, by path.
 	libraries map[string]library
@@ -298,7 +301,13 @@ func Load(targets []string, on target.Target) (Program, []diag.Diagnostic) {
 
 // LoadWith is Load with what reads the headers of C that the program imports.
 func LoadWith(targets []string, on target.Target, reader Reader) (Program, []diag.Diagnostic) {
-	l := loader{on: target.Or(on), byDir: map[string]int{}, libraries: map[string]library{}}
+	return LoadFrom(Texts{}, targets, on, reader)
+}
+
+// LoadFrom is LoadWith for a program of which some files have another text in memory than on
+// the disk.
+func LoadFrom(texts Texts, targets []string, on target.Target, reader Reader) (Program, []diag.Diagnostic) {
+	l := loader{on: target.Or(on), texts: texts, byDir: map[string]int{}, libraries: map[string]library{}}
 	cwd, err := host.WorkingDirectory()
 	if err == nil {
 		l.cwd = cwd
@@ -376,7 +385,7 @@ func LoadWith(targets []string, on target.Target, reader Reader) (Program, []dia
 	unread := []diag.Diagnostic{}
 	l.addC(0, directory)
 	for _, n := range named {
-		text, err := host.ReadSource(n)
+		text, err := l.texts.Read(n)
 		if err != nil {
 			unread = append(unread, readError(n, err)...)
 			continue
@@ -853,7 +862,7 @@ func (l *loader) resolve(from int, at place, path string) int {
 	l.addC(p, true)
 	for _, n := range names {
 		shown := filepath.Join(l.show(dir), n)
-		text, err := host.ReadSource(filepath.Join(dir, n))
+		text, err := l.texts.Read(filepath.Join(dir, n))
 		if err != nil {
 			l.diags = append(l.diags, readError(shown, err)...)
 			unread = true
@@ -1101,7 +1110,7 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 		}
 	}
 
-	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name, Root: l.root}
+	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name, Root: l.root, Texts: l.texts}
 	if prog.Root == "" {
 		prog.Root = l.pkgs[target].dir
 	}
@@ -1326,9 +1335,11 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 			}
 		} else if len(p.below) == 1 {
 			d.Fixes = replace("the one package below it is `"+p.fix+"`", p.fix)
+			d.Fixes[0].Choice = true
 			d.Help = []string{"to keep the path, add a file that starts with `package " + filepath.Base(p.path) + "` to the directory"}
 		} else if p.fix != "" {
 			d.Fixes = replace("a package of this module with a name close to it is `"+p.fix+"`", p.fix)
+			d.Fixes[0].Choice = true
 		} else if p.empty {
 			d.Help = []string{"add a file that starts with `package " + filepath.Base(p.path) + "` to the directory, or correct the path"}
 			if len(p.below) > 0 {
@@ -1482,7 +1493,7 @@ func (l *loader) findModule(dir string) []diag.Diagnostic {
 	for at := dir; ; {
 		path := filepath.Join(at, ModFile)
 		if host.Exists(path) && !host.IsDirectory(path) {
-			text, err := host.ReadSource(path)
+			text, err := l.texts.Read(path)
 			if err != nil {
 				return readError(l.show(path), err)
 			}
