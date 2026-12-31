@@ -1,0 +1,59 @@
+// Two arguments may panic, and the program can tell which of them did: what is lent is found when the call is made, and
+// a value that is copied where it is written. So nothing is said where the word decides which one comes first.
+package main
+
+type Row struct {
+	n  int
+	xs []int
+}
+
+func (r inout Row) add(n inout int) {
+	r.n += n
+}
+
+func add(a inout int, b inout int) {
+	a += b
+}
+
+func size(r Row, b inout int) {
+	println(len(r.xs), b)
+}
+
+func show(n inout int, m map[any]int) {
+	println(n, len(m))
+}
+
+// What is in front of the element is done with before it is read, with the word and without it.
+func after(n int, b inout int) {
+	println(n, b)
+}
+
+func next(n int) int {
+	return n + 1
+}
+
+func guarded(f mutating func()) {
+	defer func() {
+		if e := recover() {
+			if s := &e.(error) {
+				println(s.Error())
+			}
+		}
+	}()
+	f()
+}
+
+func main() {
+	xs, ys, rows := []int{1}, []int{1, 2}, []Row{Row{n: 1, xs: []int{}}, Row{n: 2, xs: []int{3}}}
+	i, k := 5, 7
+	guarded(func() { add(&xs[i], &ys[k]) })
+	guarded(func() { rows[i].add(&ys[k]) })
+	guarded(func() { size(rows[i], &ys[k]) })
+	guarded(func() { show(&xs[i], map[any]int{[]int{1}: 2}) })
+	guarded(func() { after(next(i), &ys[k]) })
+	add(&xs[0], &ys[1])
+	rows[1].add(&ys[0])
+	size(rows[1], &ys[0])
+	show(&xs[0], map[any]int{1: 2})
+	println(xs[0], rows[1].n)
+}

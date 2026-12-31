@@ -47,6 +47,15 @@ func (l *loader) addRuntime() {
 // of the programs that import it.
 var libraryPaths = []string{"arena", "c", "iter", "sync", "sync/atomic"}
 
+// IsHeld reports whether an import path is that of a package that comes with cb and has files of comeback.
+func IsHeld(path string) bool {
+	held := path == "runtime"
+	for _, library := range libraryPaths {
+		held = held || path == library
+	}
+	return held
+}
+
 // heldFile is a source file that cb holds: its name, and its text.
 type heldFile struct {
 	name string

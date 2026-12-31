@@ -1,0 +1,31 @@
+borrow_beside_a_call_that_later_arguments_change.cb:45: W0310: `rows` is declared `inout`, and `leaves` never writes it
+borrow_beside_a_call_that_later_arguments_change.cb:68: W0310: `rows` is declared `inout`, and `before` never writes it
+borrow_beside_a_call_that_later_arguments_change.cb:81: W0310: `rows` is declared `inout`, and `values` never writes it
+function_of_narrower_type_lent_to_be_called.cb:37: W0310: `f` is declared `inout`, and `each` never writes it
+function_of_narrower_type_lent_to_be_called.cb:45: W0310: `g` is declared `inout`, and `same` never writes it
+function_value_converted_into_cleanup_type.cb:7: W0312: `Gen` is declared `mutating func`, and no function that is stored in it changes what it captured
+generic_held_value_borrowed_with_terms.cb:13: W0311: `e` is declared `inout var`, and `put` never gives it another value
+gentype_asked_for_and_never_stored.cb:120: W0310: `v` is declared `inout`, and `pickOne` never writes it
+inference_from_function_lent_to_be_called.cb:21: W0310: `f` is declared `inout`, and `each` never writes it
+inference_from_function_lent_to_be_called.cb:8: W0312: `G` is declared `mutating func`, and no function that is stored in it changes what it captured
+inference_with_conversion_to_named_function_type.cb:12: W0312: `Hook` is declared `mutating func`, and no function that is stored in it changes what it captured
+inference_with_conversion_to_named_function_type.cb:14: W0312: `G` is declared `mutating func`, and no function that is stored in it changes what it captured
+inference_with_conversion_to_named_function_type.cb:6: W0312: `Gen` is declared `mutating func`, and no function that is stored in it changes what it captured
+inout_function_parameter_is_called.cb:65: W0310: `q` is declared `inout`, and `length` never writes it
+inout_var_interface_parameter.cb:48: W0310: `s` is declared `inout`, and `look` never writes it
+inout_var_interface_parameter.cb:52: W0311: `s` is declared `inout var`, and `both` never gives it another value
+kept_copies_that_behave_as_in_go.cb:10: W0310: `n` is declared `inout`, and `mk` never writes it
+names_that_are_keywords_elsewhere.cb:22: W0310: `b` is declared `inout`, and `take` never writes it
+optional_function_conversions_passed_and_stored.cb:16: W0312: `G` is declared `mutating func`, and no function that is stored in it changes what it captured
+optional_function_conversions_passed_and_stored.cb:8: W0312: `CG` is declared `mutating func`, and no function that is stored in it changes what it captured
+recover_keeps_the_results.cb:48: W0310: `x` is declared `inout`, and `places2` never writes it
+size_of_node_written_while_its_link_is_borrowed.cb:37: W0310: `t` is declared `inout`, and `SizeAt` never writes it
+what_or_finds_lent_in_place_cleaned.cb:34: W0310: `f` is declared `inout`, and `see` never writes it
+what_or_finds_read_in_place.cb:138: W0310: `a` is declared `inout`, and `entries` never writes it
+what_or_finds_read_in_place.cb:155: W0310: `c` is declared `inout`, and `captured` never writes it
+window_filled_by_copy_and_clear.cb:23: W0311: `ys` is declared `inout var`, and `fill` changes no more than its elements
+windows_read_from_inout_slices.cb:17: W0310: `w` is declared `inout`, and `sum` never writes it
+windows_read_from_inout_slices.cb:33: W0310: `w` is declared `inout`, and `typed` never writes it
+windows_read_from_inout_slices.cb:39: W0310: `w` is declared `inout`, and `late` never writes it
+windows_read_from_inout_slices.cb:47: W0310: `w` is declared `inout`, and `either` never writes it
+windows_read_from_inout_slices.cb:9: W0310: `g` is declared `inout`, and `count` never writes it

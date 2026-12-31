@@ -1,0 +1,51 @@
+// A parameter is declared `inout var`, and the function writes no more than what is in it: `inout` lends that as well.
+package main
+
+type Shape interface {
+	area() int
+	inout grow(n int)
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) area() int {
+	return s.side * s.side
+}
+
+func (s inout Square) grow(n int) {
+	s.side += n
+}
+
+func reset(xs inout var []int) {
+	for i := range xs {
+		xs[i] = 0
+	}
+}
+
+// One of the two is grown.
+func fill(from, to inout var []int) {
+	from[0] = 9
+	to = append(to, from[0])
+}
+
+func turn(a, b inout var []int) {
+	swap(&a[0], &b[0])
+}
+
+// The interface keeps the value that it holds.
+func larger(s inout var Shape) {
+	s.grow(1)
+}
+
+func main() {
+	xs, ys := []int{1, 2, 3}, []int{}
+	fill(&xs, &ys)
+	turn(&xs, &ys)
+	reset(&xs)
+	println(xs[0], len(ys))
+	var s Shape = Square{side: 2}
+	larger(&s)
+	println(s.area())
+}

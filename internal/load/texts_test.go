@@ -14,6 +14,9 @@ func TestTexts(t *testing.T) {
 	if err := os.WriteFile("a.cb", []byte("disk"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink("a.cb", "link.cb"); err != nil {
+		t.Skip(err)
+	}
 	read := func(texts Texts, path string) string {
 		text, err := texts.Read(path)
 		if err != nil {
@@ -41,6 +44,8 @@ func TestTexts(t *testing.T) {
 		{"put in the place of another", two, "a.cb", "second"},
 		{"in memory alone", two, "b.cb", "other"},
 		{"in neither", one, "b.cb", "error"},
+		{"by a link to it", one, "link.cb", "first"},
+		{"changed by a link to it", none.With("link.cb", "third"), "a.cb", "third"},
 	} {
 		if got := read(c.texts, c.path); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)

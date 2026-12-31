@@ -44,6 +44,7 @@ _OUT/
 !/tests/run/*.out
 !/tests/run/*/expect.out
 !/tests/warn/*.out
+!/tests/hint/*.out
 
 # The development dependencies of the VS Code extension, and the build of VS Code its
 # end to end test downloads.

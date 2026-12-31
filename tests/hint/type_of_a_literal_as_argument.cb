@@ -1,0 +1,23 @@
+// The report of a panic names the instance of a function that has type parameters, and here that name has the type of a
+// function literal in it: without the word it would be another one.
+package main
+
+func show(n inout int) int {
+	return n
+}
+
+func part[F any](f F, n int) int {
+	return 100 / n
+}
+
+// This one is called in no literal, and gets its hint.
+func size(xs inout []int) int {
+	return len(xs)
+}
+
+func main() {
+	n, xs := 1, []int{1, 2}
+	f := func() int { return show(&n) }
+	println(f())
+	println(part(f, size(&xs)))
+}

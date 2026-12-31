@@ -95,7 +95,7 @@ func dependsOnParse(text string, class syntax.Class) bool {
 	return false
 }
 
-// editorCorpus returns every source file of the run, must-fail, MIR, check and warning cases, of
+// editorCorpus returns every source file of the run, must-fail, MIR, check, warning and hint cases, of
 // the parser's tests and of the checker's tests of valid programs, in the order of their
 // paths, each with its tokens as the compiler classifies them. The parser's tests hold
 // the odd cases of the grammar, one directory for each production.
@@ -103,7 +103,7 @@ func editorCorpus(t *testing.T) []corpusFile {
 	t.Helper()
 	paths := []string{}
 	dirs := []string{
-		"run", "fail", "mir", "check", "warn",
+		"run", "fail", "mir", "check", "warn", "hint",
 		filepath.Join("..", "internal", "syntax", "testdata", "parse"),
 		filepath.Join("..", "internal", "check", "testdata", "accept"),
 	}

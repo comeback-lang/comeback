@@ -1,0 +1,16 @@
+hint[W0310]: `f` is declared `inout`, and `named` never writes it
+  at hint/type_of_a_function_parameter.cb:28:14
+   |
+28 | func named(f inout Hook) {
+   |              ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the call
+   |
+28 | func named(f inout Hook) {
+   |              -----
+38 |     named(&h)
+   |           -
+
+cb: found 1 hint; run `cb explain W0310` to read more about it
+cb: `cb fix --hints` can make the change that it offers

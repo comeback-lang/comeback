@@ -240,6 +240,11 @@ const (
 	StrayAddress     = "W0302"
 	EndlessRecursion = "W0303"
 	CountsKept       = "W0304"
+
+	// A signature that asks for more than the function needs.
+	NeverWritten  = "W0310"
+	NeverReplaced = "W0311"
+	NeverMutates  = "W0312"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -9541,6 +9546,126 @@ Where that check refuses it, cb goes on with the form from before, which had pas
 counts are taken, and the program may be slower than it could be.
 
 Please report it as a defect in cb, with the program and the message.
+`},
+	{NeverWritten, "a parameter is declared `inout` and never written", `
+This is a hint: the program is correct, and nothing has to be changed. It is given by
+cb check with the flag --hints, and by no build.
+
+A parameter that is declared inout asks the caller for a place that can be written, and
+the function has that place for itself until it returns. This one only reads it:
+
+    func total(xs inout []int) int {
+        sum := 0
+        for _, x := range xs {
+            sum += x
+        }
+        return sum
+    }
+
+    n := total(&prices)
+
+Nothing else may use prices during the call, and a function to which a slice was lent for
+reading cannot call total at all. Without a word a parameter is lent for reading, which any
+number of functions may do at once:
+
+    func total(xs []int) int {
+        sum := 0
+        for _, x := range xs {
+            sum += x
+        }
+        return sum
+    }
+
+    n := total(prices)
+
+The declaration and the calls in the package are changed by cb fix --hints.
+
+A parameter counts as written where the function assigns it or a part of it, lends it for
+writing, calls a method on it that may change it, or returns a place of it, also where that
+is done through a borrow, by a deferred call or in a function literal.
+
+Nothing is said about a function that another package can call, since its signature is a
+promise that may ask for more on purpose: the flag --hints=all looks at those as well. Nor
+is anything said where the change could make the program do something else, or where the
+word is there for a reason:
+
+    a function of a program that has an unsafe block or a function of C, where that is in a
+    package of yours or in one that you import, and not in one that comes with cb
+    a method with the name of one that an interface asks for
+    a function that is used as a value
+    one that a file for another target, a test, or a file that was not named names as well
+    one that uses what a file for another target declares in a way of its own
+    one that a function literal calls, in a program that asks for the types of functions
+    one that does nothing yet
+    a parameter of a large type that is copied, where inout saves the copy
+    a parameter whose type has a sync.Mutex or an atomic value in it
+
+Without inout a small value is copied for the call, before the arguments behind it are
+computed. So of such a parameter nothing is said where a later argument runs something, or
+where two arguments may panic.
+`},
+	{NeverReplaced, "a parameter is declared `inout var` where `inout` would do", `
+This is a hint: the program is correct, and nothing has to be changed. It is given by
+cb check with the flag --hints, and by no build.
+
+A slice parameter that is declared inout var asks for the variable that owns the slice,
+since the function may then grow it, cut it short or give it another value. This one does no
+more than change its elements:
+
+    func reset(xs inout var []int) {
+        for i := range xs {
+            xs[i] = 0
+        }
+    }
+
+For that inout is enough:
+
+    func reset(xs inout []int) {
+        for i := range xs {
+            xs[i] = 0
+        }
+    }
+
+The function can be called for more then, with a part of a slice for one:
+
+    reset(&scores[2:5])
+
+The word is taken out by cb fix --hints, and the calls stay as they are. Of a function that
+does not write the elements either W0310 is said in place of this. That page tells where no
+hint is given.
+`},
+	{NeverMutates, "a type is declared `mutating func` and holds none that changes anything", `
+This is a hint: the program is correct, and nothing has to be changed. It is given by
+cb check with the flag --hints, and by no build.
+
+A function of a type that is declared mutating func may change what it captured, so it can
+be called only through a place that can be written. No function that is stored in this type
+does that:
+
+    type Rule mutating func(int) bool
+
+    type Filter struct {
+        rule Rule
+    }
+
+    func keep(f Filter, n int) bool {
+        return f.rule(n)
+    }
+
+    f := Filter{rule: func(n int) bool { return n > 3 }}
+
+The call in keep is refused, since f is lent for reading. With func in its place it is
+accepted:
+
+    type Rule func(int) bool
+
+The word is taken out by cb fix --hints. A function that changes what it captured can no
+longer be stored in the type then, and cb says so where one is.
+
+Nothing is said where a file that is no part of the program, as a test or one for another
+target, may store such a function, nor where another package can, unless --hints=all is
+given. Nor is anything said in a package that has an unsafe block or a function of C, or in
+a program that asks for the types of functions as it runs.
 `},
 }
 

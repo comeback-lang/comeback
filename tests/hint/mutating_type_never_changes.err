@@ -1,0 +1,38 @@
+hint[W0312]: `Rule` is declared `mutating func`, and no function that is stored in it changes what it captured
+  at hint/mutating_type_never_changes.cb:4:11
+  |
+4 | type Rule mutating func(int) bool
+  |           ^^^^^^^^ asks for a place that can be written, wherever such a function is called
+  |
+note: a `func` can also be called where it is only lent for reading, as in a field of a parameter without `inout`
+help: remove `mutating`
+  |
+4 | type Rule mutating func(int) bool
+  |           --------
+
+hint[W0312]: `Map` is declared `mutating func`, and no function that is stored in it changes what it captured
+  at hint/mutating_type_never_changes.cb:8:17
+  |
+8 | type Map[T any] mutating func(T) T
+  |                 ^^^^^^^^ asks for a place that can be written, wherever such a function is called
+  |
+note: a `func` can also be called where it is only lent for reading, as in a field of a parameter without `inout`
+help: remove `mutating`
+  |
+8 | type Map[T any] mutating func(T) T
+  |                 --------
+
+hint[W0312]: `Say` is declared `mutating func`, and no function that is stored in it changes what it captured
+  at hint/mutating_type_never_changes.cb:26:11
+   |
+26 |     type Say mutating func(string)
+   |              ^^^^^^^^ asks for a place that can be written, wherever such a function is called
+   |
+note: a `func` can also be called where it is only lent for reading, as in a field of a parameter without `inout`
+help: remove `mutating`
+   |
+26 |     type Say mutating func(string)
+   |              --------
+
+cb: found 3 hints; run `cb explain W0312` to read more about the first
+cb: `cb fix --hints` can make the changes that they offer

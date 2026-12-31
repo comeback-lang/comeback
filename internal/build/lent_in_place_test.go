@@ -96,7 +96,7 @@ func main() {
 // it was, in silence, and with a move type the passes on MIR refused the program.
 func TestWhatAnOrFindsIsLentWhereItIs(t *testing.T) {
 	prog, found := load.Single(source.New("lent.cb", lentInPlace), target.Native, load.NoReader{})
-	program, _, diags := front(prog, found, target.Native, true, false, []string{})
+	program, _, diags := front(prog, found, target.Native, true, asked{}, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
 	}

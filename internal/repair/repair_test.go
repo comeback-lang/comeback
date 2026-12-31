@@ -13,13 +13,13 @@ import (
 )
 
 func at(start int, end int, with string) Change {
-	return Change{Path: "a.cb", Span: source.Span{Start: start, End: end}, Replacement: with}
+	return Change{Edits: []Edit{{Path: "a.cb", Span: source.Span{Start: start, End: end}, Replacement: with}}}
 }
 
 // TestTogether checks which changes are made in one step.
 func TestTogether(t *testing.T) {
 	other := at(3, 3, "z")
-	other.Path = "b.cb"
+	other.Edits[0].Path = "b.cb"
 	for _, c := range []struct {
 		name string
 		all  []Change

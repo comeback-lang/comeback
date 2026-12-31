@@ -34,7 +34,19 @@ type Fix struct {
 	// vouches for an `unsafe` operation, has a call see another value, takes out or prints what does nothing,
 	// or has a change reach the value itself where it was lost in a copy. See Sure.
 	Choice bool
+	// Also has what goes with the change in other places, as the calls of a function whose parameter is
+	// declared in another mode: the fix is all of it, and the message shows the first few places.
+	Also []Edit
 }
+
+// Edit is one more place of a fix: replace the text of Span with Replacement.
+type Edit struct {
+	Span        source.Span
+	Replacement string
+}
+
+// alsoShown is how many of the further places of a fix a message shows.
+const alsoShown = 3
 
 // Diagnostic is one message from the compiler.
 type Diagnostic struct {
@@ -52,10 +64,15 @@ type Diagnostic struct {
 	HelpAt source.Span
 	// Warning is set for what does not stop a build. Its code starts with a W.
 	Warning bool
+	// Hint is set beside it for what is no mistake at all: a way to ask for less, or to say more.
+	Hint bool
 }
 
 // kind is the word that a message starts with.
 func (d Diagnostic) kind() string {
+	if d.Hint {
+		return "hint"
+	}
 	if d.Warning {
 		return "warning"
 	}
@@ -207,6 +224,12 @@ func render(file source.File, d Diagnostic, color bool) string {
 			local := fix
 			local.Span = source.Span{Start: fix.Span.Start - part.Start, End: fix.Span.End - part.Start}
 			edit := fixMarks(part, local)
+			for i, e := range fix.Also {
+				if i < alsoShown && file.Part(e.Span.Start).Start == part.Start {
+					local.Span, local.Replacement = source.Span{Start: e.Span.Start - part.Start, End: e.Span.End - part.Start}, e.Replacement
+					edit = append(edit, fixMarks(part, local)...)
+				}
+			}
 			for _, m := range edit {
 				last = max(last, m.line)
 			}
@@ -605,6 +628,9 @@ func Digests(file source.File, diags []Diagnostic) map[int]string {
 		}
 		for _, fix := range d.Fixes {
 			spans = append(spans, fix.Span)
+			for _, e := range fix.Also {
+				spans = append(spans, e.Span)
+			}
 		}
 		for _, span := range spans {
 			part := file.Part(span.Start)
@@ -640,6 +666,17 @@ func JSONWith(file source.File, d Diagnostic, digests map[int]string) string {
 		}
 		body := labelJSON(file, fix.Span, fix.Text, digests)
 		b.WriteString(body[:len(body)-1] + `,"replacement":` + quote(fix.Replacement))
+		if len(fix.Also) > 0 {
+			b.WriteString(`,"also":[`)
+			for j, e := range fix.Also {
+				if j > 0 {
+					b.WriteString(",")
+				}
+				place := labelJSON(file, e.Span, "", digests)
+				b.WriteString(place[:len(place)-1] + `,"replacement":` + quote(e.Replacement) + "}")
+			}
+			b.WriteString("]")
+		}
 		if !sure {
 			b.WriteString(`,"choice":true`)
 		}

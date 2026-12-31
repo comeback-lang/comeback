@@ -1,0 +1,142 @@
+hint[W0310]: `r` is declared `inout`, and `width` never writes it
+  at hint/inout_never_written.cb:11:9
+   |
+11 | func (r inout Row) width() int {
+   |         ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`
+   |
+11 | func (r inout Row) width() int {
+   |         -----
+
+hint[W0310]: `xs` is declared `inout`, and `total` never writes it
+  at hint/inout_never_written.cb:15:15
+   |
+15 | func total(xs inout []int) int {
+   |               ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the 3 calls
+   |
+15 | func total(xs inout []int) int {
+   |               -----
+26 |     return max(total(&a), total(&b))
+   |                      -          -
+69 |     println(r.width(), total(&r.cells), larger(&r.cells, &s), longer(&s, &r.cells))
+   |                              -
+
+hint[W0310]: `a` and `b` are declared `inout`, and `longer` writes neither
+  at hint/inout_never_written.cb:30:18
+   |
+30 | func longer(a, b inout []int) bool {
+   |                  ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and each `&` for them in the calls
+   |
+30 | func longer(a, b inout []int) bool {
+   |                  -----
+69 |     println(r.width(), total(&r.cells), larger(&r.cells, &s), longer(&s, &r.cells))
+   |                                                                      -   -
+
+hint[W0310]: `a` is declared `inout`, and `sums` never writes it
+  at hint/inout_never_written.cb:35:11
+   |
+35 | func sums(a, b, c inout []int) int {
+   |           ^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: declare `a` without `inout`, and remove the `&` in the call
+   |
+35 | func sums(a []int, b, c inout []int) int {
+   |             +++++
+71 |     println(sums(&r.cells, &s, &t), three(&r.cells, &s, &t))
+   |                  -
+
+hint[W0310]: `b` is declared `inout`, and `sums` never writes it
+  at hint/inout_never_written.cb:35:14
+   |
+35 | func sums(a, b, c inout []int) int {
+   |              ^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: declare `b` without `inout`, and remove the `&` in the call
+   |
+35 | func sums(a inout []int, b []int, c inout []int) int {
+   |             ~~~~~~~~~~~~~~~~~~~~
+71 |     println(sums(&r.cells, &s, &t), three(&r.cells, &s, &t))
+   |                            -
+
+hint[W0310]: `a`, `b` and `c` are declared `inout`, and `three` writes none of them
+  at hint/inout_never_written.cb:40:20
+   |
+40 | func three(a, b, c inout []int) int {
+   |                    ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and each `&` for them in the calls
+   |
+40 | func three(a, b, c inout []int) int {
+   |                    -----
+71 |     println(sums(&r.cells, &s, &t), three(&r.cells, &s, &t))
+   |                                           -         -   -
+
+hint[W0310]: `r` is declared `inout`, and `first` never writes it
+  at hint/inout_never_written.cb:45:14
+   |
+45 | func first(r inout Row) int {
+   |              ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the call
+   |
+45 | func first(r inout Row) int {
+   |              -----
+72 |     println(first(&r), last(&s), ignored(&r, 2), count(&s), count(&names), count[string](&names))
+   |                   -
+
+hint[W0310]: `xs` is declared `inout var`, and `last` never writes it
+  at hint/inout_never_written.cb:51:14
+   |
+51 | func last(xs inout var []int) int {
+   |              ^^^^^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout var`, and the `&` in the call
+   |
+51 | func last(xs inout var []int) int {
+   |              ---------
+72 |     println(first(&r), last(&s), ignored(&r, 2), count(&s), count(&names), count[string](&names))
+   |                             -
+
+hint[W0310]: a parameter of type `Row` is declared `inout`, and `ignored` never writes it
+  at hint/inout_never_written.cb:56:16
+   |
+56 | func ignored(_ inout Row, n int) int {
+   |                ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the call
+   |
+56 | func ignored(_ inout Row, n int) int {
+   |                -----
+72 |     println(first(&r), last(&s), ignored(&r, 2), count(&s), count(&names), count[string](&names))
+   |                                          -
+
+hint[W0310]: `xs` is declared `inout`, and `count` never writes it
+  at hint/inout_never_written.cb:61:22
+   |
+61 | func count[T any](xs inout []T) int {
+   |                      ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the 3 calls
+   |
+61 | func count[T any](xs inout []T) int {
+   |                      -----
+72 |     println(first(&r), last(&s), ignored(&r, 2), count(&s), count(&names), count[string](&names))
+   |                                                        -          -                      -
+
+cb: found 10 hints; run `cb explain W0310` to read more about the first
+cb: `cb fix --hints` can make the changes that they offer

@@ -59,7 +59,7 @@ func TestParseShard(t *testing.T) {
 // share.
 func TestShardsHoldEveryCaseOnce(t *testing.T) {
 	names := []string{}
-	for _, kind := range []string{"run", "fail", "mir", "check", "warn"} {
+	for _, kind := range []string{"run", "fail", "mir", "check", "warn", "hint"} {
 		cases, err := Discover("../" + kind)
 		if err != nil {
 			t.Fatal(err)

@@ -179,6 +179,8 @@ for a mistake in the program.
 * [doc/milestones](doc/milestones/): what each milestone brought, with programs that run and
   messages that the compiler gives. The test suite runs every program shown there and in
   this README, and checks every message word for word.
+* [Which word is written when](doc/modes.md): `inout`, `inout var`, `sink`, `from`, `&` and
+  `mutating`, each with a program, and with what `cb` says where the word is missing.
 * [Different from Go](doc/differences-from-go.md): every place where comeback is
   different from Go.
 * [Editors](doc/editors.md) and [WebAssembly](doc/webassembly.md).
@@ -209,6 +211,11 @@ for a mistake in the program.
   several ways, or where the change would discard an error, copy data, vouch for an `unsafe`
   operation or take a name that is only similar, the choice is yours. `--show` prints the
   changes as a diff and writes nothing.
+* `cb check --hints` says as well where a signature asks for more than its function needs: an
+  `inout` parameter that is never written, `inout var` where `inout` would do, a type that is
+  declared `mutating func` for no function that it holds. `cb fix --hints` changes the
+  signature and the calls. What other packages can call is left alone unless you write
+  `--hints=all`.
 * `cb mod init path` writes the `cb.mod` of a new program.
 * `cb explain [code]` explains a diagnostic code, or lists them all.
 * `cb version`

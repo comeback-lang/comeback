@@ -214,6 +214,9 @@ Flags:
     --link=static         check the package for a static program, as cb build --link does
     --c-include=folder    look for the headers of C that the program imports in this folder
                           too, before those of the system; it may be given several times
+    --hints               say as well where a signature asks for more than its function needs:
+                          an inout parameter that is never written, for one (see cb explain
+                          W0310); --hints=all says so too of what other packages can call
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 `
 
@@ -237,6 +240,8 @@ correct in the end, with 1 when it is not, and with 2 when the command line is w
 Flags:
 
     --show                print the changes as a diff, and write nothing
+    --hints               make the changes as well that cb check --hints offers, in a package
+                          that is correct; --hints=all those for what other packages can call
     --target=wasm32-wasip1
                           check the package for WebAssembly with WASI
     --link=static         check the package for a static program
@@ -304,6 +309,14 @@ func parseRequest(name string, args []string) (request, string) {
 			return request{}, "the format is part of the flag: write --diagnostics=json or --diagnostics=text"
 		case !isBuild && !isRun && buildsSomething(arg):
 			return request{}, refuses("cb "+name, arg)
+		case !isBuild && !isRun && arg == "--hints":
+			req.opts.Hints = build.OwnHints
+		case !isBuild && !isRun && arg == "--hints=all":
+			req.opts.Hints = build.AllHints
+		case !isBuild && !isRun && strings.HasPrefix(arg, "--hints="):
+			return request{}, "the hints are given for what no other module can call, with --hints, or for everything, with --hints=all"
+		case arg == "--hints":
+			return request{}, "cb " + name + " gives no hints: they belong to cb check and cb fix"
 		case name == "fix" && arg == "--show":
 			req.show = true
 		case arg == "-O":

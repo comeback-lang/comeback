@@ -235,7 +235,8 @@ func TestCheckSaysWhatFixCanDo(t *testing.T) {
 		{"no change", undefined, false, ""},
 		{"one error with a change", "package main\n\nfunc main() {\n\tn := 1\n\tn := 2\n\tprintln(n)\n}\n", false, "cb: `cb fix` can make the change that it offers\n"},
 		{"one change among errors", "package main\n\nfunc main() {\n\tn := 1\n\tn := 2\n\tprintln(n, zebra)\n}\n", false, "cb: `cb fix` can make the change that one of them offers\n"},
-		{"several changes", lentPlain, false, "cb: `cb fix` can make the changes that 2 of them offer\n"},
+		{"a change for each error", lentPlain, false, "cb: `cb fix` can make the changes that they offer\n"},
+		{"several changes among errors", strings.Replace(lentPlain, "println(total)", "println(zebra)", 1), false, "cb: `cb fix` can make the changes that 2 of them offer\n"},
 		{"JSON", lentPlain, true, ""},
 	} {
 		module(t, map[string]string{"a.cb": c.text})

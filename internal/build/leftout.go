@@ -155,6 +155,9 @@ func declaredOutside(prog load.Program, pkg load.Package, built map[string]bool,
 	}
 	plain := map[string]string{}
 	for _, name := range files {
+		if !onePackage && !isTest(name) && !isHidden(name) {
+			continue // what the files that were not named declare explains nothing
+		}
 		text, err := prog.Texts.Read(filepath.Join(pkg.Dir, name))
 		if err != nil {
 			continue
@@ -185,8 +188,30 @@ func declaredOutside(prog load.Program, pkg load.Package, built map[string]bool,
 	return declared
 }
 
+func setOf(list []string) map[string]bool {
+	names := map[string]bool{}
+	for _, n := range list {
+		names[n] = true
+	}
+	return names
+}
+
+// share reports whether two sets have a name in common.
+func share(a map[string]bool, b map[string]bool) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	for n := range a {
+		if b[n] {
+			return true
+		}
+	}
+	return false
+}
+
 // topLevelNames returns the names that a file declares at package level, when it is a
-// file of the package: constants, variables, types and functions, `main` included.
+// file of the package: constants, variables, types, the members of enums, and
+// functions, `main` included.
 func topLevelNames(file source.File, pkg string) []string {
 	names := []string{}
 	toks, _ := syntax.Lex(file)
@@ -207,7 +232,16 @@ func topLevelNames(file source.File, pkg string) []string {
 			}
 		case syntax.NodeTypeDecl:
 			for j := 0; j < tree.ListLen(decl.A); j++ {
-				names = append(names, tree.Name(tree.Node(tree.ListAt(decl.A, j)).A))
+				spec := tree.Node(tree.ListAt(decl.A, j))
+				names = append(names, tree.Name(spec.A))
+				if of := tree.Node(spec.B); of.Kind == syntax.NodeEnumType {
+					for k := 0; k < tree.ListLen(of.B); k++ {
+						member := tree.Node(tree.ListAt(of.B, k))
+						for m := 0; m < tree.ListLen(member.A); m++ {
+							names = append(names, tree.Name(tree.ListAt(member.A, m)))
+						}
+					}
+				}
 			}
 		case syntax.NodeFuncDecl:
 			if decl.D == 0 && decl.A != 0 && tree.Name(decl.A) != "init" {

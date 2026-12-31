@@ -1,0 +1,517 @@
+// The functions of this file say above themselves what their bodies need of their parameters, one word for each:
+// `reads`, `writes` or `whole`, and `-` for one that nothing is asked about. A receiver counts as the first.
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Item struct {
+	name string
+	n    int
+	list []int
+	next *Item?
+}
+
+type Shape interface {
+	area() int
+	inout grow(n int)
+	fill(xs inout []int, ys inout var []int)
+}
+
+func (i Item) area() int {
+	return i.n
+}
+
+func (i inout Item) grow(n int) {
+	i.n += n
+}
+
+func (i Item) fill(xs inout []int, ys inout var []int) {
+	xs[0] = i.n
+	ys = append(ys, i.n)
+}
+
+// ---- Numbers, structs and slices, by name
+
+// needs: reads
+func number(n inout int) int {
+	return n + 1
+}
+
+// needs: whole
+func numberAssigned(n inout int) {
+	n = 2
+}
+
+// needs: whole
+func numberCounted(n inout int) {
+	n++
+}
+
+// needs: reads
+func fieldRead(i inout Item) int {
+	return i.n + len(i.list)
+}
+
+// needs: writes
+func fieldAssigned(i inout Item) {
+	i.n = 1
+}
+
+// needs: whole
+func structAssigned(i inout Item, name string) {
+	i = Item{name: name}
+}
+
+// needs: reads
+func elementRead(xs inout []int) int {
+	return xs[0]
+}
+
+// needs: writes
+func elementAssigned(xs inout []int) {
+	xs[0] = 1
+}
+
+// needs: whole
+func grown(xs inout var []int) {
+	xs = append(xs, 1)
+}
+
+// needs: writes
+func fieldGrown(i inout Item) {
+	i.list = append(i.list, 1)
+}
+
+// ---- What the language does with a place
+
+// needs: writes
+func cleared(xs inout []int) {
+	clear(xs)
+}
+
+// needs: writes
+func entryGone(m inout map[string]int) {
+	delete(m, "a")
+}
+
+// needs: whole whole
+func swapped(a inout Item, b inout Item) {
+	swap(&a, &b)
+}
+
+// needs: writes writes
+func fieldsSwapped(a inout Item, b inout Item) {
+	swap(&a.list, &b.list)
+}
+
+// needs: whole
+func popped(xs inout var []int) int? {
+	return pop(&xs)
+}
+
+// needs: whole
+func replaced(i inout Item) Item {
+	return replace(&i, Item{})
+}
+
+// needs: writes
+func fieldTaken(i inout Item) *Item? {
+	return take(&i.next)
+}
+
+// needs: writes reads
+func copied(to inout []int, from inout []int) int {
+	return copy(to, from)
+}
+
+// ---- Borrows
+
+// needs: reads
+func borrowRead(i inout Item) int {
+	p := &i.n
+	return p + 1
+}
+
+// needs: writes
+func borrowWritten(i inout Item) {
+	p := &i.n
+	p = 2
+}
+
+// needs: reads writes
+func oneOfTwo(a inout Item, b inout Item) int {
+	p := &a.n
+	q := &b.n
+	q = p
+	return q
+}
+
+// needs: writes writes
+func eitherOne(a inout Item, b inout Item, first bool) {
+	p := &a
+	if first {
+		p = &b
+	}
+	p.n = 1
+}
+
+// needs: whole
+func borrowGrown(xs inout var []int) {
+	p := &xs
+	p = append(p, 1)
+}
+
+// needs: whole
+func borrowGivenBack(xs inout var []int, ys []int) {
+	p := &xs
+	p = clone(ys)
+}
+
+// needs: writes
+func cursor(i inout Item) {
+	at := &i
+	for {
+		next := &at.next or { break }
+		at = &*next
+	}
+	at.n = 9
+}
+
+// needs: reads
+func cursorRead(i inout Item) int {
+	at := &i
+	for {
+		next := &at.next or { break }
+		at = &*next
+	}
+	return at.n
+}
+
+// needs: writes
+func windowWritten(xs inout []int) {
+	w := &xs[1:]
+	w[0] = 4
+}
+
+// needs: reads
+func windowRead(xs inout []int) int {
+	w := xs[1:]
+	return len(w)
+}
+
+// needs: whole
+func cutShort(xs inout var []int) {
+	xs = xs[:1]
+}
+
+// needs: whole
+func movedOut(xs inout var []int) []int {
+	return replace(&xs, []int{})
+}
+
+// needs: writes
+func returned(i inout Item) int from i {
+	return i.n
+}
+
+// ---- Calls
+
+// needs: reads
+func lentToRead(i inout Item) int {
+	return i.area()
+}
+
+// needs: writes
+func lentToWrite(i inout Item) {
+	structAssigned(&i, "x")
+}
+
+// needs: writes
+func partLentToWrite(i inout Item) {
+	numberAssigned(&i.n)
+}
+
+// needs: writes
+func methodThatWrites(i inout Item) {
+	i.grow(1)
+}
+
+// needs: writes
+func elementsLent(xs inout []int) {
+	elementAssigned(&xs)
+}
+
+// needs: whole
+func sliceLentAsItself(xs inout var []int) {
+	grown(&xs)
+}
+
+type Hooks struct {
+	f mutating func()
+	g (mutating func())?
+}
+
+func calls(f mutating func()) {
+	f()
+}
+
+func callsMaybe(f (mutating func())?) {
+	if g := &f {
+		g()
+	}
+}
+
+// needs: writes
+func functionCalled(f inout mutating func()) {
+	f()
+}
+
+// needs: reads
+func functionNamed(n inout int) {
+	f := (mutating func())(func() { println(n) })
+	f()
+}
+
+// needs: writes
+func functionBorrowed(h inout Hooks) {
+	f := &h.f
+	f()
+}
+
+// needs: writes
+func functionLent(f inout mutating func()) {
+	calls(f)
+}
+
+// needs: writes
+func functionInFieldLent(h inout Hooks) {
+	calls(h.f)
+}
+
+// needs: writes
+func functionInOptionalLent(h inout Hooks) {
+	callsMaybe(h.g)
+}
+
+// needs: reads
+func functionThere(h inout Hooks) bool {
+	return h.g != none
+}
+
+func grows(s inout Shape) {
+	s.grow(1)
+}
+
+func areaOf(s Shape) int {
+	return s.area()
+}
+
+// needs: writes
+func lentAsInterface(i inout Item) {
+	grows(&i)
+}
+
+// needs: reads
+func readAsInterface(i inout Item) int {
+	return areaOf(i)
+}
+
+// needs: writes
+func valueKept(s inout var Shape) {
+	s.grow(1)
+}
+
+// needs: whole
+func interfaceAssigned(s inout var Shape) {
+	s = Item{}
+}
+
+// needs: - writes whole
+func lentThroughInterface(s Shape, xs inout var []int, ys inout var []int) {
+	s.fill(&xs, &ys)
+}
+
+// needs: - writes whole
+func lentToValue(f func(_ inout []int, _ inout var []int), xs inout var []int, ys inout var []int) {
+	f(&xs, &ys)
+}
+
+// ---- Function literals and deferred calls
+
+// needs: reads
+func capturedAndRead(n inout int) {
+	calls(func() { println(n) })
+}
+
+// needs: writes
+func capturedAndWritten(n inout int) {
+	calls(func() { n++ })
+}
+
+// needs: writes
+func elementsCaptured(xs inout var []int) {
+	calls(func() { xs[0] = 1 })
+}
+
+// needs: whole
+func capturedAndGrown(xs inout var []int) {
+	calls(func() { xs = append(xs, 1) })
+}
+
+// needs: whole
+func capturedTwice(xs inout var []int) {
+	calls(func() {
+		calls(func() { xs = append(xs, 1) })
+	})
+}
+
+// needs: whole
+func grownLater(xs inout var []int) {
+	defer func() { xs = append(xs, 1) }()
+	println(len(xs))
+}
+
+// needs: whole
+func lentLaterAsItself(xs inout var []int) {
+	defer grown(&xs)
+	println(len(xs))
+}
+
+// needs: writes
+func fieldCapturedAndWritten(i inout Item) {
+	calls(func() { i.n++ })
+}
+
+// needs: reads
+func deferredRead(i inout Item) {
+	defer println(i.n)
+	println("later")
+}
+
+// needs: writes
+func deferredWrite(n inout int) {
+	defer numberAssigned(&n)
+	println(n)
+}
+
+// needs: writes
+func deferredLiteral(n inout int) {
+	defer func() { n = 0 }()
+	println(n)
+}
+
+// ---- Loops over functions
+
+func upTo(n int) func(yield mutating func(int) bool) {
+	return func(yield mutating func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// needs: reads
+func loopReads(xs inout []int) int {
+	sum := 0
+	for i := range upTo(2) {
+		sum += xs[i]
+	}
+	return sum
+}
+
+// needs: writes
+func loopWrites(xs inout []int) {
+	for i := range upTo(2) {
+		xs[i] = 0
+	}
+}
+
+// needs: whole
+func loopGrows(xs inout var []int) {
+	for i := range upTo(2) {
+		xs = append(xs, i)
+	}
+}
+
+// needs: writes
+func loopLeads(i inout Item) {
+	at := &i.list[0]
+	for k := range upTo(2) {
+		at = &i.list[k]
+	}
+	at = 5
+}
+
+// needs: whole
+func loopNeverWrites(n inout int) {
+	for v := range upTo(2) {
+		if v == 0 {
+			continue
+			n = 7
+		}
+		println(v)
+	}
+}
+
+// needs: whole
+func neverWrites(n inout int) int {
+	return 1
+	n = 7
+	return n
+}
+
+// ---- Views
+
+type Look view struct {
+	at Item
+}
+
+// needs: reads
+func viewToRead(i inout Item) int {
+	l := Look{at: i}
+	return l.at.n
+}
+
+// ---- Code marked `unsafe`
+
+// needs: whole
+func addressOf(n inout int) unsafe.Ptr[int] {
+	return unsafe.Addr(&n)
+}
+
+// needs: whole
+func dataOf(xs inout var []int) unsafe.Ptr[int] {
+	return unsafe.SliceData(&xs)
+}
+
+// The place that a raw pointer leads to is none of the parameters.
+// needs: reads -
+func throughRaw(n inout int, r unsafe.Ptr[int]) int {
+	unsafe { *r = 5 }
+	return n
+}
+
+// ---- Type parameters
+
+// needs: reads
+func anyRead[T any](xs inout []T) int {
+	return len(xs)
+}
+
+// needs: whole reads
+func anyMoved[T any](x inout T, n inout int, v sink T) T {
+	println(n)
+	return replace(&x, v)
+}
+
+func main() {
+	xs := []int{1, 2}
+	n := 0
+	println(anyRead(&xs), anyMoved(&n, &xs[0], 5))
+	_ = c.int(1)
+}

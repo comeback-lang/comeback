@@ -494,6 +494,10 @@ type Func struct {
 	// is: the function that is ranged over calls it for every turn. A message about
 	// what it captured speaks of the body of the loop, not of a function literal.
 	Loop bool
+	// Emptied is set for such a function where the body has statements that control never comes to:
+	// they are not in its blocks. What they would do to a place that the body captured is asked by
+	// the hints alone, which take it that they write it (see the package needs).
+	Emptied bool
 	// Started is set for a function literal that a goroutine runs, and for the function that
 	// the compiler writes for any other call of a `go` statement. The messages of the ownership
 	// checker use it.

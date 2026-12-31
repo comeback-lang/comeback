@@ -1,0 +1,70 @@
+// Nothing is said in a package with raw pointers: something else may write what one leads to while a call has it, and
+// a mode may be there for what is written through one.
+package main
+
+import "unsafe"
+
+func poke(r unsafe.Ptr[int]) {
+	unsafe { *r = 5 }
+}
+
+func beside(n inout int, r unsafe.Ptr[int]) {
+	poke(r)
+	println(n)
+}
+
+// The goroutine writes while the function waits for it, and neither calls the other.
+func write(r unsafe.Ptr[int], ask <-chan int, done chan<- int) {
+	for n := range ask {
+		unsafe { *r = n }
+		done <- n
+	}
+}
+
+func wait(n inout int, ask chan<- int, done <-chan int) {
+	println(n)
+	ask <- 7
+	_ = <-done
+	println(n)
+}
+
+// A cleanup writes, which runs where the function gives the slice up.
+type Lease struct {
+	live unsafe.Ptr[int]
+}
+
+func (l inout Lease) cleanup() {
+	unsafe { *l.live -= 1 }
+}
+
+func end(live inout int, leases inout var []Lease) {
+	was := live
+	leases = []Lease{}
+	println(was, live)
+}
+
+// The list keeps its nodes behind raw pointers: the word says that the list is changed.
+type List struct {
+	last unsafe.Ptr[int]
+}
+
+func (l inout List) set(n int) {
+	unsafe { *l.last = n }
+}
+
+func main() {
+	at := 1
+	r := unsafe.Addr(&at)
+	unsafe { beside(&*r, r) }
+	ask, done := make(chan int), make(chan int)
+	go write(r, ask, done)
+	wait(&at, ask, done)
+	close(ask)
+	live := 2
+	p := unsafe.Addr(&live)
+	leases := []Lease{Lease{live: p}, Lease{live: p}}
+	end(&live, &leases)
+	l := List{last: r}
+	l.set(3)
+	println(at)
+}

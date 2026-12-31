@@ -1,0 +1,16 @@
+hint[W0310]: `b` is declared `inout`, and `after` never writes it
+  at hint/arguments_that_panic.cb:27:21
+   |
+27 | func after(n int, b inout int) {
+   |                     ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the call
+   |
+27 | func after(n int, b inout int) {
+   |                     -----
+53 |     guarded(func() { after(next(i), &ys[k]) })
+   |                                     -
+
+cb: found 1 hint; run `cb explain W0310` to read more about it
+cb: `cb fix --hints` can make the change that it offers

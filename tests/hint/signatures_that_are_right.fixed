@@ -1,0 +1,197 @@
+// Nothing is said of these: each needs what it asks for, or somebody else says what it has to ask for.
+package main
+
+import "sync/atomic"
+
+type Shape interface {
+	area() int
+	inout grow(n int)
+	named(name inout string)
+}
+
+type Dot struct {
+	n int
+}
+
+func (d Dot) area() int {
+	return d.n
+}
+
+// The interface asks for the mode of the receiver, and for that of the parameter.
+func (d inout Dot) grow(n int) {
+	println("a dot does not grow")
+}
+
+func (d Dot) named(name inout string) {
+	println(name)
+}
+
+// A cleanup always has such a receiver.
+func (d inout Dot) cleanup() {
+	println("cleanup", d.n)
+}
+
+// The function is used as a value of a type that has the mode.
+func show(xs inout []int) {
+	println(len(xs))
+}
+
+func apply(f func(_ inout []int), xs inout []int) {
+	f(&xs)
+}
+
+// Nothing is known yet of what this one will need.
+func later(xs inout []int) {
+}
+
+func missing(xs inout []int) int {
+	panic("not written yet")
+}
+
+// A copy of the array would be made for every call.
+func sumOf(a inout [64]int) int {
+	sum := 0
+	for _, x := range &a {
+		sum += x
+	}
+	return sum
+}
+
+// What `inout` lends is read when the call is made, and by then the argument behind it has changed the variable: a
+// copy would have the number from before.
+func both(n inout int, next int) {
+	println(n, next)
+}
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) next() int {
+	c.n++
+	return c.n
+}
+
+func (c inout Counter) says(next int) {
+	println(c.n, next)
+}
+
+func bump(n inout int) int {
+	n++
+	return n
+}
+
+// The same through a pointer, by a method in parentheses, and in the block of an `or`.
+func ways() {
+	p := new(Counter{n: 1})
+	p.says(bump(&p.n))
+	(p.says)(bump(&p.n))
+	n := 1
+	o := find(n)
+	both(&n, o or { n = 9; 4 })
+	i := 1
+	boxed(&i, bump(&i))
+}
+
+func boxed(v inout any, next int) {
+	if n := &v.(int) {
+		println(n, next)
+	}
+}
+
+func find(n int) int? {
+	if n > 5 {
+		return n
+	}
+	return none
+}
+
+// A name can be asked for while the program runs, and `Cat` has none: it would have one without the word.
+type Named interface {
+	name() string
+}
+
+type Cat struct {
+	n string
+}
+
+func (c inout Cat) name() string {
+	return c.n
+}
+
+func asks(v any) {
+	if x := &v.(Named) {
+		println("named", x.name())
+	} else {
+		println("not named")
+	}
+}
+
+// Two arguments may panic, and the one that is read first does: without the word that is the element.
+func share(part inout int, of int) {
+	println(part, of)
+}
+
+func shares(parts []int, i int, of int) {
+	own := clone(parts)
+	defer func() {
+		_ = recover()
+		println("recovered")
+	}()
+	share(&own[i], 100/of)
+}
+
+// What is counted changes, though nothing here needs the word for that.
+func hit(n inout atomic.Int64) {
+	n.Add(1)
+}
+
+// The write stands where control never comes to.
+func never(n inout int) {
+	for v := range upTo(1) {
+		if v == 0 {
+			break
+			n = 7
+		}
+	}
+}
+
+func upTo(n int) func(yield mutating func(int) bool) {
+	return func(yield mutating func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	xs := []int{1}
+	apply(show, &xs)
+	later(&xs)
+	a := [64]int{}
+	n := 1
+	never(&n)
+	println(sumOf(&a), n)
+	both(&n, bump(&n))
+	n = 1
+	c := Counter{}
+	c.says(c.next())
+	ways()
+	cat := Cat{n: "tom"}
+	println(cat.name())
+	asks(Cat{n: "tom"})
+	var hits atomic.Int64
+	hit(&hits)
+	println(hits.Load())
+	shares(xs, 0, 50)
+	shares(xs, 1, 0)
+	var s Shape = Dot{n: 1}
+	s.grow(2)
+	name := "s"
+	s.named(&name)
+	if n > 1 {
+		println(missing(&xs))
+	}
+}

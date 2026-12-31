@@ -1,0 +1,39 @@
+// A function type without a name is a `mutating func` as the type of a parameter in the default mode, and the type that is
+// written behind `inout`. Where a program can ask for the type, nothing is said of such a parameter.
+package main
+
+type Hook func()
+
+func kind(x any) {
+	switch x.(type) {
+	case func():
+		println("a func")
+	case mutating func():
+		println("a mutating func")
+	case Hook:
+		println("a hook")
+	}
+}
+
+func ask(f inout func()) {
+	kind(f)
+}
+
+func maybe(f inout (func())?) {
+	if g := &f {
+		kind(g)
+	}
+}
+
+func named(f Hook) {
+	kind(f)
+}
+
+func main() {
+	f := func() { println("called") }
+	ask(&f)
+	var o (func())? = func() { println("called") }
+	maybe(&o)
+	var h Hook = func() { println("called") }
+	named(h)
+}

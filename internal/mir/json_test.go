@@ -169,7 +169,7 @@ func typeKinds() map[string]*shape {
 // function of C leaves out which of its parameters stand for what goes behind its `...`: they are parameters as any
 // others for the rules, and only the call is made in another way. A function leaves out what only
 // the messages about it use: the instance it is, where the program asked for that
-// instance, whether it is the body of a loop over a function, whether it is a literal
+// instance, whether it is the body of a loop over a function, whether such a body has statements that never run, whether it is a literal
 // that is called at most once, what such a literal gives away, and whether a goroutine runs it. It leaves out where
 // the body of a loop leads the borrows that it is handed in slots, and which of them it writes through: a program with
 // such a slot has a type that the form does not know. It leaves out in which list the body of a loop puts deferred
@@ -193,7 +193,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "each", "leads", "through", "later", "lends", "undone", "carrier", "cold", "part", "small", "gave", "noted", "dots", "called", "symbol", "noReturn", "given", "blocking"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "emptied", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "each", "leads", "through", "later", "lends", "undone", "carrier", "cold", "part", "small", "gave", "noted", "dots", "called", "symbol", "noReturn", "given", "blocking"}, nil},
 		{Local{}, localShape, []string{"borrow", "carried", "once", "slot", "out", "gives", "turn", "drain"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},

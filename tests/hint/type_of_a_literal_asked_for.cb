@@ -1,0 +1,45 @@
+// A literal that lends for writing what it captured is a `mutating func`. This program asks for that type while it runs,
+// so nothing is said that would change it.
+package main
+
+func show(n inout int) {
+	println("shows", n)
+}
+
+type Tally struct {
+	n int
+}
+
+func (t inout Tally) says() {
+	println("says", t.n)
+}
+
+type Step mutating func() int
+
+type Job struct {
+	step Step
+}
+
+func kind(x any) {
+	switch x.(type) {
+	case mutating func():
+		println("changes what it captured")
+	case func():
+		println("changes nothing")
+	}
+}
+
+// This one is called in no literal, and gets its hint.
+func size(xs inout []int) int {
+	return len(xs)
+}
+
+func main() {
+	n, t := 1, Tally{n: 2}
+	kind(func() { show(&n) })
+	kind(func() { t.says() })
+	j := Job{step: func() int { return 4 }}
+	kind(func() { println(j.step()) })
+	xs := []int{1}
+	println(size(&xs))
+}

@@ -99,7 +99,7 @@ func eachNet(path string) (first []refusal, second []string) {
 	if len(found) > 0 {
 		return first, second
 	}
-	program, _, diags := front(prog, found, target.Native, true, false, []string{})
+	program, _, diags := front(prog, found, target.Native, true, asked{}, []string{})
 	if len(diags) > 0 || len(mir.Verify(program)) > 0 || len(own.Check(program)) == 0 {
 		return first, second
 	}

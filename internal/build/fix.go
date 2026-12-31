@@ -6,8 +6,10 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/hint"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/load"
+	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/repair"
 	"github.com/comeback-lang/comeback/internal/source"
 )
@@ -30,10 +32,41 @@ type Fixed struct {
 // memory, and a step that does not repair what it was made for is not kept. The files are written once, at
 // the end; with show they are left as they are, and the changes come back as a diff.
 func Fix(opts Options, show bool) Fixed {
+	m := mend(opts)
+	return finish(m.opts, m.file, m.diags, m.before, m.made, show)
+}
+
+// Rewritten is a file that Mended has changed.
+type Rewritten struct {
+	Path   string // as the messages show it
+	Before string
+	After  string
+}
+
+// Mended does what Fix does, and hands over what the files would hold, for an editor that writes them itself.
+func Mended(opts Options) []Rewritten {
+	m, out := mend(opts), []Rewritten{}
+	for _, path := range repair.Files(m.made) {
+		after, _ := m.opts.Texts.Held(path)
+		out = append(out, Rewritten{Path: path, Before: m.before[path], After: after})
+	}
+	return out
+}
+
+// mending is what came of the changes that a package offers: the options hold the texts as they are then.
+type mending struct {
+	opts   Options
+	file   source.File
+	diags  []diag.Diagnostic // what is left
+	made   []repair.Change
+	before map[string]string // the texts that were read, of the files that are changed
+}
+
+func mend(opts Options) mending {
 	_, file, diags := analyze(opts, false)
 	made, refused := []repair.Change{}, []repair.Change{}
 	seen := map[string]bool{inMemory(opts.Texts): true}
-	before := map[string]string{} // the texts that were read, of the files that are changed
+	before := map[string]string{}
 	for round := 0; round < maxRounds; round++ {
 		step := repair.Together(open(file, diags, opts, refused))
 		if len(step) == 0 {
@@ -68,7 +101,7 @@ func Fix(opts Options, show bool) Fixed {
 			step = repair.Start(step, len(step)/2)
 		}
 	}
-	return finish(opts, file, diags, before, made, show)
+	return mending{opts: opts, file: file, diags: diags, made: made, before: before}
 }
 
 // open returns the changes that Fix may make but for those that it tried and gave up.
@@ -120,11 +153,74 @@ func finish(opts Options, file source.File, diags []diag.Diagnostic, before map[
 		}
 	}
 	for _, c := range repair.Sorted(made) {
-		text, _ := opts.Texts.Held(c.Path)
-		line, _ := source.New(c.Path, text).Position(c.Span.Start)
-		b.WriteString(c.Path + ":" + strconv.Itoa(line) + ": " + c.Code + ": " + c.Text + "\n")
+		at := c.Edits[0]
+		text, _ := opts.Texts.Held(at.Path)
+		line, _ := source.New(at.Path, text).Position(at.Span.Start)
+		b.WriteString(at.Path + ":" + strconv.Itoa(line) + ": " + c.Code + ": " + c.Text + "\n")
 	}
 	out.Changes = b.String()
+	return out
+}
+
+// tried returns the messages of a correct program without the hints whose change does not compile, or makes a program
+// that does something else. The changes are made in memory: those that go together at once, as cb fix makes them, and
+// where that does not go well one after the other, each with those before it that went well. What meets one of them is
+// for the next step, and is tried by itself.
+func tried(opts Options, program mir.Program, file source.File, diags []diag.Diagnostic) []diag.Diagnostic {
+	out, left := []diag.Diagnostic{}, []repair.Change{}
+	for _, d := range diags {
+		if d.Hint {
+			left = append(left, change(file, d, d.Fixes[0]))
+		}
+	}
+	works := func(step []repair.Change) bool {
+		after := opts
+		after.Hints = NoHints
+		for _, path := range repair.Files(step) {
+			after.Texts = after.Texts.With(path, repair.Apply(path, textOf(file, path), step))
+		}
+		changed, files, found := analyze(after, false)
+		return !diag.Failed(found) && hint.SameDeeds(program, file, changed, files)
+	}
+	fails := []repair.Change{}
+	for {
+		good, all := []repair.Change{}, []repair.Change{}
+		for _, c := range left {
+			if !repair.Has(fails, c) {
+				all = append(all, c)
+			}
+		}
+		step := repair.Together(all)
+		if len(step) == 0 || works(step) {
+			left = []repair.Change{}
+			for _, c := range all {
+				if !repair.Has(step, c) {
+					left = append(left, c)
+				}
+			}
+			break
+		}
+		for _, c := range step {
+			with := []repair.Change{}
+			with = append(with, good...)
+			with = append(with, c)
+			if works(with) {
+				good = with
+				continue
+			}
+			fails = append(fails, c)
+		}
+	}
+	for _, c := range left {
+		if !works([]repair.Change{c}) {
+			fails = append(fails, c)
+		}
+	}
+	for _, d := range diags {
+		if !d.Hint || !repair.Has(fails, change(file, d, d.Fixes[0])) {
+			out = append(out, d)
+		}
+	}
 	return out
 }
 
@@ -135,36 +231,50 @@ func offered(file source.File, diags []diag.Diagnostic, opts Options) []repair.C
 	out := []repair.Change{}
 	for _, d := range diags {
 		fix, sure := d.Sure()
-		if d.Warning || !sure {
+		if d.Warning && !d.Hint || !sure {
 			continue
 		}
 		part := file.Part(fix.Span.Start)
 		if part.Held || !named(part.Path, opts) {
 			continue
 		}
-		out = append(out, repair.Change{Path: part.Path, Span: file.Local(fix.Span), Replacement: fix.Replacement, Text: fix.Text, Code: d.Code, Message: d.Message})
+		out = append(out, change(file, d, fix))
 	}
 	return out
+}
+
+// change returns what one fix of a message does with the files.
+func change(file source.File, d diag.Diagnostic, fix diag.Fix) repair.Change {
+	edits := []repair.Edit{{Path: file.Part(fix.Span.Start).Path, Span: file.Local(fix.Span), Replacement: fix.Replacement}}
+	for _, e := range fix.Also {
+		edits = append(edits, repair.Edit{Path: file.Part(e.Span.Start).Path, Span: file.Local(e.Span), Replacement: e.Replacement})
+	}
+	return repair.Change{Edits: edits, Text: fix.Text, Code: d.Code, Message: d.Message}
 }
 
 // mendable returns the last line of cb check: how many of the errors offer a change that cb fix makes. JSON has the
 // changes themselves, and no such line.
 func mendable(file source.File, diags []diag.Diagnostic, opts Options) string {
-	n, errors := len(offered(file, diags, opts)), 0
+	n, said, command := len(offered(file, diags, opts)), 0, "cb: `cb fix`"
 	for _, d := range diags {
-		if !d.Warning {
-			errors++
+		if !d.Warning || d.Hint {
+			said++
 		}
+	}
+	if !diag.Failed(diags) {
+		command = "cb: `cb fix --hints`"
 	}
 	switch {
 	case n == 0 || opts.JSON:
 		return ""
-	case errors == 1:
-		return "cb: `cb fix` can make the change that it offers\n"
+	case said == 1:
+		return command + " can make the change that it offers\n"
 	case n == 1:
-		return "cb: `cb fix` can make the change that one of them offers\n"
+		return command + " can make the change that one of them offers\n"
+	case n == said:
+		return command + " can make the changes that they offer\n"
 	}
-	return "cb: `cb fix` can make the changes that " + strconv.Itoa(n) + " of them offer\n"
+	return command + " can make the changes that " + strconv.Itoa(n) + " of them offer\n"
 }
 
 // named reports whether a file belongs to what the command line names: to the directory of the package,
@@ -220,6 +330,9 @@ func repaired(step []repair.Change, before []diag.Diagnostic, after []diag.Diagn
 		if alike(after, c) >= alike(before, c) {
 			return false
 		}
+	}
+	if !diag.Failed(before) {
+		return !diag.Failed(after) // the change of a hint, in a program that was correct
 	}
 	return !diag.Failed(after) || pass(after) >= pass(before)
 }

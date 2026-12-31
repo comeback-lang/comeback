@@ -10,31 +10,55 @@ import (
 	"github.com/comeback-lang/comeback/internal/source"
 )
 
-// Change is a fix of one message, in the file that it changes.
-type Change struct {
+// Edit is one place that a change puts another text in.
+type Edit struct {
 	Path        string      // the file, as messages show it
 	Span        source.Span // what is replaced, in the text of that file
 	Replacement string
-	Text        string // what the change does, as the message says it
-	Code        string // the code of the message
-	Message     string // its headline
 }
 
-// same reports whether two changes put the same text in the same place.
+// Change is a fix of one message: one edit, or several that go together. The first one is where the message shows it.
+type Change struct {
+	Edits   []Edit
+	Text    string // what the change does, as the message says it
+	Code    string // the code of the message
+	Message string // its headline
+}
+
+// same reports whether two changes put the same text in the same places.
 func same(a Change, b Change) bool {
-	return a.Path == b.Path && a.Span == b.Span && a.Replacement == b.Replacement
+	if len(a.Edits) != len(b.Edits) {
+		return false
+	}
+	for i, e := range a.Edits {
+		if e != b.Edits[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // meet reports whether two changes touch the same bytes of a file, or both write something at one
 // point, so that the one cannot be made without a word on the other.
 func meet(a Change, b Change) bool {
-	if a.Path != b.Path {
+	for _, e := range a.Edits {
+		for _, other := range b.Edits {
+			if e.meets(other) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (e Edit) meets(other Edit) bool {
+	if e.Path != other.Path {
 		return false
 	}
-	if a.Span.Start == a.Span.End || b.Span.Start == b.Span.End {
-		return a.Span.Start <= b.Span.End && b.Span.Start <= a.Span.End
+	if e.Span.Start == e.Span.End || other.Span.Start == other.Span.End {
+		return e.Span.Start <= other.Span.End && other.Span.Start <= e.Span.End
 	}
-	return a.Span.Start < b.Span.End && b.Span.Start < a.Span.End
+	return e.Span.Start < other.Span.End && other.Span.Start < e.Span.End
 }
 
 // Together returns the changes that can be made in one step, in the order of the files and of the
@@ -54,18 +78,32 @@ func Together(changes []Change) []Change {
 	return Sorted(out)
 }
 
-// Apply returns a text with the changes made that are of the file with a path. They stand in the order
-// that Together gives them.
+// editsOf returns the edits that changes make in one file, in the order of the text.
+func editsOf(path string, changes []Change) []Edit {
+	out := []Edit{}
+	for _, c := range changes {
+		for _, e := range c.Edits {
+			if e.Path == path {
+				out = append(out, e)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Span.Start < out[j].Span.Start })
+	return out
+}
+
+// Apply returns a text with the changes made that are of the file with a path. They are changes that go
+// together (see Together).
 func Apply(path string, text string, changes []Change) string {
 	var b strings.Builder
 	at := 0
-	for _, c := range changes {
-		if c.Path != path || c.Span.Start < at || c.Span.End > len(text) || c.Span.End < c.Span.Start {
+	for _, e := range editsOf(path, changes) {
+		if e.Span.Start < at || e.Span.End > len(text) || e.Span.End < e.Span.Start {
 			continue
 		}
-		b.WriteString(text[at:c.Span.Start])
-		b.WriteString(c.Replacement)
-		at = c.Span.End
+		b.WriteString(text[at:e.Span.Start])
+		b.WriteString(e.Replacement)
+		at = e.Span.End
 	}
 	b.WriteString(text[at:])
 	return b.String()
@@ -74,16 +112,21 @@ func Apply(path string, text string, changes []Change) string {
 // Moved returns where a place of a file is once changes were made in it: the place itself, and further on
 // by what the changes in front of it added.
 func Moved(path string, offset int, changes []Change) int {
+	return moved(offset, editsOf(path, changes), Edit{})
+}
+
+// moved is Moved for the edits of the file, but for one.
+func moved(offset int, edits []Edit, but Edit) int {
 	out := offset
-	for _, c := range changes {
-		if c.Path == path && c.Span.End <= offset {
-			out += len(c.Replacement) - (c.Span.End - c.Span.Start)
+	for _, e := range edits {
+		if e != but && e.Span.End <= offset {
+			out += len(e.Replacement) - (e.Span.End - e.Span.Start)
 		}
 	}
 	return out
 }
 
-// Has reports whether a change is in a list: the same text in the same place, for the same message.
+// Has reports whether a change is in a list: the same text in the same places, for the same message.
 func Has(changes []Change, c Change) bool {
 	for _, other := range changes {
 		if same(c, other) && c.Code == other.Code {
@@ -106,9 +149,11 @@ func Start(changes []Change, n int) []Change {
 func Files(changes []Change) []string {
 	out, known := []string{}, map[string]bool{}
 	for _, c := range changes {
-		if !known[c.Path] {
-			known[c.Path] = true
-			out = append(out, c.Path)
+		for _, e := range c.Edits {
+			if !known[e.Path] {
+				known[e.Path] = true
+				out = append(out, e.Path)
+			}
 		}
 	}
 	return InOrder(out)
@@ -122,29 +167,24 @@ func InOrder(names []string) []string {
 	return out
 }
 
-// Follow returns changes with their places as they are once a step was made. A change of the step itself
+// Follow returns changes with their places as they are once a step was made. An edit of the step itself
 // has the place of what it wrote.
 func Follow(changes []Change, step []Change) []Change {
 	out := []Change{}
 	for _, c := range changes {
-		start, end := Moved(c.Path, c.Span.Start, step), Moved(c.Path, c.Span.End, step)
-		if Has(step, c) {
-			start = Moved(c.Path, c.Span.Start, others(step, c))
-			end = start + len(c.Replacement)
+		made, edits := Has(step, c), []Edit{}
+		for _, e := range c.Edits {
+			all := editsOf(e.Path, step)
+			start, end := moved(e.Span.Start, all, Edit{}), moved(e.Span.End, all, Edit{})
+			if made {
+				start = moved(e.Span.Start, all, e)
+				end = start + len(e.Replacement)
+			}
+			e.Span = source.Span{Start: start, End: end}
+			edits = append(edits, e)
 		}
-		c.Span = source.Span{Start: start, End: end}
+		c.Edits = edits
 		out = append(out, c)
-	}
-	return out
-}
-
-// others returns the changes of a step but for one.
-func others(step []Change, c Change) []Change {
-	out := []Change{}
-	for _, other := range step {
-		if !same(other, c) {
-			out = append(out, other)
-		}
 	}
 	return out
 }
@@ -153,10 +193,11 @@ func others(step []Change, c Change) []Change {
 func Sorted(changes []Change) []Change {
 	out := Start(changes, len(changes))
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Path != out[j].Path {
-			return out[i].Path < out[j].Path
+		a, b := out[i].Edits[0], out[j].Edits[0]
+		if a.Path != b.Path {
+			return a.Path < b.Path
 		}
-		return out[i].Span.Start < out[j].Span.Start
+		return a.Span.Start < b.Span.Start
 	})
 	return out
 }

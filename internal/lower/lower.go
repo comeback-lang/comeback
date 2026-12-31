@@ -970,6 +970,9 @@ func (l *lowerer) onlyEntered() {
 		if entered {
 			continue
 		}
+		for _, s := range l.f.Blocks[b].Stmts {
+			l.f.Emptied = l.f.Emptied || s.Kind != mir.StmtEnd
+		}
 		l.noneOf(l.f.Blocks[b])
 		l.f.Blocks[b] = never(l.f.Blocks[b])
 	}

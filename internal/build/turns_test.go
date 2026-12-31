@@ -71,7 +71,7 @@ func judged(t *testing.T, s sharedText, text string) (string, string) {
 // verdict is judged for a function that may not come to the nets: it returns what stands in the way then.
 func verdict(s sharedText, text string) (first, stale, problem string) {
 	prog, found := load.Single(source.New("turns.cb", "package main\n"+s.needed(text)+"\n"+text+"\nfunc main() {}\n"), target.Native, load.NoReader{})
-	program, _, diags := front(prog, found, target.Native, true, false, []string{})
+	program, _, diags := front(prog, found, target.Native, true, asked{}, []string{})
 	if len(diags) > 0 {
 		return "", "", "the front end rejects the program: " + diags[0].Message
 	}

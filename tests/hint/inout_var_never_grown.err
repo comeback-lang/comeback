@@ -1,0 +1,50 @@
+hint[W0311]: `xs` is declared `inout var`, and `reset` changes no more than its elements
+  at hint/inout_var_never_grown.cb:21:15
+   |
+21 | func reset(xs inout var []int) {
+   |               ^^^^^^^^^ asks the caller for the variable itself
+   |
+note: without `var` the elements are lent for writing just as well, also those of a part of a slice
+help: remove `var`
+   |
+21 | func reset(xs inout var []int) {
+   |                     ---
+
+hint[W0311]: `from` is declared `inout var`, and `fill` changes no more than its elements
+  at hint/inout_var_never_grown.cb:28:11
+   |
+28 | func fill(from, to inout var []int) {
+   |           ^^^^ asks the caller for the variable itself
+   |
+note: without `var` the elements are lent for writing just as well, also those of a part of a slice
+help: declare `from` without `var`
+   |
+28 | func fill(from inout []int, to inout var []int) {
+   |                +++++++++++
+
+hint[W0311]: `a` and `b` are declared `inout var`, and `turn` changes no more than their elements
+  at hint/inout_var_never_grown.cb:33:16
+   |
+33 | func turn(a, b inout var []int) {
+   |                ^^^^^^^^^ asks the caller for the variable itself
+   |
+note: without `var` the elements are lent for writing just as well, also those of a part of a slice
+help: remove `var`
+   |
+33 | func turn(a, b inout var []int) {
+   |                      ---
+
+hint[W0311]: `s` is declared `inout var`, and `larger` never gives it another value
+  at hint/inout_var_never_grown.cb:38:15
+   |
+38 | func larger(s inout var Shape) {
+   |               ^^^^^^^^^ asks the caller for the variable itself
+   |
+note: without `var` the value is lent for writing just as well, also from a place that is no variable of this type
+help: remove `var`
+   |
+38 | func larger(s inout var Shape) {
+   |                     ---
+
+cb: found 4 hints; run `cb explain W0311` to read more about the first
+cb: `cb fix --hints` can make the changes that they offer

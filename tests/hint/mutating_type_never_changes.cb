@@ -1,0 +1,40 @@
+// A type is declared `mutating func`, and no function that is stored in it changes what it captured.
+package main
+
+type Rule mutating func(int) bool
+
+type Tick mutating func() int
+
+type Map[T any] mutating func(T) T
+
+type Filter struct {
+	rule  Rule
+	after Map[int]?
+}
+
+// An unused word in front of a parameter that is not declared as a type of its own is left alone: such a parameter
+// takes any function.
+func both(f mutating func(int) bool, n int) bool {
+	return f(n) && f(n+1)
+}
+
+func positive(n int) bool {
+	return n > 0
+}
+
+func main() {
+	type Say mutating func(string)
+	f := Filter{rule: positive, after: func(n int) int { return n * 2 }}
+	println(f.rule(3), both(f.rule, 0))
+	if after := &f.after {
+		println(after(4))
+	}
+	n := 0
+	tick := Tick(func() int {
+		n++
+		return n
+	})
+	println(tick() + tick())
+	say := Say(func(s string) { println(s) })
+	say("done")
+}

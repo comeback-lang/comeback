@@ -1,0 +1,16 @@
+hint[W0310]: `xs` is declared `inout`, and `size` never writes it
+  at hint/type_of_a_literal_asked_for.cb:33:14
+   |
+33 | func size(xs inout []int) int {
+   |              ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the call
+   |
+33 | func size(xs inout []int) int {
+   |              -----
+44 |     println(size(&xs))
+   |                  -
+
+cb: found 1 hint; run `cb explain W0310` to read more about it
+cb: `cb fix --hints` can make the change that it offers

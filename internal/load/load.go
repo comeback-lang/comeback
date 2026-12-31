@@ -320,7 +320,7 @@ func LoadFrom(texts Texts, targets []string, on target.Target, reader Reader) (P
 	if directory {
 		shown = filepath.Clean(targets[0])
 		dir = absolute(targets[0])
-		entries, err := host.ListDir(dir)
+		entries, err := texts.List(dir)
 		if err != nil {
 			return l.failed(fileError("cannot read the directory `"+targets[0]+"`", err))
 		}
@@ -822,7 +822,7 @@ func (l *loader) resolve(from int, at place, path string) int {
 	}
 	names, notes := []string{}, []string{}
 	if host.IsDirectory(dir) {
-		entries, err := host.ListDir(dir)
+		entries, err := l.texts.List(dir)
 		if err != nil {
 			l.diags = append(l.diags, fileError("cannot read the directory `"+l.show(dir)+"`", err)...)
 			return -1

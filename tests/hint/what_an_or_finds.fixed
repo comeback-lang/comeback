@@ -1,0 +1,72 @@
+// What an `or` finds is taken out of its place for one that may write it, and may stay there for one that only reads: the
+// value ends at another time then, and a cleanup says so. So nothing is said where an `or` stands in what is lent, and
+// nothing of a function type where an `or` finds a function.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func (r inout Res) say() {
+	println("say", r.name)
+}
+
+func show(r inout Res) {
+	println("show", r.name)
+}
+
+func count(n inout int) {
+	println("count", n)
+}
+
+type Bad struct {
+	r Res
+}
+
+func (b Bad) Error() string {
+	return "bad"
+}
+
+func number(ok bool) int ! Bad {
+	if ok {
+		return 1
+	}
+	return Bad{r: Res{name: "error"}}
+}
+
+type Step mutating func()
+
+type Job struct {
+	step Step
+}
+
+func keep(r sink Res) Job {
+	return Job{step: func() { println("step", r.name) }}
+}
+
+// Neither the place nor what is behind it has an `or` here.
+func alone(r Res, n int) {
+	println("alone", r.name, n)
+}
+
+func main() {
+	var a, b Res? = Res{name: "a"}, Res{name: "b"}
+	(a or { return }).say()
+	spare, two := Res{name: "spare"}, 2
+	show(&b or { spare })
+	r := number(false)
+	count(&r or e {
+		println(e.Error())
+		two
+	})
+	var j Job? = keep(Res{name: "j"})
+	(j or { return }).step()
+	c := Res{name: "c"}
+	n := number(true)
+	alone(c, n or { 3 })
+	println("end of main")
+}

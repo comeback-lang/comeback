@@ -70,7 +70,7 @@ func TestWrongLayouts(t *testing.T) {
 			return made, shown, diags
 		})
 		prog, loaded := load.LoadWith([]string{dir}, opts.Target, reader)
-		_, file, diags := middle(prog, loaded, opts.Target, true, false)
+		_, file, diags := middle(prog, loaded, opts.Target, true, asked{})
 		said := Report(file, diags, opts)
 		if found != 1 {
 			t.Fatalf("%s: `struct_pair` was found %d times:\n%s", name, found, said)

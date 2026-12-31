@@ -1,0 +1,73 @@
+// A parameter or a receiver is declared `inout`, and the function only reads it. The word goes away, and the `&` in
+// each call with it.
+package main
+
+type Row struct {
+	name  string
+	cells []int
+}
+
+// No call has a `&` for the receiver.
+func (r inout Row) width() int {
+	return len(r.cells)
+}
+
+func total(xs inout []int) int {
+	sum := 0
+	for _, x := range xs {
+		sum += x
+	}
+	return sum
+}
+
+// Of the two names one needs what is written behind both.
+func larger(a, b inout []int) int {
+	b[0] = 0
+	return max(total(&a), total(&b))
+}
+
+// Here neither does.
+func longer(a, b inout []int) bool {
+	return len(a) > len(b)
+}
+
+// Two of three.
+func sums(a, b, c inout []int) int {
+	c[0] = 0
+	return a[0] + b[0] + c[1]
+}
+
+func three(a, b, c inout []int) int {
+	return a[0] + b[0] + c[0]
+}
+
+// What is read through a borrow is read.
+func first(r inout Row) int {
+	at := &r.cells[0]
+	return at
+}
+
+// The package cannot see how the slice came to be grown: it is not, so `inout var` goes away as a whole.
+func last(xs inout var []int) int {
+	return xs[len(xs)-1]
+}
+
+// The name is not used at all.
+func ignored(_ inout Row, n int) int {
+	return n
+}
+
+// Two instances, of which neither writes.
+func count[T any](xs inout []T) int {
+	return len(xs)
+}
+
+func main() {
+	r := Row{name: "r", cells: []int{3, 4, 5}}
+	s := []int{7, 8}
+	names := []string{"a"}
+	println(r.width(), total(&r.cells), larger(&r.cells, &s), longer(&s, &r.cells))
+	t := []int{5, 6}
+	println(sums(&r.cells, &s, &t), three(&r.cells, &s, &t))
+	println(first(&r), last(&s), ignored(&r, 2), count(&s), count(&names), count[string](&names))
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/drop"
 	"github.com/comeback-lang/comeback/internal/emit"
+	"github.com/comeback-lang/comeback/internal/hint"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/lower"
@@ -57,6 +58,25 @@ type Options struct {
 	Assembly bool
 	// Texts has the files that are read from memory and not from the disk.
 	Texts load.Texts
+	// Hints says which hints on signatures are given beside the messages. Only Check and Fix give any.
+	Hints Hints
+}
+
+// Hints says which hints on signatures that ask for more than their function needs are given.
+type Hints uint8
+
+// The answers. A signature that another package can see is a promise, which may ask for more on purpose, and the
+// calls there are not in sight.
+const (
+	NoHints  Hints = iota
+	OwnHints       // of what no other package can call
+	AllHints       // of what other packages can call as well
+)
+
+// asked is what is wanted of the passes beside the program.
+type asked struct {
+	turns bool // see Options.Turns
+	hints Hints
 }
 
 // Middle runs the passes that understand the program, on one file, and returns its
@@ -69,7 +89,7 @@ func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
 // MiddleFor is Middle for a target, whose files of the package `runtime` it takes.
 func MiddleFor(file source.File, on target.Target) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.Single(file, on, headerReader{opts: Options{Target: on}})
-	program, _, diags := middle(prog, found, on, true, false)
+	program, _, diags := middle(prog, found, on, true, asked{})
 	return program, diags
 }
 
@@ -80,7 +100,7 @@ func MiddleFor(file source.File, on target.Target) (mir.Program, []diag.Diagnost
 // checker rejects. A mistake found before lowering is returned as cb build reports it.
 func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.LoadWith(targets, target.Native, headerReader{opts: Options{Target: target.Native}})
-	lowered, _, diags := front(prog, found, target.Native, true, false, []string{})
+	lowered, _, diags := front(prog, found, target.Native, true, asked{}, []string{})
 	if !diag.Failed(diags) {
 		diags = []diag.Diagnostic{} // the model has no word for a warning
 	}
@@ -91,8 +111,8 @@ func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
 // reported. It returns the MIR, and the file that the messages are shown against.
 // asProgram says that the package named must be a program, as it must be to build or
 // run it; cb check checks any package. A program without an error may have warnings.
-func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, turns bool) (mir.Program, source.File, []diag.Diagnostic) {
-	lowered, file, warnings := front(prog, found, on, asProgram, turns, emit.Roots())
+func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, ask asked) (mir.Program, source.File, []diag.Diagnostic) {
+	lowered, file, warnings := front(prog, found, on, asProgram, ask, emit.Roots())
 	if diag.Failed(warnings) {
 		return mir.Program{}, file, warnings
 	}
@@ -106,8 +126,8 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 // front runs the passes up to lowering, as middle does, and returns the MIR that
 // lowering made, or what an earlier pass found, with the file that the messages are
 // shown against. What it returns with the MIR are warnings. roots are the functions of the package `runtime` that the program keeps
-// whether it names them or not: those that the emitter calls. turns is Options.Turns.
-func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, turns bool, roots []string) (mir.Program, source.File, []diag.Diagnostic) {
+// whether it names them or not: those that the emitter calls.
+func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, ask asked, roots []string) (mir.Program, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
 		// Loading stopped before a file of the program was read.
 		return mir.Program{}, prog.Shown, found
@@ -155,7 +175,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// The functions with type parameters are followed first, each once, on stand in
 	// types: in a program of its own, lowered from a copy of the tables, which is
 	// given up when it has been followed.
-	inGeneric, endless := []diag.Diagnostic{}, []diag.Diagnostic{}
+	inGeneric, endless, bodies := []diag.Diagnostic{}, []diag.Diagnostic{}, []mir.Program{}
 	if info.StandIns() && !noStandIns {
 		probe := info
 		probe.Probe = true
@@ -171,8 +191,9 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 		followed.Library = true
 		inGeneric = inStandIns(followed)
 		endless = own.Endless(followed, decls, neverReturn(prog, followed))
+		bodies = append(bodies, followed)
 	}
-	lowered := lower.Lower(tree, info, turns)
+	lowered := lower.Lower(tree, info, ask.turns)
 	for i := range lowered.Files {
 		if i < len(prog.Names) {
 			lowered.Files[i].Name = prog.Names[i]
@@ -215,7 +236,12 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// A library has no function main to start at: cb check checks it, and nothing
 	// builds it.
 	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"
-	return lowered, prog.File, inOrder(info.Warnings, endless, own.Endless(lowered, decls, neverReturn(prog, lowered)))
+	hints := []diag.Diagnostic{}
+	if ask.hints != NoHints {
+		bodies = append(bodies, lowered)
+		hints = hint.Of(tree, info, bodies, target.Or(on).Layout, outside(prog, on), ask.hints == AllHints)
+	}
+	return lowered, prog.File, inOrder(info.Warnings, endless, own.Endless(lowered, decls, neverReturn(prog, lowered)), hints)
 }
 
 // inOrder returns the warnings of several passes in the order of the source. Two of one kind at one place
@@ -491,11 +517,15 @@ func Report(file source.File, diags []diag.Diagnostic, opts Options) string {
 	return b.String()
 }
 
-// counted says how many errors and warnings there are, and where the first error is explained, or the first warning
-// where there is no error.
+// counted says how many errors, warnings and hints there are, and where the first error is explained, or the first of
+// the others where there is no error.
 func counted(diags []diag.Diagnostic) string {
-	errors, warnings, first := 0, 0, diags[0]
+	errors, warnings, hints, first := 0, 0, 0, diags[0]
 	for _, d := range diags {
+		if d.Hint {
+			hints++
+			continue
+		}
 		if d.Warning {
 			warnings++
 			continue
@@ -513,6 +543,10 @@ func counted(diags []diag.Diagnostic) string {
 	}
 	text := several(errors, "error")
 	switch {
+	case errors == 0 && warnings == 0:
+		text = several(hints, "hint")
+	case errors == 0 && hints > 0:
+		text = several(warnings, "warning") + " and " + several(hints, "hint")
 	case errors == 0:
 		text = several(warnings, "warning")
 	case warnings > 0:
@@ -563,7 +597,11 @@ func analyze(opts Options, asProgram bool) (mir.Program, source.File, []diag.Dia
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
 	prog, found := load.LoadFrom(opts.Texts, targets, opts.Target, headerReader{opts: opts})
-	return middle(prog, found, opts.Target, asProgram, opts.Turns)
+	program, file, diags := middle(prog, found, opts.Target, asProgram, asked{turns: opts.Turns, hints: opts.Hints})
+	if opts.Hints != NoHints && !diag.Failed(diags) {
+		diags = tried(opts, program, file, diags)
+	}
+	return program, file, diags
 }
 
 // Check runs every pass that Build runs before it generates code, and reports what they

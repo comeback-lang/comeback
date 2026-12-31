@@ -1,0 +1,13 @@
+say a
+cleanup a
+show b
+bad
+count 2
+step j
+cleanup j
+alone c 1
+end of main
+cleanup c
+cleanup error
+cleanup spare
+cleanup b

@@ -1,0 +1,16 @@
+hint[W0310]: `r` is declared `inout`, and `alone` never writes it
+  at hint/what_an_or_finds.cb:52:14
+   |
+52 | func alone(r inout Res, n int) {
+   |              ^^^^^ asks the caller for a place that can be written
+   |
+note: nothing else may use a place while it is lent for writing, and a place that can only be read is not lent so at all
+help: remove `inout`, and the `&` in the call
+   |
+52 | func alone(r inout Res, n int) {
+   |              -----
+70 |     alone(&c, n or { 3 })
+   |           -
+
+cb: found 1 hint; run `cb explain W0310` to read more about it
+cb: `cb fix --hints` can make the change that it offers
