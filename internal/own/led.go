@@ -334,36 +334,72 @@ func (ls *loans) ledOnward(found []mir.Lead) []mir.Lead {
 // the mark are fine together, with all that follows from them in the turns after the first. A borrow that a call of the
 // body undoes only where it led there before (see Undone) is one with the mark.
 func Clashing(p mir.Program, f mir.Func) []mir.Lead {
-	leads, lends := f.Leads, f.Lends
-	asked, last := []bool{}, false
-	for _, lead := range leads {
+	asked := []int{}
+	for i, lead := range f.Leads {
 		// What the function around the loop returns is empty whenever a turn begins.
-		one := lead.Last && !f.Locals[f.Params[lead.Slot]].Out
-		asked, last = append(asked, one), last || one
-	}
-	if !last {
-		return leads
-	}
-	known, undone := broken(p, f), Undone(p, f)
-	begun := make([]bool, len(leads)) // those that the body may begin with
-	out := []mir.Lead{}
-	for i, lead := range leads {
-		if asked[i] {
-			from := []mir.Lead{}
-			for k, other := range leads {
-				other.Last = other.Last && k != i && !begun[k]
-				from = append(from, other)
-			}
-			f.Leads, f.Lends = leads, lends
-			ls := borrows(p, f)
-			f.Leads = ls.ledOnward(from)
-			f.Lends = f.LendsOnward()
-			begun[i] = broken(p, f) == known && (holdsLocal(undone, int32(lead.Slot)) || !holdsLocal(Undone(p, f), int32(lead.Slot)))
-			lead.Clashes = !begun[i]
+		if lead.Last && !f.Locals[f.Params[lead.Slot]].Out {
+			asked = append(asked, i)
 		}
-		out = append(out, lead)
+	}
+	if len(asked) == 0 {
+		return f.Leads
+	}
+	begun := together(p, f, make([]bool, len(f.Leads)), asked, broken(p, f), Undone(p, f))
+	out := []mir.Lead{}
+	out = append(out, f.Leads...)
+	for _, i := range asked {
+		out[i].Clashes = !begun[i]
 	}
 	return out
+}
+
+// together adds to the leads that the body of a loop may begin with those of a group that go with them. More leads never
+// break less, so what is fine together is fine one by one: a group is asked at once, and in halves only where one of them
+// does not go with the ones before it.
+func together(p mir.Program, f mir.Func, begun []bool, group []int, known int, undone []int32) []bool {
+	with := []bool{}
+	with = append(with, begun...)
+	for _, i := range group {
+		with[i] = true
+	}
+	if beginsWith(p, f, with, group, known, undone) {
+		return with
+	}
+	if len(group) == 1 {
+		return begun
+	}
+	first, second := []int{}, []int{}
+	for k, i := range group {
+		if k < len(group)/2 {
+			first = append(first, i)
+		} else {
+			second = append(second, i)
+		}
+	}
+	return together(p, f, together(p, f, begun, first, known, undone), second, known, undone)
+}
+
+// beginsWith reports whether the body of a loop may begin with its borrows where the chosen leads have them: that breaks no
+// more loans than the known ones, and no call of the body undoes one of the group that it does not undo without them.
+func beginsWith(p mir.Program, f mir.Func, chosen []bool, group []int, known int, undone []int32) bool {
+	from := []mir.Lead{}
+	for k, lead := range f.Leads {
+		lead.Last = lead.Last && !chosen[k]
+		from = append(from, lead)
+	}
+	leads, ls := f.Leads, borrows(p, f)
+	f.Leads = ls.ledOnward(from)
+	f.Lends = f.LendsOnward()
+	if broken(p, f) != known {
+		return false
+	}
+	now := Undone(p, f)
+	for _, i := range group {
+		if slot := int32(leads[i].Slot); holdsLocal(now, slot) && !holdsLocal(undone, slot) {
+			return false
+		}
+	}
+	return true
 }
 
 // broken returns how many loans a function breaks. What the body of a loop leads a slot to that it does not say is not

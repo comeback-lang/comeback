@@ -76,6 +76,7 @@ var rangeFuncRules = []bodyRule{
 	{
 		section: rangeFuncs, rule: "The body gives a view of the function around the loop another value, a whole one or a field, and returns a view or a place from that function: what these borrow is there when the turn ends, and stays lent from then on. What the body does behind the last turn, or in one that does not return, finds nothing lent by a value that was not returned",
 		accepts: []use{
+			{"rangefunc_many_leads_of_one_turn", "cur3, one3 = &list4[v%2], list3[1]"},
 			{"rangefunc_loop_that_only_reads_a_view", "t.b.n = 7"}, {"rangefunc_loop_that_only_reads_a_view", "eat(h.it)"}, {"rangefunc_loop_that_only_reads_a_view", "t.a.key = t.a.key[v:]"}, {"rangefunc_index_that_leads_elsewhere", "p = &xs[v]"},
 			{"rangefunc_index_that_leads_elsewhere", "for p := &xs[0]; len(p.list) < 3; grow(&p) {"}, {"rangefunc_view_behind_a_borrow", "w[v].at = old"}, {"rangefunc_view_behind_a_borrow", "w = &more[:]"},
 			{"rangefunc_borrow_of_a_view_led_on", "cur.key = cur.rows[1-v].key"}, {"rangefunc_borrow_of_a_view_led_on", "cur = &own.it"}, {"rangefunc_borrow_of_a_view_led_on", "p = &rows[v%2]"},

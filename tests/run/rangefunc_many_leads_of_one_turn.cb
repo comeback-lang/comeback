@@ -1,0 +1,147 @@
+package main
+
+// Every borrow is led elsewhere by one turn alone, the one that leaves the loop. The function around the loop has to know of
+// each of them whether the body could begin with it, which is asked of all of them at once where it can be.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func rows(b []byte, n int) []Row from b {
+	return []Row{Row{Key: b[n%3:], n: n}, Row{Key: b[n%4:], n: n + 1}}
+}
+
+func led(b []byte, last int) int {
+	list0 := rows(b, 0)
+	list1 := rows(b, 1)
+	list2 := rows(b, 2)
+	list3 := rows(b, 3)
+	list4 := rows(b, 4)
+	list5 := rows(b, 5)
+	list6 := rows(b, 6)
+	list7 := rows(b, 7)
+	list8 := rows(b, 8)
+	list9 := rows(b, 9)
+	list10 := rows(b, 10)
+	list11 := rows(b, 11)
+	list12 := rows(b, 12)
+	list13 := rows(b, 13)
+	list14 := rows(b, 14)
+	list15 := rows(b, 15)
+	cur0, one0 := &list0[0], list0[0]
+	cur1, one1 := &list1[0], list1[0]
+	cur2, one2 := &list2[0], list2[0]
+	cur3, one3 := &list3[0], list3[0]
+	cur4, one4 := &list4[0], list4[0]
+	cur5, one5 := &list5[0], list5[0]
+	cur6, one6 := &list6[0], list6[0]
+	cur7, one7 := &list7[0], list7[0]
+	cur8, one8 := &list8[0], list8[0]
+	cur9, one9 := &list9[0], list9[0]
+	cur10, one10 := &list10[0], list10[0]
+	cur11, one11 := &list11[0], list11[0]
+	cur12, one12 := &list12[0], list12[0]
+	cur13, one13 := &list13[0], list13[0]
+	cur14, one14 := &list14[0], list14[0]
+	cur15, one15 := &list15[0], list15[0]
+	for v := range upTo(16) {
+		if v == 0 && v == last {
+			cur0, one0 = &list1[v%2], list0[1]
+			break
+		}
+		if v == 1 && v == last {
+			cur1, one1 = &list2[v%2], list1[1]
+			break
+		}
+		if v == 2 && v == last {
+			cur2, one2 = &list3[v%2], list2[1]
+			break
+		}
+		if v == 3 && v == last {
+			cur3, one3 = &list4[v%2], list3[1]
+			break
+		}
+		if v == 4 && v == last {
+			cur4, one4 = &list5[v%2], list4[1]
+			break
+		}
+		if v == 5 && v == last {
+			cur5, one5 = &list6[v%2], list5[1]
+			break
+		}
+		if v == 6 && v == last {
+			cur6, one6 = &list7[v%2], list6[1]
+			break
+		}
+		if v == 7 && v == last {
+			cur7, one7 = &list8[v%2], list7[1]
+			break
+		}
+		if v == 8 && v == last {
+			cur8, one8 = &list9[v%2], list8[1]
+			break
+		}
+		if v == 9 && v == last {
+			cur9, one9 = &list10[v%2], list9[1]
+			break
+		}
+		if v == 10 && v == last {
+			cur10, one10 = &list11[v%2], list10[1]
+			break
+		}
+		if v == 11 && v == last {
+			cur11, one11 = &list12[v%2], list11[1]
+			break
+		}
+		if v == 12 && v == last {
+			cur12, one12 = &list13[v%2], list12[1]
+			break
+		}
+		if v == 13 && v == last {
+			cur13, one13 = &list14[v%2], list13[1]
+			break
+		}
+		if v == 14 && v == last {
+			cur14, one14 = &list15[v%2], list14[1]
+			break
+		}
+		if v == 15 && v == last {
+			cur15, one15 = &list0[v%2], list15[1]
+			break
+		}
+	}
+	sum := 0
+	sum += (cur0.n*3 + one0.n + len(cur0.Key)) * 1
+	sum += (cur1.n*3 + one1.n + len(cur1.Key)) * 2
+	sum += (cur2.n*3 + one2.n + len(cur2.Key)) * 3
+	sum += (cur3.n*3 + one3.n + len(cur3.Key)) * 4
+	sum += (cur4.n*3 + one4.n + len(cur4.Key)) * 5
+	sum += (cur5.n*3 + one5.n + len(cur5.Key)) * 6
+	sum += (cur6.n*3 + one6.n + len(cur6.Key)) * 7
+	sum += (cur7.n*3 + one7.n + len(cur7.Key)) * 8
+	sum += (cur8.n*3 + one8.n + len(cur8.Key)) * 9
+	sum += (cur9.n*3 + one9.n + len(cur9.Key)) * 10
+	sum += (cur10.n*3 + one10.n + len(cur10.Key)) * 11
+	sum += (cur11.n*3 + one11.n + len(cur11.Key)) * 12
+	sum += (cur12.n*3 + one12.n + len(cur12.Key)) * 13
+	sum += (cur13.n*3 + one13.n + len(cur13.Key)) * 14
+	sum += (cur14.n*3 + one14.n + len(cur14.Key)) * 15
+	sum += (cur15.n*3 + one15.n + len(cur15.Key)) * 16
+	return sum
+}
+
+func main() {
+	b := []byte("bytes")
+	println(led(b, -1), led(b, 0), led(b, 7), led(b, 15))
+}
