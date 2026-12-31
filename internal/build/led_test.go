@@ -1,6 +1,7 @@
 package build
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -917,6 +918,65 @@ func TestVerifierOnReturnsFromLoops(t *testing.T) {
 			found := strings.Join(problems, "\n")
 			if c.wants == "" && found != "" || !strings.Contains(found, c.wants) {
 				t.Errorf("the verifier says %q, want %q", found, c.wants)
+			}
+		})
+	}
+}
+
+// TestVerifierOnLeadsOfOtherWaysOut says of a borrow, or a view, that a turn gives something before it leaves the loop by
+// `break`, that the function around the loop returns in that turn. Nothing is said behind the loop then, where the function goes on
+// with it, so the second net has to find that in the body.
+func TestVerifierOnLeadsOfOtherWaysOut(t *testing.T) {
+	t.Parallel()
+	const views = `
+type Line view struct {
+	key []byte
+}
+
+type Page view struct {
+	rows []Line
+	key  []byte
+}
+
+func f(b, c []byte) {
+	none, rows := []Line{}, []Line{Line{key: c}}
+	first, other, page := Page{rows: none, key: b}, Page{rows: rows, key: c}, Page{rows: none, key: b}
+	row, cur := Line{key: b}, &first
+	for v := range count(2) {
+		println(v)
+		TURN
+		break
+	}
+	println(len(row.key), len(page.rows), len(cur.key), len(other.rows))
+}
+`
+	for _, turn := range []string{"row = rows[0]", "page = Page{rows: rows, key: b}", "page = other", "page.rows = rows", "cur = &other"} {
+		t.Run(turn, func(t *testing.T) {
+			t.Parallel()
+			text := strings.Replace(ledViewText, "\nfunc main() {}\n", strings.Replace(views, "TURN", turn, 1), 1) + "\nfunc main() {}\n"
+			program := loweredText(t, text)
+			body, around := ledBody(program)
+			if body < 0 || around < 0 {
+				t.Fatalf("no body of a loop leads a borrow elsewhere: %d in %d", body, around)
+			}
+			if found := append(mir.Verify(program), mir.VerifyBorrows(program)...); len(found) > 0 {
+				t.Fatalf("the program as it is: %s", strings.Join(found, "\n"))
+			}
+			// All of the leads, and each by itself. What the view behind a borrow borrows goes with the place that the borrow is led to.
+			said := program.Funcs[body].Leads
+			for at := 0; at <= len(said); at++ {
+				if at < len(said) && said[at].Behind {
+					continue
+				}
+				program.Funcs[body].Leads = slices.Clone(said)
+				for i := range said {
+					if i == at || at == len(said) {
+						program.Funcs[body].Leads[i].Last, program.Funcs[body].Leads[i].Returns = true, true
+					}
+				}
+				if found := strings.Join(mir.VerifyBorrows(program), "\n"); !strings.Contains(found, "the body of a loop gives a ") {
+					t.Errorf("lead %d of %d is said to hold where the function returns, and the verifier says %q", at, len(said), found)
+				}
 			}
 		})
 	}

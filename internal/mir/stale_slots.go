@@ -399,6 +399,13 @@ func (c *staleCheck) behindLed(place Place) bool {
 	return !place.Global && c.slot(place.Root) && crossings(place) > 1
 }
 
+// saidHere reports whether what the body says of a slot holds of the statement that the pass is at. A lead of the last turn
+// says nothing of a statement behind which another turn may come, and one for the ways on which the function around the
+// loop returns nothing of a statement behind which that function may go on.
+func (c *staleCheck) saidHere(lead Lead, slot int32) bool {
+	return !(lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot)) && (!lead.Returns || c.f.LeavesOnly(c.block))
+}
+
 // saysOf reports whether a place is what a slot, or a variable that holds a view, led to when the loop began, or
 // one that the body of the loop says it leads that to. With views a place counts that the view borrows to which the slot is led.
 func (c *staleCheck) saysOf(slot int32, r reach, views bool) bool {
@@ -413,7 +420,7 @@ func (c *staleCheck) saysOf(slot int32, r reach, views bool) bool {
 	}
 	for _, lead := range c.f.Leads {
 		from := lead.Root(c.f)
-		if c.f.Params[lead.Slot] != slot || from.Global != r.place.Global || from.Root != r.place.Root || lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot) || lead.Behind && !views && !c.p.NeverThere(c.f, lead) {
+		if c.f.Params[lead.Slot] != slot || from.Global != r.place.Global || from.Root != r.place.Root || lead.Behind && !views && !c.p.NeverThere(c.f, lead) || !c.saidHere(lead, slot) {
 			continue
 		}
 		if fitsSource(r, !from.Global && c.p.Types.HoldsBorrow(c.f.Locals[from.Root].Type) && !lead.From.Self, lead.From.Path) {
@@ -432,7 +439,7 @@ func (c *staleCheck) saysBehind(slot int32, r reach) bool {
 		return true // it may lie further on
 	}
 	for _, lead := range c.f.Leads {
-		if from := lead.Root(c.f); lead.Behind && c.f.Params[lead.Slot] == slot && from.Global == r.place.Global && from.Root == r.place.Root && !(lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot)) && mayLie(r, lead.From.Path) {
+		if from := lead.Root(c.f); lead.Behind && c.f.Params[lead.Slot] == slot && from.Global == r.place.Global && from.Root == r.place.Root && mayLie(r, lead.From.Path) && c.saidHere(lead, slot) {
 			return true
 		}
 	}
@@ -445,7 +452,7 @@ func (c *staleCheck) goesWithView(slot int32, r reach) bool {
 		return false
 	}
 	for _, lead := range c.f.Leads {
-		if from := lead.Root(c.f); c.f.Params[lead.Slot] == slot && lead.From.Self && !from.Global && from.Root == r.place.Root && mayLie(r, lead.From.Path) {
+		if from := lead.Root(c.f); c.f.Params[lead.Slot] == slot && lead.From.Self && !from.Global && from.Root == r.place.Root && mayLie(r, lead.From.Path) && c.saidHere(lead, slot) {
 			return true
 		}
 	}
