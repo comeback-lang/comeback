@@ -1,0 +1,78 @@
+// A window of a slice of views is in use while a part of the slice is changed that the window has as well, or that it may have:
+// where the brackets do not show that the two share nothing, the change is refused, as it is for a slice of numbers.
+package main
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+func show(rows []Row) { println(len(rows), string(rows[0].key)) }
+
+func theSameElement(b []byte) {
+	list := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}
+	rest := list[1:]
+	list[1].n = 7
+	show(rest)
+}
+
+func behindAView(b []byte) {
+	list := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}
+	page := Page{rows: list[1:], key: b}
+	list[1] = Row{key: b, n: 3}
+	show(page.rows)
+}
+
+func inAListOfViews(b []byte, k int) {
+	list := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}
+	pages := []Page{Page{rows: list[1:], key: b}, Page{rows: list[:1], key: b}}
+	list[0].key = b[1:]
+	show(pages[k].rows)
+}
+
+func atTwoIndices(b []byte, i int, j int) {
+	list := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}
+	rest := list[i:]
+	list[j].n = 7
+	show(rest)
+}
+
+func whileTheIndexGoesOn(b []byte) {
+	list, i := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}, 1
+	rest := list[i:]
+	i++
+	list[i-1].n = 7
+	show(rest)
+}
+
+func theWholeSlice(b []byte) {
+	list := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}
+	rest := list[1:]
+	list = []Row{Row{key: b, n: 3}}
+	show(rest)
+	show(list)
+}
+
+func whatTheElementsBorrow(b []byte) {
+	own := append([]byte{}, b...)
+	list := []Row{Row{key: b, n: 1}, Row{key: own, n: 2}}
+	rest := list[1:]
+	own[0] = 65
+	show(rest)
+}
+
+func main() {
+	b := []byte("abc")
+	theSameElement(b)
+	behindAView(b)
+	inAListOfViews(b, 1)
+	atTwoIndices(b, 0, 1)
+	whileTheIndexGoesOn(b)
+	theWholeSlice(b)
+	whatTheElementsBorrow(b)
+}

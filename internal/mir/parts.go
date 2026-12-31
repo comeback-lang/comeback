@@ -638,9 +638,10 @@ func (c *staleCheck) takenBy(made []reach, place Place, base int32) []reach {
 	return made
 }
 
-// cutOut gives the places that a window was made of the side that its bounds say.
+// cutOut gives the places that a window was made of the side that its bounds say. A window of a slice that a local owns is a
+// part of the local itself, also where the elements are views, so that the local has a number.
 func (c *staleCheck) cutOut(made []reach, s Stmt, through int32) []reach {
-	if !c.dividedAt(s.Base) || !keepsParts(s.Base) || through != c.dep(s.Base) || through >= 0 && c.st[through].many {
+	if !c.dividedAt(s.Base) || !keepsParts(s.Base) || through >= 0 && (through != c.dep(s.Base) || c.st[through].many) {
 		return made
 	}
 	ends := [2]edge{}

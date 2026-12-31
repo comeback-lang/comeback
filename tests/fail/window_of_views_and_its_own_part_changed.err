@@ -1,0 +1,106 @@
+error[E0810]: `list` is changed while `rest` borrows from it
+  at fail/window_of_views_and_its_own_part_changed.cb:20:2
+   |
+19 |     rest := list[1:]
+   |             ~~~~~~~~ `rest` borrows `list` here
+20 |     list[1].n = 7
+   |     ^^^^^^^^^^^^^ `list` is changed here
+21 |     show(rest)
+   |          ~~~~ `rest` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the brackets do not show that `list[1:]` and `list[1].n` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `rest` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `page` borrows from it
+  at fail/window_of_views_and_its_own_part_changed.cb:27:2
+   |
+26 |     page := Page{rows: list[1:], key: b}
+   |                        ~~~~~~~~ `page` borrows `list` here
+27 |     list[1] = Row{key: b, n: 3}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `list` is changed here
+28 |     show(page.rows)
+   |          ~~~~~~~~~ `page` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `list[1:]` and `list[1]` both have the element 1
+help: use `page` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `pages` borrows from it
+  at fail/window_of_views_and_its_own_part_changed.cb:34:2
+   |
+33 |     pages := []Page{Page{rows: list[1:], key: b}, Page{rows: list[:1], key: b}}
+   |                                                              ~~~~~~~~ `pages` borrows `list` here
+34 |     list[0].key = b[1:]
+   |     ^^^^^^^^^^^^^^^^^^^ `list` is changed here
+35 |     show(pages[k].rows)
+   |          ~~~~~~~~ `pages` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `pages` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `rest` borrows from it
+  at fail/window_of_views_and_its_own_part_changed.cb:41:2
+   |
+40 |     rest := list[i:]
+   |             ~~~~~~~~ `rest` borrows `list` here
+41 |     list[j].n = 7
+   |     ^^^^^^^^^^^^^ `list` is changed here
+42 |     show(rest)
+   |          ~~~~ `rest` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the brackets do not show that `list[i:]` and `list[j].n` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `rest` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `rest` borrows from it
+  at fail/window_of_views_and_its_own_part_changed.cb:49:2
+   |
+47 |     rest := list[i:]
+   |             ~~~~~~~~ `rest` borrows `list` here
+48 |     i++
+49 |     list[i-1].n = 7
+   |     ^^^^^^^^^^^^^^^ `list` is changed here
+50 |     show(rest)
+   |          ~~~~ `rest` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the brackets do not show that `list[i:]` and `list[i-1].n` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `rest` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `rest` borrows from it
+  at fail/window_of_views_and_its_own_part_changed.cb:56:2
+   |
+55 |     rest := list[1:]
+   |             ~~~~~~~~ `rest` borrows `list` here
+56 |     list = []Row{Row{key: b, n: 3}}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `list` is changed here
+57 |     show(rest)
+   |          ~~~~ `rest` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `rest` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `own` is changed while `rest` borrows from it
+  at fail/window_of_views_and_its_own_part_changed.cb:65:2
+   |
+63 |     list := []Row{Row{key: b, n: 1}, Row{key: own, n: 2}}
+   |                                               ~~~ `list` borrows `own` here
+64 |     rest := list[1:]
+65 |     own[0] = 65
+   |     ^^^^^^^^^^^ `own` is changed here
+66 |     show(rest)
+   |          ~~~~ `rest` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `rest` was made from `list`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `rest` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

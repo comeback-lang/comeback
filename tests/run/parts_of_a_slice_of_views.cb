@@ -1,0 +1,82 @@
+package main
+
+// A window of a slice whose elements are views is one part of the slice, as it is of a slice of numbers: another part may be
+// changed while the window is in use, also where a view or a list of views holds the window.
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+func show(rows []Row) {
+	for i := range rows {
+		print(string(rows[i].key), " ", rows[i].n, "; ")
+	}
+	println()
+}
+
+func rows(b []byte) []Row from b {
+	return []Row{Row{key: b, n: 1}, Row{key: b, n: 2}, Row{key: b, n: 3}}
+}
+
+func inAVariable(b []byte) {
+	list := rows(b)
+	rest := list[1:]
+	list[0].n = 7
+	show(rest)
+	list[0].key = b[1:]
+	show(rest)
+	list[0] = Row{key: b[2:], n: 9}
+	show(rest)
+	show(list)
+}
+
+func inAView(b []byte) {
+	list := rows(b)
+	page := Page{rows: list[1:], key: b}
+	list[0].key = b[1:]
+	show(page.rows)
+}
+
+func inAListOfViews(b []byte, k int) {
+	list, others := rows(b), rows(b)
+	pages := []Page{Page{rows: others, key: b}, Page{rows: list[1:], key: b}}
+	at := &pages[k]
+	list[0].key = b[1:]
+	show(at.rows)
+	show(pages[0].rows)
+}
+
+func atAnIndex(b []byte, i int) {
+	list := rows(b)
+	head, tail := list[:i], &list[i:]
+	tail[0].n = 40
+	show(head)
+	tail[1].key = b[1:]
+	show(head)
+	show(list)
+}
+
+func inEveryTurn(b []byte) {
+	list := rows(b)
+	rest := list[1:]
+	for v := range 2 {
+		list[0].key, list[0].n = b[v:], v
+		show(rest)
+	}
+	show(list)
+}
+
+func main() {
+	b := []byte("abc")
+	inAVariable(b)
+	inAView(b)
+	inAListOfViews(b, 1)
+	atAnIndex(b, 1)
+	inEveryTurn(b)
+}
