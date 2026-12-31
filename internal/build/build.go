@@ -125,12 +125,32 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 
 // front runs the passes up to lowering, as middle does, and returns the MIR that
 // lowering made, or what an earlier pass found, with the file that the messages are
-// shown against. What it returns with the MIR are warnings. roots are the functions of the package `runtime` that the program keeps
-// whether it names them or not: those that the emitter calls.
+// shown against. What it returns with the MIR are warnings. roots are the functions of the package
+// `runtime` that the program keeps whether it names them or not: those that the emitter calls.
 func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, ask asked, roots []string) (mir.Program, source.File, []diag.Diagnostic) {
+	named, file, wrong := upToTypes(prog, found, on, asProgram)
+	if !named.right {
+		return mir.Program{}, file, wrong
+	}
+	lowered, diags := below(prog, named, on, asProgram, ask, roots)
+	return lowered, prog.File, diags
+}
+
+// understood is a program whose names and types were asked about. With a mistake in them its tables have
+// what the checker learned all the same; a program that could not be read has no tables.
+type understood struct {
+	tree  syntax.Tree
+	info  check.Info
+	decls map[int]own.Declared // the functions with a body
+	right bool                 // nothing was found wrong so far
+}
+
+// upToTypes runs the passes up to the checker, and returns what they learned, with what is wrong and the file
+// that it is shown against.
+func upToTypes(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool) (understood, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
 		// Loading stopped before a file of the program was read.
-		return mir.Program{}, prog.Shown, found
+		return understood{}, prog.Shown, found
 	}
 	// What is wrong with the text of a file comes first: the imports that the loader
 	// followed were read from that text.
@@ -139,10 +159,10 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	diags = append(diags, parseDiags...)
 	if len(diags) > 0 {
 		diag.Sort(diags)
-		return mir.Program{}, prog.File, diags
+		return understood{}, prog.File, diags
 	}
 	if len(found) > 0 {
-		return mir.Program{}, prog.Shown, found
+		return understood{}, prog.Shown, found
 	}
 	packages, imports := []check.Package{}, []check.Import{}
 	for _, p := range prog.Packages {
@@ -163,15 +183,24 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	} else {
 		tree, info, checkDiags = check.CheckPackage(tree, packages, imports, prog.Target, on)
 	}
+	named := understood{tree: tree, info: info, decls: decls}
 	if checkDiags = atUses(prog, checkDiags); len(checkDiags) > 0 {
-		return mir.Program{}, prog.File, leftOut(prog, forOtherTargets(prog, checkDiags, on), on)
+		return named, prog.File, leftOut(prog, forOtherTargets(prog, checkDiags, on), on)
 	}
 	if wrong := info.WrongLayouts(); len(wrong) > 0 {
-		return mir.Program{}, prog.File, mistake(wrong)
+		return named, prog.File, mistake(wrong)
 	}
 	if unused := notUsed(prog, tree); len(unused) > 0 {
-		return mir.Program{}, prog.File, unused
+		return named, prog.File, unused
 	}
+	named.right = true
+	return named, prog.File, []diag.Diagnostic{}
+}
+
+// below lowers a program whose names and types are right, and returns its MIR with the warnings, or what is
+// wrong in a function with type parameters.
+func below(prog load.Program, named understood, on target.Target, asProgram bool, ask asked, roots []string) (mir.Program, []diag.Diagnostic) {
+	tree, info, decls := named.tree, named.info, named.decls
 	// The functions with type parameters are followed first, each once, on stand in
 	// types: in a program of its own, lowered from a copy of the tables, which is
 	// given up when it has been followed.
@@ -210,7 +239,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 			inGeneric = append(inGeneric, own.CheckBut(lowered, skip)...)
 			diag.Sort(inGeneric)
 		}
-		return mir.Program{}, prog.File, inGeneric
+		return mir.Program{}, inGeneric
 	}
 	// Every program is compiled with the package `runtime` and keeps what it reaches of
 	// it.
@@ -241,7 +270,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 		bodies = append(bodies, lowered)
 		hints = hint.Of(tree, info, bodies, target.Or(on).Layout, outside(prog, on), ask.hints == AllHints)
 	}
-	return lowered, prog.File, inOrder(info.Warnings, endless, own.Endless(lowered, decls, neverReturn(prog, lowered)), hints)
+	return lowered, inOrder(info.Warnings, endless, own.Endless(lowered, decls, neverReturn(prog, lowered)), hints)
 }
 
 // inOrder returns the warnings of several passes in the order of the source. Two of one kind at one place
