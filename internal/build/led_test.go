@@ -982,6 +982,64 @@ func f(b, c []byte) {
 	}
 }
 
+// TestWhatAViewBorrowsGoesWithItsPlace takes away what the body of a loop says of the views behind a borrow, and what is said of it
+// behind the loop. The borrow is led to a variable, and what the view there borrows goes with it, so the second net still finds
+// that a list is changed which the view borrows.
+func TestWhatAViewBorrowsGoesWithItsPlace(t *testing.T) {
+	t.Parallel()
+	const views = `
+type Line view struct {
+	key []byte
+}
+
+type Page view struct {
+	rows []Line
+	key  []byte
+}
+
+func f(b, c []byte) {
+	none, rows := []Line{}, []Line{Line{key: c}}
+	first, other := Page{rows: none, key: b}, Page{rows: rows, key: c}
+	cur := &first
+	for v := range count(2) {
+		println(v)
+		cur = &other
+	}
+	rows = []Line{}
+	println(len(cur.rows), len(rows))
+}
+`
+	program := loweredText(t, strings.Replace(ledViewText, "\nfunc main() {}\n", views, 1)+"\nfunc main() {}\n")
+	body, around := ledBody(program)
+	if body < 0 || around < 0 {
+		t.Fatalf("no body of a loop leads a borrow elsewhere: %d in %d", body, around)
+	}
+	kept, taken := []mir.Lead{}, 0
+	for _, l := range program.Funcs[body].Leads {
+		if l.Behind {
+			taken++
+			continue
+		}
+		kept = append(kept, l)
+	}
+	program.Funcs[body].Leads = kept
+	for b, block := range program.Funcs[around].Blocks {
+		stmts := []mir.Stmt{}
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtHeld || !s.Behind {
+				stmts = append(stmts, s)
+			}
+		}
+		program.Funcs[around].Blocks[b].Stmts = stmts
+	}
+	if taken == 0 || len(kept) == 0 {
+		t.Fatalf("%d leads are to what a view borrows, and %d are not", taken, len(kept))
+	}
+	if found := strings.Join(mir.VerifyBorrows(program), "\n"); !strings.Contains(found, "is used after what it borrows was changed") {
+		t.Errorf("the verifier says %q", found)
+	}
+}
+
 // TestSlotsAreInUseWhereATurnEnds changes, in the body of a loop, what a borrow refers to after it was put back for the
 // next turn. Nothing in the body uses the borrow any more: the next turn does, or the function around the loop.
 func TestSlotsAreInUseWhereATurnEnds(t *testing.T) {
