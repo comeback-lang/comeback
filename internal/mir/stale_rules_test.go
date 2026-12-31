@@ -229,7 +229,7 @@ func TestBorrowThatTheListLostCountOf(t *testing.T) {
 		if !struck(one, other) {
 			t.Errorf("a borrow that is known of both, beside one %d places back, does not decide", lost.back)
 		}
-		if !anyTime([]stand{now(3, 1, 0), lost}, 2) || anyTime([]stand{now(3, 1, 0), lost}, 3) || anyTime([]stand{then(2, 1, 0, 2)}, 2) {
+		if !byWayOf([]stand{now(3, 1, 0), lost}, 2) || !byWayOf([]stand{now(3, 1, 0), lost}, 3) || byWayOf([]stand{then(2, 1, 0, 2)}, 2) || byWayOf([]stand{now(3, 1, 0)}, 2) {
 			t.Errorf("anyTime does not find the borrow %d places back, or finds another", lost.back)
 		}
 	}

@@ -312,6 +312,11 @@ type stand struct {
 	// old is set where the borrow referred to nothing for a time since. A fact about the
 	// borrow counts its places from then on, and says nothing of a place before that.
 	old bool
+	// aside is set, with unknownBack, for a value that refers to several places at once, and
+	// for what the list of a place in it said before the place was given up: a write to the
+	// place is a write through the borrow. Two places are compared without it, by where they
+	// lie, which is known as well as it is where the list has nothing.
+	aside bool
 }
 
 // maxStands is how far the list of a reach counts the places a borrow was given since the
@@ -366,6 +371,31 @@ func withUnknown(made []stand, d int32) []stand {
 	unknown := stand{d: d, back: unknownBack}
 	if !listed(made, unknown) {
 		made = append(made, unknown)
+	}
+	return made
+}
+
+// byAny returns the list of a place that was reached through one more local, which refers to
+// several places at once. Where the steps are not kept that the place gave up, the list no
+// longer says where its borrows stood.
+func byAny(r reach, gaveUp bool, d int32) []stand {
+	out := []stand{}
+	for _, b := range r.made {
+		if gaveUp {
+			out = withAside(out, b.d)
+		} else {
+			out = append(out, b)
+		}
+	}
+	return withAside(out, d)
+}
+
+// withAside returns a list that says of a borrow that the place was reached through it, and
+// nothing by which two places are compared.
+func withAside(made []stand, d int32) []stand {
+	aside := stand{d: d, back: unknownBack, aside: true}
+	if !listed(made, aside) {
+		made = append(made, aside)
 	}
 	return made
 }
@@ -733,7 +763,7 @@ func besides(a reach, b reach) bool {
 func unsure(a reach, b reach) bool {
 	for _, x := range a.made {
 		for _, y := range b.made {
-			if x.d == y.d && (bare(x) || bare(y)) {
+			if x.d == y.d && !x.aside && !y.aside && (bare(x) || bare(y)) {
 				return true
 			}
 		}
@@ -2057,6 +2087,9 @@ func lists(made []stand, d int32) bool {
 // reach of the same place.
 func tells(have *reach, i int, r *reach) bool {
 	b := have.made[i]
+	if b.aside {
+		return listed(r.made, b)
+	}
 	if b.back == unknownBack {
 		return lists(r.made, b.d)
 	}
@@ -2592,10 +2625,13 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 		if keepsSteps(steps) {
 			e.sides = r.sides
 		}
-		if !c.st[d].many && !e.deep {
+		if c.st[d].many {
+			// The local has several places at once: that this one was reached through it is
+			// all that its list can say of it, and what the list has from before stays so.
+			e.made = byAny(r, e.deep, d)
+		} else if !e.deep {
 			e.made = through(r.made, d, len(r.place.Proj), false, 0)
-		}
-		if !c.st[d].many && e.deep {
+		} else {
 			// The place is the one the local refers to, or a part of it, and the steps
 			// are kept beside it.
 			if tail, short := further(r.tail, steps[taken:]); short {
@@ -2913,8 +2949,11 @@ func (c *staleCheck) changed(targets reaches, through int32, skip int32) {
 		if int32(d) == through || int32(d) == skip || c.st[d].stale != 0 && len(c.waiters[d]) == 0 {
 			continue
 		}
-		// A write through a borrow is a write through what it was made from.
-		if through >= 0 && among(c.st[through].from, int32(d)) {
+		// A write through a borrow is a write through what it was made from, on some way at
+		// least. Where one value holds several things, as a function value does, nothing more
+		// is known.
+		from := through >= 0 && among(c.st[through].from, int32(d))
+		if from && c.st[through].many {
 			continue
 		}
 		c.work += len(targets.reach) * len(c.st[d].reach)
@@ -2930,7 +2969,12 @@ func (c *staleCheck) changed(targets reaches, through int32, skip int32) {
 				if !c.gone && c.spared(t, r, through) || len(c.good) > 0 && c.ledThere(int32(d), r) {
 					continue
 				}
-				if !anyTime(t.made, int32(d)) && struck(t, r) && onOneWay(t, targets, r, c.st[d]) {
+				if from && (c.st[d].none || oneOfSeveral(r, c.st[d])) {
+					// The borrow may refer to it on those ways alone on which the write goes
+					// through the borrow.
+					continue
+				}
+				if !byWayOf(t.made, int32(d)) && struck(t, r) && onOneWay(t, targets, r, c.st[d]) {
 					found = true
 					break
 				}
@@ -4452,10 +4496,15 @@ func (c *staleCheck) stmtStep(s Stmt) {
 }
 
 // sameBits gives a dependent local what the one with the number from refers to, holds
-// included: it has the bits of the value that a place, the whole of that one, holds.
+// included: it has the bits of the value that a place, the whole of that one, holds. A write
+// through the one is a write through the other. Two places are not compared by that: they lie
+// as they did.
 func (c *staleCheck) sameBits(local int32, place Place, from int32) {
 	made := []reach{}
-	made = append(made, c.st[from].reach...)
+	for _, r := range c.st[from].reach {
+		r.made = byAny(r, false, from)
+		made = append(made, r)
+	}
 	made = c.taken(local, place, made, from)
 	c.itself(local, made)
 	next := reaches{reach: made, from: withOne(c.st[from].from, from), lost: c.st[from].lost, many: c.st[from].many, parts: c.st[from].parts, none: c.st[from].none, blind: c.st[from].blind}
@@ -4738,7 +4787,7 @@ func oneOfSeveral(r reach, all reaches) bool {
 func eitherOf(a reach, b reach) bool {
 	for _, x := range a.made {
 		for _, y := range b.made {
-			if x.d != y.d {
+			if x.d != y.d || x.aside || y.aside {
 				continue
 			}
 			if x.back != y.back || bare(x) {
@@ -4787,11 +4836,11 @@ func always(r reach, all reaches, s stand) bool {
 	return true
 }
 
-// anyTime reports whether a list says of a borrow that the place was reached through it, and
-// not where the borrow stood then.
-func anyTime(made []stand, d int32) bool {
+// byWayOf reports whether a list says of a borrow that the place was reached through it as
+// it stands, or at a time that is not known: what is written there is written through it.
+func byWayOf(made []stand, d int32) bool {
 	for _, b := range made {
-		if b.d == d && bare(b) {
+		if b.d == d && (b.back == 0 || bare(b)) {
 			return true
 		}
 	}

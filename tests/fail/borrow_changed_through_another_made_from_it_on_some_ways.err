@@ -1,0 +1,35 @@
+error[E0812]: `a.kids` is borrowed for writing while `first` borrows from it for writing
+  at fail/borrow_changed_through_another_made_from_it_on_some_ways.cb:19:21
+   |
+17 |     first := &a.kids[0]
+   |              ~~~~~~~~~~ `first` borrows `a.kids` here, to write through it
+18 |     kids := &first.kids
+19 |     if k == 1 { kids = &a.kids }
+   |                        ^^^^^^^ `a.kids` is borrowed for writing here
+  ...
+25 |     kids = []Tree{}
+   |     ~~~~~~~~~~~~~~~ `kids` is written through here, and it was made from `first`
+26 |     println(first.v[0])
+   |             ~~~~~~~~~~ `first` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `first` for the last time before this, or reach the value through `first` until then
+
+error[E0812]: `a.kids` is borrowed for writing while `first` borrows from it for writing
+  at fail/borrow_changed_through_another_made_from_it_on_some_ways.cb:36:22
+   |
+33 |     first := &a.kids[0]
+   |              ~~~~~~~~~~ `first` borrows `a.kids` here, to write through it
+  ...
+36 |         if i == k { kids = &a.kids }
+   |                            ^^^^^^^ `a.kids` is borrowed for writing here
+  ...
+43 |     kids = []Tree{}
+   |     ~~~~~~~~~~~~~~~ `kids` is written through here, and it was made from `first`
+44 |     println(first.v[0])
+   |             ~~~~~~~~~~ `first` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `first` for the last time before this, or reach the value through `first` until then
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

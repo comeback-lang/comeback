@@ -1,0 +1,95 @@
+// A write through a borrow leaves what the borrow was made from as it is, also where another way
+// through the function makes the borrow from something else.
+
+package main
+
+type Tree struct {
+	v    []int
+	kids []Tree
+}
+
+func leaf(n int) Tree { return Tree{v: []int{n}, kids: []Tree{}} }
+
+func tree(n int) Tree { return Tree{v: []int{n}, kids: []Tree{leaf(n + 1), leaf(n + 2)}} }
+
+func elsewhereOnTheOtherWay(k int) {
+	a, b, n := tree(1), tree(4), tree(7)
+	kids := &a.kids
+	top := &b
+	if k == 1 { top = &a; kids = &top.kids }
+	p0, p1, p2, p3 := &n.v, &n.v, &n.v, &n.v
+	if k == 10 { p0 = &b.v }
+	if k == 11 { p1 = &b.v }
+	if k == 12 { p2 = &b.v }
+	if k == 13 { p3 = &b.v }
+	kids = []Tree{}
+	println(top.v[0])
+	println(p0[0], p1[0], p2[0], p3[0])
+	println(len(a.kids), len(b.kids))
+}
+
+func elsewhereInOneTurn(k int) {
+	a, b, n := tree(1), tree(4), tree(7)
+	kids := &a.kids
+	top := &b
+	for i := range 2 {
+		if i == k { top = &a; kids = &top.kids }
+	}
+	p0, p1, p2, p3 := &n.v, &n.v, &n.v, &n.v
+	if k == 10 { p0 = &b.v }
+	if k == 11 { p1 = &b.v }
+	if k == 12 { p2 = &b.v }
+	if k == 13 { p3 = &b.v }
+	kids = []Tree{}
+	println(top.v[0])
+	println(p0[0], p1[0], p2[0], p3[0])
+	println(len(a.kids), len(b.kids))
+}
+
+func ofAnotherTree(k int) {
+	a, b, n := tree(1), tree(4), tree(7)
+	first := &a.kids[0]
+	kids := &b.kids
+	if k == 1 { kids = &first.kids }
+	p0, p1, p2, p3 := &n.v, &n.v, &n.v, &n.v
+	if k == 10 { p0 = &b.v }
+	if k == 11 { p1 = &b.v }
+	if k == 12 { p2 = &b.v }
+	if k == 13 { p3 = &b.v }
+	kids = append(kids, leaf(9))
+	println(first.v[0])
+	println(p0[0], p1[0], p2[0], p3[0])
+	println(len(a.kids), len(b.kids))
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+func inALoopThatLedItOn(k int) {
+	a, b := tree(1), tree(4)
+	top := &b
+	kids := &b.kids
+	top = &a
+	for i := range upTo(3) {
+		if i == k { kids = &top.kids[0].kids }
+	}
+	kids = []Tree{}
+	println(top.v[0])
+	println(len(a.kids), len(b.kids))
+}
+
+func main() {
+	inALoopThatLedItOn(1)
+	inALoopThatLedItOn(5)
+	for k := range 2 {
+		elsewhereOnTheOtherWay(k)
+		elsewhereInOneTurn(k)
+		ofAnotherTree(k)
+	}
+	ofAnotherTree(12)
+}

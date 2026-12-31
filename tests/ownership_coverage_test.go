@@ -322,8 +322,8 @@ var ownershipRules = []rule{
 	},
 	{
 		section: dependents, rule: "A dependent variable may be assigned from different sources on different paths, and each is frozen while the variable may hold it",
-		runs:  []use{{"tree", "if key < node.key {\n\t\t\tcur = &node.left\n\t\t} else {\n\t\t\tcur = &node.right\n\t\t}"}, {"windows_in_variables", "best = rows[i][:]"}},
-		fails: []string{"borrow_from_two_sources", "borrow_given_one_of_very_many_places"},
+		runs:  []use{{"tree", "if key < node.key {\n\t\t\tcur = &node.left\n\t\t} else {\n\t\t\tcur = &node.right\n\t\t}"}, {"windows_in_variables", "best = rows[i][:]"}, {"writes_through_borrows_made_two_ways", "if i == k { kids = &top.kids[0].kids }"}, {"writes_through_borrows_made_two_ways", "if k == 1 { top = &a; kids = &top.kids }"}},
+		fails: []string{"borrow_from_two_sources", "borrow_changed_through_another_made_from_it_on_some_ways", "borrow_given_one_of_very_many_places"},
 	},
 	{
 		section: dependents, rule: "A read only dependent value is copied like a copy type; a window that is written through is not copied: `v := w` lends it on, and it rests while the other variable is in use",

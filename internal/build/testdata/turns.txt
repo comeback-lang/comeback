@@ -33,6 +33,7 @@ func fill8n(xs inout []int, n int) { xs[0] = n }
 func each(xs []item) { println("each", len(xs), xs[0].name) }
 func eat(x sink item) { println("eat", x.name) }
 func eats(rows sink []Row) { println("eats", len(rows)) }
+func limb(k int) Limb { return Limb{it: mk(k), kids: []Limb{Limb{it: mk(k+1), kids: []Limb{}}, Limb{it: mk(k+2), kids: []Limb{}}}} }
 func longer(xs inout var []item) { xs = append(xs, mk(7), mk(8), mk(9)) }
 func parts(xs []item, ys inout []item) { println(xs[0].name); wipes(&ys) }
 func wipes(xs inout []item) { for i := range len(xs) { xs[i] = mk(i) } }
@@ -42,6 +43,7 @@ type Bad struct{ n int }
 type Bob view struct { abe Abe; n int }
 type Box struct { it item; o item?; m map[string]item; p *item }
 type Duo view struct { a Row; b Row }
+type Limb struct { it item; kids []Limb }
 type Lst view struct { l []int; n int }
 type Node struct { it item; next *Node? }
 type Own view struct { key []byte; rows sink []Row }
@@ -717,3 +719,9 @@ E0810 + no func f(b []byte) { c0, c1, c2, c3, c4, c5 := bytes(0), bytes(1), byte
 
 ok - ok func f(b []byte) { c0, c1, c2, c3, c4, c5 := bytes(0), bytes(1), bytes(2), bytes(3), bytes(4), bytes(5); no := []Twig{}; l0 := []Twig{Twig{kids: no, key: c3}}; l1 := []Twig{Twig{kids: no, key: c4}}; x := Tree{kids: []Twig{Twig{kids: l0, key: c0}}, low: l0, key: c1}; cur := &x.kids[0]; for w := range upTo(3) { println(w); for v := range upTo(2) { println(v); cur = &x.kids[0] }; t := []Twig{Twig{kids: no, key: cur.key}}; z := Twig{kids: t, key: b}; k := z.kids[0].key; for v := range upTo(2) { println(v); x.kids = []Twig{Twig{kids: l1, key: c5}, Twig{kids: no, key: c2}}; cur = &x.kids[0] }; println(string(k)); cur = &x.kids[0] } }
 E0810 + no func f(b []byte) { c0, c1, c2, c3 := bytes(0), bytes(1), bytes(2), bytes(3); no := []Twig{}; l0 := []Twig{Twig{kids: no, key: c1}}; l1 := []Twig{Twig{kids: no, key: c0}}; x := Tree{kids: []Twig{Twig{kids: l0, key: c2}}, low: l0, key: c1}; cur := &x.kids[0]; k := b[:]; for v4 := range upTo(2) { println(v4); x.kids = []Twig{Twig{kids: l0, key: c0}, Twig{kids: no, key: c2}, Twig{kids: l1, key: c0}}; cur = &x.kids[0]; for v1 := range upTo(3) { println(v1); x = Tree{kids: []Twig{Twig{kids: no, key: c1}, Twig{kids: no, key: c0}}, low: l1, key: c3}; cur = &x.kids[0] }; for v2 := range upTo(3) { println(v2); println(len(replace(&x.kids, []Twig{Twig{kids: l1, key: c0}, Twig{kids: l0, key: c2}}))); cur = &x.low[0] }; k = cur.key; x = Tree{kids: []Twig{Twig{kids: no, key: b}}, low: no, key: b}; l1 = []Twig{Twig{kids: no, key: b}}; println(len(cur.kids)) } }
+
+# The body gives a borrow a place made from another one, and a write through it is one through the other alone where it leads there.
+
+ok - ok func f(n inout Limb, ys inout []item, k int) { m := limb(1); p := &n; q := &ys[1]; p = &m; for v := range upTo(3) { if v > 5 { continue }; if k == 2 { q = &p.kids[0].it } }; q.list = []int{1}; say(p.it) }
+E0810 + no func f(n inout Limb, ys inout []item, k int) { m := limb(1); p := &n; q := &ys[1]; p = &m; for v := range upTo(3) { if v > 5 { continue }; if k == 2 { q = &p.kids[0].it } }; m.kids = []Limb{}; say(q) }
+E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; defer func() { p.it.list = []int{1} }(); for v := range upTo(3) { if v > 5 { continue }; q = &p.it }; return q }
