@@ -1,0 +1,38 @@
+// A deferred call that is lent one element of a list of views reads what that element borrows:
+// another element may borrow what changes before the call runs.
+
+package main
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+func (r Row) Text() string { return string(r.key) }
+
+func throughABorrow(b []byte) {
+	d := []byte("other")
+	rows := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}
+	cur := &rows[0]
+	defer func() { println(cur.Text()) }()
+	rows[1] = Row{key: d, n: 3}
+	d[1] = 66
+	println(cur.n)
+}
+
+func inEveryTurn(b []byte) {
+	d := []byte("other")
+	rows := []Row{Row{key: b, n: 1}, Row{key: b, n: 2}}
+	cur := &rows[0]
+	for i := range 3 {
+		defer func() { println(string(cur.key)) }()
+		rows[1] = Row{key: d, n: i}
+	}
+	d[1] = 66
+	println(string(d))
+}
+
+func main() {
+	throughABorrow([]byte("one"))
+	inEveryTurn([]byte("two"))
+}

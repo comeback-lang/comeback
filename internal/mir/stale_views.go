@@ -353,17 +353,41 @@ func (c *staleCheck) keptViews(place Place) {
 	}
 }
 
-// spoil notes that something a view borrows was changed, for every deferred call that waits
-// here and was given the view where it is.
-func (c *staleCheck) spoil(view int32) {
+// spoil notes that something a view borrows was changed by a write to one of several places,
+// for every deferred call that waits here and was given the view where it is. A call that was
+// given a borrow which leads into the view, to an element of a list say, finds there what the
+// borrow knows: another element may borrow more.
+func (c *staleCheck) spoil(view int32, targets reaches) {
 	for _, d := range c.waiters[view] {
 		for _, r := range c.st[d].reach {
-			if (r.keep || r.by != 0) && !r.place.Global && c.number[r.place.Root] == view {
+			if (r.keep || r.by != 0) && !r.place.Global && c.number[r.place.Root] == view && !c.sparedBehind(r, targets) {
 				c.st[d].spoiled = withOne(c.st[d].spoiled, view)
 				break
 			}
 		}
 	}
+}
+
+// sparedBehind reports whether a write leaves good what the view borrows that a deferred call
+// reaches through a borrow: the borrow leads where it led, and nothing that the view behind it
+// borrows was changed, by this write or before. Of no places nothing is known.
+func (c *staleCheck) sparedBehind(r reach, targets reaches) bool {
+	if len(targets.reach) == 0 || r.by == 0 || r.back != 0 || c.beside[r.by-1] < 0 {
+		return false
+	}
+	behind := c.st[c.beside[r.by-1]]
+	if behind.stale != 0 || behind.lost || behind.blind {
+		return false
+	}
+	for _, t := range targets.reach {
+		for _, q := range behind.reach {
+			c.work++
+			if struck(t, q) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // renewed notes that a view got a new value, which a deferred call that was given the view

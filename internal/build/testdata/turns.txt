@@ -798,3 +798,18 @@ E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a,
 E1507 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; for v := range upTo(3) { q := &cur; if v == k { q.Key = b } }; b = bytes(2); showr(cur) }
 E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; for v := range 3 { q := &cur; if v == k { q.Key = b } }; b = bytes(2); showr(cur) }
 E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; o := &q; o.Key = b; b = bytes(2); showr(q) }
+
+# A call that is put off reads one view of a list, and another one borrows what changes before the call runs.
+
+ok - ok func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); rs[1] = Row{Key: d, n: 1}; d[1] = 66 }
+ok - ok func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); rs[1] = Row{Key: d, n: 1}; d[1] = 66; showr(cur) }
+ok - ok func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; for v := range 3 { defer func() { show2(cur.Key) }(); rs[1] = Row{Key: d, n: v} }; d[1] = 66 }
+E0810,E1507 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); cur.Key = d; d[1] = 66 }
+E0810,E1507 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; cur.Key = d; defer func() { showr(cur) }(); d[1] = 66 }
+E0810,E1507 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); q := &rs[k]; q.Key = d; d[1] = 66 }
+E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); rs[0] = Row{Key: d, n: 1}; d[1] = 66 }
+E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); rs[k] = Row{Key: d, n: 1}; d[1] = 66 }
+E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); rs[1] = Row{Key: d, n: 1}; cur.Key = rs[1].Key; d[1] = 66 }
+E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); cur = &rs[1]; rs[1] = Row{Key: d, n: 1}; d[1] = 66 }
+E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; cur = &rs[1]; defer func() { showr(cur) }(); rs[1].Key = d; d[1] = 66 }
+E0810 + no func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); for range 3 { rs[1].Key = d; swap(&rs[0], &rs[1]) }; d[1] = 66 }

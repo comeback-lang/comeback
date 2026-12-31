@@ -3081,7 +3081,7 @@ func (c *staleCheck) changed(targets reaches, through int32, skip int32) {
 				if c.st[d].stale == 0 {
 					c.st[d].stale = c.here()
 				}
-				c.spoil(int32(d))
+				c.spoil(int32(d), targets)
 				break
 			}
 		}
@@ -3619,7 +3619,7 @@ func (c *staleCheck) recut(param int32) {
 				if c.st[d].stale == 0 {
 					c.st[d].stale = c.here()
 				}
-				c.spoil(int32(d))
+				c.spoil(int32(d), reaches{})
 				break
 			}
 		}
