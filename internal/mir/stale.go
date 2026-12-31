@@ -65,7 +65,7 @@ const (
 	maxReachDepth = 8
 	maxReach      = 16
 	maxKnown      = 16
-	maxKinds      = 4
+	maxKinds      = 8
 )
 
 // maxWays is how many states the pass keeps apart where a block starts. Two ways into a
@@ -2523,7 +2523,7 @@ func (c *staleCheck) onward(r reach, steps []Proj) ([]reach, bool) {
 		if crossed && !c.mayBe(q.place, types.Invalid) {
 			continue
 		}
-		e := extend(reach{place: q.place, deep: q.deep, any: q.any, slot: q.slot, turn: r.turn, way: r.way}, past)
+		e := extend(reach{place: q.place, deep: q.deep, any: q.any, slot: q.slot, turn: r.turn, way: r.way, beyond: q.beyond}, past)
 		e.facts, e.kin, e.some = r.facts, q.kin, q.some
 		if keepsSteps(past) {
 			e.sides = q.sides
