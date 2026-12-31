@@ -3970,8 +3970,11 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// The variable that holds a view was lent: the result may refer to what the
 			// view borrows as well.
 			more, by, fine = c.resolve(Lent(s.Base), []Proj{})
-			if writes {
-				more = behindViews(more) // which a view only reads
+			said, loops := c.saidBy[[2]int{c.block, c.stmt}]
+			if writes || loops && said.Slot >= 0 {
+				// A view only reads what it borrows; and where the body of a loop says that it leads a borrow into the
+				// variable, it says of what the view there borrows by itself.
+				more = behindViews(more)
 			}
 			c.saidTo(more, turn, way)
 		}
