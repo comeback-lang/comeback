@@ -110,6 +110,7 @@ var rangeFuncRules = []bodyRule{
 			{"rangefunc_deferred_call_leaves_the_loop", "defer sizes(some, 10*i+j)"}, {"rangefunc_deferred_call_uses_led_borrow", "defer mark(&p, 10*i+v)"},
 			{"rangefunc_code_never_reached", "defer func() { p.list = []int{v} }()"}, {"rangefunc_code_never_reached", "more(&xs[1])"}, {"rangefunc_code_never_reached", "defer func() { _ = recover() }()"}, {"rangefunc_code_never_reached", "println(\"on and on\")"},
 			{"rangefunc_deferred_call_in_the_last_turn", "defer grow(&p)"}, {"rangefunc_deferred_call_in_the_last_turn", "defer grow(&q.a)"}, {"rangefunc_window_of_an_outer_turn", "defer set(&w, 70)"},
+			{"rangefunc_gives_away_views_beside_calls", "defer done(rows)"},
 		},
 		fails: []string{
 			"rangefunc_deferred_call_uses_the_turn", "rangefunc_deferred_call_holds_what_is_changed", "rangefunc_deferred_call_takes_variable_over",

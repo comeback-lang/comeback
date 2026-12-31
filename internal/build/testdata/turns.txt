@@ -32,6 +32,7 @@ func two(k int) Two { return Two{a: mk(k), b: mk(k+1)} }
 func fill8n(xs inout []int, n int) { xs[0] = n }
 func each(xs []item) { println("each", len(xs), xs[0].name) }
 func eat(x sink item) { println("eat", x.name) }
+func eats(rows sink []Row) { println("eats", len(rows)) }
 func longer(xs inout var []item) { xs = append(xs, mk(7), mk(8), mk(9)) }
 func parts(xs []item, ys inout []item) { println(xs[0].name); wipes(&ys) }
 func wipes(xs inout []item) { for i := range len(xs) { xs[i] = mk(i) } }
@@ -636,3 +637,20 @@ ok - ok func f(xs inout []item, k int) { for v := range upTo(3) { m := &xs[v%k];
 ok - ok func f(b []byte) { rs := []Row{row(b, 0), row(b, 1)}; for v := range upTo(2) { r := &rs[v]; defer func() { showr(r) }() } }
 E0813 + no func f(b []byte) { for v := range upTo(2) { r := row(b, v); m := &r; defer func() { showr(m) }() } }
 ok - ok func f(xs inout []item, k int) { n := 0; for v := range upTo(3) { m := &xs[v%k]; defer func() { println(m.name) }(); defer func() { n += len(m.name) }() }; println(n) }
+
+# A body gives a value away that holds views, and puts a call off that is lent what these borrow.
+ok - ok func f(b []byte) { rows := []Row{row(b, 0)}; for v := range upTo(3) { if v == 1 { defer eats(rows); return } } }
+ok - ok func f(b []byte) { rows := []Row{row(b, 0)}; for v := range upTo(3) { first := rows[0]; defer showr(first); if v == 1 { eats(rows); break } } }
+ok - ok func f(b []byte) { rows := []Row{row(b, 0)}; for v := range upTo(3) { rows = []Row{row(b, 1)}; if v == 1 { defer eats(rows); return } } }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(c, 0)}; for v := range upTo(3) { if v == 1 { defer eats(rows); break } }; c = bytes(2); show2(c) }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(b, 0)}; for v := range upTo(3) { if v == 1 { rows = []Row{row(c, 0)}; defer eats(rows); break } }; c = bytes(2); show2(c) }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(b, 0)}; for v := range upTo(3) { rows = []Row{row(c, 0)}; if v == 1 { defer eats(rows); break } }; c = bytes(2); show2(c) }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(c, 0)}; for v := range upTo(3) { first := rows[0]; defer showr(first); if v == 1 { eats(rows); break } }; c = bytes(2); show2(c) }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(c, 0)}; for v := range upTo(3) { first := rows[0]; defer showr(first); if v == 1 { eats(rows); break }; c = bytes(v) } }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(b, 0)}; for v := range upTo(3) { first := rows[0]; defer showr(first); if v == 1 { eats(rows); break }; rows = []Row{row(c, 0)} }; c = bytes(2); show2(c) }
+
+# A body gives a view the value of one that a borrow of its own leads to, which is a copy.
+ok - ok func f(b []byte) { rows := []Row{row(b, 0), row(b, 1)}; last := row(b, 2); for v := range upTo(3) { println(v); for _, r := range &rows { last = r } }; showr(last) }
+ok - ok func f(b []byte) { rows := []Row{row(b, 0), row(b, 1)}; last := row(b, 2); for v := range upTo(2) { r := &rows[v]; last = r }; rows = []Row{}; showr(last); println(len(rows)) }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(c, 0), row(b, 1)}; last := row(b, 2); for v := range upTo(3) { println(v); for _, r := range &rows { last = r } }; c = bytes(2); showr(last); show2(c) }
+E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(c, 0), row(b, 1)}; last := row(b, 2); for v := range upTo(2) { r := &rows[v]; last = r }; c = bytes(2); showr(last); show2(c) }

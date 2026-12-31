@@ -675,7 +675,7 @@ func (v *verifier) putsOff() {
 func (v *verifier) saidAhead(b int, j int, body Func, passed []Arg, call Stmt) bool {
 	for at, block := range v.f.Blocks {
 		for i, s := range block.Stmts {
-			if s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut && s.Func == call.Func && v.sameAhead(body, passed, call, at, i) && v.f.Reaches([2]int{at, i}, [2]int{b, j}) {
+			if s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut && s.Func == call.Func && v.sameAhead(body, passed, call, at, i, false) && v.f.Reaches([2]int{at, i}, [2]int{b, j}) {
 				return true
 			}
 		}
@@ -706,7 +706,7 @@ func (v *verifier) saidBehind(held Place, body Func, passed []Arg, call Stmt, co
 		seen[at] = true
 		block := v.f.Blocks[at]
 		for j, s := range block.Stmts {
-			if s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut && s.Func == call.Func && v.sameAhead(body, passed, call, int(at), j) {
+			if s.Kind == StmtAssign && s.Rv == RvDefer && s.Mut && s.Func == call.Func && v.sameAhead(body, passed, call, int(at), j, true) {
 				return true
 			}
 		}
@@ -756,7 +756,7 @@ func (v *verifier) saidOnPanic(held Place, body Func, passed []Arg, call Stmt) b
 				if !ways[b] || s.Kind != StmtAssign {
 					continue
 				}
-				said = said || s.Rv == RvDefer && s.Mut && s.Func == call.Func && v.sameAhead(body, passed, call, b, j)
+				said = said || s.Rv == RvDefer && s.Mut && s.Func == call.Func && v.sameAhead(body, passed, call, b, j, true)
 				runs = runs || s.Rv == RvRunDefers
 			}
 		}
@@ -767,9 +767,20 @@ func (v *verifier) saidOnPanic(held Place, body Func, passed []Arg, call Stmt) b
 	return true
 }
 
-// around returns the place of the function around a loop that is capture k of the body.
-func (v *verifier) around(body Func, passed []Arg, k int) Place {
+// around returns the place of the function around a loop that is capture k of the body. begun says that the loop has begun:
+// before it does, a variable that the body gives away is not in its slot yet.
+func (v *verifier) around(body Func, passed []Arg, k int, begun bool) Place {
 	place := passed[k].Value.Place
+	if !begun && !place.Global && len(place.Proj) == 0 && v.f.Locals[place.Root].Slot && v.p.Types.Kind(body.Locals[body.Params[k]].Type) == types.KindOptional {
+		for _, block := range v.f.Blocks {
+			for _, s := range block.Stmts {
+				if s.Kind == StmtAssign && s.Rv == RvBuild && samePlace(s.Dest, place) && len(s.Args) == 1 && s.Args[0].Reads() {
+					return s.Args[0].Place
+				}
+			}
+		}
+		return place
+	}
 	if !v.p.Types.IsBorrow(body.Locals[body.Params[k]].Type) || !body.Locals[body.Params[k]].Ref {
 		return place
 	}
@@ -783,8 +794,9 @@ func (v *verifier) around(body Func, passed []Arg, k int) Place {
 	return place
 }
 
-// sameAhead reports whether what stands at a position ahead of a loop says of a call what the body says of it.
-func (v *verifier) sameAhead(body Func, passed []Arg, call Stmt, b int, j int) bool {
+// sameAhead reports whether what stands at a position says of a call what the body of a loop says of it: ahead of the
+// loop, or, where begun is set, on a way out of it.
+func (v *verifier) sameAhead(body Func, passed []Arg, call Stmt, b int, j int, begun bool) bool {
 	stmts := v.f.Blocks[b].Stmts
 	have := stmts[j].Passed()
 	if len(have) != len(call.Args) {
@@ -800,7 +812,7 @@ func (v *verifier) sameAhead(body Func, passed []Arg, call Stmt, b int, j int) b
 		}
 		at := arg.Value.Place
 		if k >= 0 {
-			from := v.around(body, passed, k)
+			from := v.around(body, passed, k, begun)
 			at.Global, at.Root = from.Global, from.Root
 			steps := []Proj{}
 			steps = append(steps, from.Proj...)
@@ -818,7 +830,7 @@ func (v *verifier) sameAhead(body Func, passed []Arg, call Stmt, b int, j int) b
 		if lead.From.At < 0 || lead.From.At >= int(body.Captures) || lead.From.At >= len(passed) {
 			return false // the body itself is told of that
 		}
-		place := LentBy(v.p, v.f, v.around(body, passed, lead.From.At), lead)
+		place := LentBy(v.p, v.f, v.around(body, passed, lead.From.At, begun), lead)
 		j++
 		if j >= len(stmts) || stmts[j].Kind != StmtHeld || !stmts[j].Flag || stmts[j].Mut != lead.Mut || !samePlace(stmts[j].Dest, stmts[j-1].Dest) || !samePlace(stmts[j].Base, place) {
 			return false

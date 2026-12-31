@@ -124,7 +124,7 @@ func (l *lowerer) putOffAhead(body int32) {
 	l.cur = again
 	for _, d := range calls {
 		next := l.stateIs(state, loopNever, span)
-		l.tellOf(body, d)
+		l.tellOf(body, d, false)
 		l.jump(again, span)
 		l.cur = next
 	}
@@ -234,7 +234,7 @@ func (l *lowerer) tellOfAny(body int32, calls []deferring, bound bool, span sour
 	for from := -1; from < len(calls); from++ {
 		if from >= 0 {
 			l.cur = blocks[from]
-			l.tellOf(body, calls[from])
+			l.tellOf(body, calls[from], true)
 		}
 		for to, d := range calls {
 			if from >= 0 && !f.Reaches(calls[from].at, d.at) {
@@ -249,12 +249,19 @@ func (l *lowerer) tellOfAny(body int32, calls []deferring, bound bool, span sour
 	l.cur = rest
 }
 
-// tellOf writes the statement that says of a call what the body of a loop puts off, in the function around the loop.
-func (l *lowerer) tellOf(body int32, d deferring) {
+// tellOf writes the statement that says of a call what the body of a loop puts off, in the function around the loop. A
+// variable that the body gives away is in a slot once the loop has begun, and what a view there borrows is asked of the
+// slot from then on: what the body gave the variable is known of it alone.
+func (l *lowerer) tellOf(body int32, d deferring, begun bool) {
 	f := l.prog.Funcs[l.funcAt[body]]
 	places := []mir.Place{}
 	for _, c := range l.lits[body] {
 		places = append(places, l.heldAt(c))
+	}
+	for _, given := range l.lentOut[body] {
+		if begun {
+			places[given.k] = mir.LocalPlace(given.slot)
+		}
 	}
 	s := d.s
 	args, passes := []mir.Operand{}, []mir.PassKind{}

@@ -1,0 +1,151 @@
+package main
+
+// The body of a loop over a function gives a value away that holds views, and puts a call off that is lent
+// what these views borrow. And it gives a variable the view that a borrow of its own leads to.
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Page view struct {
+	rows sink []Row
+	n    int
+}
+
+func show(r Row) {
+	println("row", string(r.Key), r.n)
+}
+
+func done(rows sink []Row) {
+	println("done", len(rows), string(rows[0].Key))
+}
+
+func turned(p sink Page) {
+	println("turned", p.n, len(p.rows))
+}
+
+func rowsOf(b []byte) []Row from b {
+	return []Row{Row{Key: b, n: 1}, Row{Key: b[1:], n: 2}}
+}
+
+func handsOver(b []byte) {
+	rows := rowsOf(b)
+	for v := range upTo(3) {
+		println("turn", v)
+		if v == 1 {
+			defer done(rows)
+			return
+		}
+	}
+}
+
+func handsOverAndGoesOn(b []byte) {
+	rows := rowsOf(b)
+	for v := range upTo(3) {
+		if v == 1 {
+			defer done(rows)
+			break
+		}
+	}
+	println("behind the loop")
+}
+
+func returnsBesideCalls(b []byte) []Row from b {
+	rows := rowsOf(b)
+	for v := range upTo(3) {
+		first := rows[v]
+		defer show(first)
+		if v == 1 {
+			return rows
+		}
+	}
+	return []Row{}
+}
+
+func givesAnotherValueFirst(b []byte, c []byte) {
+	rows := rowsOf(b)
+	for v := range upTo(3) {
+		rows = append(rows, Row{Key: c, n: v})
+		if v == 2 {
+			rows = []Row{Row{Key: c, n: 9}}
+			defer func() {
+				done(rows)
+			}()
+			break
+		}
+	}
+	println("behind the loop")
+}
+
+func aViewThatOwns(b []byte) {
+	p := Page{rows: rowsOf(b), n: 7}
+	for v := range upTo(3) {
+		if v == 2 {
+			defer turned(p)
+			return
+		}
+	}
+}
+
+func inTheInnerOfTwo(b []byte) {
+	rows := rowsOf(b)
+	for v := range upTo(3) {
+		for w := range upTo(3) {
+			if v == 1 && w == 1 {
+				defer done(rows)
+				return
+			}
+		}
+	}
+}
+
+func lastOf(b []byte) Row from b {
+	rows := rowsOf(b)
+	last := Row{Key: b, n: 3}
+	for v := range upTo(3) {
+		for _, r := range &rows {
+			last = r
+		}
+		last.n += v
+	}
+	return last
+}
+
+func ifThere(b []byte, there bool) Row from b {
+	o := Row?(none)
+	if there {
+		o = Row{Key: b[2:], n: 5}
+	}
+	last := Row{Key: b, n: 3}
+	for v := range upTo(2) {
+		if q := &o {
+			last = q
+		}
+		last.n += v
+	}
+	return last
+}
+
+func main() {
+	b, c := []byte("abc"), []byte("xyz")
+	handsOver(b)
+	handsOverAndGoesOn(b)
+	println(len(returnsBesideCalls(b)))
+	givesAnotherValueFirst(b, c)
+	aViewThatOwns(b)
+	inTheInnerOfTwo(b)
+	show(lastOf(b))
+	show(ifThere(b, true))
+	show(ifThere(b, false))
+}

@@ -366,8 +366,12 @@ func (c *staleCheck) leftWith() {
 
 // put returns the dependent locals, by their numbers, that say what a slot was just given: where it leads, and, or -1, what
 // the views there borrow. The two are told apart where the borrow is one of what a variable of the body leads to, as it is
-// at the end of a turn. Elsewhere the slot itself has both.
+// at the end of a turn. Elsewhere the slot itself has both. A variable that holds a view has only what the view borrows: to give
+// it the view behind a borrow is to copy that.
 func (c *staleCheck) put(slot int32) (int32, int32) {
+	if !c.slot(slot) {
+		return c.number[slot], -1
+	}
 	from := c.f.Blocks[c.block].Stmts[c.stmt].A.Place
 	for i := c.stmt - 1; i >= 0 && !from.Global && len(from.Proj) == 0; i-- {
 		made := c.f.Blocks[c.block].Stmts[i]
