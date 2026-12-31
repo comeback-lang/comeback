@@ -1,0 +1,140 @@
+error[E0813]: `item` does not live until the function returns, where a deferred function literal writes through it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:17:11
+   |
+17 |         item := &xs[i]
+   |                 ^^^^^^ `item` is a borrow that the loop makes anew in every turn, and it ends with the turn
+18 |         defer func() { item.name = "new" }()
+   |                        ~~~~~~~~~ the deferred function literal writes through `item` here, when the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+note: a function literal that only reads through such a borrow may be deferred in every turn: the place that the borrow leads to stays lent until the calls have run. The calls of two turns may not both have one place for writing
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+error[E0813]: `item` does not live as long as the borrow of it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:26:9
+   |
+26 |         it := &item
+   |               ^^^^^ `it` borrows `item` here
+27 |         defer func() { println(it.name) }()
+28 |     }
+   |     ~ `item` is freed here, where its scope ends
+29 | }
+   | ~ and a deferred call uses `it` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `item` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0813]: `rows` does not live as long as the borrow of it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:34:10
+   |
+34 |         row := &rows[0]
+   |                ^^^^^^^^ `row` borrows `rows` here
+35 |         defer func() { println(row.name) }()
+36 |     }
+   |     ~ `rows` is freed here, where its scope ends
+37 | }
+   | ~ and a deferred call uses `row` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `rows` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0810]: `items` is changed while `item` borrows from it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:44:3
+   |
+42 |         item := &items[i]
+   |                 ~~~~~~~~~ `item` borrows `items` here
+43 |         defer func() { println(item.name) }()
+44 |         items[i].name = "new"
+   |         ^^^^^^^^^^^^^^^^^^^^^ `items` is changed here
+45 |     }
+46 | }
+   | ~ a deferred call uses `item` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `item` is declared: the deferred call uses `item` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `xs` is changed while `item` borrows from it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:55:2
+   |
+51 |         item := &xs[0]
+   |                 ~~~~~~ `item` borrows `xs` here
+  ...
+55 |     xs = []Item{}
+   |     ^^^^^^^^^^^^^ `xs` is changed here
+56 | }
+   | ~ a deferred call uses `item` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `item` is declared: the deferred call uses `item` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `m` is changed while `item` borrows from it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:62:3
+   |
+60 |         item := &m["a"] or { return }
+   |                  ~~~~~~~~~~~~~~~~~~~~ `item` borrows `m` here
+61 |         defer func() { println(item.name) }()
+62 |         m["b"] = Item{name: "b", parts: []int{i}}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `m` is changed here
+63 |     }
+64 | }
+   | ~ a deferred call uses `item` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `item` is declared: the deferred call uses `item` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `b` is changed while `row` borrows from it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:72:2
+   |
+67 |     rows := []Row{Row{key: b, n: 1}}
+   |                            ~ `rows` borrows `b` here
+  ...
+72 |     b[0] = 65
+   |     ^^^^^^^^^ `b` is changed here
+73 | }
+   | ~ a deferred call uses `row` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `row` was made from `rows`: a borrow that is made from another keeps in use what the first one borrowed
+help: make the change before `row` is declared: the deferred call uses `row` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `item` is given another place while a deferred function literal uses it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:80:10
+   |
+79 |         defer func() { println(item.name) }()
+   |                                ~~~~~~~~~ the deferred function literal uses `item.name` here, when the function returns
+80 |         item = &other
+   |                ^^^^^^ `item` is given another place here
+  ...
+83 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `item` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0810]: `item` is given another place while a deferred function literal uses it
+  at fail/deferred_literal_names_borrow_of_loop_turn.cb:89:10
+   |
+89 |         item = &items[i]
+   |                ^^^^^^^^^ `item` is given another place here
+90 |         defer func() { println(item.name) }()
+   |                                ~~~~~~~~~ the deferred function literal uses `item.name` here, when the function returns
+91 |     }
+92 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `item` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+cb: found 9 errors; run `cb explain E0813` to read more about the first

@@ -1059,6 +1059,19 @@ func (s Stmt) Binds() bool {
 	return s.Kind == StmtAssign && (s.Rv == RvMapEntry || s.Rv == RvPointee || (s.Flag && (s.Rv == RvMapKey || s.Rv == RvMapValue)))
 }
 
+// DeclaresBorrow reports whether a statement that gives a borrow of the program a place is its declaration: no other one
+// that gives it a place is written in front of it. A loop that comes to the declaration again declares another borrow.
+func DeclaresBorrow(f Func, local int32, s Stmt) bool {
+	for _, block := range f.Blocks {
+		for _, other := range block.Stmts {
+			if (other.Kind == StmtBorrow || other.Binds()) && !other.Dest.Global && other.Dest.Root == local && len(other.Dest.Proj) == 0 && other.Span.Start < s.Span.Start {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Crosses reports whether a statement is one of the operations that only an `unsafe`
 // block may hold: it reaches storage through a raw pointer. The verifier holds every
 // one of them to lie inside the span of a block.

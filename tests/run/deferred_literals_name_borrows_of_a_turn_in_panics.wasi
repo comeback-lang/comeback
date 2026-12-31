@@ -1,0 +1,2 @@
+panic: now
+  at deferred_literals_name_borrows_of_a_turn_in_panics.cb:29:4, in main.inATurn

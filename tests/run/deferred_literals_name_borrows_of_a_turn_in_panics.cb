@@ -1,0 +1,68 @@
+package main
+
+// The place that a borrow of a turn leads to is there as well where a panic ends the turn, or a later one.
+
+type Item struct {
+	name  string
+	parts []int
+}
+
+type File struct {
+	name string
+	size []int
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func caught(what string) {
+	if recover() != none {
+		println("caught", what)
+	}
+}
+
+func inATurn(items []Item, at int) {
+	defer caught("in a turn")
+	for i := range items {
+		item := &items[i]
+		defer func() { println("in a turn", item.name, len(item.parts)) }()
+		if i == at {
+			panic("now")
+		}
+	}
+}
+
+// The values that the turn owns are cleaned up, and the borrow of the turn leads to none of them.
+func besideAValueOfTheTurn(files []File, at int) {
+	defer caught("beside a value of the turn")
+	for i := range files {
+		own := File{name: "own", size: []int{i}}
+		file := &files[i]
+		defer func() { println("file", file.name) }()
+		println(own.name, file.size[at-i])
+	}
+}
+
+// A deferred call that panics leaves the places of the others as they are.
+func inADeferredCall(items []Item) {
+	defer caught("in a deferred call")
+	for i := range items {
+		item := &items[i]
+		defer func() {
+			println("in a deferred call", item.name)
+			if i := len(item.parts); i > 1 {
+				panic("in the call")
+			}
+		}()
+	}
+}
+
+func main() {
+	items := []Item{{name: "a", parts: []int{1}}, {name: "b", parts: []int{2, 3}}, {name: "c", parts: []int{4}}}
+	inATurn(items, 1)
+	inATurn(items, 7)
+	files := []File{File{name: "x", size: []int{1, 2}}, File{name: "y", size: []int{3}}}
+	besideAValueOfTheTurn(files, 1)
+	besideAValueOfTheTurn(files, 2)
+	inADeferredCall(items)
+	println("end")
+}

@@ -10,7 +10,7 @@ func run() {
 	for i := 0; i < 2; i++ {
 		p := &ps[i]
 		if i == 0 {
-			defer func() { println("deferred", p.n) }()
+			defer func() { p.n = 7 }()
 		}
 	}
 }

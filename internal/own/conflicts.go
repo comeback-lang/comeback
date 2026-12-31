@@ -48,6 +48,10 @@ func (c *checker) borrowed() {
 			// borrow of it is in use: in a loop the next turn also fills the
 			// temporary again, which says the same thing in words about the compiler.
 			kept[at] = x
+		case x.acc.how == accFree && kept[at].acc.how != accFree && c.declaredAt(kept[at].acc):
+			// A turn of a loop that is written on one line declares a variable and ends it: the end is what
+			// the borrow outlives, and the next turn declares the variable again.
+			kept[at] = x
 		case kept[at].acc.how == accFree && c.unnamed(kept[at].acc.place):
 		case x.acc.how.changes() && !kept[at].acc.how.changes():
 			kept[at] = x
@@ -172,10 +176,10 @@ func (c *checker) borrowed() {
 				continue
 			}
 		}
-		if at := x.acc.place; x.kind == clashLoan && outlived[x.loan] && x.acc.how != accFree && !at.Global && len(at.Proj) == 0 && x.acc.span == c.f.Locals[at.Root].Span && c.f.Locals[at.Root].Name != "" {
+		if x.kind == clashLoan && outlived[x.loan] && x.acc.how != accFree && c.declaredAt(x.acc) {
 			continue
 		}
-		if x.kind == clashLoan && x.user >= 0 && turned[x.user] && !turn(x) && x.acc.how != accFree {
+		if x.kind == clashLoan && x.user >= 0 && x.acc.how != accFree && (turned[x.user] && !turn(x) || outlived[x.loan] && c.isDeferHolder(x.user)) {
 			follows = append(follows, x)
 			continue
 		}
@@ -242,6 +246,15 @@ func (c *checker) borrowed() {
 			c.breaks(ls, x)
 		}
 	}
+}
+
+// declaredAt reports whether an access is the declaration of the variable that it is of.
+func (c *checker) declaredAt(a access) bool {
+	if a.place.Global || len(a.place.Proj) != 0 {
+		return false
+	}
+	v := c.f.Locals[a.place.Root]
+	return v.Name != "" && a.span == v.Span
 }
 
 // unnamed reports whether a place is a whole temporary of the compiler: a value that
@@ -601,7 +614,7 @@ func (c *checker) breaks(ls loans, x clash) {
 		return
 	}
 	if l.via == viaDefer {
-		c.heldByDefer(x, l, what, lent)
+		c.heldByDefer(ls, x, l, what, lent)
 		return
 	}
 	if x.user >= 0 && c.isDeferHolder(x.user) {
@@ -925,7 +938,17 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Notes = []string{"while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value"}
 		d.Help = []string{"use " + whose + " for the last time before this: a borrow ends where it is last used", "or borrow again after the change"}
 		if deferred {
-			d.Help = c.deferredHelp(l, whose, "make the change before "+whose+" is declared: the deferred call uses "+whose+" when the function returns, so the borrow does not end before that")
+			first := "make the change before " + whose + " is declared: the deferred call uses " + whose + " when the function returns, so the borrow does not end before that"
+			if x.acc.span.End <= l.span.Start && !x.acc.place.Global && x.acc.how != accLendMut {
+				// The change stands in front of the borrow, so it is one of a later turn.
+				d.Primary.Text += ", by a later turn of the loop"
+				first = "make this change in a loop of its own before this one: the call that a turn defers uses " + whose + " when the function returns, and the turns after it come to the change"
+				if c.closesTurn(x.acc.span) {
+					d.Primary.Text = what + " " + done(x.acc) + " here, at the end of the turn"
+					first = "take this change out of the loop: it runs at the end of every turn, and the call that the turn defers uses " + whose + " when the function returns"
+				}
+			}
+			d.Help = c.deferredHelp(l, whose, first)
 		}
 		if t := c.f.Blocks[x.block].Term; l.lends && x.acc.how == accLendMut && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.Funcs[t.Func].LendsPlace(c.p.Types) && !c.writtenThrough(t.Dests) && !deferred {
 			// `a := t.At(0); b := t.At(1)`, where `At` may change `t`, and nothing does.
@@ -1180,7 +1203,10 @@ const (
 	oneTurn     = "put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn"
 	deferItself = "defer the function literal itself, as in `defer func() { ... }()`: what it captured is then kept for the call until it has run"
 	onceOutside = "do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again"
-	deferWhole  = "defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns"
+	// What a deferred literal may do with a borrow that a turn declares, where it does more.
+	readsInEachTurn = "a function literal that only reads through such a borrow may be deferred in every turn: the place that the borrow leads to stays lent until the calls have run. The calls of two turns may not both have one place for writing"
+
+	deferWhole = "defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns"
 )
 
 // ownedForm rewrites the ways out that a view does not have: a copy of one borrows what it
@@ -1891,6 +1917,9 @@ func (c *checker) againInLoop(ls loans, x clash, l loan, name string, what strin
 // anew in every turn: the statement that makes the borrow runs again while the call
 // still holds the one of the turn before.
 func (c *checker) turnBorrowDeferred(ls loans, x clash, l loan, name string) {
+	if c.turnWritten(ls, l, "`"+name+"`") || c.turnWrites(ls, x.loan, "`"+name+"`") {
+		return
+	}
 	kind := "a borrow"
 	for i, local := range c.f.Locals {
 		if local.Name == name && int32(i) != l.holder && !local.Ref && local.Dependent {
@@ -1914,23 +1943,157 @@ func (c *checker) turnBorrowDeferred(ls loans, x clash, l loan, name string) {
 		Notes:   []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn"},
 		Help:    []string{"do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again"},
 	}
+	// uses shows where the call was put off, and that it is a function literal.
+	uses := func(other loan, of string) {
+		d.Related = []diag.Label{{Span: other.span, Text: "a deferred call uses " + of + " here, and it runs when the function returns"}}
+		if other.literal {
+			d.Message = "`" + name + "` does not live until the function returns, where a deferred function literal uses it"
+			d.Related[0].Text = "the deferred function literal uses " + of + " here, when the function returns"
+		}
+	}
 	for _, other := range ls.list {
 		if other.via == viaDefer && !other.place.Global && other.place.Root == l.holder {
-			d.Related = []diag.Label{{Span: other.span, Text: "a deferred call uses `" + name + "` here, and it runs when the function returns"}}
+			uses(other, "`"+name+"`")
 			break
 		}
 	}
-	if len(d.Related) == 0 {
+	for _, other := range ls.list {
 		// The loan is held by a temporary that the variable was made from, as the
 		// window of `w := &all[i:j]`: the deferred call is given the variable.
-		for _, other := range ls.list {
-			if other.via == viaDefer && !other.place.Global && c.f.Locals[other.place.Root].Name == name {
-				d.Related = []diag.Label{{Span: other.span, Text: "a deferred call uses `" + name + "` here, and it runs when the function returns"}}
-				break
-			}
+		if len(d.Related) == 0 && other.via == viaDefer && !other.place.Global && c.f.Locals[other.place.Root].Name == name {
+			uses(other, "`"+name+"`")
+		}
+	}
+	for _, other := range ls.list {
+		// Or the call is given a borrow that was made from this one.
+		if len(d.Related) > 0 || other.via != viaDefer || other.place.Global || c.f.Locals[other.place.Root].Name == "" {
+			continue
+		}
+		if ls.madeFrom(other.place.Root, l.holder) {
+			uses(other, "`"+c.f.Locals[other.place.Root].Name+"`, which was made from `"+name+"`,")
 		}
 	}
 	c.diags = append(c.diags, d)
+}
+
+// turnWritten reports a deferred function literal that writes through a borrow of a turn. It returns false where there is none.
+func (c *checker) turnWritten(ls loans, made loan, name string) bool {
+	for _, other := range ls.list {
+		if other.via != viaDefer || !other.literal || !other.mut || other.place.Global || other.place.Root != made.holder && !ls.madeFrom(other.place.Root, made.holder) {
+			continue
+		}
+		if key := "written in " + strconv.Itoa(int(other.span.Start)); !c.said[key] {
+			c.said[key] = true
+			c.diags = append(c.diags, diag.Diagnostic{
+				Code:    diag.BorrowOutlives,
+				Message: name + " does not live until the function returns, where a deferred function literal writes through it",
+				Primary: diag.Label{Span: made.span, Text: name + " is a borrow that the loop makes anew in every turn, and it ends with the turn"},
+				Related: []diag.Label{{Span: other.span, Text: "the deferred function literal writes through " + c.derived(other.place.Root, name) + " here, when the function returns"}},
+				Notes:   []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn", readsInEachTurn},
+				Help:    []string{onceOutside},
+			})
+		}
+		return true
+	}
+	return false
+}
+
+// turnWrites reports a borrow of a turn that is written through, where a deferred function literal only reads through it:
+// the calls of the other turns wait for what they are to read. It returns false where that is not the mistake.
+func (c *checker) turnWrites(ls loans, id int32, name string) bool {
+	l, at := ls.list[id], ls.wrote[id]
+	if l.kind != loanExcl || !at.found || at.span.End <= at.span.Start || at.span == l.span {
+		return false
+	}
+	reads, by := source.Span{}, int32(-1)
+	for _, other := range ls.list {
+		if other.via != viaDefer || other.place.Global || other.place.Root != l.holder && !ls.madeFrom(other.place.Root, l.holder) {
+			continue
+		}
+		if !other.literal || other.mut {
+			return false
+		}
+		if by < 0 {
+			reads, by = other.span, other.place.Root
+		}
+	}
+	if by < 0 {
+		return false
+	}
+	lent, writer := c.lentAs(ls, l), name
+	if through := c.madeFor(at.through); through != "" {
+		writer = "`" + through + "`"
+	}
+	written := writer
+	if writer != name {
+		written = writer + ", which was made from " + name + ","
+	}
+	c.diags = append(c.diags, diag.Diagnostic{
+		Code:    diag.ChangedWhileBorrowed,
+		Message: lent + " may be changed through " + writer + " while a deferred function literal of an earlier turn uses it",
+		Primary: diag.Label{Span: at.span, Text: written + " is written through here, in every turn of the loop"},
+		Related: []diag.Label{{Span: l.span, Text: name + " borrows " + lent + " here"}, {Span: reads, Text: "the deferred function literal uses " + c.derived(by, name) + " here, when the function returns"}},
+		Notes:   []string{"the calls that all turns defer run when the function returns, and what they use stays as it is until then: two turns may borrow one place, and the second would change what the call of the first reads"},
+		Help:    []string{"write in a loop of its own before this one, so that the borrow of this loop only reads", deferCopied},
+	})
+	return true
+}
+
+// closesTurn reports whether a statement is the last part of the head of a `for`, which runs at the end of every turn.
+func (c *checker) closesTurn(at source.Span) bool {
+	const reach = 32 // blanks stand between the statement and the body
+	behind := c.p.File.Slice(source.Span{Start: at.End, End: min(at.End+reach, c.f.Span.End)})
+	return strings.HasPrefix(strings.TrimLeft(behind, " \t"), "{")
+}
+
+// derived returns how a message calls a borrow that was made from the one it calls name, or that one itself.
+func (c *checker) derived(local int32, name string) string {
+	if own := c.f.Locals[local].Name; own != "" && "`"+own+"`" != name {
+		return "`" + own + "`, which was made from " + name + ","
+	}
+	return name
+}
+
+// lentAs returns how a message calls what a loan is of. Where a temporary leads there, as in a loop over `&xs`, that is what
+// the temporary was lent.
+func (c *checker) lentAs(ls loans, l loan) string {
+	place := l.place
+	for range ls.list {
+		if _, named := c.variable(place); named || place.Global {
+			break
+		}
+		next := place
+		for _, other := range ls.list {
+			if other.holder == place.Root {
+				next = other.place
+				break
+			}
+		}
+		if next.Root == place.Root && !next.Global {
+			break
+		}
+		place = next
+	}
+	return c.quoted(place, l.span)
+}
+
+// madeFrom reports whether a borrow was made from another one, by way of others too.
+func (ls loans) madeFrom(local int32, from int32) bool {
+	ways := []int32{local}
+	for i := 0; i < len(ways); i++ {
+		for _, l := range ls.list {
+			if l.holder != ways[i] || l.place.Global {
+				continue
+			}
+			if l.place.Root == from {
+				return true
+			}
+			if !holdsLocal(ways, l.place.Root) {
+				ways = append(ways, l.place.Root)
+			}
+		}
+	}
+	return false
 }
 
 // isDeferHolder reports whether a local stands for the calls a `defer` statement
@@ -1986,7 +2149,15 @@ func (c *checker) panicEnds(x clash) bool {
 
 // heldByDefer reports a use of a place that a deferred call forbids: the call holds
 // what it was given until the function returns.
-func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
+func (c *checker) heldByDefer(ls loans, x clash, l loan, what string, lent string) {
+	if name := c.borrowOfTurn(x, l); name != "" {
+		s := c.f.Blocks[x.block].Stmts[x.stmt]
+		for id, made := range ls.list {
+			if made.span == l.span && made.holder == s.Dest.Root && (c.turnWritten(ls, made, name) || c.turnWrites(ls, int32(id), name)) {
+				return
+			}
+		}
+	}
 	if c.usedAndGiven(x, l, lent) {
 		return
 	}
@@ -2202,6 +2373,11 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 				d.Primary.Text = what + " is a borrow that the loop makes anew in every turn, and it ends with the turn"
 				d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn"}
 				d.Help = []string{onceOutside}
+				for _, made := range ls.list {
+					if made.holder == x.acc.place.Root && made.span == x.acc.span && c.turnWritten(ls, made, what) {
+						return
+					}
+				}
 			}
 		}
 		if name := c.borrowOfTurn(x, l); name != "" {

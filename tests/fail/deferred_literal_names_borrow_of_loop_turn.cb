@@ -1,0 +1,107 @@
+package main
+
+type Item struct {
+	name  string
+	parts []int
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+// The calls of all turns run when the function returns, and each may write.
+func writes(items []Item) {
+	xs := clone(items)
+	for i := range xs {
+		item := &xs[i]
+		defer func() { item.name = "new" }()
+	}
+}
+
+// What the borrow leads to ends with the turn.
+func ends(items []Item) {
+	for i := range items {
+		item := clone(items[i])
+		it := &item
+		defer func() { println(it.name) }()
+	}
+}
+
+func inAList(n int) {
+	for i := range n {
+		rows := []Item{{name: "a", parts: []int{i}}}
+		row := &rows[0]
+		defer func() { println(row.name) }()
+	}
+}
+
+// The place is changed before the calls run: by the turn, by a later one, behind the loop.
+func changed(items inout []Item) {
+	for i := range items {
+		item := &items[i]
+		defer func() { println(item.name) }()
+		items[i].name = "new"
+	}
+}
+
+func freed(n int) {
+	xs := []Item{{name: "a", parts: []int{n}}}
+	for i := range n {
+		item := &xs[0]
+		defer func() { println(item.name) }()
+		println(i)
+	}
+	xs = []Item{}
+}
+
+func grown(m inout map[string]Item) {
+	for i := range 3 {
+		item := &m["a"] or { return }
+		defer func() { println(item.name) }()
+		m["b"] = Item{name: "b", parts: []int{i}}
+	}
+}
+
+func ofAView(b inout []byte) {
+	rows := []Row{Row{key: b, n: 1}}
+	for i := range 1 {
+		row := &rows[i]
+		defer func() { println(string(row.key)) }()
+	}
+	b[0] = 65
+}
+
+// Behind the `defer` the borrow is given another place.
+func elsewhere(items []Item, other Item) {
+	for i := range items {
+		item := &items[i]
+		defer func() { println(item.name) }()
+		item = &other
+		println(item.name)
+	}
+}
+
+// A borrow of the function around the loop is given another place by every turn.
+func ofTheFunction(items []Item) {
+	item := &items[0]
+	for i := range items {
+		item = &items[i]
+		defer func() { println(item.name) }()
+	}
+}
+
+func main() {
+	items := []Item{{name: "a", parts: []int{1}}}
+	writes(items)
+	ends(items)
+	inAList(2)
+	changed(&items)
+	freed(2)
+	m := map[string]Item{"a": Item{name: "a"}}
+	grown(&m)
+	b := []byte("key")
+	ofAView(&b[:])
+	elsewhere(items, Item{name: "o"})
+	ofTheFunction(items)
+}

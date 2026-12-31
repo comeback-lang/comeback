@@ -245,6 +245,11 @@ The features themselves are described, with programs, in the pages of the
   `defer run(func() { n++ })`, and an argument written with `&`. A method value that only
   reads its receiver has a copy of it in Go: here the receiver stays as it was where the
   method value was made, until the deferred call has run.
+* In a loop, a deferred function literal may name a borrow that the turn declares, as in
+  `item := &items[i]` and then `defer func() { println(item.name) }()`, where it only reads
+  through the borrow: what the borrow leads to is lent until the function returns. A literal
+  that writes through it, and one that names a value of the turn, is an error, since the
+  calls of all turns run when the function returns.
 * `defer f.Close()` stands right below the line that makes `f`, as in Go, also where `Close`
   consumes `f`: a deferred call that is given a variable takes it over when it runs, and the
   function uses the variable until then. A function literal does the same with a variable

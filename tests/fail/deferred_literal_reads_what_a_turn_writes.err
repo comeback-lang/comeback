@@ -1,0 +1,150 @@
+error[E0810]: `xs` may be changed through `part` while a deferred function literal of an earlier turn uses it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:18:3
+   |
+16 |         item := &xs[i]
+   |                 ~~~~~~ `item` borrows `xs` here
+17 |         part := &item.parts[0]
+18 |         part = 7
+   |         ^^^^^^^^ `part`, which was made from `item`, is written through here, in every turn of the loop
+19 |         defer func() { println(part) }()
+   |                                ~~~~ the deferred function literal uses `part`, which was made from `item`, here, when the function returns
+   |
+note: the calls that all turns defer run when the function returns, and what they use stays as it is until then: two turns may borrow one place, and the second would change what the call of the first reads
+help: write in a loop of its own before this one, so that the borrow of this loop only reads
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0810]: `xs` may be changed through `name` while a deferred function literal of an earlier turn uses it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:29:4
+   |
+26 |         item := &xs[i]
+   |                 ~~~~~~ `item` borrows `xs` here
+  ...
+29 |             name = "new"
+   |             ^^^^^^^^^^^^ `name`, which was made from `item`, is written through here, in every turn of the loop
+30 |         }
+31 |         defer func() { println(name) }()
+   |                                ~~~~ the deferred function literal uses `name`, which was made from `item`, here, when the function returns
+   |
+note: the calls that all turns defer run when the function returns, and what they use stays as it is until then: two turns may borrow one place, and the second would change what the call of the first reads
+help: write in a loop of its own before this one, so that the borrow of this loop only reads
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0810]: `xs` may be changed through `item` while a deferred function literal of an earlier turn uses it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:40:3
+   |
+37 |     for i, item := range &xs {
+   |            ~~~~ `item` borrows `xs` here
+38 |         println(i)
+39 |         defer func() { println(item.name) }()
+   |                                ~~~~~~~~~ the deferred function literal uses `item` here, when the function returns
+40 |         item.name = "x"
+   |         ^^^^^^^^^^^^^^^ `item` is written through here, in every turn of the loop
+   |
+note: the calls that all turns defer run when the function returns, and what they use stays as it is until then: two turns may borrow one place, and the second would change what the call of the first reads
+help: write in a loop of its own before this one, so that the borrow of this loop only reads
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0810]: `xs` may be changed through `first` while a deferred function literal of an earlier turn uses it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:49:3
+   |
+46 |         rest := &xs[i:]
+   |                  ~~~~~~ `rest` borrows `xs` here
+47 |         first := &rest[0]
+48 |         defer func() { println(first.name) }()
+   |                                ~~~~~~~~~~ the deferred function literal uses `first`, which was made from `rest`, here, when the function returns
+49 |         first.name = "x"
+   |         ^^^^^^^^^^^^^^^^ `first`, which was made from `rest`, is written through here, in every turn of the loop
+   |
+note: the calls that all turns defer run when the function returns, and what they use stays as it is until then: two turns may borrow one place, and the second would change what the call of the first reads
+help: write in a loop of its own before this one, so that the borrow of this loop only reads
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0810]: `o` may be changed through `item` while a deferred function literal of an earlier turn uses it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:58:4
+   |
+56 |         if item := &o {
+   |            ~~~~~~~~~~ `item` borrows `o` here
+57 |             defer func() { println(item.name) }()
+   |                                    ~~~~~~~~~ the deferred function literal uses `item` here, when the function returns
+58 |             item.name = "x"
+   |             ^^^^^^^^^^^^^^^ `item` is written through here, in every turn of the loop
+   |
+note: the calls that all turns defer run when the function returns, and what they use stays as it is until then: two turns may borrow one place, and the second would change what the call of the first reads
+help: write in a loop of its own before this one, so that the borrow of this loop only reads
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0813]: `item` does not live until the function returns, where a deferred function literal writes through it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:66:11
+   |
+66 |         item := &xs[i]
+   |                 ^^^^^^ `item` is a borrow that the loop makes anew in every turn, and it ends with the turn
+67 |         name := &item.name
+68 |         defer func() { name = "w" }()
+   |                        ~~~~ the deferred function literal writes through `name`, which was made from `item`, here, when the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+note: a function literal that only reads through such a borrow may be deferred in every turn: the place that the borrow leads to stays lent until the calls have run. The calls of two turns may not both have one place for writing
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+error[E0813]: `x` does not live as long as the borrow of it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:76:11
+   |
+76 |         item := &x
+   |                 ^^ `item` borrows `x` here, to write through it
+  ...
+79 |     }
+   |     ~ `x` is freed here, where its scope ends
+80 | }
+   | ~ and a deferred call uses `item` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `x` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0813]: `i` does not live as long as the borrow of it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:84:9
+   |
+84 |         at := &i
+   |               ^^ `at` borrows `i` here
+85 |         defer func() { println(at) }()
+86 |     }
+   |     ~ `i` is freed here, where its scope ends
+87 | }
+   | ~ and a deferred call uses `at` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `i` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0813]: `x` does not live as long as the borrow of it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:90:43
+   |
+90 |     for i := range 3 { x := made(i); item := &x; defer func() { println(item.name) }() }
+   |                                              ^^ `item` borrows `x` here
+   |                                                                                        ~ `x` is freed here, where its scope ends
+91 | }
+   | ~ and a deferred call uses `item` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `x` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0810]: `xs` is changed while `item` borrows from it
+  at fail/deferred_literal_reads_what_a_turn_writes.cb:95:21
+    |
+ 95 |     for i := 0; i < 1; xs = []Item{} {
+    |                        ^^^^^^^^^^^^^ `xs` is changed here, at the end of the turn
+ 96 |         item := &xs[i]
+    |                 ~~~~~~ `item` borrows `xs` here
+   ...
+100 | }
+    | ~ a deferred call uses `item` here, when the function returns
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: take this change out of the loop: it runs at the end of every turn, and the call that the turn defers uses `item` when the function returns
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 10 errors; run `cb explain E0810` to read more about the first

@@ -5045,6 +5045,18 @@ stands, and belongs to the call.
         defer func(n int) { println(n) }(i)
     }
 
+A borrow that the loop declares may be named by a deferred literal that only reads. The
+literal has the place that the borrow leads to, which does not end with the turn, and
+nothing changes that place until the calls have run:
+
+    for i := range items {
+        it := &items[i]
+        defer func() { println(it.name) }()
+    }
+
+A literal that writes through such a borrow is refused, since the calls of two turns could
+both have one place for writing.
+
 A call that changes the value, or that uses one with a cleanup method, takes it over:
 
     for name := range 3 {

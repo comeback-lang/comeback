@@ -2809,6 +2809,12 @@ func (ls *loans) check(names naming) []clash {
 							// it is given has its own words.
 							continue
 						}
+						if ls.f.Locals[d].Ref && l.via == viaDefer && !l.mut && (l.kind == loanKeep || l.kind == loanShared) && mir.DeclaresBorrow(ls.f, d, s) {
+							// A loop declares the borrow, so the one of this turn is another variable. The
+							// deferred call has the place that the one of its own turn leads to, and carries the
+							// loans that keep it (ruling of 2026-12-30).
+							continue
+						}
 						if ls.f.Locals[d].Ref && l.reach && !l.literal && l.carrier.End == l.carrier.Start && !ls.declares(d, b, j) {
 							// A deferred call that was given the borrow with `&` has
 							// the place the borrow referred to there, as Go's call has

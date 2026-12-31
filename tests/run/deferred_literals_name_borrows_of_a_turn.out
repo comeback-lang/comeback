@@ -1,0 +1,30 @@
+names
+name c 1
+name b 1
+name a 2
+number 7
+number 6
+number 5
+in ranged
+ranged c 4
+ranged a 1
+elsewhere c
+elsewhere other
+elsewhere a
+ey 2
+key 1
+entry why
+entry ex
+first one
+second two
+inner c 4
+outer c
+inner b 3
+outer b
+inner a 2
+inner a 1
+outer a
+written c!
+written b!
+written a!
+again

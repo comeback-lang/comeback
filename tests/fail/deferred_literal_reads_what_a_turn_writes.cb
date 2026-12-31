@@ -1,0 +1,115 @@
+package main
+
+// A deferred literal reads through a borrow that the turn declares, and the turn changes the place: through the borrow, through
+// one that was made from it, at its end, or by ending a variable of its own.
+
+type Item struct {
+	name  string
+	parts []int
+}
+
+func made(n int) Item { return Item{name: "x", parts: []int{n}} }
+
+// The write goes through a borrow that was made from the first one.
+func aPart(xs inout []Item) {
+	for i := range xs {
+		item := &xs[i]
+		part := &item.parts[0]
+		part = 7
+		defer func() { println(part) }()
+	}
+}
+
+// One turn alone writes, and the literal reads through the second borrow.
+func onOneWay(xs inout []Item) {
+	for i := range xs {
+		item := &xs[i]
+		name := &item.name
+		if i == 1 {
+			name = "new"
+		}
+		defer func() { println(name) }()
+	}
+}
+
+// The loop itself declares the borrow.
+func byTheLoop(xs inout []Item) {
+	for i, item := range &xs {
+		println(i)
+		defer func() { println(item.name) }()
+		item.name = "x"
+	}
+}
+
+func inAWindow(xs inout []Item) {
+	for i := range xs {
+		rest := &xs[i:]
+		first := &rest[0]
+		defer func() { println(first.name) }()
+		first.name = "x"
+	}
+}
+
+func ofAnOptional(o inout Item?) {
+	for i := range 2 {
+		println(i)
+		if item := &o {
+			defer func() { println(item.name) }()
+			item.name = "x"
+		}
+	}
+}
+
+// The literal itself writes, through the second borrow.
+func inTheLiteral(xs inout []Item) {
+	for i := range xs {
+		item := &xs[i]
+		name := &item.name
+		defer func() { name = "w" }()
+	}
+}
+
+// The value ends with the turn, which is the mistake here, and not that the turn writes it.
+func ofTheTurn(n int) {
+	for i := range n {
+		x := made(i)
+		item := &x
+		defer func() { println(item.name) }()
+		item.name = "y"
+	}
+}
+
+func theCounter() {
+	for i := 0; i < 3; i++ {
+		at := &i
+		defer func() { println(at) }()
+	}
+}
+
+func onOneLine() {
+	for i := range 3 { x := made(i); item := &x; defer func() { println(item.name) }() }
+}
+
+// The change stands in the head of the loop, and runs at the end of every turn.
+func atTheEnd(xs inout var []Item) {
+	for i := 0; i < 1; xs = []Item{} {
+		item := &xs[i]
+		defer func() { println(item.name) }()
+		i++
+	}
+}
+
+func main() {
+	xs := []Item{made(1), made(2)}
+	aPart(&xs)
+	onOneWay(&xs)
+	byTheLoop(&xs)
+	inAWindow(&xs)
+	var o Item? = made(3)
+	ofAnOptional(&o)
+	inTheLiteral(&xs)
+	ofTheTurn(2)
+	theCounter()
+	onOneLine()
+	atTheEnd(&xs)
+}

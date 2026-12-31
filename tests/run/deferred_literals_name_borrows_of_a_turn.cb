@@ -1,0 +1,123 @@
+package main
+
+// A deferred function literal that only reads may name a borrow which the turn of a loop declares: it has the place that the
+// borrow leads to, and that is there until the function returns.
+
+type Item struct {
+	name  string
+	parts []int
+}
+
+type Row view struct {
+	key []byte
+	n   int
+}
+
+func (r Row) print() { println(string(r.key), r.n) }
+
+func names(items []Item) {
+	for i := range items {
+		item := &items[i]
+		defer func() { println("name", item.name, len(item.parts)) }()
+	}
+	println("names")
+}
+
+func numbers(xs []int) {
+	for i := range xs {
+		p := &xs[i]
+		defer func() { println("number", p) }()
+	}
+}
+
+func ranged(items []Item) {
+	for i, item := range &items {
+		if i == 1 {
+			continue
+		}
+		part := &item.parts[0]
+		defer func() { println("ranged", item.name, part) }()
+		if i == 2 {
+			break
+		}
+	}
+	println("in ranged")
+}
+
+// The borrow of a turn may be given another place in front of the `defer`.
+func elsewhere(items []Item, other Item) {
+	for i := range items {
+		item := &items[i]
+		if i == 1 {
+			item = &other
+		}
+		defer func() { println("elsewhere", item.name) }()
+	}
+}
+
+func views(b []byte) {
+	rows := []Row{Row{key: b, n: 1}, Row{key: b[1:], n: 2}}
+	for i := range rows {
+		row := &rows[i]
+		defer func() { row.print() }()
+	}
+}
+
+func entries(m map[string]Item, keys []string) {
+	for i := range keys {
+		item := &m[keys[i]] or { continue }
+		defer func() { println("entry", item.name) }()
+	}
+}
+
+func optionals(first Item?, second Item?) {
+	for i := range 2 {
+		if i == 0 {
+			if item := &first {
+				defer func() { println("first", item.name) }()
+			}
+		} else if item := &second {
+			defer func() { println("second", item.name) }()
+		}
+	}
+}
+
+// Two literals of one turn read one place, and so do those of a loop inside of the loop.
+func inEachOther(items []Item) {
+	for i := range items {
+		item := &items[i]
+		defer func() { println("outer", item.name) }()
+		for j := range item.parts {
+			part := &item.parts[j]
+			defer func() { println("inner", item.name, part) }()
+		}
+	}
+}
+
+// What is written before the first `defer` of a loop is seen by the calls, and the list may be changed behind the function.
+func writes(items inout []Item) {
+	for i := range items {
+		item := &items[i]
+		item.name = item.name + "!"
+	}
+	for i := range items {
+		item := &items[i]
+		defer func() { println("written", item.name) }()
+	}
+}
+
+func main() {
+	items := []Item{{name: "a", parts: []int{1, 2}}, {name: "b", parts: []int{3}}, {name: "c", parts: []int{4}}}
+	names(items)
+	numbers([]int{5, 6, 7})
+	ranged(items)
+	elsewhere(items, Item{name: "other"})
+	views([]byte("key"))
+	entries(map[string]Item{"x": Item{name: "ex"}, "y": Item{name: "why"}}, []string{"x", "z", "y"})
+	optionals(Item{name: "one"}, none)
+	optionals(none, Item{name: "two"})
+	inEachOther(items)
+	writes(&items)
+	items[0].name = "again"
+	println(items[0].name)
+}
