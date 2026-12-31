@@ -72,6 +72,15 @@ func inEveryTurn(b []byte) {
 	show(list)
 }
 
+func theSamePartThroughABorrow(b []byte) {
+	list := rows(b)
+	page := Page{rows: list[1:], key: b}
+	at := &page
+	at.rows = list[1:]
+	list[0].key = b[1:]
+	show(page.rows)
+}
+
 func main() {
 	b := []byte("abc")
 	inAVariable(b)
@@ -79,4 +88,5 @@ func main() {
 	inAListOfViews(b, 1)
 	atAnIndex(b, 1)
 	inEveryTurn(b)
+	theSamePartThroughABorrow(b)
 }

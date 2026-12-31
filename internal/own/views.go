@@ -191,6 +191,27 @@ func (ls *loans) gifts(st *held, b int, j int) []gift {
 			if ls.lendsViews(ls.list[id].holder) {
 				out = append(out, g)
 			}
+			// The view that the borrow leads to has it now, and so do the borrows that this one was made from: they lead
+			// to the view as well.
+			given, from := ls.viewGiven(ls.list[id].into), ls.origins(g.set)
+			for at, l := range ls.list {
+				h := ls.holder(l.place)
+				if h < 0 || h == g.row || !st.has(g.row, int32(at)) || !ls.view(l.place.Root) || !ls.mayBe(l.place, given) {
+					continue
+				}
+				allowed := true
+				if ls.beside[h] >= 0 {
+					h = ls.beside[h]
+				} else {
+					// A view that may not be given this (see foreign) does not have it in the next turn of a loop either.
+					for _, origin := range from {
+						allowed = allowed && ls.borrowsAlready(st, l.place, origin)
+					}
+				}
+				if allowed {
+					out = append(out, gift{row: h, set: g.set})
+				}
+			}
 			g.row = beside
 		}
 		out = append(out, g)
@@ -560,9 +581,7 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		if !l.adds {
 			continue
 		}
-		set := make([]uint64, ls.words)
-		ls.reach(st, set, id)
-		from := ls.origins(set)
+		views, from := ls.givenThrough(st, id)
 		tell := func(id int32, view int32, self bool) {
 			found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[id].place, span: l.span}, loan: id, block: int32(b), stmt: int32(j), user: l.holder, self: self, given: l.into, held: view})
 		}
@@ -581,12 +600,8 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		if mir.FromItself(ls.p, ls.f, b, j, l.into.Root) {
 			continue
 		}
-		set = make([]uint64, ls.words)
-		for i := range set {
-			set[i] = st.word(h, i)
-		}
 		told := false
-		for _, view := range ls.whereLed(set, ls.viewGiven(l.into)) {
+		for _, view := range views {
 			for _, at := range from {
 				if told || ls.borrowsAlready(st, ls.list[view].place, at) {
 					continue
@@ -599,6 +614,24 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 		}
 	}
 	return found
+}
+
+// givenThrough returns, for the loan of what a view is given, the loans that say which views may be meant, where it is
+// given through a borrow, and those of what it is given.
+func (ls *loans) givenThrough(st *held, id int32) ([]int32, []int32) {
+	l := ls.list[id]
+	set := make([]uint64, ls.words)
+	ls.reach(st, set, id)
+	from := ls.origins(set)
+	h := ls.number[l.holder]
+	if ls.beside[h] < 0 {
+		return []int32{}, from
+	}
+	set = make([]uint64, ls.words)
+	for i := range set {
+		set[i] = st.word(h, i)
+	}
+	return ls.whereLed(set, ls.viewGiven(l.into)), from
 }
 
 // whereLed returns the loans of a set that say where a borrow leads through which a view of a type is given something. A

@@ -101,8 +101,9 @@ var viewRules = []bodyRule{
 		accepts: []use{
 			{"view_moves_on_in_its_input", "c.seen = c.rest[:n]\n\tc.rest = c.rest[n:]"}, {"view_moves_on_in_its_input", "e.rest = e.rest[1:]"},
 			{"view_moves_on_in_its_input", "swap(&b.a, &b.b)"}, {"view_given_another_borrow", "r.right = b"},
+			{"view_given_another_part_beside_changes", "cur.rows = list[:2]\n\tprintln(total(x))\n\tlist[0] = 10\n\tprintln(total(y))"},
 		},
-		fails: []string{"view_of_the_caller_given_a_borrow", "view_rows_of_the_caller_given_a_borrow", "view_given_a_borrow_through_a_borrow", "view_source_of_other_package"},
+		fails: []string{"view_given_another_part_through_borrow", "view_of_the_caller_given_a_borrow", "view_rows_of_the_caller_given_a_borrow", "view_given_a_borrow_through_a_borrow", "view_given_through_a_borrow_then_read", "view_source_of_other_package"},
 	},
 	{
 		section: viewUsed, rule: "A view is never given a borrow of its own storage, which moves when the view does",

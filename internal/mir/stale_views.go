@@ -214,6 +214,18 @@ func (c *staleCheck) give(place Place, made []reach, through int32, ok bool) {
 		c.given(local, made, through, ok)
 	}
 	c.alsoAt(c.beside[d], made, through, ok)
+	// The borrows that this one was made from lead to the view as well, where they stand as they stood then.
+	for _, from := range c.st[d].from {
+		if from < 0 || c.beside[from] < 0 {
+			continue // it was given another place since, or leads to no view
+		}
+		for _, r := range c.st[d].reach {
+			if byWayOf(r.made, from) {
+				c.alsoAt(c.beside[from], made, through, ok)
+				break
+			}
+		}
+	}
 }
 
 // given adds to what a local that holds a view refers to. A view of the caller is given

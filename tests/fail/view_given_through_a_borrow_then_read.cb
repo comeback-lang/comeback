@@ -1,0 +1,87 @@
+package main
+
+type Lexer view struct {
+	rest []byte
+	line int
+}
+
+type Two view struct {
+	a Lexer
+	b Lexer
+}
+
+type Source view struct {
+	rest []byte
+	rows sink []Lexer
+}
+
+func at(b []byte) Lexer from b { return Lexer{rest: b, line: 1} }
+
+func wholeView() {
+	texts := [][]byte{[]byte("x"), []byte("y")}
+	l := Lexer{rest: texts[0], line: 1}
+	cur := &l
+	q := &cur
+	q = Lexer{rest: texts[1], line: 2}
+	texts[1] = []byte("z")
+	println(len(cur.rest))
+}
+
+func whatACallReturned() {
+	texts := [][]byte{[]byte("x"), []byte("y")}
+	l := Lexer{rest: texts[0], line: 1}
+	cur := &l
+	q := &cur
+	q = at(texts[1])
+	texts[1] = []byte("z")
+	println(len(cur.rest))
+}
+
+func oneMoreElement() {
+	texts := [][]byte{[]byte("x"), []byte("y")}
+	s := Source{rest: texts[0], rows: []Lexer{Lexer{rest: texts[0], line: 1}}}
+	p := &s
+	rows := &p.rows
+	rows = append(rows, Lexer{rest: texts[1], line: 2})
+	texts[1] = []byte("z")
+	println(len(p.rows))
+}
+
+func whatAnotherViewHolds() {
+	texts := [][]byte{[]byte("x"), []byte("y")}
+	l := Lexer{rest: texts[0], line: 1}
+	other := Lexer{rest: texts[1], line: 2}
+	cur := &l
+	cur = other
+	texts[1] = []byte("z")
+	println(len(l.rest))
+}
+
+func copiedAfterThat() {
+	texts := [][]byte{[]byte("x"), []byte("y")}
+	l := Lexer{rest: texts[0], line: 1}
+	cur := &l
+	cur.rest = texts[1]
+	mine := l
+	texts[1] = []byte("z")
+	println(len(mine.rest))
+}
+
+func thePartBeside() {
+	texts := [][]byte{[]byte("x"), []byte("y")}
+	t := Two{a: Lexer{rest: texts[0], line: 1}, b: Lexer{rest: texts[0], line: 2}}
+	p := &t.a
+	p.rest = texts[1]
+	q := &t.b
+	texts[1] = []byte("z")
+	println(len(q.rest))
+}
+
+func main() {
+	wholeView()
+	whatACallReturned()
+	oneMoreElement()
+	whatAnotherViewHolds()
+	copiedAfterThat()
+	thePartBeside()
+}

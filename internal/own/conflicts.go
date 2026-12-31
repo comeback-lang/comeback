@@ -1090,7 +1090,7 @@ func (c *checker) breaks(ls loans, x clash) {
 		return
 	}
 	if maker != holder && holder != "" && maker != "" {
-		d.Notes = append(d.Notes, "`"+holder+"` was made from `"+maker+"`: a borrow that is made from another keeps in use what the first one borrowed")
+		d.Notes = append(d.Notes, c.between(ls, l, holder, maker)...)
 	}
 	if l.via == viaClosure && !(l.place.Root >= 0 && !l.place.Global && c.f.Locals[l.place.Root].Carried) {
 		// The carrier of a function value that borrows is no literal of the program.
@@ -2250,6 +2250,60 @@ func (c *checker) lentAs(ls loans, l loan) string {
 		place = next
 	}
 	return c.quoted(place, l.span)
+}
+
+// between returns the note on two variables, where a loan was made for the one, maker, and the use that keeps
+// a loan alive is of the other, holder: how the one came to have what the other borrowed. There is none where
+// the loans do not tell.
+func (c *checker) between(ls loans, l loan, holder string, maker string) []string {
+	h, m := "`"+holder+"`", "`"+maker+"`"
+	switch {
+	case c.cameOf(ls, holder, maker, false):
+		return []string{h + " was made from " + m + ": a borrow that is made from another keeps in use what the first one borrowed"}
+	case c.cameOf(ls, maker, holder, false):
+		return []string{m + " was made from " + h + ", and leads to the same value: what the value is given through " + m + ", " + h + " finds there"}
+	}
+	for i, v := range c.f.Locals {
+		// What the loan is of is no value that was given something through the one.
+		if v.Name != "" && v.Name != holder && v.Name != maker && (l.place.Global || l.place.Root != int32(i)) && c.cameOf(ls, maker, v.Name, false) && c.cameOf(ls, holder, v.Name, false) {
+			of := "`" + v.Name + "`"
+			return []string{m + " and " + h + " were both made from " + of + ": what " + of + " is given through " + m + ", " + h + " keeps in use as well"}
+		}
+	}
+	if c.cameOf(ls, holder, maker, true) {
+		return []string{h + " was given what " + m + " holds, and keeps in use what " + m + " borrowed"}
+	}
+	for _, v := range c.f.Locals {
+		if v.Name != "" && v.Name != holder && v.Name != maker && c.cameOf(ls, v.Name, holder, false) && c.cameOf(ls, v.Name, maker, true) {
+			return []string{h + " was given what " + m + " holds through `" + v.Name + "`, and keeps in use what " + m + " borrowed"}
+		}
+	}
+	return []string{}
+}
+
+// cameOf reports whether the variable with one name was made from the one with another, by way of others too: it
+// borrows from it, or is a copy of it. With given it counts too that a view was given what another one holds.
+func (c *checker) cameOf(ls loans, name string, from string, given bool) bool {
+	ways := []int32{}
+	for i := range c.f.Locals {
+		if c.madeFor(int32(i)) == name {
+			ways = append(ways, int32(i))
+		}
+	}
+	for i := 0; i < len(ways); i++ {
+		for _, l := range ls.list {
+			if l.holder != ways[i] || l.place.Global || l.adds && !given {
+				continue
+			}
+			if c.madeFor(l.place.Root) == from {
+				return true
+			}
+			if !holdsLocal(ways, l.place.Root) {
+				ways = append(ways, l.place.Root)
+			}
+		}
+	}
+	return false
 }
 
 // madeFrom reports whether a borrow was made from another one, by way of others too.

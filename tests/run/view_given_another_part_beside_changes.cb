@@ -1,0 +1,96 @@
+// A view is given another part of a list through a borrow of it. What it borrowed before, what it borrows
+// on another way, and what another view borrows is not what it is given, so the rest of the list may change.
+package main
+
+type Lines view struct {
+	rows []int
+	n    int
+}
+
+type item struct {
+	name string
+	list []int
+}
+
+type Pick view struct {
+	at item
+	n  int
+}
+
+func total(l Lines) int {
+	sum := l.n
+	for _, v := range l.rows {
+		sum += v
+	}
+	return sum
+}
+
+func before() {
+	list := []int{1, 2, 3, 4}
+	x := Lines{rows: list[2:], n: 0}
+	list[0] = 10
+	println(total(x))
+	cur := &x
+	cur.rows = list[:2]
+	println(total(x))
+}
+
+func onAnotherWay(k int) {
+	list := []int{1, 2, 3, 4}
+	x := Lines{rows: list[2:], n: 0}
+	if k == 1 {
+		cur := &x
+		cur.rows = list[:2]
+		println(total(x))
+		return
+	}
+	list[0] = 10
+	println(total(x))
+}
+
+func ofAnotherView() {
+	list := []int{1, 2, 3, 4}
+	x := Lines{rows: list[2:], n: 0}
+	y := x
+	cur := &x
+	cur.rows = list[:2]
+	println(total(x))
+	list[0] = 10
+	println(total(y))
+}
+
+func inEachTurn() {
+	list := []int{1, 2, 3, 4}
+	for v := range 3 {
+		x := Lines{rows: list[2:], n: v}
+		list[0] = 10 * v
+		cur := &x
+		cur.rows = list[:2]
+		println(total(x))
+	}
+}
+
+func besideBoth() {
+	list := []int{1, 2, 3, 4}
+	x := Lines{rows: list[1:], n: 0}
+	cur := &x
+	cur.rows = list[2:]
+	list[0] = 10
+	println(total(x))
+
+	items := []item{item{name: "a", list: []int{1}}, item{name: "b", list: []int{2}}, item{name: "c", list: []int{3}}}
+	p := Pick{at: items[2], n: 1}
+	at := &p
+	at.at = items[1]
+	items[0].list = []int{7, 7}
+	println(p.at.name, p.at.list[0])
+}
+
+func main() {
+	before()
+	onAnotherWay(0)
+	onAnotherWay(1)
+	ofAnotherView()
+	inEachTurn()
+	besideBoth()
+}

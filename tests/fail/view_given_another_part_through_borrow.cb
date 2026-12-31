@@ -1,0 +1,146 @@
+// A view that is given something else to borrow through a borrow of it borrows that from then on: the
+// variable that holds the view, and every borrow that leads to it, whatever way what it is given was reached.
+
+package main
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+type Row view struct {
+	page Page
+	n    int
+}
+
+type Shelf view struct {
+	kids []Box
+}
+
+type Box struct {
+	list []int
+	kids []Box
+}
+
+func rows(b []byte) []Row from b {
+	return []Row{Row{page: Page{rows: []Row{}, key: b}, n: 1}, Row{page: Page{rows: []Row{}, key: b}, n: 2}}
+}
+
+func theOtherPart(b []byte) {
+	list := rows(b)
+	x := Page{rows: list[1:], key: b}
+	cur := &x
+	cur.rows = list[:1]
+	list[0].n = 7
+	println(x.rows[0].n)
+}
+
+func allOfIt(b []byte) {
+	list := rows(b)
+	x := Page{rows: list[1:], key: b}
+	cur := &x
+	cur.rows = list[:]
+	list[0].n = 7
+	println(x.rows[0].n)
+}
+
+func ofOwnedElements() {
+	boxes := []Box{Box{list: []int{1, 2}, kids: []Box{}}, Box{list: []int{3, 4}, kids: []Box{}}}
+	x := Shelf{kids: boxes[1:]}
+	cur := &x
+	cur.kids = boxes[:1]
+	boxes[0] = Box{list: []int{5}, kids: []Box{}}
+	println(x.kids[0].list[0])
+}
+
+func byACursor(b inout Box) {
+	p := &b
+	x := Shelf{kids: p.kids[0].kids}
+	cur := &x
+	cur.kids = p.kids[1].kids
+	p.kids[1].kids = []Box{}
+	println(len(x.kids), x.kids[0].list[0])
+}
+
+func leftByACursor(b inout Box, k int) {
+	p := &b
+	x := Shelf{kids: p.kids}
+	cur := &x
+	if k == 30 {
+		p = &p.kids[1]
+	}
+	for w := range k {
+		if w > 5 {
+			continue
+		}
+		if len(p.list) == 7 {
+			cur.kids = p.kids
+		}
+		p = &p.kids[0]
+	}
+	if k == 3 {
+		cur.kids = p.kids[0].kids
+	}
+	p.kids = []Box{}
+	println(x.kids[0].list[0])
+}
+
+type Line view struct {
+	text []byte
+	n    int
+}
+
+type Lines view struct {
+	first  Line
+	second Line
+}
+
+func byTheBorrowOfABorrow(a []byte, b inout var []byte) {
+	two := Lines{first: Line{text: a, n: 1}, second: Line{text: a, n: 2}}
+	cur := &two.first
+	two.second.text = b
+	q := &cur
+	q.text = b
+	b = []byte("something new, and longer than before")
+	println(string(cur.text))
+}
+
+func waitedFor(a []byte, b inout var []byte) {
+	lines := []Line{Line{text: a, n: 1}, Line{text: a, n: 2}}
+	cur := &lines[0]
+	defer func() { println(string(cur.text)) }()
+	lines[1].text = b
+	q := &cur
+	q.text = b
+	b = []byte("something new, and longer than before")
+}
+
+func swapped(a []byte, b inout var []byte) {
+	lines := []Line{Line{text: a, n: 1}, Line{text: b, n: 2}}
+	other := Line{text: b, n: 3}
+	cur := &lines[0]
+	q := &cur
+	swap(&q, &other)
+	b = []byte("something new, and longer than before")
+	println(string(cur.text))
+}
+
+func box(depth int) Box {
+	if depth == 0 {
+		return Box{list: []int{1}, kids: []Box{}}
+	}
+	return Box{list: []int{1, 2}, kids: []Box{box(depth - 1), box(depth - 1)}}
+}
+
+func main() {
+	theOtherPart([]byte("abcdef"))
+	allOfIt([]byte("abcdef"))
+	ofOwnedElements()
+	b := box(4)
+	byACursor(&b)
+	leftByACursor(&b, 3)
+	text := []byte("the first bytes")
+	byTheBorrowOfABorrow([]byte("a"), &text)
+	waitedFor([]byte("a"), &text)
+	swapped([]byte("a"), &text)
+}

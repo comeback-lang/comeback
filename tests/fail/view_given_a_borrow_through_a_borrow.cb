@@ -9,7 +9,17 @@ type Two view struct {
 	b Lexer
 }
 
+func turnByTurn(x []byte, y []byte) {
+	l := Lexer{rest: x}
+	e := &l
+	for range 2 {
+		e.rest = y
+	}
+	println(len(l.rest))
+}
+
 func main() {
+	turnByTurn([]byte("x"), []byte("y"))
 	x := []byte("x")
 	y := []byte("y")
 	l := Lexer{rest: x}

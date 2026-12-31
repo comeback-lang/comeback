@@ -1,0 +1,156 @@
+error[E0810]: `list` is changed while `x` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:34:2
+   |
+33 |     cur.rows = list[:1]
+   |                ~~~~~~~~ `cur` borrows `list` here
+34 |     list[0].n = 7
+   |     ^^^^^^^^^^^^^ `list` is changed here
+35 |     println(x.rows[0].n)
+   |             ~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `x`, and leads to the same value: what the value is given through `cur`, `x` finds there
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `x` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:43:2
+   |
+42 |     cur.rows = list[:]
+   |                ~~~~~~~ `cur` borrows `list` here
+43 |     list[0].n = 7
+   |     ^^^^^^^^^^^^^ `list` is changed here
+44 |     println(x.rows[0].n)
+   |             ~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `x`, and leads to the same value: what the value is given through `cur`, `x` finds there
+note: the brackets do not show that `list[:]` and `list[0].n` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `boxes` is changed while `x` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:52:2
+   |
+51 |     cur.kids = boxes[:1]
+   |                ~~~~~~~~~ `cur` borrows `boxes` here
+52 |     boxes[0] = Box{list: []int{5}, kids: []Box{}}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `boxes` is changed here
+53 |     println(x.kids[0].list[0])
+   |             ~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `x`, and leads to the same value: what the value is given through `cur`, `x` finds there
+note: `boxes[:1]` and `boxes[0]` both have the element 0
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p.kids` is changed while `x` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:61:2
+   |
+60 |     cur.kids = p.kids[1].kids
+   |                ~~~~~~~~~~~~~~ `cur` borrows `p.kids` here
+61 |     p.kids[1].kids = []Box{}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ `p.kids` is changed here
+62 |     println(len(x.kids), x.kids[0].list[0])
+   |                 ~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `x`, and leads to the same value: what the value is given through `cur`, `x` finds there
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p.kids` is borrowed for writing while `x` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:70:7
+   |
+67 |     x := Shelf{kids: p.kids}
+   |                      ~~~~~~ `x` borrows `p.kids` here
+  ...
+70 |         p = &p.kids[1]
+   |             ^^^^^^^^^^ `p.kids` is borrowed for writing here
+  ...
+85 |     println(x.kids[0].list[0])
+   |             ~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p.kids` is borrowed for writing while `x` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:79:7
+   |
+67 |     x := Shelf{kids: p.kids}
+   |                      ~~~~~~ `x` borrows `p.kids` here
+  ...
+79 |         p = &p.kids[0]
+   |             ^^^^^^^^^^ `p.kids` is borrowed for writing here
+  ...
+85 |     println(x.kids[0].list[0])
+   |             ~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p.kids` is changed while `x` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:84:2
+   |
+67 |     x := Shelf{kids: p.kids}
+   |                      ~~~~~~ `x` borrows `p.kids` here
+  ...
+84 |     p.kids = []Box{}
+   |     ^^^^^^^^^^^^^^^^ `p.kids` is changed here
+85 |     println(x.kids[0].list[0])
+   |             ~~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `cur` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:104:2
+    |
+103 |     q.text = b
+    |              ~ `q` borrows `b` here
+104 |     b = []byte("something new, and longer than before")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `b` is changed here
+105 |     println(string(cur.text))
+    |                    ~~~~~~~~ `cur` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `q` was made from `cur`, and leads to the same value: what the value is given through `q`, `cur` finds there
+help: use `cur` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `cur` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:115:2
+    |
+114 |     q.text = b
+    |              ~ `q` borrows `b` here
+115 |     b = []byte("something new, and longer than before")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `b` is changed here
+116 | }
+    | ~ a deferred call uses `cur` here, when the function returns
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `q` was made from `cur`, and leads to the same value: what the value is given through `q`, `cur` finds there
+help: make the change before `cur` is declared: the deferred call uses `cur` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `b` is changed while `cur` borrows from it
+  at fail/view_given_another_part_through_borrow.cb:124:2
+    |
+119 |     lines := []Line{Line{text: a, n: 1}, Line{text: b, n: 2}}
+    |                                                     ~ `lines` borrows `b` here
+   ...
+124 |     b = []byte("something new, and longer than before")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `b` is changed here
+125 |     println(string(cur.text))
+    |                    ~~~~~~~~ `cur` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `cur` was made from `lines`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `cur` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 10 errors; run `cb explain E0810` to read more about the first

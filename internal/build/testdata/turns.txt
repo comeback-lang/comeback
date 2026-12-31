@@ -775,3 +775,26 @@ ok - ok func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &
 E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.out; defer more(&p.out.other); x := &q.other; p = &m; say(p.in.it); return x }
 E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; x := &up.in.it; if len(m.in.it.list) > 1 { x = &up.out.it }; defer more(&p.out.it); p = &m; say(p.in.it); return x }
 ok - ok func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; x := &up.in.it; if len(m.in.it.list) > 1 { x = &up.out.other }; defer more(&p.out.it); p = &m; say(p.in.it); return x }
+
+# A view is given another part of a list through a borrow of the variable that holds the view.
+
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}, Twig{kids: no, key: b}}; x := Twig{kids: ws[1:], key: b}; cur := &x; cur.kids = ws[:]; ws[0].key = b[2:]; show2(x.kids[0].key) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}, Twig{kids: no, key: b}}; x := Twig{kids: ws[1:], key: b}; cur := &x; cur.kids = ws[:1]; ws[0].key = b[2:]; show2(x.kids[0].key) }
+E0810 + no func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}, Twig{kids: no, key: b}}; x := Twig{kids: ws[1:], key: b}; x.kids = ws[:1]; ws[0].key = b[2:]; show2(x.kids[0].key) }
+ok - ok func f(b []byte) { no := []Twig{}; ws := []Twig{Twig{kids: no, key: b}, Twig{kids: no, key: b}}; x := Twig{kids: ws[1:], key: b}; cur := &x; cur.kids = ws[1:]; ws[0].key = b[2:]; show2(x.kids[0].key) }
+E0810 + no func f(b []byte) { os := items(); x := Rest{at: os[1:]}; cur := &x; cur.at = os[:1]; os[0] = mk(4); say(x.at[0]) }
+E0810 + no func f(b []byte) { os := items(); x := Rest{at: os[1:]}; for v := range upTo(2) { if v == 1 { x.at = os[:1] } }; os[0] = mk(4); say(x.at[0]) }
+
+# What a view is given through a borrow is borrowed by every borrow that leads to it.
+
+E0812 - no func f(a []byte, b inout var []byte, k int) { bs := [][]byte{bytes(1), bytes(2)}; rs := []Row{Row{Key: bs[1], n: 1}, Row{Key: bs[1], n: 2}, Row{Key: bs[1], n: 3}}; w := &rs[:]; v := w; w = &rs[1:]; v[1].Key = bs[0]; bs[0] = bytes(3); showr(w[0]) }
+E0810 + no func f(a []byte, b inout var []byte, k int) { bs := [][]byte{bytes(1), bytes(2)}; rs := []Row{Row{Key: bs[1], n: 1}, Row{Key: bs[1], n: 2}, Row{Key: bs[1], n: 3}}; w := &rs[:]; v := w; v[1].Key = bs[0]; bs[0] = bytes(3); showr(w[0]) }
+E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; q.Key = b; b = bytes(2); showr(cur) }
+ok - ok func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; b = bytes(2); q.Key = a; showr(cur) }
+ok - ok func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; q = &rs[1]; q.Key = b; q = &cur; b = bytes(2); showr(q) }
+E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; defer func() { showr(cur) }(); rs[1].Key = b; q := &cur; q.Key = b; b = bytes(2) }
+E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; o := Row{Key: b, n: 3}; rs[1].Key = b; q := &cur; swap(&q, &o); b = bytes(2); showr(cur) }
+E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; o := Row{Key: b, n: 3}; rs[1].Key = b; q := &cur; println(len(replace(&q, o).Key)); b = bytes(2); showr(cur) }
+E1507 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; for v := range upTo(3) { q := &cur; if v == k { q.Key = b } }; b = bytes(2); showr(cur) }
+E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; for v := range 3 { q := &cur; if v == k { q.Key = b } }; b = bytes(2); showr(cur) }
+E0810 + no func f(a []byte, b inout var []byte, k int) { rs := []Row{Row{Key: a, n: 1}, Row{Key: a, n: 2}}; cur := &rs[0]; rs[1].Key = b; q := &cur; o := &q; o.Key = b; b = bytes(2); showr(q) }
