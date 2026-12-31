@@ -320,9 +320,12 @@ to avoid any misunderstandings. The concept, the language design and the archite
 the compiler come from the human mind of comeback's creator, who rules on every decision of
 the specification. AI helps implement them.
 
-No code enters the repository unless a person wrote it or, where AI wrote it, a person has
-read every line of it, can explain and justify it, and approved it after careful review.
-The same rule binds every contributor: see [AI assistance](CONTRIBUTING.md#ai-assistance).
+Not every line that AI wrote has been read by a person yet: the review runs behind the code.
+So the code is best judged by what anyone can run: the test suite, the two passes that check
+memory safety apart from each other, the sanitizers, and the comparison with the Lean model,
+within what its proof covers. All of them run in CI. A contributor has to understand every
+line they submit, and be able to explain it: see
+[AI assistance](CONTRIBUTING.md#ai-assistance).
 
 ## License
 
