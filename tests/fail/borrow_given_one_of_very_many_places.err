@@ -1,0 +1,31 @@
+error[E0810]: `m.f7.list` is changed while `p` borrows from it
+  at fail/borrow_given_one_of_very_many_places.cb:148:2
+    |
+ 98 |         p = &m.f7
+    |             ~~~~~ `p` borrows from `m.f7.list` here
+   ...
+148 |     m.f7.list = []int{}
+    |     ^^^^^^^^^^^^^^^^^^^ `m.f7.list` is changed here
+149 |     println(p.list[0])
+    |             ~~~~~~~~~ `p` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `v7.list` is changed while `p` borrows from it
+  at fail/borrow_given_one_of_very_many_places.cb:250:2
+    |
+200 |         p = &v7
+    |             ~~~ `p` borrows from `v7.list` here
+   ...
+250 |     v7.list = []int{}
+    |     ^^^^^^^^^^^^^^^^^ `v7.list` is changed here
+251 |     println(p.list[0])
+    |             ~~~~~~~~~ `p` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

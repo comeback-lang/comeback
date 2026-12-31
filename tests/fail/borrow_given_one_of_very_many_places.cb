@@ -1,0 +1,264 @@
+// A borrow that may refer to one of very many places keeps each of them as it is.
+
+package main
+
+type Item struct { list []int }
+
+type Many struct {
+	f0 Item
+	f1 Item
+	f2 Item
+	f3 Item
+	f4 Item
+	f5 Item
+	f6 Item
+	f7 Item
+	f8 Item
+	f9 Item
+	f10 Item
+	f11 Item
+	f12 Item
+	f13 Item
+	f14 Item
+	f15 Item
+	f16 Item
+	f17 Item
+	f18 Item
+	f19 Item
+	f20 Item
+	f21 Item
+	f22 Item
+	f23 Item
+	f24 Item
+	f25 Item
+	f26 Item
+	f27 Item
+	f28 Item
+	f29 Item
+	f30 Item
+	f31 Item
+}
+
+func item(n int) Item { return Item{list: []int{n}} }
+
+func many() Many {
+	return Many{
+		f0: item(0),
+		f1: item(1),
+		f2: item(2),
+		f3: item(3),
+		f4: item(4),
+		f5: item(5),
+		f6: item(6),
+		f7: item(7),
+		f8: item(8),
+		f9: item(9),
+		f10: item(10),
+		f11: item(11),
+		f12: item(12),
+		f13: item(13),
+		f14: item(14),
+		f15: item(15),
+		f16: item(16),
+		f17: item(17),
+		f18: item(18),
+		f19: item(19),
+		f20: item(20),
+		f21: item(21),
+		f22: item(22),
+		f23: item(23),
+		f24: item(24),
+		f25: item(25),
+		f26: item(26),
+		f27: item(27),
+		f28: item(28),
+		f29: item(29),
+		f30: item(30),
+		f31: item(31),
+	}
+}
+
+func fields(k int) {
+	m := many()
+	p := &m.f0
+	switch k {
+	case 1:
+		p = &m.f1
+	case 2:
+		p = &m.f2
+	case 3:
+		p = &m.f3
+	case 4:
+		p = &m.f4
+	case 5:
+		p = &m.f5
+	case 6:
+		p = &m.f6
+	case 7:
+		p = &m.f7
+	case 8:
+		p = &m.f8
+	case 9:
+		p = &m.f9
+	case 10:
+		p = &m.f10
+	case 11:
+		p = &m.f11
+	case 12:
+		p = &m.f12
+	case 13:
+		p = &m.f13
+	case 14:
+		p = &m.f14
+	case 15:
+		p = &m.f15
+	case 16:
+		p = &m.f16
+	case 17:
+		p = &m.f17
+	case 18:
+		p = &m.f18
+	case 19:
+		p = &m.f19
+	case 20:
+		p = &m.f20
+	case 21:
+		p = &m.f21
+	case 22:
+		p = &m.f22
+	case 23:
+		p = &m.f23
+	case 24:
+		p = &m.f24
+	case 25:
+		p = &m.f25
+	case 26:
+		p = &m.f26
+	case 27:
+		p = &m.f27
+	case 28:
+		p = &m.f28
+	case 29:
+		p = &m.f29
+	case 30:
+		p = &m.f30
+	case 31:
+		p = &m.f31
+	}
+	m.f7.list = []int{}
+	println(p.list[0])
+}
+
+func variables(k int) {
+	v0 := item(0)
+	v1 := item(1)
+	v2 := item(2)
+	v3 := item(3)
+	v4 := item(4)
+	v5 := item(5)
+	v6 := item(6)
+	v7 := item(7)
+	v8 := item(8)
+	v9 := item(9)
+	v10 := item(10)
+	v11 := item(11)
+	v12 := item(12)
+	v13 := item(13)
+	v14 := item(14)
+	v15 := item(15)
+	v16 := item(16)
+	v17 := item(17)
+	v18 := item(18)
+	v19 := item(19)
+	v20 := item(20)
+	v21 := item(21)
+	v22 := item(22)
+	v23 := item(23)
+	v24 := item(24)
+	v25 := item(25)
+	v26 := item(26)
+	v27 := item(27)
+	v28 := item(28)
+	v29 := item(29)
+	v30 := item(30)
+	v31 := item(31)
+	p := &v0
+	switch k {
+	case 1:
+		p = &v1
+	case 2:
+		p = &v2
+	case 3:
+		p = &v3
+	case 4:
+		p = &v4
+	case 5:
+		p = &v5
+	case 6:
+		p = &v6
+	case 7:
+		p = &v7
+	case 8:
+		p = &v8
+	case 9:
+		p = &v9
+	case 10:
+		p = &v10
+	case 11:
+		p = &v11
+	case 12:
+		p = &v12
+	case 13:
+		p = &v13
+	case 14:
+		p = &v14
+	case 15:
+		p = &v15
+	case 16:
+		p = &v16
+	case 17:
+		p = &v17
+	case 18:
+		p = &v18
+	case 19:
+		p = &v19
+	case 20:
+		p = &v20
+	case 21:
+		p = &v21
+	case 22:
+		p = &v22
+	case 23:
+		p = &v23
+	case 24:
+		p = &v24
+	case 25:
+		p = &v25
+	case 26:
+		p = &v26
+	case 27:
+		p = &v27
+	case 28:
+		p = &v28
+	case 29:
+		p = &v29
+	case 30:
+		p = &v30
+	case 31:
+		p = &v31
+	}
+	v7.list = []int{}
+	println(p.list[0])
+	println(len(v0.list), len(v1.list), len(v2.list), len(v3.list), len(v4.list))
+	println(len(v5.list), len(v6.list), len(v7.list), len(v8.list), len(v9.list))
+	println(len(v10.list), len(v11.list), len(v12.list), len(v13.list), len(v14.list))
+	println(len(v15.list), len(v16.list), len(v17.list), len(v18.list), len(v19.list))
+	println(len(v20.list), len(v21.list), len(v22.list), len(v23.list), len(v24.list))
+	println(len(v25.list), len(v26.list), len(v27.list), len(v28.list), len(v29.list))
+	println(len(v30.list), len(v31.list))
+}
+
+func main() {
+	fields(7)
+	variables(7)
+}

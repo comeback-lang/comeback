@@ -53,17 +53,21 @@ func VerifyBorrowsBut(p Program, skip []bool) []string {
 }
 
 // The limits of the pass. A borrow that is made through another, turn after turn of a
-// loop, reaches ever further in: past maxReachDepth steps the pass keeps the place it
-// has and notes that the borrow reaches further. A local that may refer to more than
-// maxReach places gives up those that start at one owner: it keeps the place they all
-// lie in, as a place that was not followed to its end, with what the borrows tell of
-// each. It is not followed at all when the owners alone are too many, or the kinds of their
-// places are more than maxKinds times as many, unless the owners past the limit are parameters
-// that the caller lent for reading. Of one place a local keeps up to maxKnown reaches that
-// differ in what the borrows tell of them.
+// loop, reaches ever further in. So the pass follows a place for maxReachDepth steps, or
+// for as many as the function names itself, up to maxNamedDepth (see measure): past that it
+// keeps the place it has and notes that the borrow reaches further. In the same way it
+// keeps apart maxReach places of a local, or as many as the function gives it by name, up to
+// maxNamed. A local that may refer to more gives up those that start at one owner: it keeps
+// the place they all lie in, as a place that was not followed to its end, with what the
+// borrows tell of each. It is not followed at all when the owners alone are too many, or the
+// kinds of their places are more than maxKinds times maxReach, unless the owners past the
+// limit are parameters that the caller lent for reading. Of one place a local keeps up to
+// maxKnown reaches that differ in what the borrows tell of them.
 const (
 	maxReachDepth = 8
+	maxNamedDepth = 32
 	maxReach      = 16
+	maxNamed      = 32
 	maxKnown      = 16
 	maxKinds      = 8
 )
@@ -862,6 +866,20 @@ func among(list []int32, d int32) bool {
 	return false
 }
 
+// allAmong reports whether a rising list of numbers has all those of another one.
+func allAmong(list []int32, more []int32) bool {
+	at := 0
+	for _, d := range more {
+		for at < len(list) && list[at] < d {
+			at++
+		}
+		if at == len(list) || list[at] != d {
+			return false
+		}
+	}
+	return true
+}
+
 // withAll returns a rising list of numbers with those of another one, and whether that
 // added any.
 func withAll(list []int32, more []int32) ([]int32, bool) {
@@ -1095,6 +1113,10 @@ type staleCheck struct {
 	in     [][]blockState
 	origin [][]int32
 	goes   [][]int32
+	// depth is how many steps of a place the pass follows (see maxReachDepth), and width how
+	// many places of a local it keeps apart (see maxReach).
+	depth int
+	width int
 	// dirty says, by block and state, whether the state got more since the block was
 	// last followed from it: only then is it followed again.
 	dirty [][]bool
@@ -1605,6 +1627,7 @@ func newStaleCheck(p Program, f Func) *staleCheck {
 		c.dirty = append(c.dirty, []bool{})
 	}
 	c.order = c.flow()
+	c.measure()
 	c.later = c.named()
 	cells := 0
 	for _, later := range c.later {
@@ -1630,6 +1653,88 @@ func newStaleCheck(p Program, f Func) *staleCheck {
 	c.saidBy = p.SaidByBodies(f)
 	c.limit = maxWork + workEach*len(f.Blocks)*len(c.deps)
 	return c
+}
+
+// extent is what a function names itself of the places that its borrows lead to: for each
+// local, how many steps the longest place has that it is given, and how many places it is
+// given. What a borrow is made from is added to it, so a chain of borrows counts as the
+// place that it leads to in the end.
+type extent struct {
+	deep []int
+	wide []int
+}
+
+// measure sets how far the pass follows a place in this function, and how many places of a
+// local it keeps apart: as far and as many as the function names without going round a loop,
+// within limits of their own (see maxReachDepth). Each block is gone through once, in the
+// order of the ways, so a borrow that is made from itself in a loop counts one turn of that.
+func (c *staleCheck) measure() {
+	e := extent{deep: make([]int, len(c.f.Locals)), wide: make([]int, len(c.f.Locals))}
+	c.depth, c.width = maxReachDepth, maxReach
+	if len(c.deps) == 0 {
+		return // no borrow leads anywhere, and there may be no local at all
+	}
+	for _, b := range c.order {
+		for _, s := range c.f.Blocks[b].Stmts {
+			from := []Operand{s.A, s.B}
+			from = append(from, s.Args...)
+			deep, wide := e.of(from)
+			deep = max(deep, e.steps(s.Base))
+			if s.UsesBase() {
+				wide += max(1, e.places(s.Base))
+			}
+			c.measured(&e, s.Dest, deep, wide)
+		}
+		t := c.f.Blocks[b].Term
+		from := []Operand{t.A, t.X, t.Y}
+		for _, arg := range t.Args {
+			from = append(from, arg.Value)
+		}
+		deep, wide := e.of(from)
+		for _, dest := range t.Dests {
+			c.measured(&e, dest, deep, wide)
+		}
+	}
+	c.depth, c.width = min(c.depth, maxNamedDepth), min(c.width, maxNamed)
+}
+
+// steps returns how many steps a place has, with those of what its local leads to.
+func (e *extent) steps(place Place) int {
+	if place.Global {
+		return len(place.Proj)
+	}
+	return e.deep[place.Root] + len(place.Proj)
+}
+
+// places returns how many places the local of a place was given.
+func (e *extent) places(place Place) int {
+	if place.Global {
+		return 0
+	}
+	return e.wide[place.Root]
+}
+
+// of returns what several operands have together: the steps of the longest, and the places of all.
+func (e *extent) of(from []Operand) (int, int) {
+	deep, wide := 0, 0
+	for _, o := range from {
+		if o.Reads() {
+			deep = max(deep, e.steps(o.Place))
+			wide += e.places(o.Place)
+		}
+	}
+	return deep, wide
+}
+
+// measured notes that a place is given a value which leads as far, and to as many places, as is said.
+func (c *staleCheck) measured(e *extent, dest Place, deep int, wide int) {
+	c.depth = max(c.depth, deep, e.steps(dest))
+	if c.dep(dest) < 0 || len(dest.Proj) > 0 {
+		return
+	}
+	e.deep[dest.Root] = max(e.deep[dest.Root], deep)
+	e.wide[dest.Root] = min(maxNamed, e.wide[dest.Root]+max(1, wide))
+	c.width = max(c.width, e.wide[dest.Root])
 }
 
 // flow returns the blocks that control may reach from the first one, each after the
@@ -2221,11 +2326,11 @@ func (c *staleCheck) add(b *reaches, r reach) bool {
 	if found, changed := known(b, r); found {
 		return changed
 	}
-	fits := len(b.reach) < maxReach
+	fits := len(b.reach) < c.width
 	for i := 0; i < len(b.reach) && !fits; i++ {
 		fits = oneSpot(&b.reach[i], &r)
 	}
-	if fits || places(b) < maxReach {
+	if fits || places(b) < c.width {
 		b.reach = append(b.reach, r)
 		return true
 	}
@@ -2275,7 +2380,7 @@ func (c *staleCheck) gather(b *reaches, r reach, k int) bool {
 			part.reach = append(part.reach, l)
 		}
 	}
-	if crowded(&kept) && (r.place.Global || !c.callersValue(Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}})) {
+	if c.crowded(&kept) && (r.place.Global || !c.callersValue(Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}})) {
 		lost := b.lost
 		b.lost = true
 		return !lost
@@ -2290,8 +2395,8 @@ func (c *staleCheck) gather(b *reaches, r reach, k int) bool {
 
 // crowded reports whether a local has so many owners that one more place is not followed. The reaches of one owner are of
 // several kinds, as where the bodies of loops lead a view to it: they count as one owner, up to a limit of their own.
-func crowded(b *reaches) bool {
-	if places(b) < maxReach {
+func (c *staleCheck) crowded(b *reaches) bool {
+	if places(b) < c.width {
 		return false
 	}
 	owners := 0
@@ -2304,7 +2409,7 @@ func crowded(b *reaches) bool {
 			owners++
 		}
 	}
-	return owners >= maxReach || places(b) >= maxKinds*maxReach
+	return owners >= c.width || places(b) >= maxKinds*maxReach
 }
 
 // anyIndex is the step to an element, whichever: a place says nothing of its indices, and the sides
@@ -2322,14 +2427,14 @@ const (
 
 // extend returns the place a reach leads to by more steps. Past the depth the pass
 // follows, the place has the steps that fit and is marked as reaching further.
-func extend(r reach, steps []Proj) reach {
+func (c *staleCheck) extend(r reach, steps []Proj) reach {
 	if r.deep || len(steps) == 0 {
 		return r
 	}
 	proj := make([]Proj, 0, len(r.place.Proj)+len(steps))
 	proj = append(proj, r.place.Proj...)
 	for _, step := range steps {
-		if len(proj) == maxReachDepth {
+		if len(proj) == c.depth {
 			return reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: proj}, deep: true, hold: r.hold}
 		}
 		if step.Kind == ProjIndex {
@@ -2368,7 +2473,7 @@ func (c *staleCheck) lentSlice(local int32) bool {
 // that is a slice: a write to it leaves the slice where it is, as a loop over the slice asks.
 // It is for a part that cannot be the slice itself.
 func (c *staleCheck) element(r reach) reach {
-	if r.deep && !r.any || len(r.place.Proj) == maxReachDepth || c.p.Types.Under(PlaceType(c.p, c.f, r.place)) != types.KindSlice {
+	if r.deep && !r.any || len(r.place.Proj) == c.depth || c.p.Types.Under(PlaceType(c.p, c.f, r.place)) != types.KindSlice {
 		return r
 	}
 	proj := []Proj{}
@@ -2432,7 +2537,7 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 	}
 	if d < 0 {
 		root := reach{place: Place{Global: place.Global, Root: place.Root, Proj: []Proj{}}}
-		return c.takenBy([]reach{extend(root, steps)}, place, -1), -1, true
+		return c.takenBy([]reach{c.extend(root, steps)}, place, -1), -1, true
 	}
 	if c.st[d].lost {
 		return []reach{}, d, false
@@ -2470,7 +2575,7 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 			}
 		}
 		// What is reached through the hold of a loop is a borrow like any other.
-		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot, behind: r.behind && len(steps) == 0, turn: r.turn, way: r.way, beyond: r.beyond}, steps)
+		e := c.extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot, behind: r.behind && len(steps) == 0, turn: r.turn, way: r.way, beyond: r.beyond}, steps)
 		taken := len(e.place.Proj) - len(r.place.Proj)
 		if r.any && elements {
 			// Whichever window it is that a call lent of a slice, its elements are among
@@ -2531,7 +2636,7 @@ func (c *staleCheck) onward(r reach, steps []Proj) ([]reach, bool) {
 		if crossed && !c.mayBe(q.place, types.Invalid) {
 			continue
 		}
-		e := extend(reach{place: q.place, deep: q.deep, any: q.any, slot: q.slot, turn: r.turn, way: r.way, beyond: q.beyond}, past)
+		e := c.extend(reach{place: q.place, deep: q.deep, any: q.any, slot: q.slot, turn: r.turn, way: r.way, beyond: q.beyond}, past)
 		e.facts, e.kin, e.some = r.facts, q.kin, q.some
 		if keepsSteps(past) {
 			e.sides = q.sides
@@ -4932,11 +5037,7 @@ func (c *staleCheck) join(to int32, state *blockState) bool {
 			have.stale = from.stale
 			changed = true
 		}
-		more := false
-		for i := 0; i < len(from.from) && !more; i++ {
-			more = !among(have.from, from.from[i])
-		}
-		if more {
+		if !allAmong(have.from, from.from) {
 			have.from, _ = withAll(have.from, from.from)
 			changed = true
 		}

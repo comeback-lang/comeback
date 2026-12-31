@@ -238,14 +238,14 @@ func TestBorrows(t *testing.T) {
 // The ways into the block where the window is used are more than the pass keeps apart
 // as well. The first way in keeps a state of its own, and when the states are too many,
 // all but the first become one: the limit of places is met in that one, so the functions
-// have three times maxWays more places than the limit. The blocks are followed from the
+// have three times maxWays more places than the limit, which is maxNamed for a function that names so many. The blocks are followed from the
 // last one to the first. The place of the last block is in the first state, by itself,
 // and the place of the block before it is in the state that the others become.
 func TestBorrowsOfManyPlaces(t *testing.T) {
 	table := types.New()
 	ints := table.Slice(types.Int)
 	fields := []types.Field{}
-	many := maxReach + 3*maxWays
+	many := maxNamed + 3*maxWays
 	for i := 0; i <= many; i++ {
 		fields = append(fields, types.Field{Name: "f" + strconv.Itoa(i), Type: ints})
 	}
@@ -299,6 +299,7 @@ func TestBorrowsOfManyPlaces(t *testing.T) {
 	}{
 		{"as many fields as the pass keeps apart, the struct freed", program(maxReach, false, whole), true},
 		{"as many fields as the pass keeps apart, one of them freed", program(maxReach, false, part), true},
+		{"as many fields as the pass keeps apart where the function names them, one of them freed", program(maxNamed, false, part), true},
 		{"more fields than the pass keeps apart, the struct freed", program(many, false, whole), true},
 		{"more fields than the pass keeps apart, one of them freed", program(many, false, among), false},
 		{"more fields than the pass keeps apart, a field freed that the window never refers to", program(many, false, never), false},

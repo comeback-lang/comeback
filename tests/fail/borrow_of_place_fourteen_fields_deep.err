@@ -1,0 +1,105 @@
+error[E0810]: `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed while `y` borrows from it
+  at fail/borrow_of_place_fourteen_fields_deep.cb:128:2
+    |
+127 |     y := &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs[0]
+    |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `y` borrows `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` here
+128 |     x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs = []int{}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed here
+129 |     println(y)
+    |             ~ `y` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `x.n.n.n.n.n.n.n.n.n.n.n.n.n` is changed while `y` borrows from it
+  at fail/borrow_of_place_fourteen_fields_deep.cb:135:2
+    |
+134 |     y := &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs[0]
+    |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `y` borrows from `x.n.n.n.n.n.n.n.n.n.n.n.n.n` here
+135 |     x.n.n.n.n.n.n.n.n.n.n.n.n.n = T13{a: 1, n: T14{a: 1, xs: []int{}, b: []int{}}, b: []int{}}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x.n.n.n.n.n.n.n.n.n.n.n.n.n` is changed here
+136 |     println(y)
+    |             ~ `y` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed while `y` borrows from it
+  at fail/borrow_of_place_fourteen_fields_deep.cb:144:2
+    |
+141 |     p := &x.n.n.n.n.n
+    |          ~~~~~~~~~~~~ `p` borrows from `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` here
+   ...
+144 |     x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs = []int{}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed here
+145 |     println(y)
+    |             ~ `y` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `y` was made from `p`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed while `f` borrows from it
+  at fail/borrow_of_place_fourteen_fields_deep.cb:152:2
+    |
+150 |     y := &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs[0]
+    |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `y` borrows `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` here
+151 |     f := func() { println(y) }
+152 |     x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs = []int{}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed here
+153 |     f()
+    |     ~~~ `f` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` was made from `y`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `f` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed while `v` borrows from it
+  at fail/borrow_of_place_fourteen_fields_deep.cb:159:2
+    |
+158 |     v := View{xs: x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs}
+    |                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `v` borrows `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` here
+159 |     x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs = []int{}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed here
+160 |     println(v.xs[0])
+    |             ~~~~ `v` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `v` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed while `p` borrows from it
+  at fail/borrow_of_place_fourteen_fields_deep.cb:170:2
+    |
+165 |     p := &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n
+    |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `p` borrows from `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` here
+   ...
+170 |     x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs = []int{}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed here
+171 |     println(p.xs[0])
+    |             ~~~~~~~ `p` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed while `p` borrows from it
+  at fail/borrow_of_place_fourteen_fields_deep.cb:181:2
+    |
+176 |     p := &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n
+    |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `p` borrows from `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` here
+   ...
+181 |     x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs = []int{}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs` is changed here
+182 |     println(p.xs[0])
+    |             ~~~~~~~ `p` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

@@ -1,0 +1,203 @@
+// What a borrow refers to may lie far inside of a value, or be reached through an interface value:
+// another part of the value is changed beside it.
+
+package main
+
+type Grower interface { inout Grow(n int) }
+
+type Inner struct {
+	n  int
+	xs []int
+	ys []int
+}
+
+type Box struct {
+	a  int
+	in Inner
+}
+
+type Pair struct {
+	l Box
+	r Box
+}
+
+func (b inout Box) Grow(n int) { b.in.xs = append(b.in.xs, n) }
+
+func box(n int) Box { return Box{a: n, in: Inner{n: n, xs: []int{n, n + 1}, ys: []int{n}}} }
+
+type T0 struct {
+	a int
+	n T1
+	b []int
+}
+
+type T1 struct {
+	a int
+	n T2
+	b []int
+}
+
+type T2 struct {
+	a int
+	n T3
+	b []int
+}
+
+type T3 struct {
+	a int
+	n T4
+	b []int
+}
+
+type T4 struct {
+	a int
+	n T5
+	b []int
+}
+
+type T5 struct {
+	a int
+	n T6
+	b []int
+}
+
+type T6 struct {
+	a int
+	n T7
+	b []int
+}
+
+type T7 struct {
+	a int
+	n T8
+	b []int
+}
+
+type T8 struct {
+	a int
+	n T9
+	b []int
+}
+
+type T9 struct {
+	a int
+	n T10
+	b []int
+}
+
+type T10 struct {
+	a int
+	n T11
+	b []int
+}
+
+type T11 struct {
+	a int
+	n T12
+	b []int
+}
+
+type T12 struct {
+	a int
+	n T13
+	b []int
+}
+
+type T13 struct {
+	a int
+	n T14
+	b []int
+}
+
+type T14 struct {
+	a  int
+	xs []int
+	b  []int
+}
+
+func deep() T0 {
+	t14 := T14{a: 1, xs: []int{1, 2}, b: []int{3}}
+	t13 := T13{a: 13, n: t14, b: []int{13}}
+	t12 := T12{a: 12, n: t13, b: []int{12}}
+	t11 := T11{a: 11, n: t12, b: []int{11}}
+	t10 := T10{a: 10, n: t11, b: []int{10}}
+	t9 := T9{a: 9, n: t10, b: []int{9}}
+	t8 := T8{a: 8, n: t9, b: []int{8}}
+	t7 := T7{a: 7, n: t8, b: []int{7}}
+	t6 := T6{a: 6, n: t7, b: []int{6}}
+	t5 := T5{a: 5, n: t6, b: []int{5}}
+	t4 := T4{a: 4, n: t5, b: []int{4}}
+	t3 := T3{a: 3, n: t4, b: []int{3}}
+	t2 := T2{a: 2, n: t3, b: []int{2}}
+	t1 := T1{a: 1, n: t2, b: []int{1}}
+	t0 := T0{a: 0, n: t1, b: []int{0}}
+	return t0
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+
+func fieldBeside() {
+	x := deep()
+	y := &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs[0]
+	x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.b = []int{}
+	y += 5
+	println(y, len(x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.b))
+}
+
+func fieldAroundIt() {
+	x := deep()
+	p := &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n
+	for i := range upTo(2) {
+		p = &x.n.n.n.n.n.n.n.n.n.n.n.n.n.n
+		p.b = []int{i, i}
+	}
+	x.n.n.n.n.n.n.n.b = []int{}
+	println(p.xs[1], len(p.b), len(x.n.n.n.n.n.n.n.b))
+}
+
+func throughBorrows() {
+	x := deep()
+	p := &x.n.n.n.n.n
+	q := &p.n.n.n.n.n
+	q.n.n.n.n.xs = []int{7}
+	println(len(p.b))
+	println(x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs[0])
+	x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs = []int{8, 9}
+	println(x.n.n.n.n.n.n.n.n.n.n.n.n.n.n.xs[1])
+}
+
+func throughAnInterfaceValue() {
+	b := box(1)
+	var g Grower = &b
+	held := &g.(Box) or { return }
+	y := &held.in.xs[0]
+	y = 7
+	g.Grow(3)
+	b.in.ys = []int{4, 5, 6}
+	println(b.in.xs[0], len(b.in.xs), len(b.in.ys))
+}
+
+func ofAnElement() {
+	bs := []Box{box(1), box(2)}
+	var g Grower = &bs[1]
+	if held := &g.(Box) {
+		held.in.xs = []int{9}
+		bs = append(bs, box(3))
+	}
+	println(len(bs), bs[1].in.xs[0])
+}
+
+func main() {
+	fieldBeside()
+	fieldAroundIt()
+	throughBorrows()
+	throughAnInterfaceValue()
+	ofAnElement()
+}

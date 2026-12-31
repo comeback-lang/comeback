@@ -572,7 +572,7 @@ func TestReachesOfOnePlace(t *testing.T) {
 func TestBorrowOfTooManyPlaces(t *testing.T) {
 	locals := []Local{{Kind: LocalVar, Name: "a"}, {Kind: LocalVar, Name: "b"}, {Kind: LocalVar, Name: "c"}}
 	fresh := func() (*staleCheck, reaches) {
-		c := &staleCheck{f: Func{Name: "main.main", Locals: locals}}
+		c := &staleCheck{f: Func{Name: "main.main", Locals: locals}, width: maxReach}
 		b := reaches{reach: []reach{}, from: []int32{}}
 		c.add(&b, reach{place: fieldsOf(1, 0), made: []stand{}})
 		for i := 0; i < maxReach-1; i++ {
@@ -623,6 +623,65 @@ func TestBorrowOfTooManyPlaces(t *testing.T) {
 	c.add(&b, reach{place: fieldsOf(0), deep: true, all: true, made: []stand{}})
 	if len(b.reach) != 1 || !whole(b, 0) {
 		t.Errorf("a place that is given up on one way and followed on another: %d reaches", len(b.reach))
+	}
+}
+
+// TestAsFarAsTheFunctionNames checks measure: how many steps of a place the pass follows, and how many places of a local it
+// keeps apart, is what the function names without going round a loop, within limits.
+func TestAsFarAsTheFunctionNames(t *testing.T) {
+	table := types.New()
+	ints := table.Slice(types.Int)
+	at := func(root int32, steps int) Place {
+		place := LocalPlace(root)
+		for i := 0; i < steps; i++ {
+			place = Field(place, 0)
+		}
+		return place
+	}
+	window := func(dest int32, base Place) Stmt {
+		return Stmt{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(dest), Base: base, A: Int(0), B: Int(1)}
+	}
+	measured := func(blocks []Block) (int, int) {
+		locals := []Local{
+			{Kind: LocalVar, Name: "s", Type: ints},
+			{Kind: LocalVar, Name: "v", Type: ints, Dependent: true},
+			{Kind: LocalVar, Name: "w", Type: ints, Dependent: true},
+		}
+		main := Func{Name: "main.main", Locals: locals, Blocks: blocks}
+		c := newStaleCheck(Program{Types: table, File: source.New("far.cb", ""), Funcs: []Func{main}, Globals: []Global{}, Start: []int32{}}, main)
+		return c.depth, c.width
+	}
+	line := func(stmts ...Stmt) []Block { return []Block{{Stmts: stmts, Term: Term{Kind: TermReturn}}} }
+	many := func(n int) []Stmt {
+		out := []Stmt{}
+		for i := 0; i < n; i++ {
+			out = append(out, window(1, Field(LocalPlace(0), i)))
+		}
+		return out
+	}
+	loop := []Block{
+		{Stmts: []Stmt{window(1, at(0, 3))}, Term: Term{Kind: TermGoto, Then: 1}},
+		{Stmts: []Stmt{window(1, at(1, 6))}, Term: Term{Kind: TermGoto, Then: 1}},
+	}
+	for _, tc := range []struct {
+		name   string
+		blocks []Block
+		depth  int
+		width  int
+	}{
+		{"nothing far away", line(window(1, at(0, 2))), maxReachDepth, maxReach},
+		{"a place of fourteen steps", line(window(1, at(0, 14))), 14, maxReach},
+		{"a place of fourteen steps that is written", line(Stmt{Kind: StmtAssign, Rv: RvUse, Dest: at(0, 14), A: Int(1)}), 14, maxReach},
+		{"seven steps from a borrow that is seven steps away", line(window(1, at(0, 7)), window(2, at(1, 7))), 14, maxReach},
+		{"more steps than a person writes", line(window(1, at(0, 100))), maxNamedDepth, maxReach},
+		{"a borrow that is made from itself in a loop", loop, 9, maxReach},
+		{"twenty places of one borrow", line(many(20)...), maxReachDepth, 20},
+		{"twenty places of one borrow, and what is made from it", line(append(many(20), window(2, at(1, 1)))...), maxReachDepth, 20},
+		{"more places than the pass keeps apart", line(many(100)...), maxReachDepth, maxNamed},
+	} {
+		if depth, width := measured(tc.blocks); depth != tc.depth || width != tc.width {
+			t.Errorf("%s: %d steps and %d places, want %d and %d", tc.name, depth, width, tc.depth, tc.width)
+		}
 	}
 }
 
@@ -939,6 +998,14 @@ func TestLocalsMadeThrough(t *testing.T) {
 	list := withOne(withOne(withOne([]int32{}, 5), 2), 9)
 	if !sameNumbers(list, []int32{2, 5, 9}) || !among(list, 5) || among(list, 4) {
 		t.Errorf("three numbers: %v", list)
+	}
+	for _, one := range []struct {
+		more []int32
+		has  bool
+	}{{[]int32{}, true}, {[]int32{2}, true}, {[]int32{2, 9}, true}, {list, true}, {[]int32{4}, false}, {[]int32{2, 4, 9}, false}, {[]int32{5, 10}, false}, {[]int32{earlier(2), 2}, false}} {
+		if allAmong(list, one.more) != one.has {
+			t.Errorf("%v has all of %v: want %v", list, one.more, one.has)
+		}
 	}
 	both, added := withAll(list, []int32{earlier(5), 2, 7})
 	if !added || !sameNumbers(both, []int32{earlier(5), 2, 5, 7, 9}) {
