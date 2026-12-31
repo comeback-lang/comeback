@@ -1,0 +1,93 @@
+package main
+
+type File struct {
+	name string
+	n    *int
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, n: new(1)} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+func keep(xs sink []int) int { return len(xs) }
+
+func count(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+// The function that makes the turns panics once the body has left.
+func angry(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		own := open("own")
+		for i := range n {
+			if !yield(i) { panic("angry") }
+		}
+		println("ends", own.name)
+	}
+}
+
+func guard(what string, f func()) {
+	println(what)
+	defer func() {
+		if recover() != none { println("recovered") }
+	}()
+	f()
+}
+
+func behindTheBody(n int) {
+	f := open("f")
+	g := open("g")
+	for v := range angry(n) {
+		if v == 1 {
+			eat(f)
+			break
+		}
+	}
+	println("after", g.name)
+}
+
+func inTheBody(at int) {
+	f := open("f")
+	xs := []int{1, 2}
+	for v := range count(3) {
+		if v == at { panic("before") }
+		if v == 1 {
+			eat(f)
+			println(xs[v+1])
+			break
+		}
+	}
+}
+
+func inTheReturn() File {
+	f := open("f")
+	for v := range angry(3) {
+		if v == 1 { return f }
+	}
+	return f
+}
+
+func withAField(xs []int) {
+	p := [2]File{open("a"), open("b")}
+	o := open("o")
+	for v := range count(3) {
+		eat(o)
+		println(p[v].name, xs[v])
+		o = open("n")
+	}
+}
+
+func main() {
+	guard("left by a panic of the sequence", func() { behindTheBody(3) })
+	guard("not left", func() { behindTheBody(1) })
+	guard("before it is given away", func() { inTheBody(0) })
+	guard("after it is given away", func() { inTheBody(5) })
+	guard("a result that is on its way", func() { println(inTheReturn().name) })
+	guard("between two values", func() { withAField([]int{4}) })
+}

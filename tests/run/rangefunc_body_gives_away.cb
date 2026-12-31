@@ -1,0 +1,209 @@
+package main
+
+type File struct {
+	name string
+	n    *int
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, n: new(1)} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+func keep(xs sink []int) int { return len(xs) }
+
+func count(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+// The body gives a variable away and leaves the loop: with `break`, with `return`, on some ways only.
+func early(n int) {
+	f := open("a")
+	for v := range count(n) {
+		if v == 1 {
+			eat(f)
+			break
+		}
+		println("turn", v, f.name)
+	}
+	println("after")
+}
+
+func gather(n int) []int {
+	out := []int{}
+	for v := range count(n) {
+		out = append(out, v)
+		if v == 2 { return out }
+	}
+	out = append(out, 100)
+	return out
+}
+
+// The way that gives it away returns, so the variable is there behind the loop.
+func stays(n int) {
+	f := open("b")
+	for v := range count(n) {
+		if v == 1 { break }
+		if v == 5 {
+			eat(f)
+			return
+		}
+	}
+	println("still", f.name)
+}
+
+func perhaps(n int, give bool) {
+	f := open("p")
+	g := open("q")
+	for v := range count(n) {
+		if v == 1 {
+			if give { eat(f) }
+			break
+		}
+	}
+	println("after", g.name)
+}
+
+// A new value goes in before the turn ends, and the loop goes on.
+func again(n int) {
+	f := open("first")
+	for v := range count(n) {
+		if v == 1 {
+			eat(f)
+			f = open("second")
+			continue
+		}
+		println(v, f.name)
+	}
+	println("last", f.name)
+}
+
+func labels(n int) {
+	f := open("l")
+outer:
+	for i := range 3 {
+		for v := range count(n) {
+			if v == 1 {
+				if i == 1 {
+					eat(f)
+					break outer
+				}
+				continue outer
+			}
+			println(i, v, f.name)
+		}
+		println("next", i)
+	}
+	println("end")
+}
+
+func nested(n int, m int) File {
+	f := open("f")
+	g := open("g")
+	for v := range count(n) {
+		for w := range count(m) {
+			if v == 1 && w == 1 { return f }
+			if w == 2 {
+				eat(g)
+				g = open("h")
+				if v == 0 { break }
+			}
+		}
+	}
+	return g
+}
+
+type Pair struct {
+	a File
+	b File
+}
+
+// One field goes, and the other one stays with the function.
+func field(n int) {
+	p := Pair{a: open("a"), b: open("b")}
+	for v := range count(n) {
+		if v == 1 {
+			eat(p.a)
+			println("b is", p.b.name)
+			break
+		}
+	}
+	println("b is still", p.b.name)
+}
+
+func show(p Pair) { println("both", p.a.name, p.b.name) }
+
+// The body uses the pair as a whole too, so the loop has all of it: what is left ends with the loop.
+func whole(n int) {
+	p := Pair{a: open("a"), b: open("b")}
+	for v := range count(n) {
+		show(p)
+		if v == 1 {
+			eat(p.a)
+			break
+		}
+	}
+	println("end")
+}
+
+func optionals() {
+	m := map[string]File{"a": open("a"), "b": open("b")}
+	var o File? = open("o")
+	i := open("i")
+	for v := range count(5) {
+		if g := take(&o) { eat(g) }
+		if v == 1 {
+			o = i
+			i = open("j")
+		}
+		if v == 2 {
+			n := m
+			println(len(n))
+			break
+		}
+	}
+	println(i.name, o == none)
+}
+
+func window(xs inout []int, ys sink []int) int {
+	r := 0
+	for v := range count(4) {
+		xs[v] += len(ys)
+		if v == 2 {
+			zs := ys
+			r = len(zs)
+			break
+		}
+	}
+	return r
+}
+
+func main() {
+	early(1)
+	early(3)
+	println(len(gather(1)), len(gather(2)), len(gather(7)))
+	stays(1)
+	stays(3)
+	perhaps(1, true)
+	perhaps(3, true)
+	perhaps(3, false)
+	again(1)
+	again(3)
+	labels(1)
+	labels(3)
+	println("got", nested(3, 2).name)
+	println("got", nested(1, 5).name)
+	println("got", nested(0, 0).name)
+	field(1)
+	field(3)
+	whole(1)
+	whole(3)
+	optionals()
+	xs := []int{1, 2, 3, 4}
+	println(window(&xs, []int{7, 8}), xs[0], xs[2], xs[3])
+}

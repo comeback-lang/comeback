@@ -1,0 +1,2 @@
+panic: angry
+  at rangefunc_body_gives_away_and_panics.cb:29:19, in main.angry.func1

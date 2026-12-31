@@ -1114,11 +1114,6 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 			why = "`" + c.text(node) + "` lends a place, which gives no value away"
 		}
 		from := "a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it"
-		if c.inLoopBody() {
-			// The body of a loop over a function borrows what the function around it
-			// declares.
-			from = "a variable that is declared in the body of this loop and owns its value, or a value that is made for it"
-		}
 		who, to := "an optional takes over the value it is given", "the optional"
 		if !wrapped {
 			who, to = context+" takes over the value it is given", "it"

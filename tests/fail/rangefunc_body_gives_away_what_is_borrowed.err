@@ -1,0 +1,33 @@
+error[E0811]: `s` is given away in the body of a loop over what borrows from it
+  at fail/rangefunc_body_gives_away_what_is_borrowed.cb:33:18
+   |
+31 |     for x := range s.Each() {
+   |                    ~ the result of `s.Each()` borrows `s` here
+   |                    ~~~~~~~~ the result of `s.Each()` is used here, by the same statement
+32 |         if x.name == "b" {
+33 |             println(count(s))
+   |                           ^ `s` is moved here
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: the body of a loop over a function runs while that function does, which goes on using what it borrowed
+help: leave the loop first, with `break`, and give `s` away after the loop
+help: use the result of `s.Each()` for the last time before `s` is moved: a borrow ends where it is last used
+
+error[E0811]: `f` is moved while `name` borrows from it
+  at fail/rangefunc_body_gives_away_what_is_borrowed.cb:44:8
+   |
+41 |     name := &f.name
+   |             ~~~~~~~ `name` borrows from `f` here
+  ...
+44 |             eat(f)
+   |                 ^ `f` is moved here
+  ...
+48 |     println(name)
+   |             ~~~~ `name` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the body of a loop over a function that gives `f` away takes it over while the loop runs, so what borrows from `f` is used for the last time before the loop
+help: use `name` for the last time before `f` is moved: a borrow ends where it is last used
+
+cb: found 2 errors; run `cb explain E0811` to read more about the first

@@ -1,0 +1,54 @@
+package main
+
+type File struct{ name string; n *int }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, n: new(1)} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+type Store struct{ files []File }
+
+func (s Store) Each() (func(func(File) bool)) from s {
+	return func(yield func(File) bool) {
+		for i := range s.files {
+			if !yield(s.files[i]) { return }
+		}
+	}
+}
+
+func count(s sink Store) int { return len(s.files) }
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) { return }
+	}
+}
+
+func theOperand() {
+	s := Store{files: []File{open("a"), open("b")}}
+	for x := range s.Each() {
+		if x.name == "b" {
+			println(count(s))
+			break
+		}
+	}
+}
+
+func byAVariable() {
+	f := open("f")
+	name := &f.name
+	for v := range three {
+		if v == 1 {
+			eat(f)
+			break
+		}
+	}
+	println(name)
+}
+
+func main() {
+	theOperand()
+	byAVariable()
+}

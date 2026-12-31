@@ -1,0 +1,55 @@
+0 e
+close e
+close e
+bad
+2 e
+close e
+2 2 2
+close b
+close c
+close a
+2
+3 1
+close i
+e
+close e
+9
+eat first
+close first
+eat o
+close o
+eat o
+close o
+o
+close o
+left
+close second
+o
+close o
+left
+2 1
+close o
+close o
+close o
+a mine
+eat mine
+close mine
+other
+close other
+5
+close a
+close b
+close c
+close new
+close new
+end
+close x
+eat x
+close x
+3
+end
+eat f
+close f
+done
+done
+close g

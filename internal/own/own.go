@@ -83,12 +83,12 @@ func followed(p mir.Program, skip []bool, ours bool, asOne bool) []diag.Diagnost
 	found := []inInstances{}
 	names := named(p)
 	again := runAgain(p)
-	copied := map[usedIn][]kept{}
+	copied, moved := map[usedIn][]kept{}, map[string]bool{}
 	for i := range p.Funcs {
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, nth: -1, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
+		c := &checker{p: p, f: p.Funcs[i], names: names, nth: -1, asOne: asOne, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied, moved: moved, followed: map[int32]following{}, wrote: map[[2]int][]storing{}, writers: map[[2]int][]int{}, writing: map[[2]int][]storing{}}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -207,6 +207,9 @@ type checker struct {
 	// copied has what within found in the functions of the program so far. A literal is looked
 	// into for each place that it uses, and so is every one around it.
 	copied map[usedIn][]kept
+	// moved has the places given away in the body of a loop over a function for which a message says that
+	// their address was taken.
+	moved map[string]bool
 	// followed, wrote, writers and writing have what the search for changes has found so far (see changed.go): what it
 	// reads of a function, the places that a write of this one writes, which writes write a local, and the places that
 	// all writes of another function write.
@@ -248,6 +251,7 @@ func (c *checker) values() {
 	c.unpaid(facts)
 	c.rescues()
 	c.late(facts)
+	c.staysPut(facts)
 }
 
 // name returns a place as the program writes it, and what is left to say when the
@@ -447,7 +451,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			if _, turns := c.loopFor(s.Dest.Root); turns {
 				slot = false
 				label.Text = "`" + goneName + "` is given away here, in the body of the loop"
-				all, _, _ := c.name(s.A.Place) // what the loop took over, of which the use may name a part
+				all, _, _ := c.name(s.Args[0].Place) // what the loop took over, of which the use may name a part
 				if part := c.p.File.Slice(move.span); all != "" && strings.HasPrefix(part, all+".") {
 					label.Text = "`" + part + "` is given away here, in the body of a loop that uses all of `" + all + "`, and so takes all of it over"
 				}
@@ -646,7 +650,28 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			c.nextTurn(&d, label, pr.span, goneName, T.Cloneable(t) && !goneHeld)
 		}
 	}
+	if whole && !again && pr.how == howRead && c.givenInBody(pr.span) {
+		d.Message = "`" + usedName + "` is given a value in the body of a loop over a function, and may hold none where the loop starts"
+		d.Primary.Text = "the body assigns `" + usedName + "` here"
+		d.Notes = append(d.Notes, "the body of a loop over a function has the variables it uses for the whole loop, also one that it only assigns: `"+goneName+"` has to hold a value where the loop starts")
+		d.Help = []string{"give `" + goneName + "` a value before the loop"}
+	}
 	c.diags = append(c.diags, d)
+}
+
+// givenInBody reports whether the use of a place is an assignment to it in the body of a loop over a
+// function: the function around the loop hands the place to the body where the loop starts.
+func (c *checker) givenInBody(use source.Span) bool {
+	inside := false
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Span.Start <= use.Start && use.End <= s.Span.End {
+				inside = inside || int(s.Func) < len(c.p.Funcs) && s.Func >= 0 && c.p.Funcs[s.Func].Loop
+			}
+		}
+	}
+	rest := strings.TrimLeft(c.p.File.Slice(source.Span{Start: use.End, End: min(use.End+3, len(c.p.File.Text))}), " ")
+	return inside && strings.HasPrefix(rest, "=") && !strings.HasPrefix(rest, "==")
 }
 
 // usedUp reports whether a move takes a `once func` to where it is called, or lent to a

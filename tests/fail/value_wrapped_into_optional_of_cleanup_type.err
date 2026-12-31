@@ -204,6 +204,9 @@ error[E0402]: `zs` is of type `[]int`, but parameter `r` of `lookRow` is `Row?`
     |                         ^^ expected `Row?`, found `[]int`
     |
 note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
-help: an optional takes over the value it is given, and `zs` cannot give its value away here. Give the optional a value that can be given away, as a variable that is declared in the body of this loop and owns its value, or a value that is made for it, converted to `Row`: `Row(...)`
+help: write the conversion: the optional takes the value over, so `zs` is moved into it
+    |
+119 |         println(lookRow(Row(zs)), i)
+    |                         ++++  +
 
 cb: found 16 errors; run `cb explain E0402` to read more about the first

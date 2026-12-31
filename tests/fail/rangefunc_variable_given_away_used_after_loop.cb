@@ -1,0 +1,59 @@
+package main
+
+type File struct{ name string; n *int }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, n: new(1)} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) { return }
+	}
+}
+
+type Pair struct{ a File; b File }
+
+func show(p Pair) { println(p.a.name, p.b.name) }
+
+func usedAgain() {
+	f := open("f")
+	for v := range three {
+		if v == 1 {
+			eat(f)
+			break
+		}
+	}
+	println(f.name)
+}
+
+func restOfAPair() {
+	p := Pair{a: open("a"), b: open("b")}
+	for v := range three {
+		show(p)
+		if v == 1 {
+			eat(p.a)
+			break
+		}
+	}
+	println(p.b.name)
+}
+
+func inTheTurn() {
+	f := open("f")
+	for v := range three {
+		if v == 1 {
+			eat(f)
+			println(f.name)
+			break
+		}
+	}
+}
+
+func main() {
+	usedAgain()
+	restOfAPair()
+	inTheTurn()
+}

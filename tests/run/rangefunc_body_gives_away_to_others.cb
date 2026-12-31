@@ -1,0 +1,207 @@
+package main
+
+type File struct {
+	name string
+	n    *int
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, n: new(1)} }
+
+func eat(f sink File) { println("eat", f.name) }
+
+func keep(xs sink []int) int { return len(xs) }
+
+func count(n int) (func(func(int) bool)) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+type Bad struct{}
+
+func (b Bad) Error() string { return "bad" }
+
+func fails(n int) (File ! Bad) {
+	f := open("e")
+	for v := range count(n) {
+		if v == 1 { return f }
+		if v == 0 && n == 1 { return Bad{} }
+	}
+	return f
+}
+
+// Named results are variables of the function around the loop.
+func named() (out []int) {
+	for v := range count(4) {
+		out = append(out, v)
+		if v == 1 { return out }
+	}
+	return out
+}
+
+func bare(n int) (out []int) {
+	for v := range count(n) {
+		out = append(out, v)
+		if v == 5 { return []int{} }
+		if v == 1 { return }
+		if v == 9 { return out }
+	}
+	out = append(out, 7)
+	return
+}
+
+type Bag[T any] struct {
+	items []T
+	extra T
+}
+
+func use[T any](x sink T, xs sink []T) int { return len(xs) }
+
+func generic[T any](a sink T, bs sink []T, n int) int {
+	r := 0
+	for v := range count(n) {
+		if v == 1 {
+			r = use(a, bs)
+			break
+		}
+		r += len(bs)
+	}
+	return r
+}
+
+func part[T any](b sink Bag[T], n int) T {
+	for v := range count(n) {
+		if v == n-1 { return b.extra }
+	}
+	return b.extra
+}
+
+// The body has values that the function which makes the turns gives it, and gives its own away for them.
+func opens(n int) (func(func(f sink File) bool)) {
+	return func(yield func(f sink File) bool) {
+		for range n {
+			if !yield(open("o")) {
+				println("left")
+				return
+			}
+		}
+	}
+}
+
+func longest(n int, first sink File) File {
+	best := first
+	for f := range opens(n) {
+		if n > 1 {
+			eat(best)
+			best = f
+			continue
+		}
+		return f
+	}
+	return best
+}
+
+func collect(n int) []File {
+	all := []File{}
+	for f := range opens(n) {
+		all = append(all, f)
+		if len(all) == 2 { return all }
+	}
+	return all
+}
+
+type Store struct{ files []File }
+
+func (s Store) Each() (func(func(File) bool)) from s {
+	return func(yield func(File) bool) {
+		for i := range s.files {
+			if !yield(s.files[i]) { return }
+		}
+	}
+}
+
+func (s inout Store) Fill() (mutating func(mutating func(int) bool)) from s {
+	return func(yield mutating func(int) bool) {
+		for i := range 4 {
+			s.files = append(s.files, open("new"))
+			if !yield(i) { return }
+		}
+	}
+}
+
+func overAnother() {
+	s := Store{files: []File{open("a"), open("b"), open("c")}}
+	f := open("mine")
+	for x := range s.Each() {
+		if x.name == "b" {
+			eat(f)
+			break
+		}
+		println(x.name, f.name)
+	}
+	g := open("other")
+	for i := range s.Fill() {
+		if i == 1 {
+			h := g
+			println(h.name)
+			break
+		}
+	}
+	println(len(s.files))
+}
+
+func once(f sink once func()) { f() }
+
+func call(f sink func() int) int { return f() }
+
+// A function literal in the body takes the variable over, and the loop is left.
+func literals(n int) {
+	f := open("x")
+	xs := []int{1, 2}
+	for v := range count(n) {
+		if v == 1 {
+			once(func() { eat(f) })
+			println(call(func() int { return len(xs) + v }))
+			break
+		}
+	}
+	println("end")
+}
+
+func done(f sink once func(), n int) {
+	for v := range count(n) {
+		if v == 1 {
+			f()
+			break
+		}
+	}
+	println("done")
+}
+
+func main() {
+	for n := range 3 {
+		f := fails(n) or e {
+			println(e.Error())
+			continue
+		}
+		println(n, f.name)
+	}
+	println(len(named()), len(bare(1)), len(bare(4)))
+	println(generic(open("a"), []File{open("b"), open("c")}, 3))
+	println(generic(4, []int{1, 2, 3}, 1), generic("s", []string{"x"}, 2))
+	println(part(Bag[File]{items: []File{open("i")}, extra: open("e")}, 2).name)
+	println(part(Bag[int]{items: []int{1}, extra: 9}, 0))
+	println(longest(3, open("first")).name)
+	println(longest(1, open("second")).name)
+	println(len(collect(5)), len(collect(1)))
+	overAnother()
+	literals(1)
+	literals(3)
+	f, g := open("f"), open("g")
+	done(func() { eat(f) }, 3)
+	done(func() { eat(g) }, 1)
+}

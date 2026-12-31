@@ -1,0 +1,32 @@
+left by a panic of the sequence
+eat f
+close f
+close own
+close g
+recovered
+not left
+ends own
+close own
+after g
+close g
+close f
+before it is given away
+close f
+recovered
+after it is given away
+eat f
+close f
+recovered
+a result that is on its way
+close own
+close f
+recovered
+between two values
+eat o
+close o
+a 4
+eat n
+close n
+close a
+close b
+recovered

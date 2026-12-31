@@ -1,11 +1,14 @@
-error[E0701]: `xs` cannot be captured by a function literal that escapes: that would move it out of the variable `xs`, which the body of the loop borrows from the function around it
-  at fail/rangefunc_literal_in_body_takes_variable_around.cb:14:39
+error[E0703]: `xs` is given away in a turn of the loop, and the next turn would find nothing
+  at fail/rangefunc_literal_in_body_takes_variable_around.cb:14:15
    |
 14 |         println(run(func() int { return len(xs) + v }))
-   |                                             ^^ a `[]int` is moved, not copied
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `xs` is moved here, into the function literal, which may be called later and so owns what it holds
+15 |     }
+   |     ~ the turn ends here, and the loop goes on
    |
-note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-note: the body of a loop over a function is called for every turn, so a function literal in it cannot take over a variable of the function around the loop: the next turn would find nothing
-help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(xs)`
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the body of a loop over a function is called for every turn. It may give away a variable of the function around the loop where it leaves the loop, with a `return` or a `break`
+help: leave the loop once `xs` is given away, or give `xs` a new value before the turn ends
+help: or give away a copy: `clone(xs)`
 
-cb: found 1 error; run `cb explain E0701` to read more about it
+cb: found 1 error; run `cb explain E0703` to read more about it

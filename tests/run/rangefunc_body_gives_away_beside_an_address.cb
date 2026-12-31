@@ -1,0 +1,83 @@
+package main
+
+import "unsafe"
+
+type Node struct {
+	x    int
+	next *int
+}
+
+type Pair struct {
+	a Node
+	b Node
+}
+
+func node(x int) Node { return Node{x: x, next: new(2)} }
+
+func pair() Pair { return Pair{a: node(1), b: node(2)} }
+
+func eat(n sink Node) int { return n.x }
+
+func eats(p sink Pair) int { return p.a.x }
+
+func read(p unsafe.Ptr[int]) int { unsafe { return *p } }
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) { return }
+	}
+}
+
+// What a pointer owns, and the elements of a slice, keep their place when their owner is given away.
+func behindAPointer() int {
+	n := new(node(3))
+	p := unsafe.Addr(&n.x)
+	for v := range three {
+		if v == 1 { return eat(*n) + v }
+		println(read(p))
+	}
+	return 0
+}
+
+func inASlice() int {
+	xs := []int{4, 5, 6}
+	p := unsafe.Addr(&xs[1])
+	for v := range three {
+		if v == 1 {
+			ys := xs
+			return ys[2] + read(p)
+		}
+		println(read(p))
+	}
+	return 0
+}
+
+// The address of the other field, and one that is taken after the loop.
+func apart() int {
+	n := pair()
+	p := unsafe.Addr(&n.a.x)
+	t := 0
+	for v := range three {
+		if v == 1 {
+			t = eat(n.b)
+			break
+		}
+		println(read(p))
+	}
+	return t + read(p)
+}
+
+func afterwards() int {
+	n := pair()
+	t := 0
+	for v := range three {
+		if v == 1 {
+			t += eats(n)
+			break
+		}
+	}
+	n = pair()
+	return t + read(unsafe.Addr(&n.b.x))
+}
+
+func main() { println(behindAPointer(), inASlice(), apart(), afterwards()) }

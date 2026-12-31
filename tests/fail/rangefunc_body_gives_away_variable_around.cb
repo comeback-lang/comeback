@@ -1,15 +1,75 @@
 package main
 
-func one(yield func(int) bool) {
-	yield(1)
-}
+type File struct{ name string; n *int }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, n: new(1)} }
+
+func eat(f sink File) { println("eat", f.name) }
 
 func keep(xs sink []int) {}
 
-func main() {
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) { return }
+	}
+}
+
+type Pair struct{ a File; b File }
+
+func nextTurn() {
 	xs := []int{1}
-	for v := range one {
+	for v := range three {
 		keep(xs)
 		println(v)
 	}
+}
+
+func onOneWay() {
+	f := open("f")
+	for v := range three {
+		if v == 1 { eat(f) }
+	}
+}
+
+func goesOn() {
+	p := Pair{a: open("a"), b: open("b")}
+	for v := range three {
+		if v == 1 {
+			eat(p.a)
+			continue
+		}
+		println(p.b.name)
+	}
+}
+
+func inTheInnerLoop() {
+	f := open("f")
+	for v := range three {
+		for w := range three {
+			if v == w {
+				eat(f)
+				break
+			}
+		}
+	}
+}
+
+func byALiteral() {
+	f := open("f")
+	for v := range three {
+		println(v)
+		once(func() { eat(f) })
+	}
+}
+
+func once(f sink once func()) { f() }
+
+func main() {
+	nextTurn()
+	onOneWay()
+	goesOn()
+	inTheInnerLoop()
+	byALiteral()
 }

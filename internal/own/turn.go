@@ -6,6 +6,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // This file holds what the messages say of a loop over a function whose body gives a variable away. The
@@ -66,6 +67,162 @@ func (c *checker) backFromLoop(s mir.Stmt) int32 {
 		return -1
 	}
 	return s.A.Place.Root
+}
+
+// staysPut reports a loop over a function that takes a variable over whose address was taken. The variable
+// moves into its slot in front of the loop, out of it on every turn, and back behind the loop: an address
+// that was taken before does not follow. Where the address went is not known, so one that is no longer used
+// counts as well.
+func (c *checker) staysPut(facts Facts) {
+	for b, block := range c.f.Blocks {
+		for i, s := range block.Stmts {
+			slot := c.lentToLoop(s)
+			if slot < 0 || !facts.reached[b] || len(s.Args) != 1 || !s.Args[0].Reads() {
+				continue
+			}
+			place := s.Args[0].Place
+			at, found := c.addressIn(c.f, place, func(block int, stmt int) bool {
+				return block == b && stmt < i || c.reachedFrom(block)[b]
+			})
+			if !found {
+				at, found = c.addressIn(c.f, mir.LocalPlace(slot), func(block int, stmt int) bool { return true })
+			}
+			name, _, _ := c.name(place)
+			// The body of a loop around this one finds the same place, and is a function of its own.
+			key := c.f.Inst + " " + strconv.Itoa(s.Args[0].Span.Start) + " " + strconv.Itoa(s.Args[0].Span.End)
+			if !found || name == "" || c.moved[key] {
+				continue
+			}
+			c.moved[key] = true
+			name = "`" + name + "`"
+			c.said["loop "+strconv.Itoa(int(slot))] = true
+			c.diags = append(c.diags, diag.Diagnostic{
+				Code:    diag.MovedWhileBorrowed,
+				Message: name + " is given away in the body of a loop, though its address was taken",
+				Primary: diag.Label{Span: s.Args[0].Span, Text: name + " is given away here, in the body of the loop"},
+				Related: []diag.Label{{Span: at, Text: "the address is taken here"}},
+				Notes: []string{
+					"the body of a loop over a function that gives " + name + " away takes it over while the loop runs: " + name + " has another place in each turn, and the address no longer leads to it",
+					"cb does not know how long a raw pointer is used, so it counts an address that is taken anywhere before the loop, or in its body",
+				},
+				Help: []string{
+					"leave the loop first, with `break`, and give " + name + " away after the loop",
+					"or make the value with `new`: what a pointer owns keeps its place when the pointer is given away",
+				},
+			})
+		}
+	}
+}
+
+// addressIn finds where a function takes the address of a place, or of a part that lies in it: by itself, or
+// in a function literal that uses the place. counts says which statements of the function are asked.
+func (c *checker) addressIn(f mir.Func, place mir.Place, counts func(block int, stmt int) bool) (source.Span, bool) {
+	inside := func(fn int32, args []mir.Arg) (source.Span, bool) {
+		if fn < 0 || int(fn) >= len(c.p.Funcs) {
+			return source.Span{}, false
+		}
+		made := c.p.Funcs[fn]
+		for i, arg := range args {
+			if i >= int(made.Captures) || i >= len(made.Params) || !arg.Value.Reads() || relate(arg.Value.Place, place) == apart {
+				continue
+			}
+			there := mir.LocalPlace(made.Params[i])
+			if made.Loop && made.Locals[there.Root].Slot {
+				there = takenOut(made, there.Root)
+			}
+			for k := len(arg.Value.Place.Proj); k < len(place.Proj); k++ {
+				there.Proj = append(there.Proj, place.Proj[k])
+			}
+			if at, found := c.addressIn(made, there, func(block int, stmt int) bool { return true }); found {
+				return at, true
+			}
+		}
+		return source.Span{}, false
+	}
+	for b, block := range f.Blocks {
+		for i, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || !counts(b, i) {
+				continue
+			}
+			if s.Rv == mir.RvAddr && c.liesIn(f, s.Base, place) {
+				return s.Span, true
+			}
+			if s.Rv == mir.RvClosure {
+				if at, found := inside(s.Func, s.Passed()); found {
+					return at, true
+				}
+			}
+		}
+		if block.Term.Kind == mir.TermCall && counts(b, len(block.Stmts)) {
+			if at, found := inside(block.Term.Func, block.Term.Args); found {
+				return at, true
+			}
+		}
+	}
+	return source.Span{}, false
+}
+
+// takenOut returns the variable that the body of a loop takes out of a slot: what the slot held is put into
+// a temporary, and out of that into the variable.
+func takenOut(f mir.Func, slot int32) mir.Place {
+	held := int32(-1)
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvReplace && !s.Base.Global && s.Base.Root == slot && len(s.Base.Proj) == 0 {
+				held = s.Dest.Root
+			}
+		}
+	}
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if held >= 0 && s.Kind == mir.StmtAssign && s.Rv == mir.RvUse && s.A.Reads() && !s.A.Place.Global && s.A.Place.Root == held {
+				return s.Dest
+			}
+		}
+	}
+	return mir.LocalPlace(slot)
+}
+
+// liesIn reports whether an address leads to a part of a place that moves with it: to no value behind a
+// pointer, and to no element of a slice. A borrow leads to what it was made of.
+func (c *checker) liesIn(f mir.Func, base mir.Place, place mir.Place) bool {
+	for range f.Locals {
+		if base.Global || !f.Locals[base.Root].Ref || base.Root == place.Root {
+			break
+		}
+		of, found := borrowedPlace(f, base.Root)
+		if !found {
+			break
+		}
+		steps := []mir.Proj{}
+		steps = append(steps, of.Proj...)
+		steps = append(steps, base.Proj...)
+		base = mir.Place{Root: of.Root, Global: of.Global, Proj: steps}
+	}
+	if relate(base, place) == apart {
+		return false
+	}
+	t := f.Locals[base.Root].Type
+	for _, step := range base.Proj {
+		if step.Kind == mir.ProjDeref || step.Kind == mir.ProjShared || step.Kind == mir.ProjIndex && c.p.Types.Kind(c.p.Types.Underlying(t)) != types.KindArray {
+			return false
+		}
+		t = mir.Step(c.p.Types, t, step)
+	}
+	return true
+}
+
+// borrowedPlace returns the place that a borrow in a function is made of, where there is one.
+func borrowedPlace(f mir.Func, ref int32) (mir.Place, bool) {
+	of, found := mir.Place{}, false
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtBorrow && !s.Dest.Global && s.Dest.Root == ref && len(s.Dest.Proj) == 0 {
+				of, found = s.Base, !found
+			}
+		}
+	}
+	return of, found
 }
 
 // endsTurn reports whether a statement of the body of a loop over a function puts a variable back for

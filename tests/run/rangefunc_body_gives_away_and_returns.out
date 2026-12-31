@@ -1,0 +1,53 @@
+value 0
+  close b
+  close f
+  close a
+0
+bare 0
+  close b
+  close f
+  close a
+0
+around 0
+  round 0 f
+  round 1 f
+  behind the loops a b
+  close b
+  close f
+  close a
+value 1
+  close b
+  close f
+  close a
+1
+bare 1
+  close b
+  close f
+  close a
+1
+around 1
+  round 0 f
+  round 1 f
+  behind the loops a b
+  close b
+  close f
+  close a
+value 7
+  eat f
+  close f
+  behind the loop a b
+  close b
+  close a
+-1
+bare 7
+  eat f
+  close f
+  close b
+  close a
+3
+around 7
+  eat f
+  close f
+  behind the loops a b
+  close b
+  close a

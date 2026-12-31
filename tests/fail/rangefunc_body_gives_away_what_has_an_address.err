@@ -1,0 +1,56 @@
+error[E0811]: `n` is given away in the body of a loop, though its address was taken
+  at fail/rangefunc_body_gives_away_what_has_an_address.cb:27:26
+   |
+25 |     p := unsafe.Addr(&n.x)
+   |          ~~~~~~~~~~~~~~~~~ the address is taken here
+26 |     for v := range three {
+27 |         if v == 1 { return eat(n) }
+   |                                ^ `n` is given away here, in the body of the loop
+   |
+note: the body of a loop over a function that gives `n` away takes it over while the loop runs: `n` has another place in each turn, and the address no longer leads to it
+note: cb does not know how long a raw pointer is used, so it counts an address that is taken anywhere before the loop, or in its body
+help: leave the loop first, with `break`, and give `n` away after the loop
+help: or make the value with `new`: what a pointer owns keeps its place when the pointer is given away
+
+error[E0811]: `n` is given away in the body of a loop, though its address was taken
+  at fail/rangefunc_body_gives_away_what_has_an_address.cb:37:27
+   |
+36 |         println(read(unsafe.Addr(&n.b.x)))
+   |                      ~~~~~~~~~~~~~~~~~~~ the address is taken here
+37 |         if v == 1 { return eats(n) }
+   |                                 ^ `n` is given away here, in the body of the loop
+   |
+note: the body of a loop over a function that gives `n` away takes it over while the loop runs: `n` has another place in each turn, and the address no longer leads to it
+note: cb does not know how long a raw pointer is used, so it counts an address that is taken anywhere before the loop, or in its body
+help: leave the loop first, with `break`, and give `n` away after the loop
+help: or make the value with `new`: what a pointer owns keeps its place when the pointer is given away
+
+error[E0811]: `n` is given away in the body of a loop, though its address was taken
+  at fail/rangefunc_body_gives_away_what_has_an_address.cb:46:26
+   |
+44 |     func() { println(read(unsafe.Addr(&n.x))) }()
+   |                           ~~~~~~~~~~~~~~~~~ the address is taken here
+45 |     for v := range three {
+46 |         if v == 1 { return eat(n) }
+   |                                ^ `n` is given away here, in the body of the loop
+   |
+note: the body of a loop over a function that gives `n` away takes it over while the loop runs: `n` has another place in each turn, and the address no longer leads to it
+note: cb does not know how long a raw pointer is used, so it counts an address that is taken anywhere before the loop, or in its body
+help: leave the loop first, with `break`, and give `n` away after the loop
+help: or make the value with `new`: what a pointer owns keeps its place when the pointer is given away
+
+error[E0811]: `n.b` is given away in the body of a loop, though its address was taken
+  at fail/rangefunc_body_gives_away_what_has_an_address.cb:57:29
+   |
+55 |         println(read(unsafe.Addr(&b.x)))
+   |                      ~~~~~~~~~~~~~~~~~ the address is taken here
+56 |         for w := range three {
+57 |             if v+w == 3 { return eat(n.b) }
+   |                                      ^^^ `n.b` is given away here, in the body of the loop
+   |
+note: the body of a loop over a function that gives `n.b` away takes it over while the loop runs: `n.b` has another place in each turn, and the address no longer leads to it
+note: cb does not know how long a raw pointer is used, so it counts an address that is taken anywhere before the loop, or in its body
+help: leave the loop first, with `break`, and give `n.b` away after the loop
+help: or make the value with `new`: what a pointer owns keeps its place when the pointer is given away
+
+cb: found 4 errors; run `cb explain E0811` to read more about the first

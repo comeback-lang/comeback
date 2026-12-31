@@ -1,0 +1,38 @@
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/rangefunc_variable_given_away_used_after_loop.cb:29:10
+   |
+25 |             eat(f)
+   |                 ~ `f` is given away here, in the body of the loop
+  ...
+29 |     println(f.name)
+   |             ^^^^^^ `f` may hold no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `p.b.name` is used after `p` was moved
+  at fail/rangefunc_variable_given_away_used_after_loop.cb:41:10
+   |
+37 |             eat(p.a)
+   |                 ~~~ `p.a` is given away here, in the body of a loop that uses all of `p`, and so takes all of it over
+  ...
+41 |     println(p.b.name)
+   |             ^^^^^^^^ `p` may hold no value here
+   |
+note: a `Pair` holds a type with a cleanup method, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: use `p` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/rangefunc_variable_given_away_used_after_loop.cb:49:12
+   |
+48 |             eat(f)
+   |                 ~ `f` is moved here
+49 |             println(f.name)
+   |                     ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `f` with its caller
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

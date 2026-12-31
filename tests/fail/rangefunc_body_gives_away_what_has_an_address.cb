@@ -1,0 +1,63 @@
+package main
+
+import "unsafe"
+
+type Node struct{ x int; next *int }
+
+type Pair struct{ a Node; b Node }
+
+func node() Node { return Node{x: 1, next: new(2)} }
+
+func eat(n sink Node) int { return n.x }
+
+func eats(p sink Pair) int { return p.a.x }
+
+func read(p unsafe.Ptr[int]) int { unsafe { return *p } }
+
+func three(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) { return }
+	}
+}
+
+func beforeTheLoop() int {
+	n := node()
+	p := unsafe.Addr(&n.x)
+	for v := range three {
+		if v == 1 { return eat(n) }
+		println(read(p))
+	}
+	return 0
+}
+
+func inTheBody() int {
+	n := Pair{a: node(), b: node()}
+	for v := range three {
+		println(read(unsafe.Addr(&n.b.x)))
+		if v == 1 { return eats(n) }
+	}
+	return 0
+}
+
+func inALiteral() int {
+	n := node()
+	func() { println(read(unsafe.Addr(&n.x))) }()
+	for v := range three {
+		if v == 1 { return eat(n) }
+	}
+	return 0
+}
+
+func inALoopInside() int {
+	n := Pair{a: node(), b: node()}
+	for v := range three {
+		b := &n.b
+		println(read(unsafe.Addr(&b.x)))
+		for w := range three {
+			if v+w == 3 { return eat(n.b) }
+		}
+	}
+	return 0
+}
+
+func main() { println(beforeTheLoop(), inTheBody(), inALiteral(), inALoopInside()) }

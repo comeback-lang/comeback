@@ -1,0 +1,83 @@
+turn 0 a
+after
+close a
+turn 0 a
+eat a
+close a
+after
+2 3 3
+still b
+close b
+still b
+close b
+after q
+close q
+close p
+eat p
+close p
+after q
+close q
+after q
+close q
+close p
+0 first
+last first
+close first
+0 first
+eat first
+close first
+2 second
+last second
+close second
+0 0 l
+next 0
+1 0 l
+next 1
+2 0 l
+next 2
+end
+close l
+0 0 l
+1 0 l
+eat l
+close l
+end
+close g
+got f
+close f
+eat g
+close g
+close f
+got h
+close h
+close f
+got g
+close g
+b is still b
+close a
+close b
+eat a
+close a
+b is b
+b is still b
+close b
+both a b
+end
+close a
+close b
+both a b
+both a b
+eat a
+close a
+close b
+end
+eat o
+close o
+eat i
+close i
+2
+close a
+close b
+j true
+close j
+2 3 5 4

@@ -1,0 +1,38 @@
+error[E0703]: `xs` is given a value in the body of a loop over a function, and may hold none where the loop starts
+  at fail/rangefunc_body_fills_what_was_empty.cb:24:25
+   |
+23 |     println(keep(xs))
+   |                  ~~ `xs` is moved here
+24 |     for v := range three { xs = []int{v} }
+   |                            ^^ the body assigns `xs` here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the body of a loop over a function has the variables it uses for the whole loop, also one that it only assigns: `xs` has to hold a value where the loop starts
+help: give `xs` a value before the loop
+
+error[E0703]: `p.a` is given a value in the body of a loop over a function, and may hold none where the loop starts
+  at fail/rangefunc_body_fills_what_was_empty.cb:33:4
+   |
+30 |     if n > 1 { eat(p.a) }
+   |                    ~~~ `p.a` is moved here
+  ...
+33 |             p.a = open("new")
+   |             ^^^ the body assigns `p.a` here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+note: the body of a loop over a function has the variables it uses for the whole loop, also one that it only assigns: `p.a` has to hold a value where the loop starts
+help: give `p.a` a value before the loop
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/rangefunc_body_fills_what_was_empty.cb:43:36
+   |
+42 |     eat(f)
+   |         ~ `f` is moved here
+43 |     for v := range three { println(v, f.name == "f") }
+   |                                       ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `f` with its caller
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

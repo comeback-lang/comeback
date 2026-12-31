@@ -1,12 +1,67 @@
-error[E0701]: `xs` cannot be passed to parameter `xs` of `keep`, which is `sink`: that would move it out of the variable `xs`, which the body of the loop borrows from the function around it
-  at fail/rangefunc_body_gives_away_variable_around.cb:12:8
+error[E0703]: `xs` is given away in a turn of the loop, and the next turn would find nothing
+  at fail/rangefunc_body_gives_away_variable_around.cb:24:8
    |
-12 |         keep(xs)
-   |              ^^ a `[]int` is moved, not copied
+24 |         keep(xs)
+   |              ^^ `xs` is moved here
+25 |         println(v)
+26 |     }
+   |     ~ the turn ends here, and the loop goes on
    |
-note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-note: the body of a loop over a function is called by that function for every turn, so it cannot give away a variable of the function around the loop: the next turn would find nothing; this holds also where the body leaves the loop right after
-help: to store a copy of its own, write `clone(xs)`
-help: to take the value and leave another in its place, write `replace(&xs, ...)`
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the body of a loop over a function is called for every turn. It may give away a variable of the function around the loop where it leaves the loop, with a `return` or a `break`
+help: leave the loop once `xs` is given away, or give `xs` a new value before the turn ends
+help: or give away a copy: `clone(xs)`
 
-cb: found 1 error; run `cb explain E0701` to read more about it
+error[E0703]: `f` is given away in a turn of the loop, and the next turn would find nothing
+  at fail/rangefunc_body_gives_away_variable_around.cb:32:19
+   |
+32 |         if v == 1 { eat(f) }
+   |                         ^ `f` is moved here
+33 |     }
+   |     ~ the turn ends here, and the loop goes on
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+note: the body of a loop over a function is called for every turn. It may give away a variable of the function around the loop where it leaves the loop, with a `return` or a `break`
+help: leave the loop once `f` is given away, or give `f` a new value before the turn ends
+
+error[E0703]: `p.a` is given away in a turn of the loop, and the next turn would find nothing
+  at fail/rangefunc_body_gives_away_variable_around.cb:40:8
+   |
+40 |             eat(p.a)
+   |                 ^^^ `p.a` is moved here
+41 |             continue
+   |             ~~~~~~~~ the loop goes on here, with a turn that needs `p.a`
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the body of a loop over a function is called for every turn. It may give away a variable of the function around the loop where it leaves the loop, with a `return` or a `break`
+help: leave the loop once `p.a` is given away, or give `p.a` a new value before the turn ends
+
+error[E0703]: `f` is given away in a turn of the loop, and the next turn would find nothing
+  at fail/rangefunc_body_gives_away_variable_around.cb:52:9
+   |
+52 |                 eat(f)
+   |                     ^ `f` is given away here, in the body of the loop
+  ...
+56 |     }
+   |     ~ the turn ends here, and the loop goes on
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+note: the body of a loop over a function is called for every turn. It may give away a variable of the function around the loop where it leaves the loop, with a `return` or a `break`
+help: leave the loop once `f` is given away, or give `f` a new value before the turn ends
+
+error[E0703]: `f` is given away in a turn of the loop, and the next turn would find nothing
+  at fail/rangefunc_body_gives_away_variable_around.cb:63:8
+   |
+63 |         once(func() { eat(f) })
+   |              ^^^^^^^^^^^^^^^^^ `f` is given away here, by a function literal that takes it over
+64 |     }
+   |     ~ the turn ends here, and the loop goes on
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+note: the body of a loop over a function is called for every turn. It may give away a variable of the function around the loop where it leaves the loop, with a `return` or a `break`
+help: leave the loop once `f` is given away, or give `f` a new value before the turn ends
+
+cb: found 5 errors; run `cb explain E0703` to read more about the first

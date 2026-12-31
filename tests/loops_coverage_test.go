@@ -38,13 +38,25 @@ var rangeFuncRules = []bodyRule{
 		},
 	},
 	{
-		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them, gives none of them away, and gives no borrow of that function another place; a `defer` statement in it waits for a later version",
+		section: rangeFuncs, rule: "The body is a function that does not escape: it uses the variables of the function around the loop where they are, reads them and changes them, and gives no borrow of that function another place; a `defer` statement in it waits for a later version",
 		accepts: []use{{"rangefunc_methods_and_modes", "long = append(long, s)"}, {"rangefunc_through_other_functions", "total += g(v)"}, {"rangefunc_body_scope", "e += j"}, {"rangefunc_element_changed_inside_plain_loop", "xs[i] += j"}, {"rangefunc_element_changed_inside_plain_loop", "m[k] = j"}},
 		fails: []string{
-			"rangefunc_body_gives_away_variable_around", "rangefunc_body_gives_away_variable_before_break", "rangefunc_variable_around_returned_from_body",
-			"rangefunc_named_result_returned_by_name", "rangefunc_literal_in_body_takes_variable_around", "rangefunc_variable_without_value_in_body",
-			"rangefunc_defer_in_body", "rangefunc_borrow_around_given_another_place_in_body",
+			"rangefunc_variable_without_value_in_body", "rangefunc_defer_in_body", "rangefunc_borrow_around_given_another_place_in_body",
 			"rangefunc_result_first_assigned_in_body", "rangefunc_result_assigned_in_deferred_body", "rangefunc_body_replaces_what_a_plain_loop_walks",
+		},
+	},
+	{
+		section: rangeFuncs, rule: "The body may give a variable of the function around the loop away where it leaves the loop, or where the variable has a new value before the turn ends. The loop has the variable while it runs: what borrows from it is used for the last time before the loop, its address was not taken, and where the body uses the whole of which it gives a part away, all of it goes with the loop",
+		accepts: []use{
+			{"rangefunc_body_gives_away", "eat(f)"}, {"rangefunc_body_gives_away", "if v == 2 { return out }"}, {"rangefunc_body_gives_away", "f = open(\"second\")"}, {"rangefunc_body_gives_away", "break outer"},
+			{"rangefunc_body_gives_away", "println(\"b is still\", p.b.name)"}, {"rangefunc_body_gives_away_to_others", "func named() (out []int) {"}, {"rangefunc_body_gives_away_to_others", "once(func() { eat(f) })"},
+			{"rangefunc_body_gives_away_to_others", "r = use(a, bs)"}, {"rangefunc_body_gives_away_and_panics", "for v := range angry(n) {"}, {"rangefunc_body_gives_away_beside_an_address", "if v == 1 { return eat(*n) + v }"},
+			{"rangefunc_body_gives_away_and_returns", "continue rounds"},
+		},
+		fails: []string{
+			"rangefunc_body_gives_away_variable_around", "rangefunc_literal_in_body_takes_variable_around", "rangefunc_variable_given_away_used_after_loop",
+			"rangefunc_body_gives_away_what_is_borrowed", "rangefunc_body_gives_away_what_has_an_address",
+			"rangefunc_body_fills_what_was_empty",
 		},
 	},
 	{

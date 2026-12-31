@@ -1,0 +1,89 @@
+package main
+
+// The body of a loop over a function gives a variable away on one way, and leaves the loop on another one
+// while the variable is still there. It is then the function's again: it is freed with the variables around
+// it, the last one first, and where the loop was left for a loop around it the next turn has it.
+
+type file struct{ name string }
+
+func (f inout file) cleanup() { println("  close", f.name) }
+
+func open(name string) file { return file{name: name} }
+
+func eat(f sink file) { println("  eat", f.name) }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func value(stop int) int {
+	a := open("a")
+	f := open("f")
+	b := open("b")
+	for i := range upTo(3) {
+		if i == stop {
+			return i
+		}
+		if i == 2 {
+			eat(f)
+			break
+		}
+	}
+	println("  behind the loop", a.name, b.name)
+	return -1
+}
+
+func bare(stop int) (n int) {
+	a := open("a")
+	f := open("f")
+	b := open("b")
+	for i := range upTo(3) {
+		n += i
+		if i == stop {
+			return
+		}
+		if i == 2 {
+			eat(f)
+			return
+		}
+	}
+	println("  behind the loop", a.name, b.name)
+	return
+}
+
+func around(stop int) {
+	a := open("a")
+	f := open("f")
+	b := open("b")
+rounds:
+	for round := range 2 {
+		for i := range upTo(3) {
+			if i == stop {
+				println("  round", round, f.name)
+				continue rounds
+			}
+			if i == 2 {
+				eat(f)
+				break rounds
+			}
+		}
+	}
+	println("  behind the loops", a.name, b.name)
+}
+
+func main() {
+	for _, stop := range []int{0, 1, 7} {
+		println("value", stop)
+		println(value(stop))
+		println("bare", stop)
+		println(bare(stop))
+		println("around", stop)
+		around(stop)
+	}
+}
