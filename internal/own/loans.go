@@ -2650,6 +2650,13 @@ func (ls *loans) check(names naming) []clash {
 	calls := ls.heldBack()
 	w := ls.words
 	st := ls.nothing()
+	meetings, met := []meeting{}, [][][]uint64{}
+	if len(calls) > 0 && !ls.f.Loop {
+		meetings = ls.meetings()
+	}
+	if len(meetings) > 0 {
+		met = ls.met(meetings)
+	}
 	for b, block := range ls.f.Blocks {
 		if !ls.reached[b] {
 			continue
@@ -2717,6 +2724,9 @@ func (ls *loans) check(names naming) []clash {
 				// run: what a function with a `from` clause returns stays lent with
 				// what it borrows from up to the return.
 				found = ls.lentBehind(found, &full, s.Args, across, later[j], b, j)
+				if len(meetings) > 0 {
+					found = ls.changedBehind(found, meetings, ls.metAt(meetings, met, b, j), &full, later[j], b, j)
+				}
 			} else if ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && ls.f.Loop {
 				found = ls.framed(found, s, b, j)
 			} else if len(defs) > 0 && !ls.f.Loop {

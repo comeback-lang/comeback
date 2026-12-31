@@ -12,6 +12,7 @@ func (x inout item) Grow() { more(&x) }
 func add(m inout map[string]item) { m = map[string]item{} }
 func both(b, c []byte) (Row from b, Row from c) { return Row{Key: b[1:], n: 1}, Row{Key: c[1:], n: 2} }
 func bump(x inout item) int { more(&x); return 3 }
+func arm(k int) Arm { return Arm{it: mk(k), other: mk(k+1)} }
 func bytes(k int) []byte { return []byte("heap" + string([]byte{byte(97 + k), byte(98 + k), byte(99 + k)}) + "zyxw") }
 func fill8(b inout []byte) { b[0] = 8 }
 func grow(l inout var []int) { l = append(l, 1, 2, 3, 4, 5) }
@@ -29,17 +30,20 @@ func show2(b []byte) { println(string(b)) }
 func showo(o Row?) { if r := o { showr(r) } else { println("none") } }
 func showr(r Row) { println("row", string(r.Key), r.n) }
 func two(k int) Two { return Two{a: mk(k), b: mk(k+1)} }
+func trunk(k int) Trunk { return Trunk{in: arm(k), out: arm(k+2)} }
 func fill8n(xs inout []int, n int) { xs[0] = n }
 func each(xs []item) { println("each", len(xs), xs[0].name) }
 func eat(x sink item) { println("eat", x.name) }
 func eats(rows sink []Row) { println("eats", len(rows)) }
 func limb(k int) Limb { return Limb{it: mk(k), kids: []Limb{Limb{it: mk(k+1), kids: []Limb{}}, Limb{it: mk(k+2), kids: []Limb{}}}} }
 func lop(n inout Node) { n.next = none }
+func bare(n inout Limb) { n.kids = []Limb{} }
 func longer(xs inout var []item) { xs = append(xs, mk(7), mk(8), mk(9)) }
 func parts(xs []item, ys inout []item) { println(xs[0].name); wipes(&ys) }
 func wipes(xs inout []item) { for i := range len(xs) { xs[i] = mk(i) } }
 func wipe(o inout item?) { o = none }
 type Abe view struct { bobs []Bob; key []byte }
+type Arm struct { it item; other item }
 type Bad struct{ n int }
 type Bob view struct { abe Abe; n int }
 type Box struct { it item; o item?; m map[string]item; p *item }
@@ -55,6 +59,7 @@ type Pick view struct { at item; n int }
 type Row view struct { Key []byte; n int }
 type Two struct { a item; b item }
 type Tree view struct { kids sink []Twig; low []Twig; key []byte }
+type Trunk struct { in Arm; out Arm }
 type Twig view struct { kids []Twig; key []byte }
 type Twain view struct { a Page; rows sink []Row; c Page }
 type Words view struct { rest []byte; rows sink []Row }
@@ -733,3 +738,40 @@ ok - ok func f(b []byte, k int) { no := []Bob{}; ws := []Bob{Bob{abe: Abe{bobs: 
 E0812 + ok func f(b []byte, k int) { no := []Bob{}; ws := []Bob{Bob{abe: Abe{bobs: no, key: b}, n: 1}}; x := Abe{bobs: no, key: b}; y := Abe{bobs: no, key: b}; cur := &ws[0].abe; for v := range upTo(3) { q := cur.bobs[:]; println(len(q)); if v == 1 { y.bobs = ws; cur = &x } }; cur.key = b[2:]; show2(y.key) }
 E0810 + no func f(b []byte, k int) { no := []Bob{}; ws := []Bob{Bob{abe: Abe{bobs: no, key: b}, n: 1}}; x := Abe{bobs: no, key: b}; y := Abe{bobs: no, key: b}; cur := &ws[0].abe; for v := range 3 { q := cur.key; show2(q); if v == 1 { y.bobs = ws; cur = &x } else { cur = &ws[0].abe } }; cur.key = b[2:]; println(len(y.bobs)) }
 ok - ok func f(n inout Node) { p := &n; q := &p.it; defer lop(&p); for v := range upTo(3) { if v > 5 { continue }; q = &p.it }; for v := range upTo(2) { if v > 5 { continue }; more(&q) } }
+
+# A call that is put off changes a place that a second borrow has, while the first one goes on.
+
+E0812 + no func f(n inout Limb, k int) item from n { p := &n; defer more(&p.it); q := &p.it; p = &p.kids[0]; say(p.it); return q }
+E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; for v := range 3 { if v == 7 { continue }; defer more(&p.it); q = &p.it; p = &p.kids[k%2] }; return q }
+E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; for v := range 3 { if v == 1 { p = &p.kids[v%2] } else { defer more(&p.it) }; q = &p.it; p = &p.kids[k%2] }; return q }
+E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; for v := range 3 { q = &p.it; if v == 1 { p = &p.kids[v%2] } else { defer more(&p.it) }; q = &p.it; p = &p.kids[k%2] }; return q }
+E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; for v := range upTo(3) { if v == 1 { p = &p.kids[v%2] } else { defer more(&p.it) }; q = &p.it; p = &p.kids[k%2] }; return q }
+E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; if k == 1 { p = &p.kids[1] } else { defer more(&p.it) }; q = &p.it; p = &p.kids[k%2]; say(p.it); return q }
+E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; if k == 1 { p = &p.kids[1] }; defer more(&p.it); q = &p.it; p = &p.kids[k%2]; say(p.it); return q }
+ok - ok func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; if k == 1 { p = &p.kids[1]; q = &p.it } else { defer more(&p.it) }; p = &p.kids[0]; say(p.it); return q }
+
+# A call that is put off changes what a second borrow leads to, or a part beside it.
+
+E0812 + no func f(n inout Limb, k int) item from n { p := &n; defer bare(&p); q := &p.kids[0]; p = &p.kids[1]; say(p.it); return q.it }
+ok - ok func f(n inout Limb, m inout Limb, k int) item from (n, m) { p := &n; up := &p; defer more(&p.it); p = &m; say(p.it); return up.kids[1].it }
+E0812 + no func f(n inout Limb, m inout Limb, k int) item from (n, m) { p := &n; up := &p; defer more(&p.it); p = &m; say(p.it); return up.it }
+E0812 + no func f(n inout Limb, k int) item from n { p := &n; defer more(&p.it); up := &p; p = &p.kids[0]; say(p.it); return up.it }
+E0812 + no func f(n inout Limb, k int) item from n { p := &n; defer bare(&p); up := &p; p = &p.kids[0]; say(p.it); return up.it }
+ok - ok func f(n inout Limb, m inout Limb, k int) item from (n, m) { p := &n; up := &p; defer more(&p.it); q := &up.kids[k]; p = &m; say(p.it); return q.it }
+E0812 + no func f(n inout Limb, k int) item from n { p := &n; defer more(&p.kids[0].it); up := &p; q := &up.kids[0]; p = &p.kids[1]; say(p.it); return q.it }
+ok - ok func f(n inout Limb, m inout Limb, k int) item from (n, m) { p := &n; up := &p; q := &up.kids[0]; defer more(&p.it); p = &m; say(p.it); return q.it }
+
+# What a second borrow was made from meets the place that the call changes, and what is made of it later lies in that place or
+# beside it, in the same part or in another one.
+
+E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.in; defer more(&p.in.it); x := &q.it; p = &m; say(p.in.it); return x }
+ok - ok func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.in; defer more(&p.in.it); x := &q.other; p = &m; say(p.in.it); return x }
+E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.in; x := &q.it; defer more(&p.in.it); p = &m; say(p.in.it); return x }
+ok - ok func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.in; x := &q.other; defer more(&p.in.it); p = &m; say(p.in.it); return x }
+ok - ok func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.out; defer more(&p.in.it); x := &q.it; p = &m; say(p.in.it); return x }
+E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; defer more(&p.in.it); q := &up.in; x := &q.it; p = &m; say(p.in.it); return x }
+E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.in; defer more(&p.in.other); x := &q.other; p = &m; say(p.in.it); return x }
+ok - ok func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.out; defer more(&p.out.other); x := &q.it; p = &m; say(p.in.it); return x }
+E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; q := &up.out; defer more(&p.out.other); x := &q.other; p = &m; say(p.in.it); return x }
+E0812 + no func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; x := &up.in.it; if len(m.in.it.list) > 1 { x = &up.out.it }; defer more(&p.out.it); p = &m; say(p.in.it); return x }
+ok - ok func f(n inout Trunk, m inout Trunk) item from (n, m) { p := &n; up := &p; x := &up.in.it; if len(m.in.it.list) > 1 { x = &up.out.other }; defer more(&p.out.it); p = &m; say(p.in.it); return x }

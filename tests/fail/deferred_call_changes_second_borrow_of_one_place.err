@@ -1,0 +1,101 @@
+error[E0812]: `cur.it` is changed while `it` borrows from it for writing
+  at fail/deferred_call_changes_second_borrow_of_one_place.cb:26:13
+   |
+26 |     defer grow(&cur.it)
+   |                ^^^^^^^ `cur.it` is changed here, by a deferred call: it runs after the place to return was found
+27 |     it := &cur.it
+   |           ~~~~~~~ `it` borrows `cur.it` here, to write through it
+  ...
+30 |     return it
+   |     ~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `cur.it` is changed while `it` borrows from it for writing
+  at fail/deferred_call_changes_second_borrow_of_one_place.cb:37:14
+   |
+37 |         defer grow(&cur.it)
+   |                    ^^^^^^^ `cur.it` is changed here, by a deferred call: it runs after the place to return was found
+38 |         it = &cur.it
+   |              ~~~~~~~ `it` borrows `cur.it` here, to write through it
+  ...
+41 |     return it
+   |     ~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `cur.it` is changed while `it` borrows from it for writing
+  at fail/deferred_call_changes_second_borrow_of_one_place.cb:50:14
+   |
+50 |         defer grow(&cur.it)
+   |                    ^^^^^^^ `cur.it` is changed here, by a deferred call: it runs after the place to return was found
+51 |     }
+52 |     it = &cur.it
+   |          ~~~~~~~ `it` borrows `cur.it` here, to write through it
+  ...
+55 |     return it
+   |     ~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `cur.it` is changed while `it` borrows from it for writing
+  at fail/deferred_call_changes_second_borrow_of_one_place.cb:62:13
+   |
+62 |     defer grow(&cur.it)
+   |                ^^^^^^^ `cur.it` is changed here, by a deferred call: it runs after the place to return was found
+63 |     it = &cur.it
+   |          ~~~~~~~ `it` borrows `cur.it` here, to write through it
+  ...
+66 |     return it
+   |     ~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `cur` is changed while `last` borrows from it for writing
+  at fail/deferred_call_changes_second_borrow_of_one_place.cb:73:8
+   |
+73 |     defer cur.cut()
+   |           ^^^ `cur` is changed here, by a deferred call: it runs after the place to return was found
+74 |     last := &cur.kids[1]
+   |             ~~~~~~~~~~~~ `last` borrows from `cur` here, to write through it
+  ...
+77 |     return last
+   |     ~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `cur` is changed while `it` borrows from it for writing
+  at fail/deferred_call_changes_second_borrow_of_one_place.cb:82:8
+   |
+82 |     defer cur.cut()
+   |           ^^^ `cur` is changed here, by a deferred call: it runs after the place to return was found
+83 |     cur = &cur.kids[0]
+84 |     it := &cur.it
+   |           ~~~~~~~ `it` borrows from `cur` here, to write through it
+  ...
+87 |     return it
+   |     ~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `cur` is changed while `up` borrows from it for writing
+  at fail/deferred_call_changes_second_borrow_of_one_place.cb:92:8
+   |
+92 |     defer cur.cut()
+   |           ^^^ `cur` is changed here, by a deferred call: it runs after the place to return was found
+93 |     up := &cur
+   |           ~~~~ `up` borrows `cur` here, to write through it
+  ...
+96 |     return up.kids[0].it
+   |     ~~~~~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+cb: found 7 errors; run `cb explain E0812` to read more about the first

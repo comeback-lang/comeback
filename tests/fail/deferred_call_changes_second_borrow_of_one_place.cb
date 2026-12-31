@@ -1,0 +1,106 @@
+// A deferred call that is lent a place through a cursor changes it before the caller has what is
+// returned: also where that is a second borrow of the place, and the cursor went on to another.
+
+package main
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Node struct {
+	it   Item
+	kids []Node
+}
+
+func item(n int) Item { return Item{name: "item", list: []int{n}} }
+
+func leaf(n int) Node { return Node{it: item(n), kids: []Node{}} }
+
+func tree(n int) Node { return Node{it: item(n), kids: []Node{Node{it: item(n + 1), kids: []Node{leaf(n + 3)}}, leaf(n + 2)}} }
+
+func grow(x inout Item) { x.list = append(x.list, 5, 6, 7) }
+
+func madeBehindTheCall(n inout Node) Item from n {
+	cur := &n
+	defer grow(&cur.it)
+	it := &cur.it
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return it
+}
+
+func inEveryTurn(n inout Node, spare inout Item, k int) Item from (n, spare) {
+	cur := &n
+	it := &spare
+	for range 2 {
+		defer grow(&cur.it)
+		it = &cur.it
+		cur = &cur.kids[k]
+	}
+	return it
+}
+
+func onOneWay(n inout Node, spare inout Item, k int) Item from (n, spare) {
+	cur := &n
+	it := &spare
+	if k == 1 {
+		cur = &cur.kids[1]
+	} else {
+		defer grow(&cur.it)
+	}
+	it = &cur.it
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return it
+}
+
+func whereverTheCursorWas(n inout Node, spare inout Item, k int) Item from (n, spare) {
+	cur := &n
+	it := &spare
+	if k == 1 { cur = &cur.kids[0] }
+	defer grow(&cur.it)
+	it = &cur.it
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return it
+}
+
+func (n inout Node) cut() { n.kids = []Node{} }
+
+func whereTheCallHasTheCursor(n inout Node) Node from n {
+	cur := &n
+	defer cur.cut()
+	last := &cur.kids[1]
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return last
+}
+
+func afterTwoSteps(n inout Node) Item from n {
+	cur := &n
+	defer cur.cut()
+	cur = &cur.kids[0]
+	it := &cur.it
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return it
+}
+
+func byAPartOfTheSecond(n inout Node, other inout Node) Item from (n, other) {
+	cur := &n
+	defer cur.cut()
+	up := &cur
+	cur = &other
+	println(cur.it.name)
+	return up.kids[0].it
+}
+
+func main() {
+	a, b := tree(1), item(8)
+	println(madeBehindTheCall(&a).name, inEveryTurn(&a, &b, 0).name)
+	println(onOneWay(&a, &b, 0).name, whereverTheCursorWas(&a, &b, 0).name)
+	println(whereTheCallHasTheCursor(&a).it.name, afterTwoSteps(&a).name)
+	c := tree(5)
+	println(byAPartOfTheSecond(&a, &c).name)
+}

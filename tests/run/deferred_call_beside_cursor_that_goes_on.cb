@@ -46,10 +46,49 @@ func lengthBelow(n inout Node) int {
 	return len(cur.kids)
 }
 
+func onTheOtherWay(n inout Node, spare inout Item, k int) Item from (n, spare) {
+	cur := &n
+	it := &spare
+	if k == 1 {
+		cur = &cur.kids[0]
+		it = &cur.it
+	} else {
+		defer grow(&cur.it)
+	}
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return it
+}
+
+func partOfTheOneAbove(n inout Node, spare inout Node) Node from (n, spare) {
+	cur := &n
+	above := &spare
+	println(above.it.list[0])
+	defer grow(&cur.it)
+	above = &cur
+	cur = &above.kids[0]
+	return cur
+}
+
+func partOfASecondCursor(n inout Node, other inout Node) []int from (n, other) {
+	cur := &n
+	first := &cur
+	defer grow(&cur.it)
+	cur = &other
+	println(cur.it.list[0])
+	return first.kids[0].it.list[:]
+}
+
 func main() {
 	a := tree(1)
 	println(below(&a).list[0], len(a.it.list), len(a.kids[0].it.list))
 	println(eachOnTheWay(&a, 2).list[0], len(a.it.list), len(a.kids[0].it.list), len(a.kids[0].kids[0].it.list))
 	println(eachOnTheWay(&a, 0).list[0])
+	b, spare := tree(1), item(8)
+	println(onTheOtherWay(&b, &spare, 0).list[0], len(b.it.list))
+	println(onTheOtherWay(&b, &spare, 1).list[0], len(b.it.list))
 	println(lengthBelow(&a), len(a.kids))
+	c, d := tree(1), tree(5)
+	println(partOfTheOneAbove(&c, &d).it.list[0], len(c.it.list))
+	println(partOfASecondCursor(&c, &d)[0], len(c.it.list), len(d.it.list))
 }
