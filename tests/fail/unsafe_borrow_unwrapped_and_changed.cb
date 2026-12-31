@@ -1,0 +1,45 @@
+// `&p.o or { ... }` behind a raw pointer lends the place, and the variable that the block ends in too: that one may not
+// change or go away while the borrow is used.
+package main
+
+import "unsafe"
+
+type Dog struct {
+	name []byte
+	n    int
+}
+
+type Kennel struct {
+	dog Dog?
+	any any
+}
+
+func eat(d sink Dog) {
+	println(d.n)
+}
+
+func gone(k inout Kennel) {
+	other := Dog{name: []byte{1}, n: 5}
+	unsafe {
+		p := unsafe.Addr(&k)
+		v := &p.dog or { other }
+		eat(other)
+		v.n = 41
+	}
+}
+
+func changed(k inout Kennel) {
+	other := Dog{name: []byte{1}, n: 5}
+	unsafe {
+		p := unsafe.Addr(&k)
+		v := &p.any.(Dog) or { other }
+		other = Dog{name: []byte{2}, n: 6}
+		v.n = 41
+	}
+}
+
+func main() {
+	k := Kennel{dog: none, any: 3}
+	gone(&k)
+	changed(&k)
+}

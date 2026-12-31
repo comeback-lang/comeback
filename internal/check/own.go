@@ -4236,7 +4236,7 @@ func (c *checker) rooted(x operand, value int32, window bool, name string) bool 
 		c.lentByTemporary(value, x.root)
 		return false
 	}
-	if c.behindRaw(value) != 0 || c.rawWindow(value) {
+	if place := c.optionalOf(value); c.behindRaw(place) != 0 || c.rawWindow(value) {
 		// Storage behind a raw pointer does not end with the statement. When it
 		// ends is for the program to know.
 		return true
@@ -4263,6 +4263,24 @@ func (c *checker) rooted(x operand, value int32, window bool, name string) bool 
 	}
 	c.reportResult(value, d)
 	return false
+}
+
+// optionalOf returns the place that `&x or { ... }` and `&x.(T) or { ... }` borrow from: the
+// optional, or the interface value, whose value is lent where it lies. Any other expression
+// is its own place.
+func (c *checker) optionalOf(value int32) int32 {
+	if !c.isBorrow(value) {
+		return value
+	}
+	of := c.strip(c.operandOf(value))
+	if c.tree.Node(of).Kind != syntax.NodeOr {
+		return value
+	}
+	of = c.strip(c.tree.Node(of).A)
+	if c.tree.Node(of).Kind == syntax.NodeTypeAssert {
+		of = c.tree.Node(of).A
+	}
+	return of
 }
 
 // initial checks the value a new local variable is declared from, and says what kind

@@ -67,10 +67,10 @@ var unsafeRules = []rule{
 		fails:   []string{"raw_place_moved_out", "raw_place_field_moved_out", "raw_place_sink_method", "raw_place_method_value_kept", "unsafe_read_not_pointer", "unsafe_read_of_owning_pointer", "unsafe_read_two_arguments", "unsafe_write_wrong_type", "unsafe_write_one_argument", "unsafe_write_moves_value", "unsafe_write_borrowed_value", "unsafe_write_used_as_value", "unsafe_function_as_value", "unsafe_write_deferred", "unsafe_read_deferred"},
 	},
 	{
-		section:  rawPointers,
-		rule:     "Decision 10: a place behind a raw pointer is lent like any other: to a call, to a local borrow, to `replace`, `swap` and `take`, and to a method value that is only called",
-		runs:     []use{{"raw_places", "bump(&*p)"}, {"raw_places_move", "grow(&*pr)"}, {"raw_methods", "items := &p.items"}, {"raw_methods", "whole := &*p"}, {"raw_places_move", "taken := replace(&*pr, []int{1})"}, {"raw_places_move", "if got := take(&*pm) {"}, {"raw_methods", "set := pp.Set"}, {"raw_places_move", "for _, v := range &*pr {"}, {"raw_methods", "defer bump(&p.x)"}, {"raw_maps", "(*pm)[\"b\"] = 2"}, {"raw_maps", "f := &pr.hook"}},
-		onlyRuns: "the rule allows; what is made from the place is a dependent value, refused where it leaves the function under the rules of milestone 5",
+		section: rawPointers,
+		rule:    "Decision 10: a place behind a raw pointer is lent like any other: to a call, to a local borrow, to `replace`, `swap` and `take`, and to a method value that is only called",
+		runs:    []use{{"raw_places", "bump(&*p)"}, {"raw_places_move", "grow(&*pr)"}, {"raw_methods", "items := &p.items"}, {"raw_methods", "whole := &*p"}, {"raw_places_move", "taken := replace(&*pr, []int{1})"}, {"raw_places_move", "if got := take(&*pm) {"}, {"raw_methods", "set := pp.Set"}, {"raw_places_move", "for _, v := range &*pr {"}, {"raw_methods", "defer bump(&p.x)"}, {"raw_maps", "(*pm)[\"b\"] = 2"}, {"raw_maps", "f := &pr.hook"}, {"unsafe_borrow_unwrapped", "n := &p.n or { count }"}},
+		fails:   []string{"unsafe_borrow_unwrapped_and_changed"},
 	},
 	{
 		section:  rawPointers,

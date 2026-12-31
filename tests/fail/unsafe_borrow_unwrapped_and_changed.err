@@ -1,0 +1,27 @@
+error[E0811]: `other` is moved while `v` borrows from it for writing
+  at fail/unsafe_borrow_unwrapped_and_changed.cb:26:7
+   |
+25 |         v := &p.dog or { other }
+   |                          ~~~~~ `v` borrows `other` here, to write through it
+26 |         eat(other)
+   |             ^^^^^ `other` is moved here
+27 |         v.n = 41
+   |         ~~~~~~~~ `v` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `v` for the last time before `other` is moved: a borrow ends where it is last used
+
+error[E0812]: `other` is changed while `v` borrows from it for writing
+  at fail/unsafe_borrow_unwrapped_and_changed.cb:36:3
+   |
+35 |         v := &p.any.(Dog) or { other }
+   |                                ~~~~~ `v` borrows `other` here, to write through it
+36 |         other = Dog{name: []byte{2}, n: 6}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `other` is changed here
+37 |         v.n = 41
+   |         ~~~~~~~~ `v` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `v` for the last time before this, or reach the value through `v` until then
+
+cb: found 2 errors; run `cb explain E0811` to read more about the first

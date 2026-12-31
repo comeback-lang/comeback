@@ -1,0 +1,64 @@
+// `v := &p.o or { ... }`, where `p` is a raw pointer, is a borrow of what the optional holds, as it is where `p` is a variable:
+// a write through it is seen in the place, and in the one that the block ends in.
+package main
+
+import "unsafe"
+
+type Dog struct {
+	name []byte
+	n    int
+}
+
+type Kennel struct {
+	n    int?
+	dog  Dog?
+	load any
+}
+
+func show(k Kennel) {
+	println(k.n or { -1 })
+	if d := &k.dog {
+		println("dog", d.n)
+	}
+	if d := &k.load.(Dog) {
+		println("load", d.n)
+	}
+}
+
+func there(k inout Kennel) {
+	unsafe {
+		p := unsafe.Addr(&k)
+		n := &p.n or return
+		n = 4
+		d := &p.dog or return
+		d.n += 10
+		l := &p.load.(Dog) or return
+		l.n += 20
+	}
+}
+
+func inPlaceOf(k inout Kennel, other inout Dog, count inout int) {
+	unsafe {
+		p := unsafe.Addr(&k)
+		n := &p.n or { count }
+		n += 100
+		d := &p.dog or { other }
+		d.n += 100
+	}
+}
+
+func main() {
+	k := Kennel{n: 3, dog: Dog{name: []byte{1}, n: 1}, load: Dog{name: []byte{2}, n: 2}}
+	there(&k)
+	show(k)
+	other, count := Dog{name: []byte{}, n: 7}, 8
+	inPlaceOf(&k, &other, &count)
+	show(k)
+	println(other.n, count)
+	empty := Kennel{n: none, dog: none, load: 1}
+	inPlaceOf(&empty, &other, &count)
+	show(empty)
+	println(other.n, count)
+	there(&empty)
+	show(empty)
+}
