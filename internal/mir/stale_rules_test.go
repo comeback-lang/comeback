@@ -1255,6 +1255,26 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	if l := loose(reach{place: fieldsOf(ruleS, 0, 1), made: []stand{}, behind: true, turn: 3, way: 1}, 1); !l.behind || l.turn != 3 || l.way != 1 {
 		t.Errorf("a reach that gave up its steps lost what the loop says of it: behind %t, turn %d, way %d", l.behind, l.turn, l.way)
 	}
+	// Nor how many borrows it lies behind: what a view borrows stays apart from the variable of the view, which may be
+	// written whole.
+	of := func(place Place) reach { return reach{place: place, made: []stand{}} }
+	ofItself := of(fieldsOf(ruleS, 0))
+	one, other := loose(of(Lent(fieldsOf(ruleS, 0))), 0), loose(of(Lent(fieldsOf(ruleS))), 0)
+	if one.beyond != 1 || other.beyond != 1 || loose(one, 0).beyond != 1 || loose(ofItself, 0).beyond != 0 {
+		t.Errorf("places that were given up lie behind %d, %d and %d borrows", one.beyond, other.beyond, loose(ofItself, 0).beyond)
+	}
+	if !sameOwner(&one, &other) || sameOwner(&one, &ofItself) {
+		t.Errorf("what a view borrows was given up with a part of the variable of the view, or not with what it borrows elsewhere")
+	}
+	if whole := of(fieldsOf(ruleS)); struck(whole, one) || !struck(whole, loose(ofItself, 0)) {
+		t.Errorf("a write to a variable changed what a view in it borrows, or left good a part of it that was given up")
+	}
+	// What is made from a local that refers to such a place lies as far behind.
+	c = ruleCheck()
+	c.st[c.dep(LocalPlace(ruleV))].reach = []reach{one}
+	if made, _, ok := c.resolve(LocalPlace(ruleV), []Proj{}); !ok || len(made) != 1 || made[0].beyond != 1 {
+		t.Errorf("what is made from a place that was given up behind a borrow is %+v", made)
+	}
 	// A value that holds several things: the place that is written tells by which
 	// borrow, and the list of what the value was made from does not.
 	c = ruleCheck()

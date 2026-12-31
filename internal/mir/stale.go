@@ -159,6 +159,9 @@ type reach struct {
 	// refers to more places in it than the pass keeps apart. Every place of the local
 	// that lies in it is kept in this one way.
 	all bool
+	// beyond is, for a place that was given up, how many of the steps it gave up went to what a borrow leads to. What a view
+	// borrows is no part of the variable that holds the view, also where the pass has forgotten which view it is.
+	beyond int32
 	// any is set, with deep, for what a call lends: a part of the place that only the
 	// function which was called knows. The local holds to all of the place, whichever part
 	// it is, so a write to any part of it makes the local stale.
@@ -955,7 +958,7 @@ func struck(target reach, r reach) bool {
 		// Two owners and no borrow that ties them, as with most pairs: hits would say no at the end.
 		return false
 	}
-	if apart(target, r) || crossings(target.place) != crossings(r.place) {
+	if apart(target, r) || lentSteps(&target) != lentSteps(&r) {
 		// What a view of the caller borrows is no part of the view.
 		return false
 	}
@@ -1838,9 +1841,14 @@ func samePlaces(a Place, b Place) bool {
 	return true
 }
 
+// lentSteps returns how many of the steps to a place go to what a borrow leads to, with those that the reach gave up.
+func lentSteps(r *reach) int32 {
+	return int32(crossings(r.place)) + r.beyond
+}
+
 // sameOwner reports whether two reaches start at one owner and are of one kind.
 func sameOwner(a *reach, b *reach) bool {
-	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot && a.behind == b.behind && a.turn == b.turn && a.way == b.way
+	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot && a.behind == b.behind && a.turn == b.turn && a.way == b.way && lentSteps(a) == lentSteps(b)
 }
 
 // alikeSteps returns how many of their first steps two places of one owner have alike.
@@ -1867,6 +1875,7 @@ func loose(r reach, k int) reach {
 	for i := 0; i < k && i < len(r.place.Proj); i++ {
 		out.place.Proj = append(out.place.Proj, r.place.Proj[i])
 	}
+	out.beyond = lentSteps(&r) - int32(crossings(out.place))
 	if len(r.made) == 0 {
 		return out
 	}
@@ -2453,7 +2462,7 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 			}
 		}
 		// What is reached through the hold of a loop is a borrow like any other.
-		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot, behind: r.behind && len(steps) == 0, turn: r.turn, way: r.way}, steps)
+		e := extend(reach{place: r.place, deep: r.deep, any: r.any, slot: r.slot, behind: r.behind && len(steps) == 0, turn: r.turn, way: r.way, beyond: r.beyond}, steps)
 		taken := len(e.place.Proj) - len(r.place.Proj)
 		if r.any && elements {
 			// Whichever window it is that a call lent of a slice, its elements are among
@@ -4992,7 +5001,7 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 			r, found := &b.reach[i], false
 			for j := 0; j < len(a.reach) && !found; j++ {
 				o := &a.reach[j]
-				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.within == r.within && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.behind == r.behind && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.turn == r.turn && o.way == r.way && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.within == r.within && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.behind == r.behind && o.all == r.all && o.beyond == r.beyond && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.turn == r.turn && o.way == r.way && o.back == r.back && o.part == r.part && sameKin(o, r) && sameSides(o.sides, r.sides) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false
