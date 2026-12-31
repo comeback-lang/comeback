@@ -404,7 +404,7 @@ func (c *staleCheck) saysOf(slot int32, r reach, views bool) bool {
 	if c.behindLed(r.place) {
 		return false
 	}
-	if !r.place.Global && r.place.Root == slot && crosses(r.place) {
+	if !r.place.Global && r.place.Root == slot && (crosses(r.place) || givenUp(r)) {
 		return true
 	}
 	for _, lead := range c.f.Leads {
@@ -412,8 +412,7 @@ func (c *staleCheck) saysOf(slot int32, r reach, views bool) bool {
 		if c.f.Params[lead.Slot] != slot || from.Global != r.place.Global || from.Root != r.place.Root || lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot) || lead.Behind && !views && !c.p.NeverThere(c.f, lead) {
 			continue
 		}
-		viewed := !from.Global && c.p.Types.HoldsBorrow(c.f.Locals[from.Root].Type) && !lead.From.Self
-		if viewed == crosses(r.place) && (viewed || Under(r.place, lead.From.Path)) {
+		if fitsSource(r, !from.Global && c.p.Types.HoldsBorrow(c.f.Locals[from.Root].Type) && !lead.From.Self, lead.From.Path) {
 			return true
 		}
 	}
@@ -425,8 +424,11 @@ func (c *staleCheck) saysBehind(slot int32, r reach) bool {
 	if c.begun || crosses(r.place) {
 		return c.saysOf(slot, r, true) // what lies further on goes with the place where it was found
 	}
+	if givenUp(r) && c.saysOf(slot, r, true) {
+		return true // it may lie further on
+	}
 	for _, lead := range c.f.Leads {
-		if from := lead.Root(c.f); lead.Behind && c.f.Params[lead.Slot] == slot && from.Global == r.place.Global && from.Root == r.place.Root && !(lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot)) && Under(r.place, lead.From.Path) {
+		if from := lead.Root(c.f); lead.Behind && c.f.Params[lead.Slot] == slot && from.Global == r.place.Global && from.Root == r.place.Root && !(lead.Last && c.f.GoesOnWith(c.block, c.stmt, slot)) && mayLie(r, lead.From.Path) {
 			return true
 		}
 	}
@@ -435,15 +437,38 @@ func (c *staleCheck) saysBehind(slot int32, r reach) bool {
 
 // goesWithView reports whether a place is what a view borrows that the body of a loop says it leads a slot to.
 func (c *staleCheck) goesWithView(slot int32, r reach) bool {
-	if r.place.Global || crossings(r.place) != 1 {
+	if r.place.Global || crossings(r.place) > 1 || !crosses(r.place) && !givenUp(r) {
 		return false
 	}
 	for _, lead := range c.f.Leads {
-		if from := lead.Root(c.f); c.f.Params[lead.Slot] == slot && lead.From.Self && !from.Global && from.Root == r.place.Root && Under(r.place, lead.From.Path) {
+		if from := lead.Root(c.f); c.f.Params[lead.Slot] == slot && lead.From.Self && !from.Global && from.Root == r.place.Root && mayLie(r, lead.From.Path) {
 			return true
 		}
 	}
 	return false
+}
+
+// fitsSource reports whether a place lies in what a source names of its variable: what the view there borrows, where viewed is
+// set, and else the part of the variable that the fields lead to. Of a place that was given up only the first steps are known, so
+// it counts where it may lie there.
+func fitsSource(r reach, viewed bool, path []int32) bool {
+	if viewed {
+		return crosses(r.place) || givenUp(r)
+	}
+	return !crosses(r.place) && mayLie(r, path)
+}
+
+// givenUp reports whether a place is a part, which one the pass does not know, of what its steps lead to.
+func givenUp(r reach) bool {
+	return r.deep && !r.any
+}
+
+// mayLie is Under for a place that may have been given up.
+func mayLie(r reach, path []int32) bool {
+	if n := len(r.place.Proj); givenUp(r) && n < len(path) {
+		return Under(r.place, path[:n])
+	}
+	return Under(r.place, path)
 }
 
 // A ledSlot is a slot that the body of a loop leads to a place, by its number among the dependent locals.

@@ -245,7 +245,7 @@ func (c *staleCheck) toldOf(holder int32, r reach) bool {
 		if lead.From.At != k {
 			continue
 		}
-		if viewed := !lead.From.Self && c.p.Types.HoldsBorrow(c.f.Locals[r.place.Root].Type); viewed == crosses(r.place) && (viewed || Under(r.place, lead.From.Path)) {
+		if fitsSource(r, !lead.From.Self && c.p.Types.HoldsBorrow(c.f.Locals[r.place.Root].Type), lead.From.Path) {
 			return true
 		}
 	}

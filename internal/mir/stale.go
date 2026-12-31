@@ -3774,11 +3774,11 @@ func (c *staleCheck) lentByClause(f Func, r reach) bool {
 		return false
 	}
 	for _, s := range f.From {
-		if s.At < 0 || s.At >= len(f.Params) || f.Params[s.At] != r.place.Root || !Under(r.place, s.Path) {
+		if s.At < 0 || s.At >= len(f.Params) || f.Params[s.At] != r.place.Root || !mayLie(r, s.Path) {
 			continue
 		}
 		// A view lends what it borrows, and itself only where the clause says so.
-		if s.Self || !c.view(r.place.Root) || crosses(r.place) {
+		if s.Self || !c.view(r.place.Root) || crosses(r.place) || givenUp(r) {
 			return true
 		}
 	}
