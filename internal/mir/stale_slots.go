@@ -332,7 +332,7 @@ func (c *staleCheck) strays(slot int32) {
 	}
 	apart := second >= 0
 	for _, r := range places {
-		if !c.saysOf(slot, r, !apart || r.behind || !c.mayBe(r.place, c.lentType(slot))) {
+		if !c.saysOf(slot, r, !apart || r.behind || givenUp(r) || !c.mayBe(r.place, c.lentType(slot))) {
 			c.say("foreign", "the body of a loop gives a borrow a place that it does not say it does")
 			return
 		}
