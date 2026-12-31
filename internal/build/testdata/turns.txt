@@ -654,3 +654,13 @@ ok - ok func f(b []byte) { rows := []Row{row(b, 0), row(b, 1)}; last := row(b, 2
 ok - ok func f(b []byte) { rows := []Row{row(b, 0), row(b, 1)}; last := row(b, 2); for v := range upTo(2) { r := &rows[v]; last = r }; rows = []Row{}; showr(last); println(len(rows)) }
 E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(c, 0), row(b, 1)}; last := row(b, 2); for v := range upTo(3) { println(v); for _, r := range &rows { last = r } }; c = bytes(2); showr(last); show2(c) }
 E0810 + no func f(b []byte) { c := bytes(1); rows := []Row{row(c, 0), row(b, 1)}; last := row(b, 2); for v := range upTo(2) { r := &rows[v]; last = r }; c = bytes(2); showr(last); show2(c) }
+
+# A body captures a window of views, and cannot tell it from a list that the variable owns: what is borrowed is where the
+# window leads, and the variable that has it may end.
+ok - ok func f(ps []Page) Page from ps { z := ps[0]; rest := ps[0].rows; for v := range upTo(3) { if v == 2 { return z }; z.rows = rest }; return ps[1] }
+ok - ok func f(ps []Page) { z := ps[0]; { rest := ps[1].rows; for v := range upTo(3) { println(v); z.rows = rest[1:] } }; println(len(z.rows)) }
+ok - ok func f(ps []Page) { p := &ps[0].rows[0]; { rest := ps[1].rows; for v := range upTo(3) { println(v); p = &rest[0] } }; showr(p) }
+ok - ok func f(ts []Twig) { best := ts[0]; { rest := ts[1].kids; for v := range upTo(3) { println(v); best = rest[0] } }; show2(best.key) }
+E0813 + no func f(ps []Page, b []byte) { z := ps[0]; { mine := []Row{row(b, 1)}; rest := &mine[:]; for v := range upTo(3) { println(v); z.rows = rest } }; println(len(z.rows)) }
+E0810 + no func f(ps []Page, b []byte) { z := ps[0]; mine := []Row{row(b, 1)}; rest := &mine[:]; for v := range upTo(3) { println(v); z.rows = rest }; mine = []Row{}; println(len(z.rows), len(mine)) }
+E0813 + no func f(ps []Page) { z := ps[0]; { c := bytes(1); mine := []Row{row(c, 1)}; for v := range upTo(3) { println(v); z.rows = mine } }; println(len(z.rows)) }

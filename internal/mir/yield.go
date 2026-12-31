@@ -242,10 +242,29 @@ func (p *Program) Onward(f Func, lead Lead, next Lead) []Lead {
 // ledBy returns what the borrows that an argument of a call is lent in slots may refer to after the
 // call, where the argument is the body of a loop over a function that leads them elsewhere.
 func (p *Program) ledBy(f Func, arg Arg) []Holding {
-	if s, ok := p.madeFor(f, arg); ok {
-		return p.Led(s)
+	s, ok := p.madeFor(f, arg)
+	if !ok {
+		return []Holding{}
 	}
-	return []Holding{}
+	out := p.Led(s)
+	for _, h := range out {
+		for i, y := range h.From {
+			// The body cannot tell a window of views from a slice that a variable owns. Where the variable has a window,
+			// what is borrowed are the elements, wherever they are, and not the variable.
+			h.From[i].Whole = y.Whole && !(y.Self && windowOfViews(*p, f, y.Given.Value.Place))
+		}
+	}
+	return out
+}
+
+// windowOfViews reports whether a place is the whole of a local that has a slice of views which something else owns: a
+// window, or a parameter in the default mode.
+func windowOfViews(p Program, f Func, place Place) bool {
+	if place.Global || len(place.Proj) > 0 {
+		return false
+	}
+	at := f.Locals[place.Root]
+	return at.Dependent && !at.Ref && p.Types.Under(at.Type) == types.KindSlice && p.Types.HoldsBorrow(at.Type)
 }
 
 // madeFor returns the statement that makes the function value which an argument of a call is, where a temporary holds one.
