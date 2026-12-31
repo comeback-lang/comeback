@@ -68,7 +68,7 @@ error[E0701]: `rows()[0]` cannot be consumed by `Eat`: that would move it out of
    |
 note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(rows()[0])`
-help: to take the value and leave another in its place, keep the whole in a variable, `kept := rows()`, and write `replace(&kept[0], ...)`
+help: to take the value and leave another in its place, keep the whole in a variable, `kept2 := rows()`, and write `replace(&kept2[0], ...)`
 
 error[E0701]: `some()[0]` cannot be unwrapped as a value: that would move what it holds out of the array `some()`
   at fail/element_of_made_array_moved.cb:81:7

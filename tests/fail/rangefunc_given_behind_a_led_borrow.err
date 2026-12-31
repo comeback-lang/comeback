@@ -44,7 +44,7 @@ error[E0810]: `low` is changed by the body of the loop while `cur` borrows from 
    |         ^^^ `low` is changed here, by the body of the loop
 75 |         show(kids[0].key)
 76 |         cur = &low[0]
-   |         ~~~ the loop uses `cur` here, and runs its body from inside that use
+   |         ~~~ the body of the loop gives `cur` another place here, and what `cur` had when the loop began stays lent until the loop has ended
    |
 note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
 note: `cur` was made from `all`: a borrow that is made from another keeps in use what the first one borrowed

@@ -107,14 +107,6 @@ help: write the conversion under `&`: the place itself is lent, seen as an `unsa
 45 |     plain(&unsafe.Room[int](kept))
    |            +++++++++++++++++    +
 
-error[E0209]: variable `g` is declared and never used
-  at fail/room_taken_for_something_else.cb:47:6
-   |
-47 |     var g unsafe.Room[string] = slot
-   |         ^ nothing reads `g`
-   |
-help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
-
 error[E0402]: `slot` is of type `Slot`, but variable `g` is `unsafe.Room[string]`
   at fail/room_taken_for_something_else.cb:47:30
    |
@@ -140,14 +132,6 @@ help: write the conversion
    |
 48 |     var h Slot? = Slot(unsafe.Room[string]())
    |                   +++++                     +
-
-error[E0209]: variable `i` is declared and never used
-  at fail/room_taken_for_something_else.cb:49:6
-   |
-49 |     var i unsafe.Room[string] = 5
-   |         ^ nothing reads `i`
-   |
-help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
 
 error[E1009]: `5` is an integer constant, but variable `i` is `unsafe.Room[string]`
   at fail/room_taken_for_something_else.cb:49:30
@@ -175,14 +159,6 @@ error[E1009]: `unsafe.Room[int]()` is of type `unsafe.Room[int]`, which has no o
    |
 note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
 help: give it a variable first, `room := unsafe.Room[int]()`. Where the room is known to be full, `unsafe.CellData(&room)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
-
-error[E0209]: variable `j` is declared and never used
-  at fail/room_taken_for_something_else.cb:55:6
-   |
-55 |     var j unsafe.Room[string]? = "a"
-   |         ^ nothing reads `j`
-   |
-help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
 
 error[E1009]: `"a"` is a string, but variable `j` is `unsafe.Room[string]?`
   at fail/room_taken_for_something_else.cb:55:31
@@ -212,4 +188,4 @@ error[E1009]: `Both{cell: unsafe.Cell[int](1)}.cell` is of type `unsafe.Cell[int
 note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
 help: give what holds it a variable first, `v := Both{cell: unsafe.Cell[int](1)}`. The code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&v.cell)` is that pointer
 
-cb: found 21 errors; run `cb explain E0206` to read more about the first
+cb: found 18 errors; run `cb explain E0206` to read more about the first

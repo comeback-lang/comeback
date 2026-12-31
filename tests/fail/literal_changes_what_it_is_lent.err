@@ -1,0 +1,62 @@
+error[E0410]: `c.Limit` is assigned, but the parameter `c` is read only
+  at fail/literal_changes_what_it_is_lent.cb:24:32
+   |
+14 | func read(c Config, f func(v Config)) {
+   |                     ~ `f` is declared here, as `func(Config)`: it lends the value for reading
+  ...
+24 |     read(config, func(c Config) { c.Limit = 2 })
+   |                       ~ `c` is declared in the default mode, which borrows it for reading
+   |                                   ^^^^^^^ this would change what the caller lent
+   |
+note: a `Config` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: a function literal is lent what `f` says: to change the value where it is, declare that parameter as `inout Config` there, and here as well
+help: to change a copy, make one that this function owns: `mine := clone(c)`
+
+error[E0410]: `rows` is assigned, but the parameter `rows` is read only
+  at fail/literal_changes_what_it_is_lent.cb:25:39
+   |
+18 | func walk(rows []int, f func(v []int)) {
+   |                       ~ `f` is declared here, as `func([]int)`: it lends the value for reading
+  ...
+25 |     walk(config.rows, func(rows []int) { rows = append(rows, 1) })
+   |                            ~~~~ `rows` is declared in the default mode, which borrows it for reading
+   |                                          ^^^^ this would change what the caller lent
+   |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: a function literal is lent what `f` says: to change the value where it is, declare that parameter as `inout var []int` there, and here as well
+help: to change a copy, make one that this function owns: `mine := clone(rows)`
+help: a slice parameter can be given another window of itself, as in `rows = rows[1:]`, or of any slice that is reached through a parameter in the default mode, as in `rows = t.rows[i][:]` with a parameter `t`; for a slice that the function owns, declare a variable: `mine := clone(rows)`
+
+error[E0410]: `c.Limit` is assigned, but the parameter `c` is read only
+  at fail/literal_changes_what_it_is_lent.cb:26:28
+   |
+26 |     alone := func(c Config) { c.Limit = 3 }
+   |                   ~ `c` is declared in the default mode, which borrows it for reading
+   |                               ^^^^^^^ this would change what the caller lent
+   |
+note: a `Config` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `c inout Config`; the caller then passes it with `&`
+
+error[E0410]: `c.Limit` is assigned, but the parameter `c` is read only
+  at fail/literal_changes_what_it_is_lent.cb:28:46
+   |
+28 |     var named func(c Config) = func(c Config) { c.Limit = 4 }
+   |                                     ~ `c` is declared in the default mode, which borrows it for reading
+   |                                                 ^^^^^^^ this would change what the caller lent
+   |
+note: a `Config` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: a function literal is lent what the function type that it is given for says: to change the value where it is, declare that parameter as `inout Config` there, and here as well
+help: to change a copy, make one that this function owns: `mine := clone(c)`
+
+error[E0410]: `c.Limit` is assigned, but the parameter `c` is read only
+  at fail/literal_changes_what_it_is_lent.cb:30:34
+   |
+30 |     t := Task{run: func(c Config) { c.Limit = 5 }}
+   |                         ~ `c` is declared in the default mode, which borrows it for reading
+   |                                     ^^^^^^^ this would change what the caller lent
+   |
+note: a `Config` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: a function literal is lent what the function type that it is given for says: to change the value where it is, declare that parameter as `inout Config` there, and here as well
+help: to change a copy, make one that this function owns: `mine := clone(c)`
+
+cb: found 5 errors; run `cb explain E0410` to read more about the first

@@ -7,6 +7,7 @@ error[E0502]: `len` cannot be applied to `s.names`, which may be absent
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: to use the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value
 help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+help: a slice of elements that may each be absent is written `[](string?)`: `[]string?` is one slice, or nothing
 
 error[E0502]: `cap` cannot be applied to `s.names`, which may be absent
   at fail/optional_given_to_builtins.cb:11:28
@@ -17,6 +18,7 @@ error[E0502]: `cap` cannot be applied to `s.names`, which may be absent
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: to use the value where it is, borrow it before this statement: `v := &s.names or return` leaves the function when there is no value
 help: or write `if v := &s.names { ... }`, which runs only when the value is there, and borrows it
+help: a slice of elements that may each be absent is written `[](string?)`: `[]string?` is one slice, or nothing
 
 error[E0502]: `len` cannot be applied to `s.sizes`, which may be absent
   at fail/optional_given_to_builtins.cb:11:42
@@ -25,8 +27,8 @@ error[E0502]: `len` cannot be applied to `s.sizes`, which may be absent
    |                                             ^^^^^^^ this is a `map[string]int?`: a `map[string]int`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: to use the value where it is, borrow it before this statement: `v := &s.sizes or return` leaves the function when there is no value
-help: or write `if v := &s.sizes { ... }`, which runs only when the value is there, and borrows it
+help: to use the value where it is, borrow it before this statement: `w := &s.sizes or return` leaves the function when there is no value
+help: or write `if w := &s.sizes { ... }`, which runs only when the value is there, and borrows it
 
 error[E0502]: `min` compares numbers or strings, and `n` may be absent
   at fail/optional_given_to_builtins.cb:12:14

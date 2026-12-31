@@ -897,6 +897,18 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 			if label, ok := c.declaredParam(d.params[clash]); ok {
 				r.Related = append(r.Related, label)
 			}
+		case parts == types.Invalid && at >= 0 && at < len(args) && p.Mode == types.ModeInout && c.wraps(have) && !c.wraps(want) && args[at].mode != modeMapEntry && c.inside(have) != types.Invalid && c.saidByHeld(want, c.inside(have), d.params, bound, p):
+			// The same for a place that is lent.
+			lent := args[at]
+			if lent.amp {
+				lent.node, lent.amp = c.operandOf(where), false
+			}
+			if lent.amp != args[at].amp && c.sealed(lent.root, where) {
+				c.frozen(where, lent.root, "`"+c.text(where)+"` lends `"+c.text(lent.node)+"` for writing")
+			} else {
+				c.lendsAbsent(lent, "`"+c.text(lent.node)+"` "+c.lost(have)+", but parameter `"+p.Name+"` of `"+g.Name+"` is `"+pick(want == p.Type, ptype, c.typeName(want))+"`", args[at].amp)
+			}
+			return
 		case have != types.Invalid && p.Mode == types.ModeInout && T.Unify(p.Type, have, d.params, loosely, flags, true):
 			// The argument would say it where a value is passed: `&` lends the
 			// place, and nothing is converted on the way.
@@ -1092,9 +1104,6 @@ func (c *checker) wrappedHelp(r *diag.Diagnostic, n syntax.Node, d genericDecl, 
 	if stuck {
 		r.Help = []string{"write the type arguments in brackets, `" + c.text(callee) + "[" + list + "](...)`, and pass an optional that can be given away: it is moved into the optional of the parameter, and `" + c.text(where) + "` cannot give its value away here"}
 	}
-	if !all {
-		return
-	}
 	known := T.Subst(want, d.params, outer)
 	if known == types.Invalid || T.Mentions(known) {
 		return
@@ -1126,7 +1135,7 @@ func (c *checker) wrappedHelp(r *diag.Diagnostic, n syntax.Node, d genericDecl, 
 		}
 		return
 	}
-	if stuck || given > 0 || c.lead(d) > 0 {
+	if stuck || !all || given > 0 || c.lead(d) > 0 {
 		return
 	}
 	label := "write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds"
@@ -1276,6 +1285,10 @@ func (c *checker) formHelp(r *diag.Diagnostic, p Object, params []types.Type, wa
 			r.Help = c.madeInstead(found, have, known, 0)
 		case pkg >= 0:
 			r.Help = []string{"use what package `" + c.info.Packages[pkg].Path + "` exports to make " + c.a(known)}
+		case lent && c.isBorrow(where) && !T.IsCopy(have) && T.Relabels(have, known) && len(c.cleanupsBetween(have, known)) == 0:
+			// The conversion under `&` lends the place itself, and says the type arguments.
+			r.Help = []string{}
+			c.lentConverted(r, where, inner, have, known, p.Whole, true)
 		case lent && c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent:
 			name := c.spare("lent", "given")
 			r.Help = []string{"declare a variable of type `" + c.typeName(known) + "` that is given " + what + " by a conversion, and lend that: `" + name + " := " + c.convName(known) + "(" + c.text(inner) + ")`, then `&" + name + "`"}

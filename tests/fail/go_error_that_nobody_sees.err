@@ -61,7 +61,7 @@ error[E0504]: the error of `save("the whole of a long argument go...` is ignored
    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
    |
 note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
-help: to handle the error, start a function literal that does: `go func() { save("the whole of a long argument go... or { ... } }()`
+help: to handle the error, start a function literal that does: `go func() { save("the whole of a long argument goes into the fix") or { ... } }()`
 help: to discard the error on purpose, start a function literal that says so
    |
 22 |     go func() { _ = save("the whole of a long argument goes into the fix") }()

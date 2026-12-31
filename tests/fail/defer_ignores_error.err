@@ -26,7 +26,7 @@ error[E0504]: the error of the deferred call `log.Append("the whole of a long ar
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
    |
 note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace, and a deferred call is no exception
-help: to handle the error, defer a function literal that does: `defer func() { log.Append("the whole of a long argum... or { ... } }()`
+help: to handle the error, defer a function literal that does: `defer func() { log.Append("the whole of a long argument goes into the fix") or { ... } }()`
 help: to discard the error on purpose, defer a function literal that says so
    |
 14 |     defer func() { _ = log.Append("the whole of a long argument goes into the fix") }()

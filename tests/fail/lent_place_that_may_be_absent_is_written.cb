@@ -1,0 +1,32 @@
+// A method that lends a place, or nothing, to write through: the block that is shown borrows it with `&`, and without that a
+// write in the block would be refused.
+package main
+
+type Row struct {
+	cells [](int?)
+	n     int?
+}
+
+func (r inout Row) Count() int? from r {
+	return r.n
+}
+
+func (r inout Row) Whole() Row? from r {
+	return r
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func f(r inout Row) {
+	r.Count() = 3
+	r.Count()++
+	bump(&r.Count())
+	r.Whole().n = 3
+}
+
+func main() {
+	r := Row{cells: [](int?){}, n: 1}
+	f(&r)
+}

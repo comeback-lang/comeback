@@ -226,7 +226,7 @@ func neededByC(program mir.Program, file source.File, made []cObject, stderr str
 			found = true
 			d.Message = "the C file `" + object.file.Shown + "` calls `" + name + "`, which the linker does not find"
 			d.Primary = diag.Label{Span: source.Span{Start: part.Start + at, End: part.Start + at + len(name)}, Text: "no library that the program names has this function"}
-			d.Help = []string{"where a library has it, name the library above the import of `c`, as in `//cb:link sqlite3`", "where the package is to have it, put the C file that defines it into its folder"}
+			d.Help = []string{"where a library has it, name the library above the import of `c`, as in `//cb:link sqlite3`", "where the package is to have it, put the C file that defines it into its folder", "or write it in comeback, with this name for C: `//cb:symbol " + name + "` above `extern func " + name + "(...) { ... }`"}
 			if on.Musl() {
 				d.Notes = append(d.Notes, "a static program is linked with musl, which leaves out what only glibc has: a program that is built without `--link=static` finds that")
 			}

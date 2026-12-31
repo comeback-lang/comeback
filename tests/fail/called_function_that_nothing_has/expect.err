@@ -1,0 +1,12 @@
+error[E0312]: the C file `fail/called_function_that_nothing_has/run.c` calls `app_next`, which the linker does not find
+  at fail/called_function_that_nothing_has/run.c:3:25
+  |
+3 | int run(int n) { return app_next(n); }
+  |                         ^^^^^^^^ no library that the program names has this function
+  |
+note: the linker said: ...
+help: where a library has it, name the library above the import of `c`, as in `//cb:link sqlite3`
+help: where the package is to have it, put the C file that defines it into its folder
+help: or write it in comeback, with this name for C: `//cb:symbol app_next` above `extern func app_next(...) { ... }`
+
+cb: found 1 error; run `cb explain E0312` to read more about it

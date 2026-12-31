@@ -1848,7 +1848,10 @@ func (c *checker) typeAssert(node int32) operand {
 		if direct {
 			how = unwrapping
 		}
-		if !c.consume(&x, how) {
+		c.asserted = t
+		gives := c.consume(&x, how)
+		c.asserted = types.Invalid
+		if !gives {
 			return invalid()
 		}
 	case place && (x.root != 0 || c.rootOf(n.A) != 0 || c.behindRaw(n.A) != 0):

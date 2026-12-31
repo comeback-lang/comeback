@@ -1,0 +1,7 @@
+package mid
+
+import "example.com/names/far"
+
+func Look(n far.Deep) {
+	println(len(n))
+}

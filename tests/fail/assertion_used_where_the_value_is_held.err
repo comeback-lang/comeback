@@ -1,0 +1,53 @@
+error[E0701]: `s.load` cannot be taken out by a type assertion: that would move it out of the parameter `s`, which the caller lent for writing
+  at fail/assertion_used_where_the_value_is_held.cb:23:2
+   |
+22 | func changes(s inout Cage) {
+   |              ~ `s` is declared in the mode `inout`, which borrows it from the caller
+23 |     s.load.(Dog).Change()
+   |     ^^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to use what `s.load` holds where it is, borrow it: `if v := &s.load.(Dog) { ... }` runs the block only when it holds a `Dog`, which is `v` there
+help: to take the value and leave another in its place, write `replace(&s.load, ...)`
+
+error[E0701]: `s.load` cannot be taken out by a type assertion: that would move it out of the parameter `s`, which the caller lent for writing
+  at fail/assertion_used_where_the_value_is_held.cb:27:2
+   |
+26 | func shows(s inout Cage) {
+   |            ~ `s` is declared in the mode `inout`, which borrows it from the caller
+27 |     s.load.(Dog).Show()
+   |     ^^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to use what `s.load` holds where it is, borrow it: `if v := &s.load.(Dog) { ... }` runs the block only when it holds a `Dog`, which is `v` there
+help: to take the value and leave another in its place, write `replace(&s.load, ...)`
+
+error[E0701]: `s.load` cannot be taken out by a type assertion: that would move it out of the parameter `s`, which the caller lent for writing
+  at fail/assertion_used_where_the_value_is_held.cb:28:10
+   |
+26 | func shows(s inout Cage) {
+   |            ~ `s` is declared in the mode `inout`, which borrows it from the caller
+27 |     s.load.(Dog).Show()
+28 |     println(s.load.(Dog).n)
+   |             ^^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to use what `s.load` holds where it is, borrow it: `if v := &s.load.(Dog) { ... }` runs the block only when it holds a `Dog`, which is `v` there
+help: to take the value and leave another in its place, write `replace(&s.load, ...)`
+
+error[E0701]: `s.load` cannot be unwrapped as a value: that would move what it holds out of the parameter `s`, which the caller lent for writing
+  at fail/assertion_used_where_the_value_is_held.cb:29:7
+   |
+26 | func shows(s inout Cage) {
+   |            ~ `s` is declared in the mode `inout`, which borrows it from the caller
+  ...
+29 |     d := s.load.(Dog) or { return }
+   |          ^^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+29 |     d := &s.load.(Dog) or { return }
+   |          +
+
+cb: found 4 errors; run `cb explain E0701` to read more about the first

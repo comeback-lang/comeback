@@ -63,7 +63,7 @@ note: while a borrow is in use, what it borrows from may be read, and may not be
 help: use `r` for the last time before this: a borrow ends where it is last used
 help: or borrow again after the change
 
-error[E0810]: `b` is changed while it is borrowed
+error[E0810]: `b` is changed while a deferred call holds it
   at fail/view_lent_to_a_function_value_and_changed.cb:66:2
    |
 65 |     defer f(Row{Key: b})

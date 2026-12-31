@@ -701,6 +701,9 @@ func (c *checker) breaks(ls loans, x clash) {
 			who = "it is borrowed for writing"
 		}
 	}
+	if deferred && holder == "" && l.via == viaBorrow {
+		who = strings.Replace(who, "it is borrowed", "a deferred call holds it", 1)
+	}
 	if l.via == viaClosure {
 		// A function literal that borrows what it captures, for as long as the
 		// function value is used.
@@ -924,7 +927,7 @@ func (c *checker) breaks(ls loans, x clash) {
 		if at := ls.wrote[x.loan]; l.byUse && at.found && x.use.End > x.use.Start && at.span.Start <= x.use.Start && x.use.End <= at.span.End && holder != "" && c.madeFor(at.through) == holder && used.Text == it+" is used here, after that" {
 			// The write is the later use of the borrow: one label says both.
 			used.Text = it + " is written through here, after that"
-		} else if at.found && at.returned {
+		} else if at.found && at.returned && !c.goesPast(x.use) {
 			used.Text = it + " is returned here, and the caller may write through it"
 		} else if l.byUse && at.found && at.span.End > at.span.Start && (at.span.End <= l.span.Start || l.span.End <= at.span.Start) && at.span != x.acc.span && at.span != x.use {
 			// The write that makes the borrow one for writing: it is decided for each
@@ -933,6 +936,8 @@ func (c *checker) breaks(ls loans, x clash) {
 			// a place to change, needs no second label there.
 			wrote := diag.Label{Span: at.span, Text: "the borrow is written through here"}
 			switch name := c.madeFor(at.through); {
+			case name != "" && c.turnGoesOn(at.span):
+				wrote.Text = "`" + name + "`" + goesOn
 			case name != "" && name == maker:
 				wrote.Text = "`" + name + "` is written through here, while it borrows " + lent
 				if what != lent && l.lends {
@@ -1175,7 +1180,7 @@ func (c *checker) breaks(ls loans, x clash) {
 			d.Help = []string{"gather in a variable of its own what is to be changed, and change " + what + " after the loop"}
 		}
 	}
-	if at := ls.wrote[x.loan]; l.kind == loanExcl && d.Code == diag.UsedWhileLent && at.found && at.returned && around(x.use, l.span) && around(x.use, x.acc.span) {
+	if at := ls.wrote[x.loan]; l.kind == loanExcl && d.Code == diag.UsedWhileLent && at.found && at.returned && !c.goesPast(x.use) && around(x.use, l.span) && around(x.use, x.acc.span) {
 		// Two values of one `return`.
 		one := c.oneResult(x.use, l.span, x.acc.span)
 		if one || !x.acc.how.changes() || !c.lentResult(x.use, x.acc.span) {
@@ -1201,13 +1206,25 @@ func (c *checker) breaks(ls loans, x clash) {
 	}
 	if at := ls.wrote[x.loan]; at.returned && l.kind == loanExcl && holder != "" && !deferred && d.Code == diag.UsedWhileLent {
 		d.Help = []string{"do this before " + whose + " is bound to the place: what is returned stays lent up to the `return`"}
+		if c.goesPast(x.use) {
+			d.Help = []string{"do this before " + whose + " is given the place, which stays lent for as long as the loop, and what follows it, goes on with " + whose}
+			if at := c.p.File.LineStart(c.p.File.LineOf(x.acc.span.Start)); strings.HasPrefix(strings.TrimLeft(c.p.File.Text[at:x.acc.span.Start], " \t"), "defer ") {
+				d.Help = []string{"make the call before " + whose + " is given the place, in place of deferring it: a deferred call has what it is lent until the function returns"}
+			}
+		}
 	}
 	if deferred && holder != "" && x.acc.how != accFree && !x.again && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.deferredHolder(ls, &d, x, l, holder, maker, what, lent)
 	}
 	if s, isStmt := ls.stmtAt(int(x.block), int(x.stmt)); isStmt && x.acc.how == accMove {
 		if slot := c.lentToLoop(s); slot >= 0 {
-			c.takenByLoop(&d, slot, what, strings.HasSuffix(used.Text, "by the same statement"))
+			said, stands := c.usedByLoop(x, whose, used.Text)
+			for i, r := range d.Related {
+				if r.Span == x.use && stands == standsInBody {
+					d.Related[i].Text = said
+				}
+			}
+			c.takenByLoop(&d, slot, what, stands != standsInBody && strings.HasSuffix(used.Text, "by the same statement"))
 		}
 	}
 	if l.via == viaClosure && l.loop {
@@ -1217,6 +1234,18 @@ func (c *checker) breaks(ls loans, x clash) {
 		}
 	} else if x.acc.captured && x.acc.loop {
 		c.bodyWords(&d, x, whose)
+	}
+	if (x.acc.captured && x.acc.how != accMove || l.via == viaClosure) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
+		inside, other, where := c.windowAt(x.acc.span), c.windowAt(l.span), "the function literal"
+		if !x.acc.captured {
+			inside, other = other, inside
+		}
+		if x.acc.loop || l.loop {
+			where = "the loop"
+		}
+		if inside != "" && other != "" && inside != other {
+			d.Help = append(d.Help, "or, where the two parts of the slice do not overlap, make the window before "+where+", as in `part := &"+inside+"`, and use `part` in it")
+		}
 	}
 	if x.atReturn && (c.f.LendsPlace(c.p.Types) || x.user >= 0 && (c.f.Locals[x.user].Out || c.f.CapturedAs(x.user) >= 0)) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.placeWords(&d, x)
@@ -1423,18 +1452,26 @@ func (c *checker) bodyWords(d *diag.Diagnostic, x clash, whose string) {
 		return text
 	}
 	d.Message, d.Primary.Text = reword(d.Message), reword(d.Primary.Text)
+	stands := standsAfterRange
 	for i, r := range d.Related {
 		if r.Span == x.use && strings.Contains(r.Text, " is used here") {
-			// The loop is where the body is made, and where what holds the loan is
-			// used: by the call that the loop is.
-			d.Related[i].Text = "the loop uses " + whose + " here, and runs its body from inside that use"
+			d.Related[i].Text, stands = c.usedByLoop(x, whose, r.Text)
+		} else if r.Span == x.use {
+			_, stands = c.usedByLoop(x, whose, r.Text)
 		}
+	}
+	if at, ok := c.writtenAt(x); ok && strings.Contains(d.Primary.Text, " is changed here, by the body of the loop") {
+		d.Primary.Span = at
 	}
 	d.Notes = append(d.Notes, "a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended")
 	help := []string{}
 	for _, h := range d.Help {
 		switch {
 		case strings.HasPrefix(h, "do this after the loop, where "+whose+" is no longer used"), strings.HasPrefix(h, "use "+whose+" for the last time before this"):
+			if stands == standsBehind {
+				help = append(help, "do this after the loop, behind the last use of "+whose, "or use "+whose+" for the last time before the loop")
+				continue
+			}
 			help = append(help, "do this after the loop, where "+whose+" is no longer used")
 		case h == "or borrow again after the change":
 		default:
@@ -1442,6 +1479,110 @@ func (c *checker) bodyWords(d *diag.Diagnostic, x clash, whose string) {
 		}
 	}
 	d.Help = help
+}
+
+// Where a use stands, seen from a loop over a function.
+const (
+	standsAfterRange = iota // in what the loop ranges over
+	standsInBody
+	standsBehind
+	standsBefore
+)
+
+// usedByLoop says of the later use of what holds a loan where it stands, for a clash in the body of a loop over a function,
+// and returns the words for it. said is what the message says of the use otherwise, and whose names what holds the loan.
+func (c *checker) usedByLoop(x clash, whose string, said string) (string, int) {
+	body, ok := c.bodyAround(x.acc.span)
+	switch {
+	case ok && body.End <= x.use.Start:
+		return whose + " is used here, after the loop", standsBehind
+	case ok && around(body, x.use):
+		after := strings.TrimLeft(c.p.File.Text[x.use.End:body.End], " \t")
+		if !strings.HasPrefix(after, "=") || strings.HasPrefix(after, "==") {
+			return "the body of the loop uses " + whose + " here", standsInBody
+		}
+		next := "another value"
+		if strings.HasPrefix(strings.TrimLeft(after[1:], " \t"), "&") {
+			next = "another place"
+		}
+		return "the body of the loop gives " + whose + " " + next + " here, and what " + whose + " had when the loop began stays lent until the loop has ended", standsInBody
+	case ok && x.use.End <= body.Start && strings.ContainsAny(c.p.File.Text[x.use.End:body.Start], "\n;{"):
+		return said, standsBefore
+	}
+	// The loop is where the body is made, and where what holds the loan is used: by the call that the loop is.
+	return "the loop uses " + whose + " here, and runs its body from inside that use", standsAfterRange
+}
+
+// windowAt returns the window that the program writes at a span, or behind the name of a slice that stands there: `xs[i:]`
+// for the `xs` of it. It returns "" where there is none, or one of several lines.
+func (c *checker) windowAt(at source.Span) string {
+	text := c.p.File.Text[at.Start:]
+	end := at.End - at.Start
+	if from := strings.IndexByte(text[:end], '['); from >= 0 {
+		end = from
+	}
+	depth, colon := 0, false
+	for i := end; i < len(text) && text[i] != '\n'; i++ {
+		switch text[i] {
+		case '[', '(', '{':
+			depth++
+		case ':':
+			colon = colon || depth == 1
+		case ']', ')', '}':
+			depth--
+		}
+		if depth == 0 {
+			if text[i] == ']' && colon {
+				return text[:i+1]
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// bodyAround returns where the body of a loop over a function stands that a span lies in, for a loop that the function
+// itself makes, and not the body of one.
+func (c *checker) bodyAround(at source.Span) (source.Span, bool) {
+	out, found := source.Span{}, false
+	for _, f := range c.p.Funcs {
+		if f.Loop && f.File == c.f.File && f.Span != c.f.Span && around(c.f.Span, f.Span) && around(f.Span, at) && (!found || around(f.Span, out)) {
+			out, found = f.Span, true
+		}
+	}
+	return out, found
+}
+
+// writtenAt returns where the body of a loop over a function writes a variable for the first time, for a clash about what
+// the body captured: what it captured is said to be where the body names it first, and there it may only be read.
+func (c *checker) writtenAt(x clash) (source.Span, bool) {
+	out, found := source.Span{}, false
+	if int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) {
+		return out, false
+	}
+	s := c.f.Blocks[x.block].Stmts[x.stmt]
+	if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || s.Func < 0 {
+		return out, false
+	}
+	body := c.p.Funcs[s.Func]
+	for i, arg := range s.Passed() {
+		if !arg.Value.Reads() || i >= len(body.Params) || arg.Value.Span != x.acc.span {
+			continue
+		}
+		for _, w := range mir.Writes(c.p, body) {
+			if w.Place.Global || w.Place.Root != body.Params[i] {
+				continue
+			}
+			at := body.Blocks[w.Block].Term.Span
+			if w.Stmt >= 0 {
+				at = body.Blocks[w.Block].Stmts[w.Stmt].Span
+			}
+			if at.End > at.Start && (!found || at.Start < out.Start) {
+				out, found = at, true
+			}
+		}
+	}
+	return out, found && !around(out, x.acc.span)
 }
 
 // called reports whether a function literal that needs a function value to itself
@@ -2170,7 +2311,7 @@ func (c *checker) ledWhileKept(ls *loans, x clash, l loan, what string) {
 		Message: what + " is given another value by the body of the loop while " + who + " uses it",
 		Primary: diag.Label{Span: x.acc.span, Text: given + " borrows from " + changed + " here, which the body of the loop changes as well"},
 		Related: []diag.Label{{Span: l.span, Text: who + " uses " + what + " when the function returns"}},
-		Notes:   []string{"a panic may leave the loop after " + changed + " was changed and before " + what + " has its next value: the deferred call runs then, and would read what is gone"},
+		Notes:   []string{"a panic may leave the loop anywhere in a turn, and the deferred call runs then: so nothing that " + what + " is given in the body may borrow from what the body changes"},
 		Help:    []string{"write the `defer` statement behind the loop", "or call the function at the end, in place of deferring it"},
 	})
 }

@@ -1,0 +1,11 @@
+package main
+
+import "c"
+
+extern func run(n c.int) c.int
+
+func main() {
+	unsafe {
+		println(run(3))
+	}
+}

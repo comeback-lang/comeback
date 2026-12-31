@@ -21,7 +21,7 @@ error[E0810]: `last` is given another value by the body of the loop while a defe
 50 |             last = List{l: xs[v].list, n: v}
    |                            ^^^^^^^^^^ what `last` is given borrows from `xs` here, which the body of the loop changes as well
    |
-note: a panic may leave the loop after `xs` was changed and before `last` has its next value: the deferred call runs then, and would read what is gone
+note: a panic may leave the loop anywhere in a turn, and the deferred call runs then: so nothing that `last` is given in the body may borrow from what the body changes
 help: write the `defer` statement behind the loop
 help: or call the function at the end, in place of deferring it
 
@@ -33,20 +33,22 @@ error[E0812]: `xs` is borrowed for writing while `p` borrows from it for writing
 63 |             defer more(&xs[1])
    |                        ^^^^^^ `xs` is borrowed for writing here
 64 |             break
-   |             ~~~~~ `p` is returned here, and the caller may write through it
+   |             ~~~~~ `p` is still in use here: the next turn, or what follows the loop, goes on with it
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
-help: do this before `p` is bound to the place: what is returned stays lent up to the `return`
+help: make the call before `p` is given the place, in place of deferring it: a deferred call has what it is lent until the function returns
 
 error[E0810]: `xs` is changed by the body of the loop while `p` borrows from it
-  at fail/rangefunc_deferred_call_undoes_a_led_borrow.cb:75:9
+  at fail/rangefunc_deferred_call_undoes_a_led_borrow.cb:79:4
    |
 72 |     p := &xs[0]
    |          ~~~~~~ `p` borrows `xs` here
   ...
 75 |             p = &xs[1]
-   |             ~ the loop uses `p` here, and runs its body from inside that use
-   |                  ^^ `xs` is changed here, by the body of the loop
+   |             ~ the body of the loop gives `p` another place here, and what `p` had when the loop began stays lent until the loop has ended
+  ...
+79 |             more(&xs[0])
+   |             ^^^^^^^^^^^^ `xs` is changed here, by the body of the loop
    |
 note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
 note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended

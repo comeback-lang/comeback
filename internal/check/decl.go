@@ -1124,6 +1124,22 @@ func (c *checker) countMismatch(left int32, right int32, what string, repeated b
 	c.report(d)
 }
 
+// thereAre says that there are n of something: "there is 1 name", "there are 2 names".
+func thereAre(n int, what string) string {
+	if n == 1 {
+		return "there is 1 " + what
+	}
+	return "there are " + plural(n, what)
+}
+
+// placesHelp says what to do where a number of values does not fit the number of names, or of variables, on the left.
+func placesHelp(values int, places int, what string) string {
+	if places > values {
+		return "each value has one place: take " + plural(places-values, what) + " out"
+	}
+	return "give every value a place, and use `_` for a value that is not needed"
+}
+
 func plural(n int, what string) string {
 	if n == 1 {
 		return "1 " + what
@@ -1340,6 +1356,11 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 							// A window or a borrow gives no value away, so the
 							// conversion is named and not offered as a fix.
 							c.cleanupUnsaidIn(value, "`"+c.text(value)+"` is "+c.describe(x), x.typ, in, declared, "variable `"+name+"`", typeNode, false, false)
+						} else if c.isBorrow(value) && c.renamedApart(x.typ, declared) {
+							// The place itself is lent under the other name, by a conversion.
+							place := x
+							place.node, place.amp = c.operandOf(value), false
+							c.lentRenamed(value, place, declared, "variable `"+name+"`", typeNode, false)
 						} else {
 							c.wrongType(value, c.kindOf(x), c.describe(x), declared, "variable `"+name+"`", typeNode, false)
 						}
@@ -1350,6 +1371,8 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 				}
 				if x.mode != modeInvalid {
 					kinds[i], roots[i] = kind, x.root
+				} else {
+					kinds[i].failed = true
 				}
 				if !typed {
 					result[i] = types.Invalid

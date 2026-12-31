@@ -1,0 +1,53 @@
+error[E0402]: `&h.xs` lends an `Ints`, but variable `seen` is `Nums`
+  at fail/place_under_another_name_in_a_declaration.cb:19:18
+   |
+19 |     var seen Nums = &h.xs
+   |              ~~~~ variable `seen` is declared here
+   |                     ^^^^^ `h.xs` is an `Ints`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+   |
+19 |     var seen Nums = &Nums(h.xs)
+   |                      +++++    +
+
+error[E0402]: `&h.xs` lends an `Ints`, but variable `seen` is `Nums`
+  at fail/place_under_another_name_in_a_declaration.cb:25:9
+   |
+24 |     seen := &k
+   |     ~~~~ variable `seen` is declared here
+25 |     seen = &h.xs
+   |            ^^^^^ `h.xs` is an `Ints`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+   |
+25 |     seen = &Nums(h.xs)
+   |             +++++    +
+
+error[E0402]: `&p` lends a `Pair`, but variable `seen` is `Two`
+  at fail/place_under_another_name_in_a_declaration.cb:30:17
+   |
+30 |     var seen Two = &p
+   |              ~~~ variable `seen` is declared here
+   |                    ^^ `p` is a `Pair`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Pair` and `Two` are built the same way, and they are two types with names of their own: a value goes from one to the other only where a conversion says so, and a conversion of a value of a copy type makes a value of its own, as an assignment does. So no conversion under `&` lends `p` itself
+help: a variable that holds a value of its own is given it by a conversion, without the `&`: `Two(p)`; what is written to it is then not written to `p`
+
+error[E0402]: `&m` lends a `Maybe`, but parameter `m` of `setPerhaps` is `Perhaps`
+  at fail/place_under_another_name_in_a_declaration.cb:36:13
+   |
+14 | func setPerhaps(m inout Perhaps) {
+   |                 ~ parameter `m` of `setPerhaps` is declared here
+  ...
+36 |     setPerhaps(&m)
+   |                ^^ `m` is a `Maybe`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Maybe` and `Perhaps` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: write the conversion under `&`: the place itself is lent, seen as a `Perhaps`
+   |
+36 |     setPerhaps(&Perhaps(m))
+   |                 ++++++++ +
+
+cb: found 4 errors; run `cb explain E0402` to read more about the first

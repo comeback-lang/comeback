@@ -82,7 +82,7 @@ error[E0810]: `b` is changed by the body of the loop while `r` borrows from it
    |                   ~ `r` borrows `b` here
 70 |     for i := range count { b[0] = byte(i); println(string(r.Key)) }
    |                            ^ `b` is changed here, by the body of the loop
-   |                                                           ~ the loop uses `r` here, and runs its body from inside that use
+   |                                                           ~ the body of the loop uses `r` here
    |
 note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
 note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended

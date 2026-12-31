@@ -400,7 +400,7 @@ var inferenceRules = []bodyRule{
 	{
 		section: inference, rule: "A declared type meets the unnamed type it is declared as, whichever comes first, and the declared type is kept; inside a type nothing is converted",
 		accepts: []use{{"inference_declared_and_unnamed_types", "Two(2, c)"}, {"inference_declared_and_unnamed_types", "Same([]int{4}, ints)"}, {"inference_declared_and_unnamed_types", "Last(Bytes{7, 8})"}, {"inference_declared_and_unnamed_types", "Count(ints, even)"}, {"inference_with_conversion_to_named_function_type", "other := G[int](h)"}},
-		fails:   []string{"inference_arguments_disagree", "inference_two_named_function_types_of_one_form", "inference_names_inside_a_function_type"},
+		fails:   []string{"inference_arguments_disagree", "inference_two_named_function_types_of_one_form", "inference_beside_a_type_with_another_name", "inference_names_inside_a_function_type"},
 	},
 	{
 		section: inference, rule: "A declared type that is written with type parameters meets an unnamed type by what it is declared as, so a method to range over says what the `E` of an `iter.Seq[E]` is; a type with a cleanup method meets no unnamed type",

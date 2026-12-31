@@ -106,7 +106,7 @@ error[E0701]: `(h.shape.(Circle) or { panic("no circ...` cannot be returned: tha
    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `[]byte` is moved, not copied
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to store a copy of its own, write `clone((h.shape.(Circle) or { panic("no circ...)`
+help: to store a copy of its own, write `clone((h.shape.(Circle) or { panic("no circle") }).b)`
 help: to lend the caller elements that stay in `h`, say so in the signature
    |
 38 | func (h Conn) Circle() []byte from h { return (h.shape.(Circle) or { panic("no circle") }).b }

@@ -1,0 +1,64 @@
+error[E0812]: `xs` is captured by a function literal that writes it while `x` borrows from it for writing
+  at fail/window_beside_a_literal_with_the_other.cb:23:22
+   |
+22 |     x := &xs[:i]
+   |           ~~~~~~ `x` borrows `xs` here, to write through it
+23 |     f := func() { fill(&xs[i:], 1) }
+   |                         ^^ `xs` is captured by a function literal that writes it here
+24 |     f()
+25 |     x[0] = 2
+   |     ~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `x` for the last time before this, or reach the value through `x` until then
+help: or, where the two parts of the slice do not overlap, make the window before the function literal, as in `part := &xs[i:]`, and use `part` in it
+
+error[E0812]: `xs` is borrowed for writing while `f` captures it for writing
+  at fail/window_beside_a_literal_with_the_other.cb:30:8
+   |
+29 |     f := func() { fill(&xs[i:], 1) }
+   |                         ~~ the function literal writes `xs` here
+30 |     fill(&xs[:i], 2)
+   |           ^^^^^^ `xs` is borrowed for writing here
+31 |     f()
+   |     ~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `f` for the last time before this, or reach the value through `f` until then
+help: or, where the two parts of the slice do not overlap, make the window before the function literal, as in `part := &xs[i:]`, and use `part` in it
+
+error[E0812]: `xs` is changed by the body of the loop while `x` borrows from it for writing
+  at fail/window_beside_a_literal_with_the_other.cb:37:9
+   |
+35 |     x := &xs[:i]
+   |           ~~~~~~ `x` borrows `xs` here, to write through it
+36 |     for v := range upTo(2) {
+37 |         fill(&xs[i:], v)
+   |               ^^ `xs` is changed here, by the body of the loop
+38 |     }
+39 |     x[0] = 5
+   |     ~~~~ `x` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, behind the last use of `x`
+help: or use `x` for the last time before the loop
+help: or, where the two parts of the slice do not overlap, make the window before the loop, as in `part := &xs[i:]`, and use `part` in it
+
+error[E0812]: `xs` is borrowed for writing while a deferred call holds it for writing
+  at fail/window_beside_a_literal_with_the_other.cb:58:7
+   |
+57 |     defer fill(&xs[:2], 1)
+   |                 ~~~~~~ `xs` is borrowed here, to write through it
+58 |     x := &xs
+   |          ^^^ `xs` is borrowed for writing here
+59 |     x[0] = 3
+60 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+cb: found 4 errors; run `cb explain E0812` to read more about the first

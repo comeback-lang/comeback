@@ -695,6 +695,12 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			// `&` in front of a call that gives all the arguments was reported.
 			return result
 		}
+		if held := args; nargs == 1 && held[0].mode == modeValue && (T.Under(held[0].typ) == types.KindResult || T.Under(held[0].typ) == types.KindOptional) && T.Kind(T.Value(held[0].typ)) == types.KindTuple && T.Count(T.Value(held[0].typ)) == nparams {
+			// `f(g())`, where g returns as many values as f takes, or an error.
+			c.mayBeAbsent(held[0], "`"+name+"` takes "+plural(nparams, "argument")+", and `"+c.text(held[0].node)+"` may hold an error in place of its "+strconv.Itoa(nparams)+" values", false)
+			c.discard(&args[0])
+			return result
+		}
 		c.argumentCount(node, fi, nargs, "")
 		for i := range args {
 			c.discard(&args[i])
@@ -1021,6 +1027,18 @@ func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 	if f.Recv == root {
 		recv := c.tree.Node(c.tree.Node(f.Decl).D)
 		d.Fixes = []diag.Fix{{Span: c.span(recv.B), Replacement: mode + " " + c.tree.Text(recv.B), Text: "declare the receiver `" + mode + "`"}}
+	} else if at := c.askedOfLit(root); at >= 0 {
+		// The type that the literal is given for says how its parameters are lent.
+		given := c.info.Objects[f.GivenFor]
+		lender := "the function type that it is given for"
+		if f.GivenFor != 0 && given.Ident != 0 {
+			lender = "`" + given.Name + "`"
+			d.Related = append(d.Related, diag.Label{Span: c.span(given.Ident), Text: "`" + given.Name + "` is declared here, as `" + c.typeName(c.namedAsWritten(given.Type, given.Ident, f.Sig)) + "`: it lends the value for reading"})
+		}
+		d.Help = []string{"a function literal is lent what " + lender + " says: to change the value where it is, declare that parameter as `" + mode + " " + c.typeName(o.Type) + "` there, and here as well"}
+		if c.cloneable(o.Type) {
+			d.Help = append(d.Help, "to change a copy, make one that this function owns: `"+c.spare("mine", "own")+" := clone("+o.Name+")`")
+		}
 	} else {
 		d.Help = []string{c.modeHelp(root, types.ModeInout)}
 		if whole {
@@ -1037,6 +1055,26 @@ func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 		d.Help = append(d.Help, "a slice "+what+" can be given another window of itself, as in `"+o.Name+" = "+o.Name+"[1:]`"+other+"; for a slice that the function owns, declare a variable: `mine := clone("+o.Name+")`")
 	}
 	c.report(d)
+}
+
+// askedOfLit returns which parameter of a function literal a variable is, where the literal is
+// given for a function type that lends it for reading, and -1 for every other variable.
+func (c *checker) askedOfLit(obj int32) int {
+	T := &c.info.Types
+	o := c.info.Objects[obj]
+	if !o.Param || o.Loop || o.Func < 0 || !c.info.Funcs[o.Func].Lit || c.info.Funcs[o.Func].Wanted == types.Invalid {
+		return -1
+	}
+	wanted := T.Underlying(c.info.Funcs[o.Func].Wanted)
+	if T.Kind(wanted) == types.KindOptional {
+		wanted = T.Underlying(T.Elem(wanted))
+	}
+	for i, p := range c.info.Funcs[o.Func].Params {
+		if p == obj && T.Kind(wanted) == types.KindFunc && i < T.Count(wanted) && T.ParamMode(wanted, i) == types.ModeDefault {
+			return i
+		}
+	}
+	return -1
 }
 
 // frozenNote is what every message on a frozen package variable says about the rule.
@@ -1267,7 +1305,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return invalid()
 		}
 		if c.holdsShape(x, "`"+name+"`", "~[]int") {
-			c.mayBeAbsent(x, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which "+c.lost(x.typ), false)
+			c.mayBeAbsentIn(x, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which "+c.lost(x.typ), false, false, c.sliceOfOptionals(x))
 			return invalid()
 		}
 		measured, lacking := x.typ, ""
@@ -1844,7 +1882,12 @@ func (c *checker) appendCall(node int32) operand {
 			help)
 	}
 	back := target != 0 && c.samePlace(target, first)
-	absent := s.mode != modeMapEntry && c.holdsShape(s, "`append`", "~[]int") && !T.IsShared(c.inside(s.typ))
+	absent := c.holdsShape(s, "`append`", "~[]int") && !T.IsShared(c.inside(s.typ))
+	if absent && s.mode == modeMapEntry {
+		c.rest(n.B, 1)
+		c.entryHoldsOptional(first, s)
+		return invalid()
+	}
 	switch s.mode {
 	case modeVar, modeMapEntry:
 		if back && c.appendFromZero(first, s) {
@@ -1993,11 +2036,7 @@ func (c *checker) appendCall(node int32) operand {
 		if elem := T.Elem(T.Underlying(c.inside(s.typ))); c.holdsShape(y, "`append` with `...`", "~[]"+c.typeName(elem)) {
 			defer c.spreadAbsent(last, y, c.inside(s.typ))
 		}
-		headline, more := "`append` adds to a slice, and `"+c.text(first)+"` "+c.lost(s.typ), []string{}
-		if _, made := c.declaredFrom(s); !made && c.tree.Node(c.strip(first)).Kind != syntax.NodeCall && T.Under(s.typ) == types.KindOptional && !T.IsDefined(c.inside(s.typ)) {
-			// The type is written in the program, where `[]T?` may stand for `[](T?)`.
-			more = append(more, "a slice of elements that may each be absent is written `"+c.typeName(T.Slice(T.Optional(T.Elem(T.Underlying(c.inside(s.typ))))))+"`: `"+c.typeName(s.typ)+"` is one slice, or nothing")
-		}
+		headline, more := "`append` adds to a slice, and `"+c.text(first)+"` "+c.lost(s.typ), c.sliceOfOptionals(s)
 		if ok, _ := c.movable(s); back && !ok {
 			// The slice grows where it is.
 			c.changesAbsent(s, headline, more...)
@@ -2070,6 +2109,25 @@ func (c *checker) appendCall(node int32) operand {
 		})
 	}
 	return operand{mode: modeValue, typ: s.typ}
+}
+
+// entryHoldsOptional reports `append(m[k], v)` for a map whose entries are optional slices:
+// an entry that is there may still hold no slice.
+func (c *checker) entryHoldsOptional(entry int32, x operand) {
+	T := &c.info.Types
+	text := c.text(entry)
+	d := c.absentValue(x, "`append` adds to a slice, and `"+text+"` "+c.lost(x.typ))
+	d.Notes = []string{"an entry of this map holds " + c.a(x.typ) + ", so there may be no slice in it also where the key is there"}
+	m := c.info.TypeOf[c.strip(c.tree.Node(c.strip(entry)).A)]
+	given := map[string]bool{}
+	v := c.nextSpare(given, "v", "entry")
+	found := c.nextSpare(given, "found", "list")
+	d.Help = []string{"to add to the slice that is there, borrow the entry, and then what it holds: `if " + v + " := &" + text + " { if " + found + " := &" + v + " { ... } }`, with `" + found + " = append(" + found + ", ...)` in the block"}
+	if T.Under(x.typ) == types.KindOptional && m != types.Invalid && T.Kind(m) == types.KindMap {
+		held := c.typeName(T.Map(T.Key(m), c.inside(x.typ)))
+		d.Help = append(d.Help, "a map says by itself whether a key is there: where that is all the optional is for, declare the map as `"+held+"`, and `"+text+" = append("+text+", ...)` starts a slice for a key that is missing")
+	}
+	c.report(d)
 }
 
 // spreading is how a slice is given away that `append` with `...` takes the elements of.

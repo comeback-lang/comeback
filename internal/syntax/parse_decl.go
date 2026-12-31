@@ -1322,13 +1322,24 @@ func (p *parser) signatureOf(declared bool) (int32, bool, bool) {
 		if mark := p.tok(); mark.Kind == Question {
 			// `func f() (int ! E)?`: the parentheses were read as the list of results.
 			whole := source.Span{Start: tok.Span.Start, End: mark.Span.End}
+			held := source.Span{Start: tok.Span.Start, End: mark.Span.Start}
+			fixes, help := []diag.Fix{{Span: whole, Replacement: "(" + p.file.Slice(whole) + ")", Text: "for one optional result, put the whole type in parentheses"}}, []string{}
+			switch {
+			case len(results) != 1:
+				fixes = []diag.Fix{}
+				help = append(help, "for several results of which none may be there, return one struct that holds them, as in `Pair?`", "or say why there is none: a function that returns `"+strings.TrimSpace(p.file.Slice(held))+" ! error` returns all of them, or an error")
+			case p.tree.ListLen(p.tree.Nodes[results[0]].A) > 0:
+				typ := p.tree.Nodes[p.tree.Nodes[results[0]].B].Span
+				fixes[0] = diag.Fix{Span: whole, Replacement: p.file.Slice(source.Span{Start: tok.Span.Start, End: typ.End}) + "?)", Text: "for one optional result with a name, write the `?` behind its type"}
+			}
 			p.fail(diag.Diagnostic{
 				Code:    diag.UnexpectedToken,
 				Message: "`?` cannot follow the list of results",
 				Primary: diag.Label{Span: mark.Span, Text: "this `?` has no type on its left"},
 				Related: []diag.Label{{Span: source.Span{Start: tok.Span.Start, End: mark.Span.Start}, Text: "the parentheses after the parameters hold the results of the function"}},
 				Notes:   []string{"after the parameters, `(` opens the list of results; a type that itself starts with `(` stands inside that list"},
-				Fixes:   []diag.Fix{{Span: whole, Replacement: "(" + p.file.Slice(whole) + ")", Text: "for one optional result, put the whole type in parentheses"}},
+				Help:    help,
+				Fixes:   fixes,
 			})
 			return 0, false, false
 		}

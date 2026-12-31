@@ -1,0 +1,49 @@
+error[E0402]: `&m["a"] or { return }` lends a `First`, but parameter `a` of `both` is `Second`
+  at fail/two_messages_about_one_statement.cb:12:7
+   |
+ 7 | func both(a inout Second, b inout Second) {
+   |           ~ parameter `a` of `both` is declared here
+  ...
+12 |     both(&m["a"] or { return }, &n["b"] or { return })
+   |          ^^^^^^^^^^^^^^^^^^^^^ `m["a"] or { return }` is a `First`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `First` and `Second` are built the same way, and they are two types with names of their own: a value goes from one to the other only where a conversion says so, and a conversion of a value of a copy type makes a value of its own, as an assignment does. So no conversion under `&` lends `m["a"] or { return }` itself
+help: declare a variable of type `Second` that is given the value by a conversion, and lend that; what is written through the borrow is then written to that variable
+
+error[E0402]: `&n["b"] or { return }` lends a `First`, but parameter `b` of `both` is `Second`
+  at fail/two_messages_about_one_statement.cb:12:30
+   |
+ 7 | func both(a inout Second, b inout Second) {
+   |                           ~ parameter `b` of `both` is declared here
+  ...
+12 |     both(&m["a"] or { return }, &n["b"] or { return })
+   |                                 ^^^^^^^^^^^^^^^^^^^^^ `n["b"] or { return }` is a `First`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `First` and `Second` are built the same way, and they are two types with names of their own: a value goes from one to the other only where a conversion says so, and a conversion of a value of a copy type makes a value of its own, as an assignment does. So no conversion under `&` lends `n["b"] or { return }` itself
+help: declare a variable of type `Second` that is given the value by a conversion, and lend that; what is written through the borrow is then written to that variable
+
+error[E0402]: `&x` lends a `First`, but parameter `a` of `both` is `Second`
+  at fail/two_messages_about_one_statement.cb:16:7
+   |
+ 7 | func both(a inout Second, b inout Second) {
+   |           ~ parameter `a` of `both` is declared here
+  ...
+16 |     both(&x, &y)
+   |          ^^ `x` is a `First`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `First` and `Second` are built the same way, and they are two types with names of their own: a value goes from one to the other only where a conversion says so, and a conversion of a value of a copy type makes a value of its own, as an assignment does. So no conversion under `&` lends `x` itself
+help: declare a variable of type `Second` that is given the value by a conversion, and lend that: `lent := Second(x)`, then `&lent`; what is written through the borrow is then written to `lent`
+
+error[E0402]: `&y` lends a `First`, but parameter `b` of `both` is `Second`
+  at fail/two_messages_about_one_statement.cb:16:11
+   |
+ 7 | func both(a inout Second, b inout Second) {
+   |                           ~ parameter `b` of `both` is declared here
+  ...
+16 |     both(&x, &y)
+   |              ^^ `y` is a `First`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `First` and `Second` are built the same way, and they are two types with names of their own: a value goes from one to the other only where a conversion says so, and a conversion of a value of a copy type makes a value of its own, as an assignment does. So no conversion under `&` lends `y` itself
+help: declare a variable of type `Second` that is given the value by a conversion, and lend that: `lent2 := Second(y)`, then `&lent2`; what is written through the borrow is then written to `lent2`
+
+cb: found 4 errors; run `cb explain E0402` to read more about the first

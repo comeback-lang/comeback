@@ -5,7 +5,7 @@ error[E0810]: `b` is changed by the body of the loop while `last` borrows from i
    |                           ~~~~~ `last` borrows `b` here
   ...
 34 |         old = last
-   |               ~~~~ the loop uses `last` here, and runs its body from inside that use
+   |               ~~~~ the body of the loop uses `last` here
   ...
 37 |             b[1] = 'x'
    |             ^ `b` is changed here, by the body of the loop
@@ -23,7 +23,7 @@ error[E0810]: `old` is given another value by the body of the loop while a defer
 48 |         last = Row{Key: b[v:], n: v}
    |                         ^^^^^ what `old` is given borrows from `b` here, which the body of the loop changes as well
    |
-note: a panic may leave the loop after `b` was changed and before `old` has its next value: the deferred call runs then, and would read what is gone
+note: a panic may leave the loop anywhere in a turn, and the deferred call runs then: so nothing that `old` is given in the body may borrow from what the body changes
 help: write the `defer` statement behind the loop
 help: or call the function at the end, in place of deferring it
 

@@ -73,7 +73,7 @@ note: a deferred call that was lent a value for writing has it to itself from th
 help: give the deferred call a value of its own: a copy or a `clone`
 help: or defer a function literal that names `ys`: a literal uses the variable as it is when the function returns
 
-error[E0812]: `ys` is borrowed for writing while it is borrowed for writing
+error[E0812]: `ys` is borrowed for writing while a deferred call holds it for writing
   at fail/rangefunc_deferred_call_changes_what_is_returned.cb:91:11
    |
 90 |             defer fill(&ys[1].list[:], 5)

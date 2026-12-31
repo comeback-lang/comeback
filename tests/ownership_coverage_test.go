@@ -45,7 +45,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "`y := place` of any other place, move type: an error that offers a borrow, `clone`, or a builtin that takes the value out",
 		runs:  []use{{"clone", "d := clone(b.items)"}, {"owners_in_every_place", "old := replace(&ptr.items, []int{1})"}, {"resources", "old := replace(&s.backup, must(\"spare\"))"}},
-		fails: []string{"move_out_of_element", "element_of_made_array_moved", "move_out_of_element_field", "move_out_of_pointee_field", "move_whole_parameter", "clone_under_a_conversion", "pointer_copied", "replace_with_borrowed_value", "move_into_literal", "move_into_append", "map_key_moved_from_slice", "new_of_borrowed_value", "move_out_of_value_with_cleanup", "field_of_made_value_with_cleanup_moved", "field_promoted_out_of_embedded_value_with_cleanup", "slice_parameter_kept", "slice_parameter_copied", "function_parameter_stored", "range_borrow_moved_out", "conversion_field_of_value_with_cleanup"},
+		fails: []string{"assertion_used_where_the_value_is_held", "borrow_offered_beside_a_conversion", "move_out_of_element", "element_of_made_array_moved", "move_out_of_element_field", "move_out_of_pointee_field", "move_whole_parameter", "clone_under_a_conversion", "pointer_copied", "replace_with_borrowed_value", "move_into_literal", "move_into_append", "map_key_moved_from_slice", "new_of_borrowed_value", "move_out_of_value_with_cleanup", "field_of_made_value_with_cleanup_moved", "field_promoted_out_of_embedded_value_with_cleanup", "slice_parameter_kept", "slice_parameter_copied", "function_parameter_stored", "range_borrow_moved_out", "conversion_field_of_value_with_cleanup"},
 	},
 	{
 		section: yields, rule: "`y := &place`: a local borrow",
@@ -256,7 +256,7 @@ var ownershipRules = []rule{
 	{
 		section: liveness, rule: "Borrows of different fields of one struct do not conflict, nor do borrows of two parts of one slice or array where one ends at the number or the variable at which the other begins, for as long as the variable keeps its value; every other two parts do, and `swap` exchanges two elements",
 		runs:  []use{{"parts_that_share_nothing", "a, b := &xs[0], &xs[1]"}, {"parts_that_share_nothing", "head, tail := &xs[:i], &xs[i:]"}, {"parts_of_a_slice_of_views", "rest := list[1:]\n\tlist[0].n = 7"}, {"parts_of_one_slice_in_one_call", "for _, v := range rows[0].cells {\n\t\trows[1].cells = append(rows[1].cells, v)"}, {"parts_sorted_in_place", "rest = &rest[size:]"}, {"inout_forms", "move(&l.from, 1)\n\tmove(&l.to, 1)"}, {"tree", "left := take(&gone.left)\n\tright := take(&gone.right)"}, {"callbacks", "swap(&xs[i], &xs[store])"}},
-		fails: []string{"loop_over_a_part_that_changes", "two_elements_for_writing", "argument_part_of_another", "parts_whose_bound_changes", "parts_whose_brackets_do_not_show_it", "window_of_views_and_its_own_part_changed"},
+		fails: []string{"loop_over_a_part_that_changes", "two_elements_for_writing", "argument_part_of_another", "window_beside_a_literal_with_the_other", "parts_whose_bound_changes", "parts_whose_brackets_do_not_show_it", "window_of_views_and_its_own_part_changed"},
 	},
 
 	// ---- Chaining.
@@ -340,7 +340,7 @@ var ownershipRules = []rule{
 	{
 		section: containers, rule: "An `inout var []T` parameter is lent a place that owns its slice: the function may append to it, cut it short and assign it, and no window is lent to it",
 		runs:  []use{{"inout_var_push_and_pop", "dst = append(dst, byte(65+i))"}, {"inout_var_push_and_pop", "s = s[:len(s)-1]"}, {"inout_var_push_and_pop", "dst = []byte{}"}, {"inout_var_places", "extend(&g.rows[i])"}, {"inout_var_places", "extend(&*p)"}, {"inout_var_places", "add(&h.items, \"a\")"}, {"inout_var_cut_and_replace", "s = clone(t[1:3])"}, {"function_literal_lends_inout_var_as_window", "put(&s)"}},
-		fails: []string{"inout_var_given_part_of_slice", "inout_var_given_window_variable", "inout_var_given_inout_parameter", "inout_var_given_inout_parameter_that_takes_windows", "inout_var_given_window_in_literal", "deferred_inout_var_given_part_of_slice", "inout_var_function_value_given_inout_parameter", "inout_var_on_struct_parameter", "inout_var_on_struct_receiver", "inout_var_on_map_parameter", "inout_var_on_variadic_parameter", "inout_var_moved_out", "inout_var_start_moved", "inout_var_assigned_window"},
+		fails: []string{"inout_var_given_part_of_slice", "window_given_later_in_a_body_with_type_parameters", "inout_var_given_window_variable", "inout_var_given_inout_parameter", "inout_var_given_inout_parameter_that_takes_windows", "inout_var_given_window_in_literal", "deferred_inout_var_given_part_of_slice", "inout_var_function_value_given_inout_parameter", "inout_var_on_struct_parameter", "inout_var_on_struct_receiver", "inout_var_on_map_parameter", "inout_var_on_variadic_parameter", "inout_var_moved_out", "inout_var_start_moved", "inout_var_assigned_window"},
 	},
 	{
 		section: containers, rule: "An `inout var` parameter of an interface type is the caller's variable, of the interface type itself: the function may give it another value, and neither a variable of a type that implements the interface nor an interface value that only lends what it holds is lent to it",
@@ -535,7 +535,7 @@ var ownershipRules = []rule{
 	{
 		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is. Without the conversion a place of the one type is not lent as the other, and the message offers it where the value is of a move type",
 		runs:  []use{{"converted_places", "bump(&Ref(h.ref).v)"}, {"converted_places", "fill(&Pair(h.pair)[1])"}, {"converted_places", "drop(&Maybe(h.some))"}, {"converted_places", "more := append(Names(names), \"c\")"}},
-		fails: []string{"converted_place_lent_for_writing", "converted_place_moved", "function_value_under_conversion_called", "place_lent_under_other_name"},
+		fails: []string{"converted_place_lent_for_writing", "converted_place_moved", "function_value_under_conversion_called", "place_lent_under_other_name", "place_under_another_name_in_a_declaration"},
 	},
 	{
 		section: values, rule: "A local variable that stands for the place it borrows a slice from is that place under a conversion as well: what may grow the slice, cut it short or give the place another one is lent it as the variable it is. A conversion around a window shows a window",

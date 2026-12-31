@@ -216,8 +216,11 @@ func (c *checker) borrowThroughLocal(arg int32, from int, owns bool) {
 // the block of the second cut short.
 func (c *checker) unwrappedText(node int32) string {
 	inner := c.strip(node)
-	if c.tree.Node(inner).Kind == syntax.NodeOr {
-		return c.text(c.tree.Node(inner).A) + " or { ... }"
+	if n := c.tree.Node(inner); n.Kind == syntax.NodeOr {
+		if left := c.tree.Node(n.C).Kind; left == syntax.NodeReturn || left == syntax.NodeBreak || left == syntax.NodeContinue {
+			return c.text(n.A) + " or " + c.text(n.C)
+		}
+		return c.text(n.A) + " or { ... }"
 	}
 	return c.text(node)
 }
@@ -375,18 +378,19 @@ func (c *checker) borrowedAt(from int32) int32 {
 // spare returns the first of some names that nothing in scope has, to offer for a
 // variable that a fix declares before the statement being checked.
 func (c *checker) spare(first string, more ...string) string {
-	if !c.taken(first) && !syntax.IsKeyword(first) {
-		return first
-	}
-	for _, name := range more {
-		if !c.taken(name) {
-			return name
+	name := first
+	if c.taken(first) || syntax.IsKeyword(first) {
+		name = first + "2"
+		for c.taken(name) {
+			name += "2"
+		}
+		for i := len(more) - 1; i >= 0; i-- {
+			if !c.taken(more[i]) {
+				name = more[i]
+			}
 		}
 	}
-	name := first + "2"
-	for c.taken(name) {
-		name += "2"
-	}
+	c.nameNow = append(c.nameNow, name)
 	return name
 }
 
@@ -433,6 +437,7 @@ func (c *checker) nextSpare(given map[string]bool, names ...string) string {
 			}
 			if !given[name] && !c.taken(name) {
 				given[name] = true
+				c.nameNow = append(c.nameNow, name)
 				return name
 			}
 		}
@@ -1320,11 +1325,17 @@ func (c *checker) rebound(name string) (int32, bool) {
 	names, known := c.rebinds[fi]
 	if !known {
 		names = map[string]int32{}
-		c.rebinding(c.info.Funcs[fi].Decl, names)
+		c.rebinding(c.bodyOf(fi), names)
 		c.rebinds[fi] = names
 	}
 	at, found := names[name]
 	return at, found
+}
+
+// bodyOf returns the body of a function, for a scan of what is written in it. The declaration itself is no place to begin: that
+// of a function with type parameters has no kind that such a scan knows.
+func (c *checker) bodyOf(fi int32) int32 {
+	return c.tree.Node(c.info.Funcs[fi].Decl).C
 }
 
 // rebinding collects, below a node, the names that the function makes windows: a name
@@ -1631,6 +1642,9 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		}
 	case mode == types.ModeInout && c.goesLent(*x, t) && !c.sealed(x.root, x.node):
 		c.lendsAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(t)+"`", false)
+		x.mode = modeInvalid
+	case mode == types.ModeInout && c.goesLent(*x, t):
+		c.frozen(node, x.root, context+" is lent `"+c.text(node)+"` for writing")
 		x.mode = modeInvalid
 	case mode == types.ModeInout && c.placesApart(*x, t):
 		// No `&` would help: the type is what is wrong.
@@ -2013,6 +2027,8 @@ func (c *checker) lentRenamed(node int32, x operand, asked types.Type, context s
 	}
 	if apart, told := c.toldByName(found, asked); told {
 		d.Notes, d.Help = []string{c.toldNote(apart)}, c.madeInstead(apart, found, asked, 0)
+	} else if T.IsCopy(found) && strings.HasPrefix(context, "variable ") {
+		d.Help = []string{"a variable that holds a value of its own is given it by a conversion, without the `&`: `" + c.convName(asked) + "(" + c.text(inner) + ")`; what is written to it is then not written to `" + c.text(inner) + "`"}
 	} else if T.IsCopy(found) {
 		d.Help = []string{"declare a variable of type `" + c.typeName(asked) + "` that is given the value by a conversion, and lend that; what is written through the borrow is then written to that variable"}
 		if c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent {
@@ -2023,6 +2039,36 @@ func (c *checker) lentRenamed(node int32, x operand, asked types.Type, context s
 		c.lentConverted(&d, node, inner, found, asked, whole, strings.HasPrefix(context, "parameter "))
 	}
 	c.report(d)
+}
+
+// lentAsParam puts right the conversion that the message at told offers for a place of a type
+// parameter which is lent as another type, or the other way round. One around an `or` would
+// take the value out of its place, so it goes under the `or` (see lentUnwrapped). whole says
+// that the slice itself is asked for: a variable that borrows a value of a type parameter is
+// a window under a conversion, and stands for the slice where the conversion is in its
+// declaration.
+func (c *checker) lentAsParam(told int, node int32, found types.Type, asked types.Type, whole bool) {
+	T := &c.info.Types
+	d, inner := c.diags[told], c.operandOf(node)
+	if len(d.Fixes) != 1 || !c.paramRelabels(inner, found, asked) {
+		return
+	}
+	n := c.tree.Node(c.strip(inner))
+	switch {
+	case n.Kind == syntax.NodeOr:
+		d.Fixes = []diag.Fix{}
+		c.lentUnwrapped(&d, node, n.A, found, asked, whole && T.Under(asked) == types.KindSlice)
+	case n.Kind == syntax.NodeIdent && whole && T.Under(asked) == types.KindSlice:
+		o := c.info.Objects[c.info.Ref[c.strip(inner)]]
+		if o.Kind != ObjVar || !o.Borrow && !o.Window || o.From == 0 || !c.isBorrow(o.From) {
+			return
+		}
+		d.Fixes = []diag.Fix{}
+		d.Help = []string{"write the conversion where `" + o.Name + "` is declared, `" + o.Name + " := &" + c.convName(asked) + "(" + c.text(c.operandOf(o.From)) + ")`: it stands for the slice itself then, and is lent as it is"}
+	default:
+		return
+	}
+	c.diags[told] = d
 }
 
 // lentConverted adds, to a message on a place of a move type that is lent as another
@@ -2313,9 +2359,13 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 	default:
 		y := *x
 		y.node = inner
+		told := len(c.diags)
 		c.placeWanted = true
 		c.wrongType(inner, c.kindOf(y), c.describe(y), t, context, decl, false)
 		c.placeWanted = false
+		if len(c.diags) == told+1 {
+			c.lentAsParam(told, node, x.typ, t, param != 0 && c.info.Objects[param].Whole)
+		}
 		x.mode = modeInvalid
 		return
 	}
@@ -3391,6 +3441,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		at, first = part, "keep the whole in a variable, `"+declared+"`, and "
 	}
 	help := []string{}
+	if c.asserted != types.Invalid && how != unwrapping && !made && c.tree.Node(c.bare(x.node)).Kind != syntax.NodeOr {
+		v := c.spare("v", "found")
+		help = append(help, "to use what `"+place+"` holds where it is, borrow it: `if "+v+" := &"+place+".("+c.typeName(c.asserted)+") { ... }` runs the block only when it holds "+c.a(c.asserted)+", which is `"+v+"` there")
+	}
 	if c.cloneable(x.typ) && how == capturing {
 		help = append(help, "to give the "+pick(c.started != "", "goroutine", "function")+" a copy of its own, make it before the literal and use that inside: `mine := clone("+place+")`")
 	} else if how == toGoroutine && c.cloneable(x.typ) {
@@ -3618,6 +3672,8 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			d.Help = append(d.Help, throughVariable+"`v := &"+c.unwrappedText(or)+"`, and use `v`")
 		} else if how == unwrapping && or != 0 && !c.leavesAhead(c.tree.Node(or).C) && !c.endsInPlace(or) {
 			d.Help = append(d.Help, "to look at the value where it is, borrow it, `&"+c.unwrappedText(or)+"`: the block then has to leave, or to end in the place of another `"+c.typeName(c.inside(x.typ))+"`")
+		} else if again := c.convertedAfter(x, how); again != 0 {
+			d.Help = append(d.Help, "to look at the value where it is, borrow it, `&"+c.text(x.node)+"`, and lend it as the `"+c.typeName(x.typ)+"` that it is: `"+c.text(again)+"` would lend it as another type, which is not done with a type that has a cleanup method")
 		} else {
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the value where it is, borrow it"}}
 		}
@@ -3627,6 +3683,38 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Notes = append(d.Notes, c.whyTaken(c.unwrappedIn(x.node), x.typ)...)
 	}
 	c.report(d)
+}
+
+// convertedAfter returns a conversion of the new variable that a value was to be stored in, further on in the function, or 0.
+// Where the type of the value or the other one has a cleanup method, the variable can be converted as long as it owns the
+// value, and not as a borrow of it.
+func (c *checker) convertedAfter(x operand, how string) int32 {
+	_, rest, _ := strings.Cut(how, "`")
+	name, _, found := strings.Cut(rest, "`")
+	fi := c.outermost()
+	if !found || fi < 0 || !strings.HasPrefix(how, newVariable) {
+		return 0
+	}
+	return c.convertedBelow(c.bodyOf(fi), name, x.typ, c.span(x.node).End)
+}
+
+func (c *checker) convertedBelow(node int32, name string, from types.Type, after int) int32 {
+	n := c.tree.Node(node)
+	if n.Span.End <= after {
+		return 0
+	}
+	if n.Kind == syntax.NodeCall && n.Span.Start >= after && c.tree.ListLen(n.B) == 1 && c.namesType(n.A) {
+		to := c.info.Objects[c.lookup(c.tree.Name(c.strip(n.A)))].Type
+		if arg := c.bare(c.tree.ListAt(n.B, 0)); c.tree.Node(arg).Kind == syntax.NodeIdent && c.tree.Name(arg) == name && to != from && (c.info.Types.HasCleanup(from) || c.info.Types.HasCleanup(to)) {
+			return node
+		}
+	}
+	for _, child := range c.tree.Children(node) {
+		if at := c.convertedBelow(child, name, from, after); at != 0 {
+			return at
+		}
+	}
+	return 0
 }
 
 // throughVariable starts the help for a value that an `or` unwraps where a borrow cannot
@@ -3747,6 +3835,7 @@ type local struct {
 	// lenders is what the function value that the variable is declared from borrows
 	// from, for the result of a call of a function with `from`.
 	lenders []lender
+	failed  bool // its value was refused: that nothing reads the variable is not told as well
 }
 
 // cut finds, in a place that is written or lent, a window that is written where it is
@@ -4268,7 +4357,7 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 // variable declares a local variable of a kind. from is the value it is declared from,
 // and root the variable that value is part of.
 func (c *checker) variable(ident int32, t types.Type, kind local, from int32, root int32) int32 {
-	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, cutAt: kind.cutAt, sharedAt: kind.sharedAt, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, reads: kind.reads, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
+	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, cutAt: kind.cutAt, sharedAt: kind.sharedAt, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, reads: kind.reads, Used: kind.failed, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
 	c.declare(obj)
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
@@ -4735,7 +4824,11 @@ func (c *checker) rebind(l int32, r int32) bool {
 				return true
 			}
 			y := x
-			y.node = c.operandOf(r)
+			y.node, y.amp = c.operandOf(r), false
+			if w.state != wayFound && c.renamedApart(x.typ, o.Type) {
+				c.lentRenamed(r, y, o.Type, "variable "+name, o.Ident, false)
+				return true
+			}
 			c.placeWanted = true
 			c.wrongType(y.node, c.kindOf(y), c.describe(y), o.Type, "variable "+name, o.Ident, false)
 			c.placeWanted = false

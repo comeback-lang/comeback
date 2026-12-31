@@ -326,6 +326,7 @@ rangefunc_given_behind_a_led_borrow main.onlyTheFirst E1507
 rangefunc_result_assigned_in_deferred_body main.build.func1 E1305
 rangefunc_two_borrows_go_past_a_turn main.read E0810
 rangefunc_two_borrows_go_past_a_turn main.read.func1 E0810
+rangefunc_two_borrows_go_past_a_turn main.together.func1 E0812
 rangefunc_two_borrows_go_past_a_turn main.waits E0812
 rangefunc_two_borrows_go_past_a_turn main.written E0812
 rangefunc_two_borrows_go_past_a_turn main.written.func1 E0812

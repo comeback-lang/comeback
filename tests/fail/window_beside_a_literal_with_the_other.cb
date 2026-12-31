@@ -1,0 +1,69 @@
+// Two windows that meet and do not overlap are lent side by side, each for writing. A function literal, and the body of a loop
+// over a function, captures the slice whole, also where it writes one window of it: the help says how that one is made before.
+package main
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func literal(xs inout []int, i int) {
+	x := &xs[:i]
+	f := func() { fill(&xs[i:], 1) }
+	f()
+	x[0] = 2
+}
+
+func beside(xs inout []int, i int) {
+	f := func() { fill(&xs[i:], 1) }
+	fill(&xs[:i], 2)
+	f()
+}
+
+func loop(xs inout []int, i int) {
+	x := &xs[:i]
+	for v := range upTo(2) {
+		fill(&xs[i:], v)
+	}
+	x[0] = 5
+}
+
+// As the help says it.
+func right(xs inout []int, i int) {
+	x := &xs[:i]
+	part := &xs[i:]
+	f := func() { fill(&part, 7) }
+	f()
+	x[0] = 2
+	f()
+	for v := range upTo(2) {
+		fill(&part, v)
+	}
+	x[0] = 5
+}
+
+func deferred(xs inout []int) {
+	defer fill(&xs[:2], 1)
+	x := &xs
+	x[0] = 3
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	literal(&xs, 1)
+	beside(&xs, 1)
+	loop(&xs, 1)
+	right(&xs, 1)
+	deferred(&xs)
+}

@@ -68,6 +68,6 @@ error[E1502]: `at(&rows, 0)` lends a `Row` that stays in `&rows`, and it may be 
 note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
 note: a `Row` holds a slice, which makes it a move type, so no copy of it is made either
 help: say what happens without it: `at(&rows, 0) or { ... }`
-help: or run a block only when it is there: `if v := at(&rows, 0) { ... }`
+help: or run a block only when it is there: `if v := &at(&rows, 0) { ... }`; with the `&`, what is there can be written through `v`
 
 cb: found 5 errors; run `cb explain E1501` to read more about the first

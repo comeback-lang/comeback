@@ -1538,6 +1538,18 @@ type checker struct {
 	partCopied string
 	// spelled has the text of the nodes that stand for what the program leaves out.
 	spelled map[int32]string
+	// asserted is the type that a type assertion asks for, while it is asked whether the value
+	// may be taken out of its place.
+	asserted types.Type
+	// cutTexts has the nodes whose texts messages show cut short, by what is shown of them, and
+	// cutShort lists what is shown.
+	cutTexts map[string][]int32
+	cutShort []string
+	// namedFor has the names of variables that a message offered to declare, with what the
+	// message was about (see namesApart). nameNow lists those of the message that is being
+	// written.
+	namedFor map[string]offered
+	nameNow  []string
 	// exchange is, while its places are checked, an assignment that exchanges the values
 	// of two places, `a, b = b, a`. A value that cannot be moved out of its place is
 	// then reported once for the statement, with `swap` as the fix, and exchangeSaid
@@ -1716,7 +1728,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(lists, tree.Lists)
 	tree.Lists = lists
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, typesAhead: map[int32]types.Type{}, learned: map[int32]operand{}, toPlace: map[int32]bool{}, lookedInto: map[int32]bool{}, tookOut: map[int32]bool{}, mayTake: map[int32]operand{}, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedUses: []int32{}, refusedName: map[int32]bool{}, litParts: map[int32][]int32{}, spelled: map[int32]string{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, sharedSaid: map[string]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, boundUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, madeNames: map[int32]wroteFunc{}, cursorMethods: []cursorMethod{}, graphTold: map[types.Type]bool{}, readAs: map[int32]operand{}, parts: map[int32]callParts{}, ampMade: map[int32]bool{}, readGiven: map[int32]int32{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string][]int32{}, ofRuntime: map[string]rtir.CFunction{}, namedInC: map[string][]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, codeWait: []codeLater{}, codeOf: map[types.Type]int32{}, dotsFor: map[string]int32{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, paramCalls: []dynamicCall{}, paramAsks: []memberAsk{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
+	c := checker{tree: tree, fn: -1, typesAhead: map[int32]types.Type{}, learned: map[int32]operand{}, toPlace: map[int32]bool{}, lookedInto: map[int32]bool{}, tookOut: map[int32]bool{}, mayTake: map[int32]operand{}, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedUses: []int32{}, refusedName: map[int32]bool{}, litParts: map[int32][]int32{}, spelled: map[int32]string{}, cutTexts: map[string][]int32{}, cutShort: []string{}, namedFor: map[string]offered{}, nameNow: []string{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, sharedSaid: map[string]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, boundUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, madeNames: map[int32]wroteFunc{}, cursorMethods: []cursorMethod{}, graphTold: map[types.Type]bool{}, readAs: map[int32]operand{}, parts: map[int32]callParts{}, ampMade: map[int32]bool{}, readGiven: map[int32]int32{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string][]int32{}, ofRuntime: map[string]rtir.CFunction{}, namedInC: map[string][]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, codeWait: []codeLater{}, codeOf: map[types.Type]int32{}, dotsFor: map[string]int32{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, paramCalls: []dynamicCall{}, paramAsks: []memberAsk{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1817,6 +1829,9 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	if len(c.diags) == 0 {
 		c.info.Warnings = c.stray()
 	}
+	for i, d := range c.diags {
+		c.diags[i].Help = c.wholeHelp(d) // some were added to after the message was reported
+	}
 	return c.tree, c.info, c.diags
 }
 
@@ -1836,6 +1851,9 @@ func (c *checker) report(d diag.Diagnostic) {
 	c.aboutPart(&d)
 	c.withoutMade(&d)
 	c.hiddenHelp(&d)
+	c.typesWritten(&d)
+	d.Help = c.wholeHelp(d)
+	c.namesApart(&d)
 	c.diags = append(c.diags, d)
 }
 
@@ -2191,6 +2209,10 @@ func (c *checker) redeclared(name string, ident int32, first int32) {
 	}
 	d.Notes = []string{"a name can be declared only once in a " + where}
 	d.Help = []string{"remove one of the two declarations, or give one a different name"}
+	if (name == "inout" || name == "sink") && where == "block" && c.info.Objects[first].Kind == ObjVar {
+		// `(inout []int, inout []int)`, written for two parameters or results that have a mode.
+		d.Notes = append(d.Notes, "a mode follows the name of a parameter, as in `p "+name+" []int`. Where no name stands before it, `"+name+"` is the name itself, as it is in Go; and a result has no mode")
+	}
 	c.report(d)
 }
 
@@ -2199,12 +2221,126 @@ func (c *checker) span(node int32) source.Span {
 	return c.tree.Node(node).Span
 }
 
-// text returns the source text of a node, for messages. Long text is cut.
+// text returns the source text of a node, for messages. Long text is cut, but for what a help
+// shows to be written (see wholeHelp).
 func (c *checker) text(node int32) string {
-	if name := c.spelled[node]; name != "" {
-		return shortened(name)
+	text := c.spelled[node]
+	if text == "" {
+		text = c.tree.Text(node)
 	}
-	return shortened(c.tree.Text(node))
+	short := shortened(text)
+	if short != text {
+		if len(c.cutTexts[short]) == 0 {
+			c.cutShort = append(c.cutShort, short)
+		}
+		c.cutTexts[short] = append(c.cutTexts[short], node)
+	}
+	return short
+}
+
+// offered is what a message offered to declare a variable for: the statement that it is about, and
+// the text that it marks there.
+type offered struct {
+	stmt int32
+	text string
+}
+
+// namesApart gives the variables that a message offers to declare other names, where an earlier
+// message about the same statement offered these for something else: what the two say can then
+// be done together. Two messages about one place offer one variable for both.
+func (c *checker) namesApart(d *diag.Diagnostic) {
+	about := offered{stmt: c.inStmt, text: c.tree.File.Slice(d.Primary.Span)}
+	for _, name := range c.nameNow {
+		if was, seen := c.namedFor[name]; seen && was != about && was.stmt == about.stmt && about.stmt != 0 {
+			other := pick(name == "v", "w", name+"2")
+			for was, seen = c.namedFor[other]; c.taken(other) || seen && was != about && was.stmt == about.stmt; was, seen = c.namedFor[other] {
+				other += "2"
+			}
+			for i, help := range d.Help {
+				d.Help[i] = renamedIn(help, name, other)
+			}
+			name = other
+		}
+		c.namedFor[name] = about
+	}
+	c.nameNow = []string{}
+}
+
+// renamedIn returns a text of a message with a name replaced by another in the code that it
+// shows, which stands between backquotes.
+func renamedIn(text string, name string, other string) string {
+	parts := strings.Split(text, "`")
+	for i, code := range parts {
+		if i%2 == 0 {
+			continue
+		}
+		out, at := "", 0
+		for at < len(code) {
+			end := at
+			for end < len(code) && partOfName(code[end]) {
+				end++
+			}
+			if end == at {
+				out, at = out+code[at:at+1], at+1
+				continue
+			}
+			out, at = out+pick(code[at:end] == name, other, code[at:end]), end
+		}
+		parts[i] = out
+	}
+	return strings.Join(parts, "`")
+}
+
+// partOfName reports whether a byte of a program belongs to a name or a number.
+func partOfName(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= 0x80
+}
+
+// wholeHelp returns the helps of a message with the texts written out that text cut short: a
+// help shows what is to be written, and `clone(t.lists[0].na...)` is no program.
+func (c *checker) wholeHelp(d diag.Diagnostic) []string {
+	help := []string{}
+	for _, line := range d.Help {
+		if strings.Contains(line, "...") {
+			for _, short := range c.cutShort {
+				if strings.Contains(line, short) {
+					line = strings.ReplaceAll(line, short, c.wholeText(short, d.Primary.Span))
+				}
+			}
+		}
+		help = append(help, line)
+	}
+	return help
+}
+
+// wholeText returns the text that was cut to short, for a message about the code at a span. Of
+// several that begin alike, that is the one in the span, or in the statement around it. Where
+// that leaves two, and for a text of several lines or a long one, it returns what is given.
+func (c *checker) wholeText(short string, about source.Span) string {
+	around := []source.Span{about}
+	if c.inStmt != 0 {
+		around = append(around, c.span(c.inStmt))
+	}
+	around = append(around, source.Span{Start: 0, End: len(c.tree.File.Text)})
+	for _, within := range around {
+		found, texts := "", 0
+		for _, node := range c.cutTexts[short] {
+			at, text := c.span(node), c.spelled[node]
+			if text == "" {
+				text = c.tree.Text(node)
+			}
+			if at.Start >= within.Start && at.End <= within.End && text != found {
+				found, texts = text, texts+1
+			}
+		}
+		if texts == 1 && len(found) <= 120 && !strings.Contains(found, "\n") {
+			return found
+		}
+		if texts > 0 {
+			break
+		}
+	}
+	return short
 }
 
 // shortened returns what a message shows of a text of the program: its first line, and no

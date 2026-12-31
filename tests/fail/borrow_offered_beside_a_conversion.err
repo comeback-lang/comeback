@@ -1,0 +1,28 @@
+error[E0701]: `r` cannot be stored in the new variable `x`: that would move it out of the parameter `r`, which the caller lent for writing
+  at fail/borrow_offered_beside_a_conversion.cb:26:7
+   |
+25 | func converts(r inout Raw) {
+   |               ~ `r` is declared in the mode `inout`, which borrows it from the caller
+26 |     x := r
+   |          ^ a `Raw` is moved, not copied
+   |
+note: a `Raw` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it, `&r`, and lend it as the `Raw` that it is: `Plain(x)` would lend it as another type, which is not done with a type that has a cleanup method
+
+error[E0701]: `r` cannot be stored in the new variable `x`: that would move it out of the parameter `r`, which the caller lent for writing
+  at fail/borrow_offered_beside_a_conversion.cb:31:7
+   |
+30 | func uses(r inout Raw) {
+   |           ~ `r` is declared in the mode `inout`, which borrows it from the caller
+31 |     x := r
+   |          ^ a `Raw` is moved, not copied
+   |
+note: a `Raw` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+31 |     x := &r
+   |          +
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

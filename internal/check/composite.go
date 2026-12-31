@@ -1025,7 +1025,7 @@ func (c *checker) index(node int32) operand {
 	if c.wraps(x.typ) {
 		y := c.expr(n.B)
 		c.discard(&y)
-		c.mayBeAbsent(x, "`"+c.text(node)+"` indexes `"+c.text(n.A)+"`, which "+c.lost(x.typ), true)
+		c.mayBeAbsentIn(x, "`"+c.text(node)+"` indexes `"+c.text(n.A)+"`, which "+c.lost(x.typ), true, false, c.sliceOfOptionals(x))
 		return invalid()
 	}
 	switch T.Under(x.typ) {

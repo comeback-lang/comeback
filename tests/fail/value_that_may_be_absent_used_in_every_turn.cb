@@ -1,0 +1,42 @@
+// An `or` takes a value of a move type out of its variable, so in a loop the second turn would find nothing. The borrow is
+// offered in place of it, and the `or return` stands where the variable is declared.
+package main
+
+type Rows struct {
+	n    int
+	list []int
+}
+
+func get() Rows ! error {
+	return Rows{n: 1, list: []int{}}
+}
+
+func added(d sink (Rows ! error)) int {
+	t := 0
+	for range 3 {
+		t += d.n
+	}
+	return t
+}
+
+func printed(d sink (Rows?)) {
+	for range 3 {
+		println(d.n)
+	}
+	println(d.n)
+}
+
+func declared() int ! error {
+	d := get()
+	t := 0
+	for range 3 {
+		t += d.n
+	}
+	return t
+}
+
+func main() {
+	println(added(get()))
+	printed(none)
+	println(declared() or { 0 })
+}

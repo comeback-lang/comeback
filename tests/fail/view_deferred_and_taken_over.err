@@ -1,4 +1,4 @@
-error[E0810]: `a` is changed while it is borrowed
+error[E0810]: `a` is changed while a deferred call holds it
   at fail/view_deferred_and_taken_over.cb:30:2
    |
 29 |     defer look([]Row{Row{Key: a}})
@@ -44,7 +44,7 @@ note: the function that is called there returns a view of `c`, and what the view
 help: make the change before `rows` is declared: the deferred call uses `rows` when the function returns, so the borrow does not end before that
 help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
 
-error[E0811]: `d` is moved while it is borrowed
+error[E0811]: `d` is moved while a deferred call holds it
   at fail/view_deferred_and_taken_over.cb:50:6
    |
 49 |     defer last(Page{src: d, rows: split(d)})

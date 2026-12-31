@@ -36,7 +36,7 @@ error[E0814]: `c.base` is lent for writing and for reading by one call
 note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
 help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
 
-error[E0810]: `c.base` is changed while it is borrowed
+error[E0810]: `c.base` is changed while a deferred call holds it
   at fail/what_or_finds_changed_meanwhile.cb:41:2
    |
 40 |     defer look(c.base or { return })

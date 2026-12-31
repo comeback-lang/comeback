@@ -6,6 +6,7 @@ error[E0502]: a loop cannot range over `names()`, which may be absent
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: `&names() or { ... }` gives a value to use in its place, and `if v := names() { ... }` runs only when the value is there
+help: a slice of elements that may each be absent is written `[](string?)`: `[]string?` is one slice, or nothing
 help: to leave the function when there is no value, write `or return`
    |
 11 |     for _, n := range &names() or return {

@@ -6,6 +6,7 @@ error[E1102]: argument 2 of `say.say` is a constant without a type
    |
 note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
 help: where the function takes a wider number, name that: `c.long(5)` for a `long`, `c.size_t(5)` for a `size_t`
+help: this file does not import package `c` yet: add `import "c"`
 help: pass it as an `int` of C
    |
 11 |         say.say(unsafe.Null, int32(5))
@@ -43,5 +44,6 @@ error[E1102]: argument 2 of `say.say` is of type `int`, which C does not have
    |
 note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
 help: convert it to what the function reads: `c.int(n)` for an `int`, `c.long(n)` for a `long`, `c.size_t(n)` for a `size_t`
+help: this file does not import package `c` yet: add `import "c"`
 
 cb: found 4 errors; run `cb explain E1102` to read more about the first

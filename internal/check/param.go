@@ -506,7 +506,7 @@ func (c *checker) badShapeFor(node int32, typ types.Type, message string, label 
 		Notes:   notes,
 		Help:    help,
 	}
-	if !c.starShape(&d, node, typ, op, such) {
+	if !c.starShape(&d, node, typ, op, such) && !c.pointsAtMissing(&d, node, typ, op, such) {
 		c.shapeless(&d, typ, op, such, reason)
 	}
 	c.onlyUnderLock(&d, node, typ)

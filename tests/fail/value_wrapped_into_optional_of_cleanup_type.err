@@ -174,7 +174,7 @@ error[E0402]: `cl` is of type `Cl`, but parameter `g` of `look` is `(func() int)
     |                  ^^ expected `(func() int)?`, found `Cl`
     |
 note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `func() int`, and `Cl` is not that type
-help: write the conversion: the optional takes the value over, so `cl` is moved into it
+help: write the conversion: the optional takes the value over, so `cl` is moved into it, and holds no value after that
     |
 114 |     println(look((func() int)(cl)))
     |                  +++++++++++++  +
@@ -189,7 +189,7 @@ error[E0402]: `ys` is of type `[]int`, but parameter `r` of `lookRow` is `Row?`
     |                     ^^ expected `Row?`, found `[]int`
     |
 note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
-help: write the conversion: the optional takes the value over, so `ys` is moved into it
+help: write the conversion: the optional takes the value over, so `ys` is moved into it, and holds no value after that
     |
 116 |     println(lookRow(Row(ys)))
     |                     ++++  +
@@ -204,9 +204,6 @@ error[E0402]: `zs` is of type `[]int`, but parameter `r` of `lookRow` is `Row?`
     |                         ^^ expected `Row?`, found `[]int`
     |
 note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
-help: write the conversion: the optional takes the value over, so `zs` is moved into it
-    |
-119 |         println(lookRow(Row(zs)), i)
-    |                         ++++  +
+help: an optional takes over the value it is given, so what is written here gives `zs` away, and the next turn of the loop would find nothing: give the optional a value that is made in the turn, converted to `Row`: `Row(...)`
 
 cb: found 16 errors; run `cb explain E0402` to read more about the first

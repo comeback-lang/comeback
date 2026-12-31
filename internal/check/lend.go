@@ -424,6 +424,10 @@ func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders
 		c.report(d)
 		return
 	}
+	borrow, writing := text, ""
+	if c.info.LendsToWrite(c.info.Funcs[fn], 0) {
+		borrow, writing = "&"+text, "; with the `&`, what is there can be written through `v`"
+	}
 	d := diag.Diagnostic{
 		Code:    diag.LentNotOpened,
 		Message: "`" + text + "` lends " + c.a(held) + " that stays in " + of + ", and it " + c.lost(typ),
@@ -432,15 +436,15 @@ func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders
 		Notes:   []string{"a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it", c.moves(held) + ", so no copy of it is made either"},
 		Help: []string{
 			"say what happens without it: `" + text + " or { ... }`",
-			"or run a block only when it is there: `if v := " + text + " { ... }`",
+			"or run a block only when it is there: `if v := " + borrow + " { ... }`" + writing,
 		},
 	}
 	if c.info.Types.Under(typ) == types.KindResult {
-		d.Help[1] = "or run one block when it is there and another for the error: `if v := " + text + " { ... } else { ... }`"
+		d.Help[1] = "or run one block when it is there and another for the error: `if v := " + borrow + " { ... } else { ... }`" + writing
 	} else if asked.how == askWhether || asked.how == askNot || asked.how == askNil {
 		d.Primary.Text = "this has to be unwrapped here, or compared with `none`"
 		d.Notes = []string{d.Notes[0]}
-		d.Help = []string{"to use what is there, run a block only when it is: `if v := " + text + " { ... }`"}
+		d.Help = []string{"to use what is there, run a block only when it is: `if v := " + borrow + " { ... }`" + writing}
 	}
 	switch {
 	case c.info.Types.Under(typ) == types.KindResult:

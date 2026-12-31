@@ -1,0 +1,57 @@
+error[E0409]: `r.Count()` cannot be assigned to: `Count` lends the `int` that is there, or nothing
+  at fail/lent_place_that_may_be_absent_is_written.cb:23:2
+   |
+10 | func (r inout Row) Count() int? from r {
+   |                                 ~~~~~~ what `Count` returns borrows from `r`
+  ...
+23 |     r.Count() = 3
+   |     ^^^^^^^^^ there may be no `int` here to write to
+   |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `r`
+help: to give the value that is there another one, unwrap it: `(r.Count() or { return }) = ...`, with a block that leaves
+help: to fill a place that is empty, write a function that takes `r inout Row` and assigns it there
+
+error[E0409]: `r.Count()` cannot be assigned to: `Count` lends the `int` that is there, or nothing
+  at fail/lent_place_that_may_be_absent_is_written.cb:24:2
+   |
+10 | func (r inout Row) Count() int? from r {
+   |                                 ~~~~~~ what `Count` returns borrows from `r`
+  ...
+24 |     r.Count()++
+   |     ^^^^^^^^^ there may be no `int` here to write to
+   |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `r`
+help: to give the value that is there another one, unwrap it: `(r.Count() or { return }) = ...`, with a block that leaves
+help: to fill a place that is empty, write a function that takes `r inout Row` and assigns it there
+
+error[E0502]: `r.Count()` may be absent, but parameter `n` of `bump` is `int`
+  at fail/lent_place_that_may_be_absent_is_written.cb:25:8
+   |
+10 | func (r inout Row) Count() int? from r {
+   |                    ~~~~~ `Count` is declared to return `int?`
+  ...
+25 |     bump(&r.Count())
+   |           ^^^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to lend the value where it is there, borrow it first: `if v := &r.Count() { ... }`, and pass `&v`
+help: to leave the function when there is no value, write `or return`
+   |
+25 |     bump(&r.Count() or return)
+   |                     +++++++++
+
+error[E1502]: `r.Whole()` lends a `Row` that stays in `r`, and it may be absent
+  at fail/lent_place_that_may_be_absent_is_written.cb:26:2
+   |
+14 | func (r inout Row) Whole() Row? from r {
+   |                                 ~~~~~~ what `Whole` returns borrows from `r`
+  ...
+26 |     r.Whole().n = 3
+   |     ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Row` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `r.Whole() or { ... }`
+help: or run a block only when it is there: `if v := &r.Whole() { ... }`; with the `&`, what is there can be written through `v`
+
+cb: found 4 errors; run `cb explain E0409` to read more about the first

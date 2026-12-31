@@ -13,5 +13,7 @@ error[E0411]: `o` holds 1 value, but there are 2 names on the left
 8 |     for a, b := o {
   |         ~~~~ 2 names
   |                 ^ this is an `int`, or nothing
+  |
+help: write one name: the block runs only when there is a value, so there is nothing left that a second name, as `ok` in Go, could say
 
 cb: found 2 errors; run `cb explain E0411` to read more about the first

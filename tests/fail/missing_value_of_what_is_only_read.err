@@ -1,0 +1,47 @@
+error[E0410]: parameter `n` of `bump` is lent `h.n` for writing, but the parameter `h` is read only
+  at fail/missing_value_of_what_is_only_read.cb:15:7
+   |
+14 | func counts(h Hold) {
+   |             ~ `h` is declared in the default mode, which borrows it for reading
+15 |     bump(h.n)
+   |          ^^^ this would change what the caller lent
+   |
+note: a `Hold` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Hold`; the caller then passes it with `&`
+
+error[E0410]: `&h.n` lends `h.n` for writing, but the parameter `h` is read only
+  at fail/missing_value_of_what_is_only_read.cb:16:7
+   |
+14 | func counts(h Hold) {
+   |             ~ `h` is declared in the default mode, which borrows it for reading
+15 |     bump(h.n)
+16 |     bump(&h.n)
+   |          ^^^^ this would change what the caller lent
+   |
+note: a `Hold` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Hold`; the caller then passes it with `&`
+
+error[E0410]: `pop` changes `h.list`, but the parameter `h` is read only
+  at fail/missing_value_of_what_is_only_read.cb:20:14
+   |
+19 | func empties(h Hold) {
+   |              ~ `h` is declared in the default mode, which borrows it for reading
+20 |     last := pop(h.list)
+   |                 ^^^^^^ this would change what the caller lent
+   |
+note: a `Hold` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Hold`; the caller then passes it with `&`
+
+error[E0410]: `pop` changes `h.list`, but the parameter `h` is read only
+  at fail/missing_value_of_what_is_only_read.cb:21:15
+   |
+19 | func empties(h Hold) {
+   |              ~ `h` is declared in the default mode, which borrows it for reading
+20 |     last := pop(h.list)
+21 |     again := pop(&h.list)
+   |                  ^^^^^^^ this would change what the caller lent
+   |
+note: a `Hold` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `h inout Hold`; the caller then passes it with `&`
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

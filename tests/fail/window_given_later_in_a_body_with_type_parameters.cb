@@ -1,0 +1,32 @@
+// A variable that stands for a slice, and is given a window further on in the function, is a window from its declaration on.
+// The function is searched for that, one with type parameters as every other.
+package main
+
+type Holder struct {
+	xs []int
+	ys []int
+}
+
+func grow(n inout var []int) {
+	n = append(n, 1)
+}
+
+func plain(h inout Holder) {
+	w := &h.xs
+	grow(&w)
+	w = &h.ys[1:]
+	println(len(w))
+}
+
+func general[T copyable](h inout Holder, t T) {
+	w := &h.xs
+	grow(&w)
+	w = &h.ys[1:]
+	println(len(w))
+}
+
+func main() {
+	h := Holder{xs: []int{1, 2}, ys: []int{3}}
+	plain(&h)
+	general(&h, 1)
+}

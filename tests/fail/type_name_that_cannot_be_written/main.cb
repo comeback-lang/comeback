@@ -1,0 +1,58 @@
+// A conversion that a message offers writes the name of a type. Another package may not export it, the file may not import
+// that package, and a variable may hide the name: then the message says so, and offers no change that would not compile.
+package main
+
+import (
+	"example.com/names/lib"
+	"example.com/names/mid"
+)
+
+type Nums []int
+type Kinds []int
+
+func grow(n inout Nums) {
+	n[0] = 2
+}
+
+func notExported(a inout Kinds) {
+	lib.Grow(&a)
+}
+
+func notImported(a Kinds) {
+	mid.Look(a)
+}
+
+func hiddenByAVariable(a inout Kinds) {
+	Nums := 3
+	grow(&a)
+	println(Nums)
+}
+
+func predeclared(k int) int {
+	int := k
+	x := 1.5
+	println(int)
+	return x
+}
+
+func hiddenPackage(a Kinds) {
+	look := lib.Look
+	lib := 3
+	look(a)
+	println(lib)
+}
+
+func offered(a inout Kinds) {
+	grow(&a)
+	lib.Look(a)
+}
+
+func main() {
+	a := Kinds([]int{1})
+	notExported(&a)
+	notImported(a)
+	hiddenByAVariable(&a)
+	println(predeclared(1))
+	hiddenPackage(a)
+	offered(&a)
+}

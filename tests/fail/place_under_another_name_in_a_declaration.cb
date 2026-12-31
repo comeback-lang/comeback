@@ -1,0 +1,44 @@
+// A place is seen under another name of its type where a conversion says so, in a declaration as in a call: a borrow in a
+// variable, a second place for a borrow, and an optional that has two names.
+package main
+
+type Ints []int
+type Nums []int
+type Hold struct{ xs Ints }
+type Maybe Ints?
+type Perhaps Ints?
+
+type Pair [2]int
+type Two [2]int
+
+func setPerhaps(m inout Perhaps) {
+	m = none
+}
+
+func declares(h inout Hold) {
+	var seen Nums = &h.xs
+	seen[0] = 1
+}
+
+func givesAnother(h inout Hold, k inout Nums) {
+	seen := &k
+	seen = &h.xs
+	seen[0] = 1
+}
+
+func copies(p inout Pair) {
+	var seen Two = &p
+	seen[0] = 1
+}
+
+func main() {
+	var m Maybe = Ints{1}
+	setPerhaps(&m)
+	println(m == none)
+	h := Hold{xs: Ints{1}}
+	k := Nums{2}
+	declares(&h)
+	givesAnother(&h, &k)
+	p := Pair{1, 2}
+	copies(&p)
+}

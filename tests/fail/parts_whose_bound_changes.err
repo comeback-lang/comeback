@@ -135,7 +135,7 @@ note: a borrow that is written through has its value to itself, from where it is
 note: the brackets do not show that `xs[:0]` and `xs[i:]` share nothing: two parts are known to share nothing where one ends at the number or the variable at which the other begins, as `xs[:i]` and `xs[i:]` do
 help: use `last` for the last time before this, or reach the value through `last` until then
 
-error[E0812]: `xs` is borrowed for writing while it is borrowed for writing
+error[E0812]: `xs` is borrowed for writing while a deferred call holds it for writing
   at fail/parts_whose_bound_changes.cb:81:8
    |
 79 |     defer fill(&xs[:i], 0)

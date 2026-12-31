@@ -1,0 +1,57 @@
+error[E0502]: `d.n` reads from `d`, which may hold an error
+  at fail/value_that_may_be_absent_used_in_every_turn.cb:17:8
+   |
+14 | func added(d sink (Rows ! error)) int {
+   |            ~ `d` is declared here, as a `Rows ! error`
+  ...
+17 |         t += d.n
+   |              ^ this is a `Rows ! error`: a `Rows`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `if v := &d { ... } else { ... }` runs the first block only when the value is there, and borrows it where it is, in every turn of the loop: an `or` would take the value out of `d` in the first one
+
+error[E0502]: `d.n` reads from `d`, which may be absent
+  at fail/value_that_may_be_absent_used_in_every_turn.cb:24:11
+   |
+22 | func printed(d sink (Rows?)) {
+   |              ~ `d` is declared here, as a `Rows?`
+23 |     for range 3 {
+24 |         println(d.n)
+   |                 ^ this is a `Rows?`: a `Rows`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `if v := &d { ... }` runs only when the value is there, and borrows it where it is, in every turn of the loop: an `or` would take the value out of `d` in the first one
+
+error[E0502]: `d.n` reads from `d`, which may be absent
+  at fail/value_that_may_be_absent_used_in_every_turn.cb:26:10
+   |
+22 | func printed(d sink (Rows?)) {
+   |              ~ `d` is declared here, as a `Rows?`
+  ...
+26 |     println(d.n)
+   |             ^ this is a `Rows?`: a `Rows`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `d or { ... }` gives a value to use in its place, and `if v := d { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+26 |     println((d or return).n)
+   |             +  ++++++++++
+
+error[E0502]: `d.n` reads from `d`, which may hold an error
+  at fail/value_that_may_be_absent_used_in_every_turn.cb:33:8
+   |
+30 |     d := get()
+   |     ~ `d` is declared here, as a `Rows ! error`
+  ...
+33 |         t += d.n
+   |              ^ this is a `Rows ! error`: a `Rows`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `if v := &d { ... } else { ... }` runs the first block only when the value is there, and borrows it where it is, in every turn of the loop: an `or` would take the value out of `d` in the first one
+help: to pass the error on to the caller, write `or return` where `d` is declared
+   |
+30 |     d := get() or return
+   |                +++++++++
+
+cb: found 4 errors; run `cb explain E0502` to read more about the first

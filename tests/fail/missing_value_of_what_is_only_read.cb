@@ -1,0 +1,29 @@
+// A field that may be absent, of a value that is lent for reading: neither an `&` nor a borrow that is unwrapped first would
+// let a function write there.
+package main
+
+type Hold struct {
+	n    int?
+	list ([]int)?
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func counts(h Hold) {
+	bump(h.n)
+	bump(&h.n)
+}
+
+func empties(h Hold) {
+	last := pop(h.list)
+	again := pop(&h.list)
+	println(last or { 0 }, again or { 0 })
+}
+
+func main() {
+	h := Hold{n: 1, list: []int{1}}
+	counts(h)
+	empties(h)
+}

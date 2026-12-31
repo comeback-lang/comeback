@@ -9,7 +9,10 @@ error[E1409]: cb cannot work out the type argument `T` of `call` from this call
    |                  ^^ of type `Hook`, a type with a name of its own, which is no `G[T]`
    |
 note: `Hook` has the form of `G[T]`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `Hook` is no value of `G[T]`, and says nothing about `T`
-help: declare a variable of type `G[int]` that is given the function by a conversion, and lend that: `lent := G[int](h)`, then `&lent`
+help: write the conversion under `&`: the place itself is lent, seen as a `G[int]`
+   |
+24 |     println(call(&G[int](h)))
+   |                   +++++++ +
 
 error[E1409]: cb cannot work out the type argument `T` of `give` from this call
   at fail/inference_two_named_function_types_of_one_form.cb:25:15

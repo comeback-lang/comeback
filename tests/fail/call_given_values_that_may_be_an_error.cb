@@ -1,0 +1,30 @@
+// The values that a call returns are the arguments of another one where there are as many. A call that may fail returns them
+// or an error, and the message says that, and not that an argument is missing.
+package main
+
+type Bad struct{ n int }
+
+func (b Bad) Error() string { return "bad" }
+
+func both(n int) (int, int) ! Bad {
+	if n > 3 {
+		return Bad{n: n}
+	}
+	return n, n + 1
+}
+
+func add(a int, b int) int { return a + b }
+
+func three(a int, b int, c int) int { return a + b + c }
+
+func split(a []int, i int) (inout []int, inout []int) {
+	return clone(a), clone(a)
+}
+
+func main() {
+	println(add(both(1)))
+	println(add(both(1) or { return }))
+	println(three(both(1)))
+	x, y := split([]int{1, 2}, 1)
+	println(len(x), len(y))
+}

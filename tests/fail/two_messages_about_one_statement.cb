@@ -1,0 +1,21 @@
+// Two messages about one statement each offer a variable of their own, so that both can be done.
+package main
+
+type First [2]int
+type Second [2]int
+
+func both(a inout Second, b inout Second) {
+	a[0], b[0] = 1, 1
+}
+
+func entries(m inout map[string]First, n inout map[string]First) {
+	both(&m["a"] or { return }, &n["b"] or { return })
+}
+
+func variables(x inout First, y inout First) {
+	both(&x, &y)
+}
+
+func main() {
+	println(1)
+}

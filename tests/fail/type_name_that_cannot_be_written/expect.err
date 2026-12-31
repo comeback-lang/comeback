@@ -1,0 +1,95 @@
+error[E0402]: `&a` lends a `Kinds`, but parameter `n` of `lib.Grow` is `lib.hidden`
+  at fail/type_name_that_cannot_be_written/main.cb:18:11
+   |
+18 |     lib.Grow(&a)
+   |              ^^ `a` is a `Kinds`, and it is lent as the place it is
+  at fail/type_name_that_cannot_be_written/lib/lib.cb:7:11
+   |
+ 7 | func Grow(n inout hidden) {
+   |           ~ parameter `n` of `lib.Grow` is declared here
+   |
+note: `&` lends the place itself, and a place has one type. `Kinds` and `lib.hidden` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: `lib.hidden` is not exported by its package, so no other package can write that name: use what package `example.com/names/lib` exports
+
+error[E0402]: `a` is of type `Kinds`, but parameter `n` of `mid.Look` is `far.Deep`
+  at fail/type_name_that_cannot_be_written/main.cb:22:11
+   |
+22 |     mid.Look(a)
+   |              ^ expected `far.Deep`, found `Kinds`
+  at fail/type_name_that_cannot_be_written/mid/mid.cb:5:11
+   |
+ 5 | func Look(n far.Deep) {
+   |           ~ parameter `n` of `mid.Look` is declared here
+   |
+note: `Kinds` and `far.Deep` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so
+help: convert it: `far.Deep(a)`
+help: this file does not import package `far` yet: add `import "example.com/names/far"`
+
+error[E0402]: `&a` lends a `Kinds`, but parameter `n` of `grow` is `Nums`
+  at fail/type_name_that_cannot_be_written/main.cb:27:7
+   |
+13 | func grow(n inout Nums) {
+   |           ~ parameter `n` of `grow` is declared here
+  ...
+27 |     grow(&a)
+   |          ^^ `a` is a `Kinds`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Kinds` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`: `Nums(a)`
+help: the `Nums` that is meant is the type, which the variable `Nums` hides here: give that another name first
+
+error[E0402]: `x` is of type `float64`, but the result of `predeclared` is `int`
+  at fail/type_name_that_cannot_be_written/main.cb:35:9
+   |
+31 | func predeclared(k int) int {
+   |                         ~~~ the result of `predeclared` is declared here
+  ...
+35 |     return x
+   |            ^ expected `int`, found `float64`
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the value: `int(x)`
+help: the `int` that is meant is the type, which the variable `int` hides here: give that another name first
+
+error[E0402]: `a` is of type `Kinds`, but argument 1 of `look` is `lib.Open`
+  at fail/type_name_that_cannot_be_written/main.cb:41:7
+   |
+41 |     look(a)
+   |          ^ expected `lib.Open`, found `Kinds`
+   |
+note: `Kinds` and `lib.Open` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so
+help: convert it: `lib.Open(a)`
+help: the `lib` that is meant is the package, which the variable `lib` hides here: give that another name first
+
+error[E0402]: `&a` lends a `Kinds`, but parameter `n` of `grow` is `Nums`
+  at fail/type_name_that_cannot_be_written/main.cb:46:7
+   |
+13 | func grow(n inout Nums) {
+   |           ~ parameter `n` of `grow` is declared here
+  ...
+46 |     grow(&a)
+   |          ^^ `a` is a `Kinds`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Kinds` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+   |
+46 |     grow(&Nums(a))
+   |           +++++ +
+
+error[E0402]: `a` is of type `Kinds`, but parameter `n` of `lib.Look` is `lib.Open`
+  at fail/type_name_that_cannot_be_written/main.cb:47:11
+   |
+47 |     lib.Look(a)
+   |              ^ expected `lib.Open`, found `Kinds`
+  at fail/type_name_that_cannot_be_written/lib/lib.cb:11:11
+   |
+11 | func Look(n Open) {
+   |           ~ parameter `n` of `lib.Look` is declared here
+   |
+note: `Kinds` and `lib.Open` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so
+help: convert it
+   |
+47 |     lib.Look(lib.Open(a))
+   |              +++++++++ +
+
+cb: found 7 errors; run `cb explain E0402` to read more about the first

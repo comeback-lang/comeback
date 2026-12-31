@@ -1,0 +1,32 @@
+// The parameters of a function literal are those of the function type that it is given for. The help speaks of that type, and
+// offers a copy, and does not have the literal alone declare its parameter `inout`.
+package main
+
+type Config struct {
+	Limit int
+	rows  []int
+}
+
+type Task struct {
+	run func(c Config)
+}
+
+func read(c Config, f func(v Config)) {
+	f(c)
+}
+
+func walk(rows []int, f func(v []int)) {
+	f(rows)
+}
+
+func main() {
+	config := Config{Limit: 1, rows: []int{}}
+	read(config, func(c Config) { c.Limit = 2 })
+	walk(config.rows, func(rows []int) { rows = append(rows, 1) })
+	alone := func(c Config) { c.Limit = 3 }
+	alone(config)
+	var named func(c Config) = func(c Config) { c.Limit = 4 }
+	named(config)
+	t := Task{run: func(c Config) { c.Limit = 5 }}
+	t.run(config)
+}

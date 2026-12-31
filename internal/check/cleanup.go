@@ -712,8 +712,9 @@ func (c *checker) keptSide(from types.Type, to types.Type) (int32, types.Type, b
 
 // heldApart returns what two optionals hold where a conversion between them relabels
 // their values (see types.Table.Relabels), at the depth where the two stop being the
-// same type: for `Ck??` and `(func() int)??` the `Ck` and the `func() int`. Otherwise
-// it returns the two types themselves.
+// same type: for `Ck??` and `(func() int)??` the `Ck` and the `func() int`. Two optionals
+// with names of their own that hold one type, `type A Ints?` and `type B Ints?`, are apart
+// by those names. Otherwise it returns the two types themselves.
 func (c *checker) heldApart(from types.Type, to types.Type) (types.Type, types.Type) {
 	T := &c.info.Types
 	if !T.Relabels(from, to) {
@@ -722,7 +723,7 @@ func (c *checker) heldApart(from types.Type, to types.Type) (types.Type, types.T
 	a, b := from, to
 	for a != b {
 		ua, ub := T.Underlying(a), T.Underlying(b)
-		if T.Kind(ua) != types.KindOptional || T.Kind(ub) != types.KindOptional || T.HasCleanup(a) || T.HasCleanup(b) {
+		if T.Kind(ua) != types.KindOptional || T.Kind(ub) != types.KindOptional || T.HasCleanup(a) || T.HasCleanup(b) || ua == ub && T.IsDefined(a) && T.IsDefined(b) {
 			break
 		}
 		a, b = T.Elem(ua), T.Elem(ub)
@@ -1122,9 +1123,13 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 	} else {
 		label := "write the conversion"
 		if wrapped && moved {
-			label += ": the optional takes the value over, so `" + c.text(node) + "` is moved into it"
+			label += ": the optional takes the value over, so `" + c.text(node) + "` is moved into it, and holds no value after that"
 		}
-		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: label}}
+		if wrapped && moved && c.loopedPast(node) {
+			d.Help = []string{"an optional takes over the value it is given, so what is written here gives `" + c.text(node) + "` away, and the next turn of the loop would find nothing: give the optional a value that is made in the turn, converted to `" + c.typeName(target) + "`: `" + c.convName(target) + "(...)`"}
+		} else {
+			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: label}}
+		}
 	}
 	c.report(d)
 }

@@ -38,7 +38,7 @@ error[E1603]: `b` is made into an `error` for one case, and another case of this
    |                  ^ made into an `error` before the choice, and given back where another case is taken
    |
 note: a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away
-help: let one case alone send `b`, or give each a value of its own: `var made error = clone(b)` before the `select`
+help: let one case alone send `b`, or give each a value of its own: `var made2 error = clone(b)` before the `select`
 
 error[E1603]: `*held` would be lost where another case is taken
   at fail/select_value_made_into_another_type.cb:53:15
@@ -59,7 +59,7 @@ error[E1603]: `next.lost` is made into an `error` for one case, and another case
    |                  ~~~~ this case would send it without `next.lost`
    |
 note: a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away
-help: let one case alone send `next.lost`, or give each a value of its own: `var made error = clone(next.lost)` before the `select`
+help: let one case alone send `next.lost`, or give each a value of its own: `var made2 error = clone(next.lost)` before the `select`
 
 error[E1603]: `next` is made into an `error` for one case, and another case of this `select` sends `next.lists[0]`
   at fail/select_value_made_into_another_type.cb:60:15
@@ -90,7 +90,7 @@ error[E1603]: `Lost(gone)` would be lost where another case is taken
    |                  ^^^^^^^^^^ made into an `error` before the choice, whichever case it falls on
    |
 note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. A variable and a field of one get their value back there; `Lost(gone)` is neither
-help: make the `error` before the `select`, and send the variable that holds it: `var made error = Lost(gone)`, then `case more <- made:`
+help: make the `error` before the `select`, and send the variable that holds it: `var made2 error = Lost(gone)`, then `case more <- made2:`
 
 error[E1603]: `b` is made into an `error` for one case, and another case of this `select` sends `b.limit`
   at fail/select_value_made_into_another_type.cb:85:15

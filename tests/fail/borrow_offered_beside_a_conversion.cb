@@ -1,0 +1,39 @@
+// A place of a type with a cleanup method is lent as that type alone. Where the new variable is converted further on, a
+// borrow would lead to the next error, so it is no change to apply.
+package main
+
+type Raw struct {
+	n int
+}
+
+func (r inout Raw) cleanup() {
+	println("end", r.n)
+}
+
+type Plain struct {
+	n int
+}
+
+func look(p Plain) {
+	println(p.n)
+}
+
+func seen(r Raw) {
+	println(r.n)
+}
+
+func converts(r inout Raw) {
+	x := r
+	look(Plain(x))
+}
+
+func uses(r inout Raw) {
+	x := r
+	seen(x)
+}
+
+func main() {
+	r := Raw{n: 1}
+	converts(&r)
+	uses(&r)
+}

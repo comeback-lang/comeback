@@ -108,6 +108,6 @@ error[E0803]: `&(b or { return }).itself()` is lent for writing, but that value 
    |                                           ~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
    |
 note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &b or { ... }` the block borrows the error, and what `b` holds stays where it is
-help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and lend `&v.itself()`
+help: to change the value where it is, borrow it first, `w := &b or { ... }` with a block that leaves, and lend `&w.itself()`
 
 cb: found 10 errors; run `cb explain E0409` to read more about the first

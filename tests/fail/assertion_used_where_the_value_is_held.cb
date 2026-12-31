@@ -1,0 +1,37 @@
+// An assertion gives the value away, which an `any` in a parameter cannot. What it holds is used where it is through a
+// borrow, and the message shows the whole form.
+package main
+
+type Dog struct {
+	name []byte
+	n    int
+}
+
+func (d inout Dog) Change() {
+	d.n = 2
+}
+
+func (d Dog) Show() {
+	println(d.n)
+}
+
+type Cage struct {
+	load any
+}
+
+func changes(s inout Cage) {
+	s.load.(Dog).Change()
+}
+
+func shows(s inout Cage) {
+	s.load.(Dog).Show()
+	println(s.load.(Dog).n)
+	d := s.load.(Dog) or { return }
+	println(d.n)
+}
+
+func main() {
+	s := Cage{load: Dog{name: []byte{}, n: 1}}
+	changes(&s)
+	shows(&s)
+}

@@ -5,6 +5,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
+	"strings"
 )
 
 // This file holds what the messages say of a borrow that the body of a loop over a function gives another
@@ -230,6 +231,19 @@ func (c *checker) fromSlot(local int32) (source.Span, bool) {
 		}
 	}
 	return at, true
+}
+
+// turnGoesOn reports whether a span is where a turn ends of such a body, and the function around the loop goes on: a `break`,
+// a `continue` or the end of the body, and no `return`.
+func (c *checker) turnGoesOn(at source.Span) bool {
+	return c.turnEnds(at) && !strings.HasPrefix(c.p.File.Slice(at), "return")
+}
+
+// goesPast reports whether a borrow that such a body gives another place is in use at a span because the function around the
+// loop goes on with it, and not because a `return` lends it to the caller: where a turn ends, or where a statement gives several
+// borrows a place each.
+func (c *checker) goesPast(at source.Span) bool {
+	return c.turnGoesOn(at) || len(c.f.Leads) > 0 && !strings.HasPrefix(c.p.File.Slice(at), "return") && !returning(c.p.File, at)
 }
 
 // turnEnds reports whether a span is where the body of a loop that is handed a borrow in a slot returns.

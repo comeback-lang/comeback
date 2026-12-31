@@ -1,0 +1,45 @@
+error[E0402]: `&theParameterWithALongName.holderOfLi...` lends a `First`, but parameter `b` of `grow` is `Second`
+  at fail/help_writes_a_long_place_out.cb:20:7
+   |
+ 8 | func grow(b inout Second) {
+   |           ~ parameter `b` of `grow` is declared here
+  ...
+20 |     grow(&theParameterWithALongName.holderOfListsOfThings.listOfAllThings[i:len(theParameterWithALongName.holderOfListsO...
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `theParameterWithALongName.holderOfLis...` is a `First`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `First` and `Second` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: write the conversion under `&`: the window is lent, seen as a `Second`
+   |
+20 |     grow(&Second(theParameterWithALongName.holderOfListsOfThings.listOfAllThings[i:len(theParameterWithALongName.holderO...
+   |           +++++++                                                                                                       +++
+
+error[E0701]: `theParameterWithALongName.holderOfLis...` cannot be stored in the new variable `x`: that would move it out of the parameter `theParameterWithALongName`, which the caller lent for writing
+  at fail/help_writes_a_long_place_out.cb:21:7
+   |
+19 | func cut(theParameterWithALongName inout Outer, i int) {
+   |          ~~~~~~~~~~~~~~~~~~~~~~~~~ `theParameterWithALongName` is declared in the mode `inout`, which borrows it from the caller
+20 |     grow(&theParameterWithALongName.holderOfListsOfThings.listOfAllThings[i:len(theParameterWithALongName.holderOfListsO...
+21 |     x := theParameterWithALongName.holderOfListsOfThings.listOfAllThings
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `First` is moved, not copied
+   |
+note: a `First` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(theParameterWithALongName.holderOfListsOfThings.listOfAllThings)`
+help: to take the value and leave another in its place, write `replace(&theParameterWithALongName.holderOfListsOfThings.listOfAllThings, ...)`
+help: to look at the value where it is, borrow it
+   |
+21 |     x := &theParameterWithALongName.holderOfListsOfThings.listOfAllThings
+   |          +
+
+error[E0402]: `&m["a"] or return` lends a `First`, but parameter `b` of `extend` is `Second`
+  at fail/help_writes_a_long_place_out.cb:26:9
+   |
+12 | func extend(b inout var Second) {
+   |             ~ parameter `b` of `extend` is declared here
+  ...
+26 |     extend(&m["a"] or return)
+   |            ^^^^^^^^^^^^^^^^^ `m["a"] or return` is a `First`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `First` and `Second` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: bind the borrow to a variable first, `lent := &m["a"] or return`, and lend that with the conversion under `&`, `&Second(lent)`: a conversion written around the `or` would unwrap the value and move it out of its place
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

@@ -48,14 +48,6 @@ error[E0206]: `unsafe.AtomicLoad` takes 1 argument, but 2 were given
 15 |         unsafe.AtomicLoad(p, 1)
    |                              ^ unexpected
 
-error[E0209]: variable `s` is declared and never used
-  at fail/atomic_value_of_other_type.cb:16:7
-   |
-16 |         var s string = unsafe.AtomicLoad(p)
-   |             ^ nothing reads `s`
-   |
-help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
-
 error[E0402]: `unsafe.AtomicLoad(p)` is of type `int64`, but variable `s` is `string`
   at fail/atomic_value_of_other_type.cb:16:18
    |
@@ -72,4 +64,4 @@ error[E0208]: `unsafe.AtomicStore` does not return a value
 note: `unsafe.AtomicStore` stores a value and returns nothing
 help: call `unsafe.AtomicStore` in a statement of its own
 
-cb: found 9 errors; run `cb explain E0402` to read more about the first
+cb: found 8 errors; run `cb explain E0402` to read more about the first

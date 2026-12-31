@@ -1,0 +1,35 @@
+error[E0819]: parameter `n` of `grow` is `inout var`, and `w` is a window
+  at fail/window_given_later_in_a_body_with_type_parameters.cb:16:8
+   |
+10 | func grow(n inout var []int) {
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+15 |     w := &h.xs
+   |     ~ `w` is declared here: it refers to a slice that another place owns
+16 |     grow(&w)
+   |           ^ `w` holds a window
+17 |     w = &h.ys[1:]
+   |     ~ `w` is given a window here, so it is a window with a length of its own, and not the place it was declared from
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare another variable for the other value: without it, `w` is the place it was declared from, `w := &h.xs`, and can be lent with `&w`
+help: a function that only writes elements needs no `var`: parameter `n` of `grow` can then be declared `inout`, and takes a window
+
+error[E0819]: parameter `n` of `grow` is `inout var`, and `w` is a window
+  at fail/window_given_later_in_a_body_with_type_parameters.cb:23:8
+   |
+10 | func grow(n inout var []int) {
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+22 |     w := &h.xs
+   |     ~ `w` is declared here: it refers to a slice that another place owns
+23 |     grow(&w)
+   |           ^ `w` holds a window
+24 |     w = &h.ys[1:]
+   |     ~ `w` is given a window here, so it is a window with a length of its own, and not the place it was declared from
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare another variable for the other value: without it, `w` is the place it was declared from, `w := &h.xs`, and can be lent with `&w`
+help: a function that only writes elements needs no `var`: parameter `n` of `grow` can then be declared `inout`, and takes a window
+
+cb: found 2 errors; run `cb explain E0819` to read more about the first

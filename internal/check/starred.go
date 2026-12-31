@@ -106,6 +106,33 @@ func (c *checker) starShape(d *diag.Diagnostic, node int32, t types.Type, op str
 	return false
 }
 
+// pointsAtMissing adds, to the message on an argument of a builtin function that is a pointer or
+// a shared value, that what it owns may be missing, where the value that would be there does. op
+// and such are those of starShape.
+func (c *checker) pointsAtMissing(d *diag.Diagnostic, node int32, t types.Type, op string, such string) bool {
+	T := &c.info.Types
+	if t == types.Invalid || !T.Points(t) {
+		return false
+	}
+	held := T.Elem(T.Underlying(t))
+	if !c.wraps(held) || c.inside(held) == types.Invalid || !c.shapeOf(c.inside(held), op, such) {
+		return false
+	}
+	if c.isBorrow(node) {
+		node = c.operandOf(node)
+	}
+	text, v := c.text(node), c.spare("v", "found")
+	d.Notes = append(d.Notes, "what `"+text+"` owns is "+c.a(held)+": "+c.holds(held))
+	if T.IsShared(t) && (op == "`append`" || op == "`copy`" || op == "`clear`" || op == "`delete`" || op == "`pop`") {
+		notes := []string{}
+		notes, d.Help = c.sharedNotes(node) // nothing is written there
+		d.Notes = append(d.Notes, notes...)
+		return true
+	}
+	d.Help = []string{"to use the value that may be there, borrow it: `if " + v + " := &*" + c.enclose(node) + " { ... }` runs the block only when there is one, which is `" + v + "` there"}
+	return true
+}
+
 // holdsShape reports whether an argument of a builtin function is an optional or a result, where
 // the value that it may hold would do. op and such are those of starShape.
 func (c *checker) holdsShape(x operand, op string, such string) bool {

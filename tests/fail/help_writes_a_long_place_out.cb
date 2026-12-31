@@ -1,0 +1,39 @@
+// A message cuts a long text short where it speaks of it. A statement that a help shows is written by hand, so there the
+// whole of it stands, and an `or return` stays what it is.
+package main
+
+type First []int
+type Second []int
+
+func grow(b inout Second) {
+	b[0] = 1
+}
+
+func extend(b inout var Second) {
+	b = append(b, 1)
+}
+
+type Holder struct{ listOfAllThings First }
+type Outer struct{ holderOfListsOfThings Holder }
+
+func cut(theParameterWithALongName inout Outer, i int) {
+	grow(&theParameterWithALongName.holderOfListsOfThings.listOfAllThings[i:len(theParameterWithALongName.holderOfListsOfThings.listOfAllThings)])
+	x := theParameterWithALongName.holderOfListsOfThings.listOfAllThings
+	println(len(x))
+}
+
+func leaves(m inout map[string]First) {
+	extend(&m["a"] or return)
+}
+
+func size(a First) int {
+	return len(a)
+}
+
+func unwraps(x inout (First?)) {
+	println(size(x or return))
+}
+
+func main() {
+	println(1)
+}

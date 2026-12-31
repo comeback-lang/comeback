@@ -56,6 +56,8 @@ error[E0411]: `all["x"]` holds 1 value, but there are 2 names on the left
 22 |     if _, _ := all["x"] { }
    |        ~~~~ 2 names
    |                ^^^^^^^^ this is a `Held`, or nothing
+   |
+help: write one name: the block runs only when there is a value, so there is nothing left that a second name, as `ok` in Go, could say
 
 error[E0402]: `1` is an integer constant, but the key of `map[string]Held` is `string`
   at fail/presence_tested_wrongly.cb:26:14

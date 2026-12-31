@@ -7,7 +7,7 @@ error[E0810]: `last` is given another value by the body of the loop while a defe
 27 |         last = Row{Key: b[v:], n: v}
    |                         ^^^^^ what `last` is given borrows from `b` here, which the body of the loop changes as well
    |
-note: a panic may leave the loop after `b` was changed and before `last` has its next value: the deferred call runs then, and would read what is gone
+note: a panic may leave the loop anywhere in a turn, and the deferred call runs then: so nothing that `last` is given in the body may borrow from what the body changes
 help: write the `defer` statement behind the loop
 help: or call the function at the end, in place of deferring it
 
@@ -21,12 +21,13 @@ error[E0810]: `last` is changed by the body of the loop while `show` captures it
    |         ^^^^ `last` is changed here, by the body of the loop
 36 |     }
 37 |     show()
-   |     ~~~~~~ the loop uses `show` here, and runs its body from inside that use
+   |     ~~~~~~ `show` is used here, after the loop
    |
 note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
 note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
 note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
-help: do this after the loop, where `show` is no longer used
+help: do this after the loop, behind the last use of `show`
+help: or use `show` for the last time before the loop
 
 error[E1507]: a function literal stores a borrow of `b` in `last`, which belongs to the function around it
   at fail/rangefunc_view_led_while_a_function_value_has_it.cb:43:12

@@ -1,0 +1,33 @@
+error[E0204]: `inout` is declared twice
+  at fail/call_given_values_that_may_be_an_error.cb:20:42
+   |
+20 | func split(a []int, i int) (inout []int, inout []int) {
+   |                             ~~~~~ first declared here
+   |                                          ^^^^^ declared again here
+   |
+note: a name can be declared only once in a block
+note: a mode follows the name of a parameter, as in `p inout []int`. Where no name stands before it, `inout` is the name itself, as it is in Go; and a result has no mode
+help: remove one of the two declarations, or give one a different name
+
+error[E0502]: `add` takes 2 arguments, and `both(1)` may hold an error in place of its 2 values
+  at fail/call_given_values_that_may_be_an_error.cb:25:14
+   |
+ 9 | func both(n int) (int, int) ! Bad {
+   |      ~~~~ `both` is declared to return `(int, int) ! Bad`
+  ...
+25 |     println(add(both(1)))
+   |                 ^^^^^^^ this is a `(int, int) ! Bad`: 2 values, or an error of type `Bad`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `both(1) or { ... }` handles the error where it happens
+
+error[E0206]: `three` takes 3 arguments, but 1 was given
+  at fail/call_given_values_that_may_be_an_error.cb:27:23
+   |
+18 | func three(a int, b int, c int) int { return a + b + c }
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~ `three` declares 3 parameters
+  ...
+27 |     println(three(both(1)))
+   |                          ^ arguments for `b` and `c` are missing
+
+cb: found 3 errors; run `cb explain E0204` to read more about the first

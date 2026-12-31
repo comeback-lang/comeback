@@ -1,0 +1,30 @@
+error[E1409]: cb cannot work out the type argument `T` of `zero` from this call
+  at fail/inference_beside_a_type_with_another_name.cb:19:7
+   |
+ 9 | func zero[T copyable](g inout List[T]) {
+   |           ~ `T` is declared here
+   |                       ~ parameter `g` is declared as `List[T]`
+  ...
+19 |     zero(&a)
+   |          ^^ of type `Ints`, a type with a name of its own, which is no `List[T]`
+   |
+note: `Ints` has the form of `List[T]`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `Ints` is no value of `List[T]`, and says nothing about `T`
+help: write the conversion under `&`: the place itself is lent, seen as a `List[int]`
+   |
+19 |     zero(&List[int](a))
+   |           ++++++++++ +
+
+error[E1409]: cb cannot work out the type arguments `T`, `A` of `made` from this call
+  at fail/inference_beside_a_type_with_another_name.cb:21:7
+   |
+13 | func made[T any, A any](g ((func() T)?)?, a A?) {
+   |           ~ `T` is declared here
+   |                         ~ parameter `g` is declared as `(func() T)??`
+  ...
+21 |     made(k, none)
+   |          ^ of type `Maker?`, an optional, which says what it holds, `Maker`, and that is not built as `(func() T)?` is
+   |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `Maker?` says `Maker` for `(func() T)?`, and so says nothing about `T`
+help: write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds: `made[int, A](...)`
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

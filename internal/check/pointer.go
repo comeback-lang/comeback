@@ -1320,7 +1320,11 @@ func (c *checker) popCall(node int32) operand {
 	if x.mode == modeInvalid {
 		return invalid()
 	}
-	if place := c.placeOf(arg); c.holdsShape(x, "`pop`", "~[]int") && x.mode != modeMapEntry && (c.isBorrow(arg) || !c.sealed(x.root, place)) {
+	if place := c.placeOf(arg); c.holdsShape(x, "`pop`", "~[]int") && x.mode != modeMapEntry {
+		if !c.isBorrow(arg) && c.sealed(x.root, place) {
+			c.frozen(arg, x.root, "`pop` changes `"+c.text(place)+"`")
+			return invalid()
+		}
 		x.node = place
 		c.lendsAbsent(x, "`pop` takes the last element out of a slice, and `"+c.text(place)+"` "+c.lost(x.typ), c.isBorrow(arg))
 		return invalid()

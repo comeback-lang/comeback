@@ -161,6 +161,10 @@ func TestCatalog(t *testing.T) {
 		if e.Title == "" || len(strings.TrimSpace(e.Text)) < 40 {
 			t.Errorf("%s has no real explanation", e.Code)
 		}
+		// The list of all codes puts a title behind the code, at column 12.
+		if len(e.Title) > 92-len("    E0000  ") {
+			t.Errorf("%s: the title is too long, with %d characters: %q", e.Code, len(e.Title), e.Title)
+		}
 		for _, line := range strings.Split(e.Text, "\n") {
 			if len(line) > 92 {
 				t.Errorf("%s: line too long: %q", e.Code, line)

@@ -1,0 +1,134 @@
+error[E0422]: `len` cannot be applied to `p`, which is of type `shared ([]int?)`
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:6:14
+  |
+6 |     println(len(p))
+  |                 ^ this has no length
+  |
+note: strings, arrays, slices, maps and channels have a length
+note: what `p` owns is a `[]int?`: a `[]int`, or nothing
+help: to use the value that may be there, borrow it: `if v := &*p { ... }` runs the block only when there is one, which is `v` there
+
+error[E0422]: `cap` cannot be applied to `q`, which is of type `*([]int?)`
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:7:14
+  |
+7 |     println(cap(q))
+  |                 ^ this has no capacity
+  |
+note: arrays, slices and channels have a capacity
+note: what `q` owns is a `[]int?`: a `[]int`, or nothing
+help: to use the value that may be there, borrow it: `if v := &*q { ... }` runs the block only when there is one, which is `v` there
+
+error[E0422]: `append` adds to a slice, and `r` is of type `*([]int?)`
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:8:13
+  |
+8 |     r = append(r, 1)
+  |                ^ not a slice
+  |
+note: what `r` owns is a `[]int?`: a `[]int`, or nothing
+help: to use the value that may be there, borrow it: `if v := &*r { ... }` runs the block only when there is one, which is `v` there
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `r` is of type `*([]int?)`
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:9:8
+  |
+9 |     clear(r)
+  |           ^ neither a map nor a slice
+  |
+note: what `r` owns is a `[]int?`: a `[]int`, or nothing
+help: to use the value that may be there, borrow it: `if v := &*r { ... }` runs the block only when there is one, which is `v` there
+
+error[E0422]: `pop` takes the last element out of a slice, and `r` is a `*([]int?)`
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:10:14
+   |
+10 |     last := pop(&r)
+   |                 ^^ not a slice
+   |
+note: what `r` owns is a `[]int?`: a `[]int`, or nothing
+help: to use the value that may be there, borrow it: `if v := &*r { ... }` runs the block only when there is one, which is `v` there
+
+error[E0502]: `append` adds to a slice, and `m["a"]` may be absent
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:15:18
+   |
+15 |     m["a"] = append(m["a"], 1)
+   |                     ^^^^^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: an entry of this map holds a `[]int?`, so there may be no slice in it also where the key is there
+help: to add to the slice that is there, borrow the entry, and then what it holds: `if v := &m["a"] { if found := &v { ... } }`, with `found = append(found, ...)` in the block
+help: a map says by itself whether a key is there: where that is all the optional is for, declare the map as `map[string][]int`, and `m["a"] = append(m["a"], ...)` starts a slice for a key that is missing
+
+error[E0701]: `m["a"]` cannot be read as a value: that would move the entry out of the map `m`
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:16:14
+   |
+16 |     println(len(m["a"]))
+   |                 ^^^^^^ a `[]int?` is moved, not copied
+   |
+note: a `[]int?` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it: `&m["a"] or { ... }`, or `if v := &m["a"] { ... }`
+help: to take the entry out of the map, write `delete(m, "a")`, which yields it as an optional
+
+error[E0409]: part of the map entry `m["a"]` cannot be assigned: the key may be missing
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:17:2
+   |
+17 |     m["a"][0] = 1
+   |     ^^^^^^^^^ this writes into an entry that may not be there
+   |
+note: a map has an entry only for the keys it holds, so a place inside an entry is reached through a borrow of the entry, which says what happens when the key is missing
+help: to change the entry in place, borrow it: `if e := &m["a"] { e[0] = ... }`
+help: or build the new value and store it whole: `m["a"] = ...`
+
+error[E0502]: a loop cannot range over `items`, which may be absent
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:21:20
+   |
+20 | func listed(items []string?) {
+   |             ~~~~~ `items` is declared here, as a `[]string?`
+21 |     for _, x := range items {
+   |                       ^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &items or return` leaves the function when there is no value
+help: or write `if v := &items { ... }`, which runs only when the value is there, and borrows it
+help: a slice of elements that may each be absent is written `[](string?)`: `[]string?` is one slice, or nothing
+
+error[E0502]: `items[0]` indexes `items`, which may be absent
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:24:10
+   |
+20 | func listed(items []string?) {
+   |             ~~~~~ `items` is declared here, as a `[]string?`
+  ...
+24 |     println(items[0], cap(items))
+   |             ^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &items or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &items { ... }`, which runs only when the value is there, and borrows it
+help: a slice of elements that may each be absent is written `[](string?)`: `[]string?` is one slice, or nothing
+
+error[E0502]: `cap` cannot be applied to `items`, which may be absent
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:24:24
+   |
+20 | func listed(items []string?) {
+   |             ~~~~~ `items` is declared here, as a `[]string?`
+  ...
+24 |     println(items[0], cap(items))
+   |                           ^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &items or return` leaves the function when there is no value
+help: or write `if v := &items { ... }`, which runs only when the value is there, and borrows it
+help: a slice of elements that may each be absent is written `[](string?)`: `[]string?` is one slice, or nothing
+
+error[E0502]: `xs` may be absent, but parameter `x` of `filled` is `[]T`
+  at fail/missing_value_behind_a_pointer_or_in_a_map.cb:33:10
+   |
+32 |     var xs ([]int)? = []int{1}
+   |         ~~ `xs` is declared here, as a `[]int?`
+33 |     filled(&xs)
+   |             ^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to lend the value where it is there, borrow it first: `if v := &xs { ... }`, and pass `&v`
+help: to leave the function when there is no value, write `or return`
+   |
+33 |     filled(&xs or return)
+   |                +++++++++
+
+cb: found 12 errors; run `cb explain E0422` to read more about the first

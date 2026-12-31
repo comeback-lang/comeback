@@ -1,0 +1,13 @@
+package lib
+
+type hidden []int
+
+type Open []int
+
+func Grow(n inout hidden) {
+	n[0] = 1
+}
+
+func Look(n Open) {
+	println(len(n))
+}

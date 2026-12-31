@@ -1,0 +1,22 @@
+// A type argument is read from an argument whose type has another name. Where that one is known the message writes the
+// conversion, also when another type argument stays unknown, or the place is lent.
+package main
+
+type Ints []int
+type List[T any] []T
+type Maker func() int
+
+func zero[T copyable](g inout List[T]) {
+	println(len(g))
+}
+
+func made[T any, A any](g ((func() T)?)?, a A?) {
+	println(a == none)
+}
+
+func main() {
+	a := Ints{1}
+	zero(&a)
+	var k Maker? = none
+	made(k, none)
+}

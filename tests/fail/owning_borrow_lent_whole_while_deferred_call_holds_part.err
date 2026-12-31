@@ -1,4 +1,4 @@
-error[E0810]: `row` is lent for writing while it is borrowed
+error[E0810]: `row` is lent for writing while a deferred call holds it
   at fail/owning_borrow_lent_whole_while_deferred_call_holds_part.cb:17:7
    |
 16 |     defer show(row[1:])

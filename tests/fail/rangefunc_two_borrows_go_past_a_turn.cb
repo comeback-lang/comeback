@@ -56,6 +56,19 @@ func waits() int {
 	return grid[0][0].x + other[2][1].x
 }
 
+// One statement gives both of them a place.
+func together(a, b inout [2]item) {
+	all, last := &a, &b[1]
+	for i := range upTo(2) {
+		println(i)
+		all, last = &b, &b[1]
+	}
+	all[0].x++
+	println(last.x)
+}
+
 func main() {
 	println(written(), read(), waits())
+	var a, b [2]item
+	together(&a, &b)
 }

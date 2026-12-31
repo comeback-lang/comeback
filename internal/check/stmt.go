@@ -1163,7 +1163,7 @@ func (c *checker) givenPlace(name string) int32 {
 	if fi < 0 {
 		return 0
 	}
-	return c.placeGivenBelow(c.info.Funcs[fi].Decl, name)
+	return c.placeGivenBelow(c.bodyOf(fi), name)
 }
 
 func (c *checker) placeGivenBelow(node int32, name string) int32 {
@@ -1347,10 +1347,10 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 	case x.mode == modeValue && T.Kind(x.typ) == types.KindTuple:
 		c.report(diag.Diagnostic{
 			Code:    diag.AssignmentCount,
-			Message: "`" + c.text(value) + "` returns " + strconv.Itoa(T.Count(x.typ)) + " values, but there are " + plural(nl, what) + " on the left",
+			Message: "`" + c.text(value) + "` returns " + strconv.Itoa(T.Count(x.typ)) + " values, but " + thereAre(nl, what) + " on the left",
 			Primary: diag.Label{Span: c.span(value), Text: "returns `" + c.typeName(x.typ) + "`"},
 			Related: []diag.Label{{Span: left, Text: plural(nl, what)}},
-			Help:    []string{"give every value a place, and use `_` for a value that is not needed"},
+			Help:    []string{placesHelp(T.Count(x.typ), nl, what)},
 		})
 		return false
 	}

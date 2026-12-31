@@ -43,4 +43,16 @@ note: what is written through one borrow is not reached through another one mean
 help: declare `row` in the body of the loop, where it is not used past the turn
 help: or use `cell` for the last time before the loop
 
-cb: found 3 errors; run `cb explain E0812` to read more about the first
+error[E0812]: `b` is borrowed while `all` borrows from it for writing
+  at fail/rangefunc_two_borrows_go_past_a_turn.cb:64:19
+   |
+64 |         all, last = &b, &b[1]
+   |                     ~~ `all` borrows `b` here, to write through it
+   |                         ^^^^^ `b` is borrowed here
+65 |     }
+   |     ~ `all` is still in use here: the next turn, or what follows the loop, goes on with it
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: do this before `all` is given the place, which stays lent for as long as the loop, and what follows it, goes on with `all`
+
+cb: found 4 errors; run `cb explain E0812` to read more about the first

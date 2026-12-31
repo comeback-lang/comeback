@@ -599,6 +599,12 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		c.report(d)
 		return
 	}
+	_, declared := c.declaredFrom(x) // the value can be asked for once, where the variable gets it
+	turns := !lent && !c.info.Types.IsCopy(x.typ) && c.loopedPast(x.node)
+	if turns {
+		// What an `or` takes out in one turn of a loop is gone in the next.
+		leaves, lent = leaves && declared, true
+	}
 	if leaves {
 		fix := diag.Fix{Span: source.Span{Start: c.span(x.node).End, End: c.span(x.node).End}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`"}
 		if failing {
@@ -624,11 +630,44 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 			tested = "&" + tested // the value where it is, and no copy of it
 		}
 		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + tested + pick(failing, " { ... } else { ... }` runs the first block", " { ... }` runs") + " only when the value is there"}
+		if turns {
+			d.Help = []string{"`if v := " + tested + pick(failing, " { ... } else { ... }` runs the first block", " { ... }` runs") + " only when the value is there, and borrows it where it is, in every turn of the loop: an `or` would take the value out of `" + c.text(x.node) + "` in the first one"}
+		}
 	} else {
 		d.Help = []string{"`" + text + " or { ... }` handles the error where it happens"}
 	}
 	d.Help = append(d.Help, more...)
 	c.report(d)
+}
+
+// sliceOfOptionals says how a slice of optionals is written, for a value whose type the program
+// wrote as `[]T?`: that is one slice, or nothing, and may stand for `[](T?)`.
+func (c *checker) sliceOfOptionals(x operand) []string {
+	T := &c.info.Types
+	if _, made := c.declaredFrom(x); made || c.tree.Node(c.strip(x.node)).Kind == syntax.NodeCall || T.Under(x.typ) != types.KindOptional {
+		return []string{}
+	}
+	held := c.inside(x.typ)
+	if held == types.Invalid || T.Kind(held) != types.KindSlice {
+		return []string{}
+	}
+	return []string{"a slice of elements that may each be absent is written `" + c.typeName(T.Slice(T.Optional(T.Elem(held)))) + "`: `" + c.typeName(x.typ) + "` is one slice, or nothing"}
+}
+
+// loopedPast reports whether an expression stands in a loop that the variable it starts at is
+// declared before: what the expression takes out of the variable is gone in the next turn.
+func (c *checker) loopedPast(node int32) bool {
+	root := c.rootOf(node)
+	if root == 0 || c.info.Objects[root].Kind != ObjVar || c.info.Objects[root].Ident == 0 {
+		return false
+	}
+	at, declared := c.span(node), c.span(c.info.Objects[root].Ident).Start
+	for _, n := range c.tree.Nodes {
+		if (n.Kind == syntax.NodeFor || n.Kind == syntax.NodeRange) && n.Span.Start > declared && n.Span.Start <= at.Start && n.Span.End >= at.End {
+			return true
+		}
+	}
+	return false
 }
 
 // absentValue is the part of the message on a value that may be missing which says what the
@@ -1388,7 +1427,7 @@ func (c *checker) rangesAbsent(node int32, x operand) {
 	one := c.tree.ListLen(n.A) == 1 && n.Op == syntax.Define
 	elem := c.inside(x.typ)
 	if c.holdsMany(elem) {
-		more := []string{}
+		more := c.sliceOfOptionals(x)
 		if made := c.info.Calls[c.strip(n.B)]; call && one && made.Kind == CallBuiltin && made.Builtin == BuiltinPop {
 			// What is popped can be ranged over itself: only the program knows which of
 			// the two loops is meant.
@@ -2690,11 +2729,16 @@ func (c *checker) ifPresent(node int32) {
 			}
 		}
 		if x.mode != modeInvalid && len(parts) != nl {
+			help := placesHelp(len(parts), nl, "name")
+			if len(parts) == 1 && nl == 2 {
+				help = "write one name: the block runs only when there is a value, so there is nothing left that a second name, as `ok` in Go, could say"
+			}
 			c.report(diag.Diagnostic{
 				Code:    diag.AssignmentCount,
-				Message: "`" + c.text(value) + "` holds " + plural(len(parts), "value") + ", but there are " + plural(nl, "name") + " on the left",
+				Message: "`" + c.text(value) + "` holds " + plural(len(parts), "value") + ", but " + thereAre(nl, "name") + " on the left",
 				Primary: diag.Label{Span: c.span(value), Text: "this is " + c.holds(x.typ)},
 				Related: []diag.Label{{Span: names, Text: plural(nl, "name")}},
+				Help:    []string{help},
 			})
 			x.mode = modeInvalid
 		}

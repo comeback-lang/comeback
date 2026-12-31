@@ -1831,7 +1831,7 @@ it lends of that is gone as well:
     p := &page or { return }
     p.row(0)[1] = 7
 `},
-	{ReadOnly, "something that is read only is changed, kept or given away: a parameter, a receiver, or a package variable after initialization", `
+	{ReadOnly, "something that is read only is changed, kept or given away", `
 A parameter or receiver in the default mode is borrowed from the caller for reading,
 when its type holds a slice or a map. The function cannot change it. The mode inout
 borrows it for writing. A parameter of a type that is copied, such as an int or a struct
@@ -5349,7 +5349,7 @@ In the declaration of a function the same spelling is accepted, since Go code na
 parameters that way: func drain(sink Writer) has a parameter named sink that is lent for
 reading. A call that passes &x for it gets a message that points at the name (E0801).
 `},
-	{CopyHeldApart, "a variable that a stored function literal holds a copy of is used as if they shared it", `
+	{CopyHeldApart, "a variable is used as if a stored literal shared it, which holds a copy", `
 A function literal that is stored, returned or given away can run when the function
 that made it has returned. It cannot borrow the variables of that function, so it holds
 copies of those of copy types that it uses: numbers, booleans, strings, structs of them.
@@ -6916,7 +6916,7 @@ string or a slice with a lock, or keep it behind a raw pointer and exchange the 
 An integer type with a cleanup method is a move type, which an atomic operation would
 copy: keep the number in storage of its underlying type.
 `},
-	{BadExtern, "an extern function with a receiver, type parameters or words that C has no use for", `
+	{BadExtern, "an extern function with a receiver, type parameters or words C has no use for", `
 extern func without a body declares a function that is written in C, so that comeback code
 can call it. The declaration gives the name the function has in C and the types it takes
 and returns there, and nothing else: a C function is no method, and it takes no type

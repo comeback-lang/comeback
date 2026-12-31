@@ -1,0 +1,34 @@
+// What a pointer owns, what is shared and an entry of a map may each be an optional. The message on a builtin that is given
+// one says which value may be missing, and how a slice of optionals is written, which is another type.
+package main
+
+func counted(p shared ([]int?), q *([]int?), r inout *([]int?)) {
+	println(len(p))
+	println(cap(q))
+	r = append(r, 1)
+	clear(r)
+	last := pop(&r)
+	println(last or { 0 })
+}
+
+func grown(m inout map[string]([]int?)) {
+	m["a"] = append(m["a"], 1)
+	println(len(m["a"]))
+	m["a"][0] = 1
+}
+
+func listed(items []string?) {
+	for _, x := range items {
+		println(x)
+	}
+	println(items[0], cap(items))
+}
+
+func filled[T any](x inout []T) {
+	println(len(x))
+}
+
+func main() {
+	var xs ([]int)? = []int{1}
+	filled(&xs)
+}

@@ -9,6 +9,18 @@ func read(n int) (int ! E)? {
 	return n
 }
 
+// Two results are no type, so no parentheses around them make one.
+func two(b bool) (int, int)? {
+	if b {
+		return 1, 2
+	}
+	return none
+}
+
+func named(b bool) (n int)? {
+	return none
+}
+
 func main() {
 	_ = read(1)
 }

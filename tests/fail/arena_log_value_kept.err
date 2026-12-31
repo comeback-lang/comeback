@@ -5,7 +5,7 @@ error[E0701]: `l.Get(arena.RefFrom[Node](uint32(l.Le...` cannot be returned: tha
    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Node` is moved, not copied
    |
 note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to store a copy of its own, write `clone(l.Get(arena.RefFrom[Node](uint32(l.Le...)`
+help: to store a copy of its own, write `clone(l.Get(arena.RefFrom[Node](uint32(l.Len() - 1))))`
 help: to lend the caller a `Node` that stays in `l`, say so in the signature
    |
 11 | func newest(l arena.Log[Node]) Node from l {

@@ -29,12 +29,17 @@ help: `RLock` lends the value for reading, to many goroutines at a time: to chan
 
 error[E0410]: `r[0]` is assigned, but the parameter `r` is read only
   at fail/sync_lock_lends_for_writing.cb:10:29
-   |
-10 |     rows.RLock(func(r []int) { r[0] = 2 })
-   |                     ~ `r` is declared in the default mode, which borrows it for reading
-   |                                ^^^^ this would change what the caller lent
-   |
+    |
+ 10 |     rows.RLock(func(r []int) { r[0] = 2 })
+    |                     ~ `r` is declared in the default mode, which borrows it for reading
+    |                                ^^^^ this would change what the caller lent
+  at cb:sync/sync.cb:155:27
+    |
+155 | func (m RWMutex[T]) RLock(f once func(v T)) {
+    |                           ~ `f` is declared here, as `once func([]int)`: it lends the value for reading
+    |
 note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
-help: `RLock` lends the value for reading, to many goroutines at a time: to change it, call `Lock`, with the parameter `r inout []int`
+help: a function literal is lent what `f` says: to change the value where it is, declare that parameter as `inout []int` there, and here as well
+help: to change a copy, make one that this function owns: `mine := clone(r)`
 
 cb: found 3 errors; run `cb explain E0402` to read more about the first

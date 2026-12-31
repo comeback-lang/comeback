@@ -40,7 +40,7 @@ error[E0411]: `t.Sides()` returns 2 values, but there are 3 variables on the lef
    |     ~~~~~~~ 3 variables
    |                 ^^^^^^^^^ returns `(Node, Node)`
    |
-help: give every value a place, and use `_` for a value that is not needed
+help: each value has one place: take 1 variable out
 
 error[E0410]: `n.name` is assigned, but `n` is a borrow that cannot be written through
   at fail/lending_several_results_misused.cb:34:2

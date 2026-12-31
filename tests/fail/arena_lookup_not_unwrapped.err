@@ -26,7 +26,7 @@ error[E1502]: `t.nodes.At(h)` lends a `Node` that stays in `t.nodes`, and it may
 note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
 note: a `Node` holds a slice, which makes it a move type, so no copy of it is made either
 help: say what happens without it: `t.nodes.At(h) or { ... }`
-help: or run a block only when it is there: `if v := t.nodes.At(h) { ... }`
+help: or run a block only when it is there: `if v := &t.nodes.At(h) { ... }`; with the `&`, what is there can be written through `v`
 
 error[E1502]: `t.nodes.Get(h)` lends a `Node` that stays in `t.nodes`, and it may be absent
   at fail/arena_lookup_not_unwrapped.cb:25:7

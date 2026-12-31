@@ -11,4 +11,28 @@ help: for one optional result, put the whole type in parentheses
 5 | func read(n int) ((int ! E)?) {
   |                  +          +
 
-cb: found 1 error; run `cb explain E0101` to read more about it
+error[E0101]: `?` cannot follow the list of results
+  at fail/optional_result_list.cb:13:28
+   |
+13 | func two(b bool) (int, int)? {
+   |                  ~~~~~~~~~~ the parentheses after the parameters hold the results of the function
+   |                            ^ this `?` has no type on its left
+   |
+note: after the parameters, `(` opens the list of results; a type that itself starts with `(` stands inside that list
+help: for several results of which none may be there, return one struct that holds them, as in `Pair?`
+help: or say why there is none: a function that returns `(int, int) ! error` returns all of them, or an error
+
+error[E0101]: `?` cannot follow the list of results
+  at fail/optional_result_list.cb:20:27
+   |
+20 | func named(b bool) (n int)? {
+   |                    ~~~~~~~ the parentheses after the parameters hold the results of the function
+   |                           ^ this `?` has no type on its left
+   |
+note: after the parameters, `(` opens the list of results; a type that itself starts with `(` stands inside that list
+help: for one optional result with a name, write the `?` behind its type
+   |
+20 | func named(b bool) (n int?) {
+   |                          ~~
+
+cb: found 3 errors; run `cb explain E0101` to read more about the first
