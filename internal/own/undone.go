@@ -24,7 +24,12 @@ import (
 // loop captured, that the body leads to something which a call that it puts off changes when it runs.
 func Undone(p mir.Program, f mir.Func) []int32 {
 	ls := borrows(p, f)
-	is := make([]bool, f.Captures)
+	return ls.undone()
+}
+
+// undone is Undone for a body whose loans are known.
+func (ls *loans) undone() []int32 {
+	is := make([]bool, ls.f.Captures)
 	ls.undoing(func(x clash) {
 		is[ls.f.CapturedAs(x.user)] = true
 	})

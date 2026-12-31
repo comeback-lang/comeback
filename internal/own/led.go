@@ -344,7 +344,8 @@ func Clashing(p mir.Program, f mir.Func) []mir.Lead {
 	if len(asked) == 0 {
 		return f.Leads
 	}
-	begun := together(p, f, make([]bool, len(f.Leads)), asked, broken(p, f), Undone(p, f))
+	as := borrows(p, f)
+	begun := as.beginning(make([]bool, len(f.Leads)), asked, len(asked)/8, as.broken(), as.undone())
 	out := []mir.Lead{}
 	out = append(out, f.Leads...)
 	for _, i := range asked {
@@ -353,19 +354,26 @@ func Clashing(p mir.Program, f mir.Func) []mir.Lead {
 	return out
 }
 
-// together adds to the leads that the body of a loop may begin with those of a group that go with them. More leads never
-// break less, so what is fine together is fine one by one: a group is asked at once, and in halves only where one of them
-// does not go with the ones before it.
-func together(p mir.Program, f mir.Func, begun []bool, group []int, known int, undone []int32) []bool {
+// beginning adds to the leads that the body of a loop may begin with those of a group that go with them. More leads never
+// break less, so what is fine together is fine one by one: a group is asked at once, and in parts only where one of them does
+// not go with the ones before it. A part with no more than a few is asked one by one then, since each question costs a pass
+// over the body, and where nothing goes with anything the halves of halves would only be asked in vain.
+func (ls *loans) beginning(begun []bool, group []int, few int, known int, undone []int32) []bool {
 	with := []bool{}
 	with = append(with, begun...)
 	for _, i := range group {
 		with[i] = true
 	}
-	if beginsWith(p, f, with, group, known, undone) {
+	if ls.beginsWith(with, group, known, undone) {
 		return with
 	}
 	if len(group) == 1 {
+		return begun
+	}
+	if len(group) <= few {
+		for _, i := range group {
+			begun = ls.beginning(begun, []int{i}, few, known, undone)
+		}
 		return begun
 	}
 	first, second := []int{}, []int{}
@@ -376,26 +384,27 @@ func together(p mir.Program, f mir.Func, begun []bool, group []int, known int, u
 			second = append(second, i)
 		}
 	}
-	return together(p, f, together(p, f, begun, first, known, undone), second, known, undone)
+	return ls.beginning(ls.beginning(begun, first, few, known, undone), second, few, known, undone)
 }
 
 // beginsWith reports whether the body of a loop may begin with its borrows where the chosen leads have them: that breaks no
 // more loans than the known ones, and no call of the body undoes one of the group that it does not undo without them.
-func beginsWith(p mir.Program, f mir.Func, chosen []bool, group []int, known int, undone []int32) bool {
+func (ls *loans) beginsWith(chosen []bool, group []int, known int, undone []int32) bool {
 	from := []mir.Lead{}
-	for k, lead := range f.Leads {
+	for k, lead := range ls.f.Leads {
 		lead.Last = lead.Last && !chosen[k]
 		from = append(from, lead)
 	}
-	leads, ls := f.Leads, borrows(p, f)
+	f := ls.f
 	f.Leads = ls.ledOnward(from)
 	f.Lends = f.LendsOnward()
-	if broken(p, f) != known {
+	begun := borrows(ls.p, f)
+	if begun.broken() != known {
 		return false
 	}
-	now := Undone(p, f)
+	now := begun.undone()
 	for _, i := range group {
-		if slot := int32(leads[i].Slot); holdsLocal(now, slot) && !holdsLocal(undone, slot) {
+		if slot := int32(ls.f.Leads[i].Slot); holdsLocal(now, slot) && !holdsLocal(undone, slot) {
 			return false
 		}
 	}
@@ -404,8 +413,8 @@ func beginsWith(p mir.Program, f mir.Func, chosen []bool, group []int, known int
 
 // broken returns how many loans a function breaks. What the body of a loop leads a slot to that it does not say is not
 // counted: it says that of the body as it is (see Clashing).
-func broken(p mir.Program, f mir.Func) int {
-	ls, n := borrows(p, f), 0
+func (ls *loans) broken() int {
+	n := 0
 	for _, x := range ls.check(naming{}) {
 		if x.kind != clashForeign {
 			n++
