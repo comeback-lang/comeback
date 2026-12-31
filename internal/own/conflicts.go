@@ -752,12 +752,16 @@ func (c *checker) breaks(ls loans, x clash) {
 	// turn, unless one call has both: an argument that was made before the access
 	// and is used when the call is made.
 	before := !deferred && !x.now && x.use.End > x.use.Start && x.use.End <= x.acc.span.Start
-	looped := before && !c.oneCall(x.use, x.acc.span) && c.comesRound(x.block)
+	runs, inBody := c.inLoopBody(x)
+	looped := before && !c.oneCall(x.use, x.acc.span) && (inBody || c.comesRound(x.block))
 	if before && !looped {
 		used.Text = it + " is used here, by the same statement"
 	}
 	if looped {
 		used.Text = it + " is used here again, in the next turn of the loop"
+	}
+	if runs && !inBody {
+		used.Text = "the loop uses " + it + " here, and runs its body from inside that use"
 	}
 	if c.turnEnds(x.use) {
 		used.Text = it + goesOn
@@ -1112,6 +1116,10 @@ func (c *checker) breaks(ls loans, x clash) {
 				d.Help[i] = "do this after the loop, where " + whose + " is no longer used, or reach the value through " + whose + " in the loop"
 			}
 		}
+	}
+	if runs && !inBody && len(d.Help) == 2 {
+		// The loop itself calls the literal, so there is no use of it that could come first.
+		d.Help = []string{strings.TrimPrefix(d.Help[1], "or ")}
 	}
 	if (x.now || (before && !looped)) && l.via == viaClosure && holder == "" {
 		// `xs.Each(func(v T) { xs.Push(v) })`: the literal is written in the call that
@@ -2139,6 +2147,17 @@ func (c *checker) ledWhileKept(ls *loans, x clash, l loan, what string) {
 		Notes:   []string{"a panic may leave the loop after " + changed + " was changed and before " + what + " has its next value: the deferred call runs then, and would read what is gone"},
 		Help:    []string{"write the `defer` statement behind the loop", "or call the function at the end, in place of deferring it"},
 	})
+}
+
+// inLoopBody reports whether a clash is about what the body of a loop over a function gives a borrow while a function literal
+// has it (see ledWhileCaptured), and whether the literal is used in that body.
+func (c *checker) inLoopBody(x clash) (bool, bool) {
+	stmts := c.f.Blocks[x.block].Stmts
+	if !x.turned || int(x.stmt) >= len(stmts) {
+		return false, false
+	}
+	body := c.p.Funcs[stmts[x.stmt].Func].Span
+	return true, body.Start <= x.use.Start && x.use.End <= body.End
 }
 
 // panicEnds reports whether a variable of the body of a loop over a function ends where a panic leaves the body. The

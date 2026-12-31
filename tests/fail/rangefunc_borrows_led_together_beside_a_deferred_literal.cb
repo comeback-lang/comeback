@@ -1,0 +1,42 @@
+// One assignment in the body of a loop over a function gives several borrows another place, and a deferred function literal
+// uses one of them. The borrow is one of the function around the loop, and none that the turn declares.
+package main
+
+type page struct {
+	name  string
+	lines []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func first(a, b page) {
+	p, q := &a, &a
+	for v := range upTo(2) {
+		println(v, q.name)
+		defer func() { println("deferred", p.name) }()
+		p, q = &b, &b
+	}
+}
+
+func second(a, b page) {
+	p, q := &a, &a
+	for v := range upTo(2) {
+		println(v, q.name)
+		defer func() { println("deferred", p.name) }()
+		q, p = &b, &b
+	}
+}
+
+func main() {
+	a, b := page{name: "a"}, page{name: "b"}
+	first(a, b)
+	second(a, b)
+}

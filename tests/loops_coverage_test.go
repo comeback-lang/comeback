@@ -69,7 +69,7 @@ var rangeFuncRules = []bodyRule{
 		},
 		fails: []string{
 			"rangefunc_borrow_around_given_another_place_in_body", "rangefunc_borrow_led_to_what_is_changed", "rangefunc_two_borrows_go_past_a_turn",
-			"rangefunc_borrow_led_in_literal_in_body", "rangefunc_borrow_led_that_deferred_call_uses", "rangefunc_borrow_led_to_a_package_variable", "rangefunc_borrow_for_writing_led_to_what_is_read",
+			"rangefunc_borrow_led_in_literal_in_body", "rangefunc_borrow_led_that_deferred_call_uses", "rangefunc_borrow_led_while_a_literal_has_it", "rangefunc_borrows_led_together_beside_a_deferred_literal", "rangefunc_borrow_led_to_a_package_variable", "rangefunc_borrow_for_writing_led_to_what_is_read",
 			"rangefunc_borrows_change_places",
 		},
 	},

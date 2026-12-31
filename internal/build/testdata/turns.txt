@@ -664,3 +664,20 @@ ok - ok func f(ts []Twig) { best := ts[0]; { rest := ts[1].kids; for v := range 
 E0813 + no func f(ps []Page, b []byte) { z := ps[0]; { mine := []Row{row(b, 1)}; rest := &mine[:]; for v := range upTo(3) { println(v); z.rows = rest } }; println(len(z.rows)) }
 E0810 + no func f(ps []Page, b []byte) { z := ps[0]; mine := []Row{row(b, 1)}; rest := &mine[:]; for v := range upTo(3) { println(v); z.rows = rest }; mine = []Row{}; println(len(z.rows), len(mine)) }
 E0813 + no func f(ps []Page) { z := ps[0]; { c := bytes(1); mine := []Row{row(c, 1)}; for v := range upTo(3) { println(v); z.rows = mine } }; println(len(z.rows)) }
+
+# A body gives a borrow another place while a deferred literal of it, or a literal of the function around the loop, has the borrow. The
+# literal of Go sees the variable, and this one goes on with the place that it captured. No memory is wrong.
+E0810 - no func f(a, b item) { p, q := &a, &a; for v := range upTo(2) { println(v, q.name); defer func() { println(p.name) }(); p, q = &b, &b } }
+E0810 - no func f(a, b item) { p, q := &a, &a; for v := range upTo(2) { println(v, q.name); defer func() { println(p.name) }(); q, p = &b, &b } }
+ok - ok func f(a, b item) { for v := range upTo(2) { p, q := &a, &b; println(v, q.name); defer func() { println(p.name) }() } }
+E0810 - no func f(a, b item) { p := &a; g := func() { say(p) }; for v := range upTo(2) { println(v); g(); p = &b }; say(p) }
+E0810 - no func f(a, b item) { p := &a; g := func() { say(p) }; for v := range upTo(2) { println(v); if v == 1 { p = &b; g(); break } }; say(p) }
+E0810 - no func f(a, b item) { p := &a; g := func() { say(p) }; h := func() { g() }; for v := range upTo(2) { println(v); h(); p = &b }; say(p) }
+ok - ok func f(a, b item) { p := &a; g := func() { say(p) }; g(); for v := range upTo(2) { println(v); p = &b }; say(p) }
+ok - ok func f(a, b item) { p := &a; for v := range upTo(2) { g := func() { say(p) }; g(); println(v); p = &b }; say(p) }
+ok - ok func f(a, b item) { p := &a; for v := range upTo(2) { g := func() { say(p) }; for u := range upTo(2) { g(); println(u) }; println(v); p = &b } }
+E0810 - no func f(xs []int) { w := &xs[:]; g := func() { show(w) }; for v := range upTo(2) { println(v); g(); w = &w[1:] }; show(w) }
+E0810 - no func f(xs, ys []int) { w := &xs[:]; g := func() { show(w) }; for v := range upTo(2) { println(v); w = &ys[1:]; g() }; show(w) }
+ok - ok func f(xs, ys []int) { w := &xs[:]; g := func() { show(w) }; g(); for v := range upTo(2) { println(v); w = &ys[1:] }; show(w) }
+E0810 - no func f(a, b item) { p := &a; sq := func(yield func(int) bool) { yield(0); say(p); yield(1) }; for v := range sq { println(v); p = &b }; say(p) }
+ok - ok func f(a, b item) { p := &a; sq := func(yield func(int) bool) { yield(0); yield(1) }; for v := range sq { println(v); say(p); p = &b }; say(p) }

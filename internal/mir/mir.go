@@ -1061,7 +1061,11 @@ func (s Stmt) Binds() bool {
 
 // DeclaresBorrow reports whether a statement that gives a borrow of the program a place is its declaration: no other one
 // that gives it a place is written in front of it. A loop that comes to the declaration again declares another borrow.
+// The body of a loop over a function declares no borrow of the function around the loop, which it has from its start.
 func DeclaresBorrow(f Func, local int32, s Stmt) bool {
+	if f.Loop && f.Locals[local].Span.Start < f.Span.Start {
+		return false
+	}
 	for _, block := range f.Blocks {
 		for _, other := range block.Stmts {
 			if (other.Kind == StmtBorrow || other.Binds()) && !other.Dest.Global && other.Dest.Root == local && len(other.Dest.Proj) == 0 && other.Span.Start < s.Span.Start {

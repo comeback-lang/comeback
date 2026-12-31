@@ -1,0 +1,86 @@
+// The body of a loop over a function gives a borrow of the function around the loop another place while a function literal
+// has the borrow, and the literal is used as long as the loop runs. It would go on with the place that it captured, where
+// the literal of Go sees the variable, so this is refused as in every loop.
+package main
+
+type page struct {
+	name  string
+	lines []int
+}
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func called(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(2) {
+		println(v)
+		show()
+		p = &b
+	}
+	println(p.name)
+}
+
+func along(lines []int) {
+	rest := &lines[:]
+	count := func() { println(len(rest)) }
+	for range upTo(2) {
+		count()
+		rest = &rest[1:]
+	}
+	println(len(rest))
+}
+
+func inside(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(2) {
+		for u := range upTo(2) {
+			println(v, u)
+			p = &b
+		}
+		show()
+	}
+	println(p.name)
+}
+
+func itself(a, b page) {
+	p := &a
+	twice := func(yield func(int) bool) {
+		if yield(0) {
+			println("between the turns", p.name)
+			yield(1)
+		}
+	}
+	for v := range twice {
+		println(v, p.name)
+		p = &b
+	}
+}
+
+func deferred(a, b page) {
+	p := &a
+	show := func() { println(p.name) }
+	for v := range upTo(2) {
+		println(v)
+		defer func() { show() }()
+		p = &b
+	}
+}
+
+func main() {
+	a, b := page{name: "a", lines: []int{1, 2, 3}}, page{name: "b"}
+	called(a, b)
+	along(a.lines)
+	inside(a, b)
+	itself(a, b)
+	deferred(a, b)
+}

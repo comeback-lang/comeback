@@ -1,0 +1,33 @@
+error[E0810]: `p` is given another place while a deferred function literal uses it
+  at fail/rangefunc_borrows_led_together_beside_a_deferred_literal.cb:25:3
+   |
+24 |         defer func() { println("deferred", p.name) }()
+   |                                            ~~~~~~ the deferred function literal uses `p.name` here, when the function returns
+25 |         p, q = &b, &b
+   |         ^^^^^^^^^^^^^ `p` is given another place here
+26 |     }
+27 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `p` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0810]: `p` is given another place while a deferred function literal uses it
+  at fail/rangefunc_borrows_led_together_beside_a_deferred_literal.cb:34:3
+   |
+33 |         defer func() { println("deferred", p.name) }()
+   |                                            ~~~~~~ the deferred function literal uses `p.name` here, when the function returns
+34 |         q, p = &b, &b
+   |         ^^^^^^^^^^^^^ `p` is given another place here
+35 |     }
+36 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `p` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

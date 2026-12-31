@@ -716,6 +716,75 @@ func (ls *loans) ledWhileKept(found []clash, full *held, later []bool, b int, j 
 	return found
 }
 
+// ledWhileCaptured adds the borrows and the windows that the body of a loop gives another place while a function literal has
+// them, which the body uses or the function that is looped over calls. The literal goes on with the place that it captured,
+// where Go's literal sees the variable. A literal that is used behind the loop alone is met where the borrow comes back.
+func (ls *loans) ledWhileCaptured(found []clash, full *held, later []bool, b int, j int) []clash {
+	s, ok := ls.stmtAt(b, j)
+	if !ok || s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || !ls.p.Funcs[s.Func].Loop {
+		return found
+	}
+	body := ls.p.Funcs[s.Func]
+	for k, arg := range s.Passed() {
+		at, span := ls.inSlot(arg.Value.Place, b, j)
+		if at < 0 {
+			continue
+		}
+		for _, lead := range body.Leads {
+			// The body may also lead it on from where it is alone, as `w = &w[1:]` does.
+			if lead.Slot == k {
+				span = lead.Span
+				break
+			}
+		}
+		for id, l := range ls.list {
+			if l.via != viaClosure || l.loop || l.place.Global || l.place.Root != at || !ls.f.Locals[at].Ref && !l.where {
+				continue
+			}
+			use, user := ls.duringLoop(s, full, int32(id), b)
+			if user < 0 {
+				continue
+			}
+			found = append(found, clash{kind: clashLoan, acc: access{place: mir.LocalPlace(at), how: accWrite, span: span}, loan: int32(id), block: int32(b), stmt: int32(j), use: use, user: user, again: ls.f.Locals[at].Ref, turned: true})
+			break
+		}
+	}
+	return found
+}
+
+// inSlot returns the variable whose borrow or window stands in a slot that the body of a loop is handed at a position, or
+// -1 where the place is none, and where the body gives it another place first.
+func (ls *loans) inSlot(slot mir.Place, b int, j int) (int32, source.Span) {
+	if slot.Global || ls.f.Locals[slot.Root].Kind != mir.LocalTemp || !ls.p.Types.IsBorrow(ls.f.Locals[slot.Root].Type) {
+		return -1, source.Span{}
+	}
+	for k := j - 1; k >= 0; k-- {
+		s := ls.f.Blocks[b].Stmts[k]
+		if s.Kind == mir.StmtBorrow && !s.Dest.Global && !s.Base.Global && s.Dest.Root == slot.Root {
+			return s.Base.Root, s.Span
+		}
+	}
+	return -1, source.Span{}
+}
+
+// duringLoop finds a function value with a loan that is used while a loop over a function runs, and where: by the body,
+// which has captured it, or by the call that the loop is.
+func (ls *loans) duringLoop(body mir.Stmt, full *held, id int32, b int) (source.Span, int32) {
+	for _, arg := range body.Passed() {
+		if o := arg.Value; o.Reads() && !o.Place.Global {
+			if row := ls.number[o.Place.Root]; row >= 0 && full.has(row, id) {
+				return o.Span, o.Place.Root
+			}
+		}
+	}
+	for _, a := range ls.accesses(b, len(ls.f.Blocks[b].Stmts)) {
+		if h := ls.used(a); h >= 0 && !a.place.Global && full.has(ls.number[a.place.Root], id) {
+			return a.span, a.place.Root
+		}
+	}
+	return source.Span{}, -1
+}
+
 // changedBy returns what the body of a loop changes of what it leads a view to. Where that is what another view or
 // borrow of the function around the loop referred to when the loop began, it is that which counts, and not the view. A
 // package variable that a body reaches by its name is changed by nothing: in an `init` function it is captured. It

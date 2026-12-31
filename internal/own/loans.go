@@ -2542,6 +2542,9 @@ type clash struct {
 	// again is set when a borrow is made to refer to another place while a function
 	// literal that was written before still uses what it referred to.
 	again bool
+	// turned is set where the body of a loop over a function gives a borrow another place, and a function literal which has
+	// the borrow is used while the loop runs.
+	turned bool
 	// led is set for a view that a deferred call reaches where it is, and that the body of a loop gives something else to
 	// borrow. The place of other is what the body changes of that. before is set where that is what another view borrowed
 	// when the loop began: the number of its loan, from 1.
@@ -2842,6 +2845,7 @@ func (ls *loans) check(names naming) []clash {
 			}
 			found = ls.lentBefore(found, &full, later[j], b, j)
 			found = ls.ledWhileKept(found, &full, later[j], b, j)
+			found = ls.ledWhileCaptured(found, &full, later[j], b, j)
 			if j == n {
 				for _, x := range ls.lentAndNamed(names, b, &full) {
 					found = append(found, clash{kind: clashNamed, acc: x.acc, named: x, loan: -1, block: int32(b), stmt: int32(j), user: -1})
