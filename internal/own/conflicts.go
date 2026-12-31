@@ -148,7 +148,18 @@ func (c *checker) borrowed() {
 			elsewhere[x.acc.span] = true
 		}
 	}
+	// A borrow that the body of a loop gives another place, while the literal that is looped over writes through it, is lent
+	// to both by the call that the loop is: that is the same mistake.
+	ranged := map[[2]int32]bool{}
 	for _, x := range kept {
+		if x.kind == clashRanged {
+			ranged[[2]int32{x.block, x.acc.place.Root}] = true
+		}
+	}
+	for _, x := range kept {
+		if x.kind == clashLoan && int(x.stmt) == len(c.f.Blocks[x.block].Stmts) && !x.acc.place.Global && ranged[[2]int32{x.block, x.acc.place.Root}] {
+			continue
+		}
 		if x.kind == clashLoan && !c.ledElsewhere(x, ls.list[x.loan]) {
 			if made := ls.list[x.loan].span; elsewhere[x.acc.span] || elsewhere[made] && x.acc.span.Start <= made.Start && made.End <= x.acc.span.End {
 				continue
@@ -197,6 +208,8 @@ func (c *checker) borrowed() {
 			c.overlap(ls, x)
 		case clashNamed:
 			c.lentNamed(x)
+		case clashRanged:
+			c.ledWhileRanged(x)
 		case clashDeferred:
 			c.deferredClash(ls, x)
 		case clashForeign:
@@ -428,7 +441,7 @@ func (c *checker) oneCall(a source.Span, b source.Span) bool {
 			}
 		}
 		t := block.Term
-		if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
+		if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue || !givenSome(t) {
 			continue
 		}
 		if t.Span.Start <= a.Start && a.End <= t.Span.End && t.Span.Start <= b.Start && b.End <= t.Span.End {
@@ -436,6 +449,16 @@ func (c *checker) oneCall(a source.Span, b source.Span) bool {
 		}
 	}
 	return false
+}
+
+// givenSome reports whether a call is given more than constants. The call that reports a broken rule of a loop over a
+// function is not, and has the span of the loop.
+func givenSome(t mir.Term) bool {
+	some := t.Kind != mir.TermCall
+	for _, arg := range t.Args {
+		some = some || arg.Value.Reads()
+	}
+	return some
 }
 
 // operands reports whether two spans stand in what one call is given, where no other call has
@@ -2146,6 +2169,24 @@ func (c *checker) ledWhileKept(ls *loans, x clash, l loan, what string) {
 		Related: []diag.Label{{Span: l.span, Text: who + " uses " + what + " when the function returns"}},
 		Notes:   []string{"a panic may leave the loop after " + changed + " was changed and before " + what + " has its next value: the deferred call runs then, and would read what is gone"},
 		Help:    []string{"write the `defer` statement behind the loop", "or call the function at the end, in place of deferring it"},
+	})
+}
+
+// ledWhileRanged reports a borrow or a window that the body of a loop gives another place, where the function literal that the
+// range clause writes uses it: the literal runs the turns, so it is in use from the first of them to the last.
+func (c *checker) ledWhileRanged(x clash) {
+	name := c.f.Locals[x.acc.place.Root].Name
+	other, note := "place", "a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning"
+	if !c.f.Locals[x.acc.place.Root].Ref {
+		other, note = "value", "a function literal reaches a variable where it is, and borrows what the variable holds where the literal is written: what the variable is given later was never lent to it"
+	}
+	c.diags = append(c.diags, diag.Diagnostic{
+		Code:    diag.ChangedWhileBorrowed,
+		Message: "`" + name + "` is given another " + other + " by the body of a loop, while the function literal that is looped over uses it",
+		Primary: diag.Label{Span: x.acc.span, Text: "`" + name + "` is given another " + other + " here"},
+		Related: []diag.Label{{Span: x.use, Text: "the loop runs its body from inside this function literal, which uses `" + name + "` here"}},
+		Notes:   []string{note},
+		Help:    []string{"declare a second variable for the other " + other + ", and leave `" + name + "` as it is"},
 	})
 }
 

@@ -2520,6 +2520,7 @@ const (
 	clashNamed           // a package variable lent for writing to a function that names it
 	clashDeferred        // what a deferred call does when it runs breaks a loan of another deferred call
 	clashForeign         // a borrow that leaves the function, and that its signature does not name
+	clashRanged          // a borrow that the body of a loop gives another place, and that the function literal looped over uses
 )
 
 // clash is one thing the analysis of borrows found wrong.

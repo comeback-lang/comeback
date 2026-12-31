@@ -76,6 +76,53 @@ func deferred(a, b page) {
 	}
 }
 
+func written(a, b page) {
+	p := &a
+	for v := range func(yield func(int) bool) {
+		println("before the turn", p.name)
+		yield(0)
+	} {
+		println(v)
+		p = &b
+	}
+	println(p.name)
+}
+
+func writtenAndCut(lines []int) {
+	rest := &lines[:]
+	for v := range func(yield func(int) bool) {
+		yield(0)
+		println(len(rest))
+	} {
+		println(v)
+		rest = &rest[1:]
+	}
+}
+
+func writtenAndChanged(a, b inout page) {
+	p := &a
+	for v := range func(yield func(int) bool) {
+		p.name += "!"
+		yield(0)
+	} {
+		println(v)
+		p = &b
+	}
+}
+
+func inLoopsOfTheBody(a, b page) {
+	p := &a
+	for v := range upTo(2) {
+		show := func() { println(p.name) }
+		for u := range upTo(2) {
+			show()
+			p = &b
+			println(u, v)
+		}
+	}
+	println(p.name)
+}
+
 func main() {
 	a, b := page{name: "a", lines: []int{1, 2, 3}}, page{name: "b"}
 	called(a, b)
@@ -83,4 +130,8 @@ func main() {
 	inside(a, b)
 	itself(a, b)
 	deferred(a, b)
+	written(a, b)
+	writtenAndCut(a.lines)
+	writtenAndChanged(&a, &b)
+	inLoopsOfTheBody(a, b)
 }

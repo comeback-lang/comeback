@@ -79,4 +79,56 @@ note: a function literal that is only called, or lent to a call, borrows the var
 help: do this after the loop, where `show` is no longer used
 help: or declare a second variable for the other place, and leave `p` as it is
 
-cb: found 5 errors; run `cb explain E0810` to read more about the first
+error[E0810]: `p` is given another place by the body of a loop, while the function literal that is looped over uses it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:86:7
+   |
+82 |         println("before the turn", p.name)
+   |                                    ~~~~~~ the loop runs its body from inside this function literal, which uses `p` here
+  ...
+86 |         p = &b
+   |             ^^ `p` is given another place here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+help: declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `rest` is given another value by the body of a loop, while the function literal that is looped over uses it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:98:3
+   |
+95 |         println(len(rest))
+   |                     ~~~~ the loop runs its body from inside this function literal, which uses `rest` here
+  ...
+98 |         rest = &rest[1:]
+   |         ^^^^ `rest` is given another value here
+   |
+note: a function literal reaches a variable where it is, and borrows what the variable holds where the literal is written: what the variable is given later was never lent to it
+help: declare a second variable for the other value, and leave `rest` as it is
+
+error[E0810]: `p` is given another place by the body of a loop, while the function literal that is looped over uses it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:109:7
+    |
+105 |         p.name += "!"
+    |         ~~~~~~ the loop runs its body from inside this function literal, which uses `p` here
+   ...
+109 |         p = &b
+    |             ^^ `p` is given another place here
+    |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+help: declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `p` is given another place while `show` captures it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:119:8
+    |
+116 |         show := func() { println(p.name) }
+    |                                  ~~~~~~ the function literal uses `p.name` here
+117 |         for u := range upTo(2) {
+118 |             show()
+    |             ~~~~ `show` is used here again, in the next turn of the loop
+119 |             p = &b
+    |                 ^^ `p` is given another place here
+    |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: do this after the loop, where `show` is no longer used
+help: or declare a second variable for the other place, and leave `p` as it is
+
+cb: found 9 errors; run `cb explain E0810` to read more about the first

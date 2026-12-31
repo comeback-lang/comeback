@@ -737,6 +737,7 @@ func (ls *loans) ledWhileCaptured(found []clash, full *held, later []bool, b int
 				break
 			}
 		}
+		told := false
 		for id, l := range ls.list {
 			if l.via != viaClosure || l.loop || l.place.Global || l.place.Root != at || !ls.f.Locals[at].Ref && !l.where {
 				continue
@@ -746,10 +747,30 @@ func (ls *loans) ledWhileCaptured(found []clash, full *held, later []bool, b int
 				continue
 			}
 			found = append(found, clash{kind: clashLoan, acc: access{place: mir.LocalPlace(at), how: accWrite, span: span}, loan: int32(id), block: int32(b), stmt: int32(j), use: use, user: user, again: ls.f.Locals[at].Ref, turned: true})
+			told = true
 			break
+		}
+		if use, is := ls.rangedOver(b, at); is && !told {
+			found = append(found, clash{kind: clashRanged, acc: access{place: mir.LocalPlace(at), how: accWrite, span: span}, loan: -1, block: int32(b), stmt: int32(j), use: use, user: -1})
 		}
 	}
 	return found
+}
+
+// rangedOver reports whether the call that ends a block, which a loop over a function is, calls a function literal that the
+// range clause itself writes and that captures a variable, and where the literal uses the variable. No function value is made
+// of such a literal, so it holds no loan.
+func (ls *loans) rangedOver(b int, local int32) (source.Span, bool) {
+	t := ls.f.Blocks[b].Term
+	if t.Kind != mir.TermCall || t.Func < 0 || int(t.Func) >= len(ls.p.Funcs) {
+		return source.Span{}, false
+	}
+	for i, arg := range t.Args {
+		if o := arg.Value; i < int(ls.p.Funcs[t.Func].Captures) && o.Reads() && !o.Place.Global && o.Place.Root == local {
+			return pick(o, t.Span), true
+		}
+	}
+	return source.Span{}, false
 }
 
 // inSlot returns the variable whose borrow or window stands in a slot that the body of a loop is handed at a position, or

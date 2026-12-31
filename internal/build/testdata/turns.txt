@@ -681,3 +681,9 @@ E0810 - no func f(xs, ys []int) { w := &xs[:]; g := func() { show(w) }; for v :=
 ok - ok func f(xs, ys []int) { w := &xs[:]; g := func() { show(w) }; g(); for v := range upTo(2) { println(v); w = &ys[1:] }; show(w) }
 E0810 - no func f(a, b item) { p := &a; sq := func(yield func(int) bool) { yield(0); say(p); yield(1) }; for v := range sq { println(v); p = &b }; say(p) }
 ok - ok func f(a, b item) { p := &a; sq := func(yield func(int) bool) { yield(0); yield(1) }; for v := range sq { println(v); say(p); p = &b }; say(p) }
+E0810 - no func f(a, b item) { p := &a; for v := range func(yield func(int) bool) { yield(0); say(p); yield(1) } { println(v); p = &b }; say(p) }
+ok - ok func f(a, b item) { p := &a; for v := range func(yield func(int) bool) { yield(0); println(3); yield(1) } { println(v); say(p); p = &b }; say(p) }
+ok - ok func f(a, b item) { p, q := &a, &a; for v := range func(yield func(int) bool) { yield(0); say(p); yield(1) } { println(v); q = &b }; say(q) }
+E0810 + no func f(a, b inout item) { p := &a; for v := range func(yield func(int) bool) { yield(0); more(&p); yield(1) } { println(v); p = &b }; more(&p) }
+E0810 - no func f(xs, ys []int) { w := &xs[:]; for v := range func(yield func(int) bool) { yield(0); show(w); yield(1) } { println(v); w = &ys[1:] }; show(w) }
+E0810 - no func f(a, b item) { p := &a; for v := range func(yield func(int) bool) { g := func() { say(p) }; yield(0); g() } { println(v); p = &b } }
