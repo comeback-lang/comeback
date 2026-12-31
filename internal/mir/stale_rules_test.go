@@ -520,8 +520,8 @@ func TestReachesOfOnePlace(t *testing.T) {
 		}
 		b.reach = append(b.reach, r)
 	}
-	if places(&b) != 2 {
-		t.Errorf("%d reaches of two places count as %d places", len(b.reach), places(&b))
+	if first, of, all := places(&b); all != 2 || len(first) != 1 || first[0] != 0 || of[0] != 2 {
+		t.Errorf("%d reaches of two places of one owner: %d places, owners at %v with %v places", len(b.reach), all, first, of)
 	}
 	for i := range b.reach {
 		if i > 0 {
@@ -563,9 +563,23 @@ func TestReachesOfOnePlace(t *testing.T) {
 		t.Errorf("onePlace %v, oneSpot %v for a place that was followed and not", onePlace(&followed, &not), oneSpot(&followed, &not))
 	}
 	b = reaches{reach: []reach{followed, not, {place: fieldsOf(0, 2)}}}
-	if places(&b) != 2 || placesOf(&b, followed) != 2 || placesOf(&b, reach{place: fieldsOf(1)}) != 0 {
-		t.Errorf("places %d, of the owner %d, of another owner %d", places(&b), placesOf(&b, followed), placesOf(&b, reach{place: fieldsOf(1)}))
+	if first, of, all := places(&b); all != 2 || len(first) != 1 || of[0] != 2 {
+		t.Errorf("%d places, owners at %v with %v places", all, first, of)
 	}
+
+	// Each owner has a count of its own, also where its places stand between those of others,
+	// and a reach that holds a place is of another kind than one that refers to it.
+	b = reaches{reach: []reach{followed, {place: fieldsOf(1, 1)}, not, {place: fieldsOf(1, 2)}, {place: fieldsOf(0, 2)}, {place: fieldsOf(1, 1), deep: true}, {place: fieldsOf(1, 3)}, {place: fieldsOf(1, 3), hold: true}}}
+	first, of, all := places(&b)
+	if all != 6 || len(first) != 3 || first[0] != 0 || first[1] != 1 || first[2] != 7 || of[0] != 2 || of[1] != 3 || of[2] != 1 {
+		t.Errorf("%d places, owners at %v with %v places", all, first, of)
+	}
+}
+
+// placesOfAll returns how many places the reaches of a local are of, of all owners together.
+func placesOfAll(b *reaches) int {
+	_, _, all := places(b)
+	return all
 }
 
 // TestBorrowOfTooManyPlaces checks add where a local has one place too many: the owner
@@ -600,24 +614,24 @@ func TestBorrowOfTooManyPlaces(t *testing.T) {
 	}
 
 	c, b := fresh()
-	if len(b.reach) != maxReach || places(&b) != maxReach {
-		t.Fatalf("%d reaches of %d places before the limit", len(b.reach), places(&b))
+	if len(b.reach) != maxReach || placesOfAll(&b) != maxReach {
+		t.Fatalf("%d reaches of %d places before the limit", len(b.reach), placesOfAll(&b))
 	}
 	// One more place of the owner that has the most.
 	c.add(&b, reach{place: fieldsOf(0, maxReach), made: []stand{}})
-	if b.lost || !whole(b, 0) || !followed(b, fieldsOf(1, 0)) || places(&b) != 2 {
-		t.Errorf("one more place of the owner with the most: lost %v, %d places", b.lost, places(&b))
+	if b.lost || !whole(b, 0) || !followed(b, fieldsOf(1, 0)) || placesOfAll(&b) != 2 {
+		t.Errorf("one more place of the owner with the most: lost %v, %d places", b.lost, placesOfAll(&b))
 	}
 	// One more place of a third owner: the owner with the most gives up, not the new one.
 	c, b = fresh()
 	c.add(&b, reach{place: fieldsOf(2, 0), made: []stand{}})
-	if b.lost || !whole(b, 0) || !followed(b, fieldsOf(1, 0)) || !followed(b, fieldsOf(2, 0)) || places(&b) != 3 {
-		t.Errorf("one more place of another owner: lost %v, %d places", b.lost, places(&b))
+	if b.lost || !whole(b, 0) || !followed(b, fieldsOf(1, 0)) || !followed(b, fieldsOf(2, 0)) || placesOfAll(&b) != 3 {
+		t.Errorf("one more place of another owner: lost %v, %d places", b.lost, placesOfAll(&b))
 	}
 	// From then on a place of the owner that gave up is kept in the one reach.
 	c.add(&b, reach{place: fieldsOf(0, 3, 1), made: []stand{}})
-	if places(&b) != 3 || !whole(b, 0) {
-		t.Errorf("a place of the owner that gave up: %d places", places(&b))
+	if placesOfAll(&b) != 3 || !whole(b, 0) {
+		t.Errorf("a place of the owner that gave up: %d places", placesOfAll(&b))
 	}
 	// An owner that is given up on one way in, and followed on another.
 	b = reaches{reach: []reach{}, from: []int32{}}

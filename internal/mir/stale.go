@@ -2331,35 +2331,33 @@ func bothWrite(a *reach, b *reach) (bool, bool) {
 	return writes, writes && (!a.writes || a.within) && (!b.writes || b.within)
 }
 
-// places returns how many places the reaches of a local are of. A place that was
-// followed to its end on one way and not on another is one place.
-func places(b *reaches) int {
-	n := 0
+// places counts the places that the reaches of a local are of. For each owner and kind it
+// returns the number of the first reach of it and how many places it has, and then how many
+// places there are of all owners together. A place that was followed to its end on one way
+// and not on another is one place.
+func places(b *reaches) ([]int32, []int, int) {
+	first, of, all := []int32{}, []int{}, 0
+	next := make([]int32, len(b.reach)) // the reach before this one that is a place of the same owner, or -1
+	last := []int32{}                   // that of each owner
 	for i := range b.reach {
-		first := true
-		for j := 0; j < i && first; j++ {
-			first = !oneSpot(&b.reach[j], &b.reach[i])
+		at := 0
+		for at < len(first) && !sameOwner(&b.reach[first[at]], &b.reach[i]) {
+			at++
 		}
-		if first {
-			n++
+		if at == len(first) {
+			first, of, last = append(first, int32(i)), append(of, 0), append(last, -1)
+		}
+		known := false
+		for j := last[at]; j >= 0 && !known; j = next[j] {
+			known = b.reach[j].all == b.reach[i].all && samePlaces(b.reach[j].place, b.reach[i].place)
+		}
+		if !known {
+			next[i], last[at] = last[at], int32(i)
+			of[at]++
+			all++
 		}
 	}
-	return n
-}
-
-// placesOf returns how many places of the owner and kind of a reach a local has.
-func placesOf(b *reaches, r reach) int {
-	n := 0
-	for i := range b.reach {
-		first := sameOwner(&b.reach[i], &r)
-		for j := 0; j < i && first; j++ {
-			first = !oneSpot(&b.reach[j], &b.reach[i])
-		}
-		if first {
-			n++
-		}
-	}
-	return n
+	return first, of, all
 }
 
 // tellsOfWrites reports whether what one reach says of writes to its place holds of another one of
@@ -2473,16 +2471,25 @@ func (c *staleCheck) add(b *reaches, r reach) bool {
 	for i := 0; i < len(b.reach) && !fits; i++ {
 		fits = oneSpot(&b.reach[i], &r)
 	}
-	if fits || places(b) < c.width {
+	first, of, all := []int32{}, []int{}, 0
+	if !fits {
+		first, of, all = places(b)
+	}
+	if fits || all < c.width {
 		b.reach = append(b.reach, r)
 		return true
 	}
 	// One place too many. The owner that the local has the most places of gives them
 	// up, the owner of the new place where it has as many as any other.
-	most, at := placesOf(b, r)+1, -1
-	for i, have := range b.reach {
-		if n := placesOf(b, have); n > most {
-			most, at = n, i
+	most, at := 1, -1
+	for i, f := range first {
+		if sameOwner(&b.reach[f], &r) {
+			most = of[i] + 1
+		}
+	}
+	for i, f := range first {
+		if of[i] > most {
+			most, at = of[i], int(f)
 		}
 	}
 	if at < 0 {
@@ -2494,14 +2501,14 @@ func (c *staleCheck) add(b *reaches, r reach) bool {
 		}
 		return c.gather(b, r, k)
 	}
-	first := b.reach[at]
-	k := len(first.place.Proj)
+	whose := b.reach[at]
+	k := len(whose.place.Proj)
 	for _, have := range b.reach {
-		if n := alikeSteps(have.place, first.place); sameOwner(&have, &first) && n < k {
+		if n := alikeSteps(have.place, whose.place); sameOwner(&have, &whose) && n < k {
 			k = n
 		}
 	}
-	c.gather(b, first, k)
+	c.gather(b, whose, k)
 	c.add(b, r)
 	return true
 }
@@ -2539,7 +2546,11 @@ func (c *staleCheck) gather(b *reaches, r reach, k int) bool {
 // crowded reports whether a local has so many owners that one more place is not followed. The reaches of one owner are of
 // several kinds, as where the bodies of loops lead a view to it: they count as one owner, up to a limit of their own.
 func (c *staleCheck) crowded(b *reaches) bool {
-	if places(b) < c.width {
+	if len(b.reach) < c.width {
+		return false
+	}
+	_, _, all := places(b)
+	if all < c.width {
 		return false
 	}
 	owners := 0
@@ -2552,7 +2563,7 @@ func (c *staleCheck) crowded(b *reaches) bool {
 			owners++
 		}
 	}
-	return owners >= c.width || places(b) >= maxKinds*maxReach
+	return owners >= c.width || all >= maxKinds*maxReach
 }
 
 // anyIndex is the step to an element, whichever: a place says nothing of its indices, and the sides
