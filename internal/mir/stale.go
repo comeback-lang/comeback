@@ -57,13 +57,15 @@ func VerifyBorrowsBut(p Program, skip []bool) []string {
 // has and notes that the borrow reaches further. A local that may refer to more than
 // maxReach places gives up those that start at one owner: it keeps the place they all
 // lie in, as a place that was not followed to its end, with what the borrows tell of
-// each. It is not followed at all when the owners alone are too many, unless the owners
-// past the limit are parameters that the caller lent for reading. Of one place a local
-// keeps up to maxKnown reaches that differ in what the borrows tell of them.
+// each. It is not followed at all when the owners alone are too many, or the kinds of their
+// places are more than maxKinds times as many, unless the owners past the limit are parameters
+// that the caller lent for reading. Of one place a local keeps up to maxKnown reaches that
+// differ in what the borrows tell of them.
 const (
 	maxReachDepth = 8
 	maxReach      = 16
 	maxKnown      = 16
+	maxKinds      = 4
 )
 
 // maxWays is how many states the pass keeps apart where a block starts. Two ways into a
@@ -2264,7 +2266,7 @@ func (c *staleCheck) gather(b *reaches, r reach, k int) bool {
 			part.reach = append(part.reach, l)
 		}
 	}
-	if places(&kept) >= maxReach && (r.place.Global || !c.callersValue(Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}})) {
+	if crowded(&kept) && (r.place.Global || !c.callersValue(Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}})) {
 		lost := b.lost
 		b.lost = true
 		return !lost
@@ -2275,6 +2277,25 @@ func (c *staleCheck) gather(b *reaches, r reach, k int) bool {
 	kept.reach = append(kept.reach, part.reach...)
 	b.reach = kept.reach
 	return true
+}
+
+// crowded reports whether a local has so many owners that one more place is not followed. The reaches of one owner are of
+// several kinds, as where the bodies of loops lead a view to it: they count as one owner, up to a limit of their own.
+func crowded(b *reaches) bool {
+	if places(b) < maxReach {
+		return false
+	}
+	owners := 0
+	for i, r := range b.reach {
+		first := true
+		for j := 0; j < i && first; j++ {
+			first = b.reach[j].place.Global != r.place.Global || b.reach[j].place.Root != r.place.Root
+		}
+		if first {
+			owners++
+		}
+	}
+	return owners >= maxReach || places(b) >= maxKinds*maxReach
 }
 
 // anyIndex is the step to an element, whichever: a place says nothing of its indices, and the sides
