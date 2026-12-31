@@ -723,8 +723,8 @@ const (
 )
 
 // ruleCheck returns the pass as it starts on a function of two blocks with two windows,
-// `w` and `v`, of the slice `s`: the first block makes `w` and goes to the second, which
-// reads `v`. The walk is in the state in which no window refers to anything.
+// `w` and `v`, of the slice `s`: the first block makes `w` a window of itself and goes to the
+// second, which reads `v`. The walk is in the state in which no window refers to anything.
 func ruleCheck() *staleCheck {
 	table := types.New()
 	ints := table.Slice(types.Int)
@@ -736,7 +736,7 @@ func ruleCheck() *staleCheck {
 		{Kind: LocalVar, Name: "s", Type: ints},
 	}
 	blocks := []Block{
-		{Stmts: []Stmt{{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(ruleW), Base: LocalPlace(ruleS), A: Int(0), B: Int(1)}}, Term: Term{Kind: TermGoto, Then: 1}},
+		{Stmts: []Stmt{{Kind: StmtAssign, Rv: RvWindow, Dest: LocalPlace(ruleW), Base: LocalPlace(ruleW), A: Int(0), B: Int(1)}}, Term: Term{Kind: TermGoto, Then: 1}},
 		{Stmts: []Stmt{{Kind: StmtAssign, Rv: RvLen, Dest: LocalPlace(0), A: Copy(LocalPlace(ruleV), ints)}}, Term: Term{Kind: TermReturn}},
 	}
 	main := Func{Name: "main.main", Locals: locals, Blocks: blocks}

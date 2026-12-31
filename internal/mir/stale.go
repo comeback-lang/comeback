@@ -1812,23 +1812,36 @@ func (c *staleCheck) flow() []int32 {
 }
 
 // named returns, by block and dependent local, whether the local is named in the block
-// or in a block that control may go to from it. A local that is named nowhere from a
-// block on is never looked at again: what it refers to there is of no account, and two
-// ways into the block that differ in nothing else are one.
+// or in a block that control may go to from it, before it is given another value. A local
+// that is not is never looked at again as it is: what it refers to there is of no account,
+// and two ways into the block that differ in nothing else are one. In a loop that is what
+// the temporaries of the turn before refer to, and the variables that the body declares.
 //
 // Every place and every local that a statement or a terminator holds counts, whatever
-// it is there for, so a local is taken to be named too often and never too seldom.
+// it is there for, but for the local that anew says is given a value whatever it had, so a
+// local is taken to be named too often and never too seldom.
 func (c *staleCheck) named() [][]bool {
-	out := [][]bool{}
+	// gone has what a block gives another value before its end, and then what its terminator
+	// does as well, on the way to the block that comes after it.
+	out, gone, then := [][]bool{}, [][]bool{}, [][]int32{}
+	if len(c.deps) == 0 {
+		for range c.f.Blocks {
+			out = append(out, []bool{})
+		}
+		return out
+	}
 	waits, _ := c.waitsFor()
 	for b, block := range c.f.Blocks {
-		in := make([]bool, len(c.deps))
+		in, over := make([]bool, len(c.deps)), make([]bool, len(c.deps))
+		number := func(d int32) {
+			if d >= 0 && !over[d] {
+				in[d] = true
+			}
+		}
 		local := func(l int32) {
 			if l >= 0 && int(l) < len(c.number) && c.number[l] >= 0 {
-				in[c.number[l]] = true
-				if beside := c.beside[c.number[l]]; beside >= 0 {
-					in[beside] = true
-				}
+				number(c.number[l])
+				number(c.beside[c.number[l]])
 			}
 		}
 		place := func(p Place) {
@@ -1840,7 +1853,10 @@ func (c *staleCheck) named() [][]bool {
 			}
 		}
 		for _, s := range block.Stmts {
-			place(s.Dest)
+			d, beside := c.anew(s)
+			if d < 0 {
+				place(s.Dest)
+			}
 			place(s.A.Place)
 			place(s.B.Place)
 			place(s.Base)
@@ -1848,7 +1864,22 @@ func (c *staleCheck) named() [][]bool {
 				place(arg.Place)
 			}
 			for _, l := range s.Locals {
-				local(l)
+				if s.Kind != StmtEnd {
+					local(l)
+				} else if c.number[l] >= 0 {
+					over[c.number[l]] = true
+					if own := c.beside[c.number[l]]; own >= 0 {
+						over[own] = true
+					}
+				}
+			}
+			if d >= 0 {
+				if own := c.beside[d]; own >= 0 && beside {
+					over[own] = true
+				} else {
+					number(own)
+				}
+				over[d] = true
 			}
 			if s.Kind == StmtAssign && s.Rv == RvRunDefers {
 				for _, l := range waits {
@@ -1868,8 +1899,14 @@ func (c *staleCheck) named() [][]bool {
 		for _, arg := range t.Args {
 			place(arg.Value.Place)
 		}
+		after := []int32{}
 		for _, dest := range t.Dests {
-			place(dest)
+			if d := c.wholeDep(dest); d >= 0 && c.givenByCall(t, dest) {
+				after = append(after, d)
+				number(c.beside[d])
+			} else {
+				place(dest)
+			}
 		}
 		if t.Kind == TermReturn {
 			// What the function returns is used by the caller, after its deferred calls.
@@ -1880,18 +1917,18 @@ func (c *staleCheck) named() [][]bool {
 				local(slot)
 			}
 		}
-		out = append(out, in)
+		out, gone, then = append(out, in), append(gone, over), append(then, after)
 	}
 	for changed := true; changed; {
 		changed = false
 		for i := len(c.order) - 1; i >= 0; i-- {
 			b := int(c.order[i])
 			for _, to := range ways(c.f.Blocks[b].Term) {
-				if int(to) < 0 || int(to) >= len(out) || int(to) == b {
+				if int(to) < 0 || int(to) >= len(out) {
 					continue
 				}
 				for d, is := range out[to] {
-					if is && !out[b][d] {
+					if is && !out[b][d] && !gone[b][d] && !(to == c.f.Blocks[b].Term.Then && among(then[b], int32(d))) {
 						out[b][d] = true
 						changed = true
 					}
@@ -1900,6 +1937,67 @@ func (c *staleCheck) named() [][]bool {
 		}
 	}
 	return out
+}
+
+// anew returns the dependent local that a statement gives another value as a whole, by its
+// number, whatever the local referred to before, and whether that holds of what the views
+// borrow as well that it leads to. It is -1 where a statement does no such thing, or may
+// not. A parameter is never one: what it had when the function began counts to the end.
+func (c *staleCheck) anew(s Stmt) (int32, bool) {
+	d := c.wholeDep(s.Dest)
+	if d < 0 || c.f.Locals[s.Dest.Root].Kind == LocalParam {
+		return -1, false
+	}
+	switch s.Kind {
+	case StmtBorrow:
+		return d, true
+	case StmtHeld:
+		if s.Flag {
+			return -1, false // it borrows from one thing more
+		}
+		return d, false
+	case StmtAssign:
+	default:
+		return -1, false
+	}
+	if !c.defines(s, d) {
+		return -1, false
+	}
+	switch s.Rv {
+	case RvDefer, RvRunDefers, RvGrow, RvAppend:
+		return -1, false
+	case RvUse:
+		return d, s.A.Kind == OperandCopy || s.A.Reads() && c.p.Types.HoldsBorrow(s.A.Type)
+	case RvWindow:
+		if s.Flag {
+			return -1, false // it is cut where it is
+		}
+		return d, true
+	default:
+		return d, false
+	}
+}
+
+// defines reports whether an assignment makes something of the dependent local with the
+// number d, its destination, and does not write where that leads.
+func (c *staleCheck) defines(s Stmt, d int32) bool {
+	return d >= 0 && (!c.f.Locals[s.Dest.Root].Ref || s.Binds() || c.slot(s.Dest.Root) || c.p.LedView(c.f, s.Dest.Root))
+}
+
+// givenByCall reports whether a local has another value, whatever it had, where the block
+// begins that comes after a terminator, and only there.
+func (c *staleCheck) givenByCall(t Term, dest Place) bool {
+	if c.f.Locals[dest.Root].Kind == LocalParam || t.Then == t.Unwind || t.Then == t.Else {
+		return false
+	}
+	switch t.Kind {
+	case TermCall, TermCallMethod, TermCallValue, TermCompare:
+		return !c.f.Locals[dest.Root].Ref
+	case TermFind:
+		return true
+	default:
+		return false
+	}
 }
 
 // packed returns the state the walk is in as a block sees it.
@@ -4232,7 +4330,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		c.use(s.Base)
 	}
 	d := c.wholeDep(s.Dest)
-	defines := d >= 0 && (!c.f.Locals[s.Dest.Root].Ref || s.Binds() || c.slot(s.Dest.Root) || c.p.LedView(c.f, s.Dest.Root))
+	defines := c.defines(s, d)
 	if !defines {
 		c.assigned(s.Dest)
 	}

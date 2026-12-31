@@ -34,6 +34,7 @@ func each(xs []item) { println("each", len(xs), xs[0].name) }
 func eat(x sink item) { println("eat", x.name) }
 func eats(rows sink []Row) { println("eats", len(rows)) }
 func limb(k int) Limb { return Limb{it: mk(k), kids: []Limb{Limb{it: mk(k+1), kids: []Limb{}}, Limb{it: mk(k+2), kids: []Limb{}}}} }
+func lop(n inout Node) { n.next = none }
 func longer(xs inout var []item) { xs = append(xs, mk(7), mk(8), mk(9)) }
 func parts(xs []item, ys inout []item) { println(xs[0].name); wipes(&ys) }
 func wipes(xs inout []item) { for i := range len(xs) { xs[i] = mk(i) } }
@@ -725,3 +726,10 @@ E0810 + no func f(b []byte) { c0, c1, c2, c3 := bytes(0), bytes(1), bytes(2), by
 ok - ok func f(n inout Limb, ys inout []item, k int) { m := limb(1); p := &n; q := &ys[1]; p = &m; for v := range upTo(3) { if v > 5 { continue }; if k == 2 { q = &p.kids[0].it } }; q.list = []int{1}; say(p.it) }
 E0810 + no func f(n inout Limb, ys inout []item, k int) { m := limb(1); p := &n; q := &ys[1]; p = &m; for v := range upTo(3) { if v > 5 { continue }; if k == 2 { q = &p.kids[0].it } }; m.kids = []Limb{}; say(q) }
 E0812 + no func f(n inout Limb, ys inout []item, k int) item from (n, ys) { p := &n; q := &ys[1]; defer func() { p.it.list = []int{1} }(); for v := range upTo(3) { if v > 5 { continue }; q = &p.it }; return q }
+
+# What a borrow was given in a turn before is of no account where the turn gives it another place first.
+
+ok - ok func f(b []byte, k int) { no := []Bob{}; ws := []Bob{Bob{abe: Abe{bobs: no, key: b}, n: 1}}; x := Abe{bobs: no, key: b}; y := Abe{bobs: no, key: b}; cur := &ws[0].abe; for v := range 3 { q := cur.key; show2(q); if v == 1 { y.bobs = ws; cur = &x } }; cur.key = b[2:]; show2(y.key) }
+E0812 + ok func f(b []byte, k int) { no := []Bob{}; ws := []Bob{Bob{abe: Abe{bobs: no, key: b}, n: 1}}; x := Abe{bobs: no, key: b}; y := Abe{bobs: no, key: b}; cur := &ws[0].abe; for v := range upTo(3) { q := cur.bobs[:]; println(len(q)); if v == 1 { y.bobs = ws; cur = &x } }; cur.key = b[2:]; show2(y.key) }
+E0810 + no func f(b []byte, k int) { no := []Bob{}; ws := []Bob{Bob{abe: Abe{bobs: no, key: b}, n: 1}}; x := Abe{bobs: no, key: b}; y := Abe{bobs: no, key: b}; cur := &ws[0].abe; for v := range 3 { q := cur.key; show2(q); if v == 1 { y.bobs = ws; cur = &x } else { cur = &ws[0].abe } }; cur.key = b[2:]; println(len(y.bobs)) }
+ok - ok func f(n inout Node) { p := &n; q := &p.it; defer lop(&p); for v := range upTo(3) { if v > 5 { continue }; q = &p.it }; for v := range upTo(2) { if v > 5 { continue }; more(&q) } }

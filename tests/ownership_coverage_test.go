@@ -322,7 +322,7 @@ var ownershipRules = []rule{
 	},
 	{
 		section: dependents, rule: "A dependent variable may be assigned from different sources on different paths, and each is frozen while the variable may hold it",
-		runs:  []use{{"tree", "if key < node.key {\n\t\t\tcur = &node.left\n\t\t} else {\n\t\t\tcur = &node.right\n\t\t}"}, {"windows_in_variables", "best = rows[i][:]"}, {"writes_through_borrows_made_two_ways", "if i == k { kids = &top.kids[0].kids }"}, {"writes_through_borrows_made_two_ways", "if k == 1 { top = &a; kids = &top.kids }"}},
+		runs:  []use{{"tree", "if key < node.key {\n\t\t\tcur = &node.left\n\t\t} else {\n\t\t\tcur = &node.right\n\t\t}"}, {"windows_in_variables", "best = rows[i][:]"}, {"writes_through_borrows_made_two_ways", "if i == k { kids = &top.kids[0].kids }"}, {"borrows_made_anew_in_each_turn", "y.rows = list\n\t\t\tcur = &x"}, {"writes_through_borrows_made_two_ways", "if k == 1 { top = &a; kids = &top.kids }"}},
 		fails: []string{"borrow_from_two_sources", "borrow_changed_through_another_made_from_it_on_some_ways", "borrow_given_one_of_very_many_places"},
 	},
 	{

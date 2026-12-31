@@ -1,0 +1,96 @@
+// What a turn of a loop borrows is of no account in the next one, which borrows something else
+// before it reads anything: a list that a view is given in between is not held against it.
+
+package main
+
+type Page view struct {
+	rows []Row
+	key  []byte
+}
+
+type Row view struct {
+	page Page
+	n    int
+}
+
+func show(rows []Row) { println("rows", len(rows)) }
+
+func upTo(n int) func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) { return }
+		}
+	}
+}
+
+func readsAKey(b []byte) {
+	none := []Row{}
+	list := []Row{Row{page: Page{rows: none, key: b}, n: 1}}
+	x := Page{rows: none, key: b}
+	y := Page{rows: none, key: b}
+	cur := &list[0].page
+	for v := range 3 {
+		q := cur.key
+		println(v, string(q))
+		if v == 1 {
+			y.rows = list
+			cur = &x
+		}
+	}
+	cur.key = b[2:]
+	println(string(x.key), string(y.key), len(y.rows))
+}
+
+func cutsAWindow(b []byte) {
+	none := []Row{}
+	list := []Row{Row{page: Page{rows: none, key: b}, n: 1}}
+	x := Page{rows: none, key: b}
+	y := Page{rows: none, key: b}
+	cur := &list[0].page
+	for v := range 3 {
+		q := cur.rows[:]
+		show(q)
+		if v == 1 {
+			y.rows = list
+			cur = &x
+		}
+	}
+	cur.key = b[1:]
+	show(y.rows)
+	println(string(cur.key))
+}
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Node struct {
+	it   Item
+	next *Node?
+}
+
+func grow(x inout Item) { x.list = append(x.list, 5, 6, 7) }
+
+func cut(n inout Node) { n.next = none }
+
+func ofAPartOfWhatACallWaitsFor(n inout Node) {
+	p := &n
+	q := &p.it
+	defer cut(&p)
+	for v := range upTo(3) {
+		println(v)
+		q = &p.it
+	}
+	for range upTo(2) {
+		grow(&q)
+	}
+}
+
+func main() {
+	readsAKey([]byte("abcdef"))
+	cutsAWindow([]byte("abcdef"))
+	n := Node{it: Item{name: "a", list: []int{1}}, next: new(Node{it: Item{name: "b", list: []int{2}}, next: none})}
+	ofAPartOfWhatACallWaitsFor(&n)
+	if m := &n.next { println(m.it.name) } else { println("cut", len(n.it.list)) }
+}
