@@ -30,7 +30,7 @@ func (c *checker) borrowed() {
 	keys := []string{}
 	for _, x := range found {
 		key := strconv.Itoa(x.kind) + " " + strconv.Itoa(int(x.loan)) + " " + strconv.Itoa(c.p.File.LineOf(x.acc.span.Start))
-		if x.kind == clashLoan {
+		if x.kind == clashLoan || x.kind == clashRanged {
 			key += " " + strconv.Itoa(int(x.acc.place.Root)) + " " + strconv.FormatBool(x.acc.place.Global)
 		}
 		at := -1
@@ -149,7 +149,8 @@ func (c *checker) borrowed() {
 		}
 	}
 	// A borrow that the body of a loop gives another place, while the literal that is looped over writes through it, is lent
-	// to both by the call that the loop is: that is the same mistake.
+	// to both by the call that the loop is, to the body in a slot: that is the same mistake. What another variable borrows
+	// through it, or the body writes itself, is one of its own.
 	ranged := map[[2]int32]bool{}
 	for _, x := range kept {
 		if x.kind == clashRanged {
@@ -158,7 +159,9 @@ func (c *checker) borrowed() {
 	}
 	for _, x := range kept {
 		if x.kind == clashLoan && int(x.stmt) == len(c.f.Blocks[x.block].Stmts) && !x.acc.place.Global && ranged[[2]int32{x.block, x.acc.place.Root}] {
-			continue
+			if l := ls.list[x.loan]; l.via == viaBorrow && x.user >= 0 && c.f.Locals[x.user].Kind == mir.LocalTemp {
+				continue
+			}
 		}
 		if x.kind == clashLoan && !c.ledElsewhere(x, ls.list[x.loan]) {
 			if made := ls.list[x.loan].span; elsewhere[x.acc.span] || elsewhere[made] && x.acc.span.Start <= made.Start && made.End <= x.acc.span.End {

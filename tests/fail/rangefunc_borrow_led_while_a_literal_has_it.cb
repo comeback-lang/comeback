@@ -123,6 +123,37 @@ func inLoopsOfTheBody(a, b page) {
 	println(p.name)
 }
 
+func twoInOneLine(a, b page) {
+	p, q := &a, &b
+	for v := range func(yield func(int) bool) {
+		yield(0)
+		println(p.name, q.name)
+		yield(1)
+	} {
+		println(v)
+		p, q = &b, &a
+	}
+	println(p.name, q.name)
+}
+
+func grown(x inout page) {
+	x.lines = append(x.lines, 4, 5, 6)
+}
+
+func besideAnother(a, b inout page) {
+	p := &a
+	first := &p.lines[:]
+	for v := range func(yield func(int) bool) {
+		yield(0)
+		grown(&p)
+		yield(1)
+	} {
+		println(v)
+		p = &b
+	}
+	println(first[0], p.name)
+}
+
 func main() {
 	a, b := page{name: "a", lines: []int{1, 2, 3}}, page{name: "b"}
 	called(a, b)
@@ -134,4 +165,6 @@ func main() {
 	writtenAndCut(a.lines)
 	writtenAndChanged(&a, &b)
 	inLoopsOfTheBody(a, b)
+	twoInOneLine(a, b)
+	besideAnother(&a, &b)
 }

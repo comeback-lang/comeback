@@ -131,4 +131,56 @@ note: a function literal that is only called, or lent to a call, borrows the var
 help: do this after the loop, where `show` is no longer used
 help: or declare a second variable for the other place, and leave `p` as it is
 
-cb: found 9 errors; run `cb explain E0810` to read more about the first
+error[E0810]: `p` is given another place by the body of a loop, while the function literal that is looped over uses it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:134:10
+    |
+130 |         println(p.name, q.name)
+    |                 ~~~~~~ the loop runs its body from inside this function literal, which uses `p` here
+   ...
+134 |         p, q = &b, &a
+    |                ^^ `p` is given another place here
+    |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+help: declare a second variable for the other place, and leave `p` as it is
+
+error[E0810]: `q` is given another place by the body of a loop, while the function literal that is looped over uses it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:134:14
+    |
+130 |         println(p.name, q.name)
+    |                         ~~~~~~ the loop runs its body from inside this function literal, which uses `q` here
+   ...
+134 |         p, q = &b, &a
+    |                    ^^ `q` is given another place here
+    |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+help: declare a second variable for the other place, and leave `q` as it is
+
+error[E0810]: `p` is lent for writing while `first` borrows from it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:148:10
+    |
+145 |     first := &p.lines[:]
+    |               ~~~~~~~~~~ `first` borrows from `p` here
+   ...
+148 |         grown(&p)
+    |                ^ `p` is lent for writing here: the call may change it
+   ...
+154 |     println(first[0], p.name)
+    |             ~~~~~~~~ `first` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `first` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p` is given another place by the body of a loop, while the function literal that is looped over uses it
+  at fail/rangefunc_borrow_led_while_a_literal_has_it.cb:152:7
+    |
+148 |         grown(&p)
+    |                ~ the loop runs its body from inside this function literal, which uses `p` here
+   ...
+152 |         p = &b
+    |             ^^ `p` is given another place here
+    |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+help: declare a second variable for the other place, and leave `p` as it is
+
+cb: found 13 errors; run `cb explain E0810` to read more about the first
