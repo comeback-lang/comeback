@@ -161,8 +161,8 @@ func saidAlready(list []Lead, lead Lead) bool {
 }
 
 // begins checks the function around a loop where it makes the body of the loop. What the body writes through a slot
-// before it gives the borrow there another place, it writes in what the slot leads to now. And no slot leads now to what
-// the body may not be begun with (see Lead.Clashes).
+// before it gives the borrow there another place, it writes in what the slot leads to now: so nothing else that the body
+// captured refers to that. And no slot leads now to what the body may not be begun with (see Lead.Clashes).
 func (c *staleCheck) begins(s Stmt) {
 	if s.Func < 0 || int(s.Func) >= len(c.p.Funcs) || !c.p.Funcs[s.Func].Loop {
 		return
@@ -173,6 +173,9 @@ func (c *staleCheck) begins(s Stmt) {
 		if int(slot) < len(args) && args[slot].Value.Reads() {
 			c.throughSlot(args[slot].Value.Place)
 		}
+	}
+	for _, arg := range args {
+		c.operand(arg.Value)
 	}
 	for _, lead := range body.Leads {
 		if !lead.Clashes || lead.Slot >= len(args) || !lead.Global && lead.From.At >= len(args) || !args[lead.Slot].Value.Reads() {

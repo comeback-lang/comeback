@@ -809,6 +809,17 @@ ok - ok func f(n inout Limb, k int) { p := &n; v := &p; for len(v.kids) > 0 { v 
 E0812 - no func f(n inout Limb, k int) { p := &n; v := &p; for len(v.kids) > 0 { v = &same(&v.kids[0]) }; say(p.it); more(&v.it) }
 E0812 + no func f(n inout Limb, k int) { p := &n; v := &p; for len(v.kids) > 0 { v = &same(&v.kids[0]) }; more(&p.it); say(v.it) }
 
+# A body writes through a borrow, before it gives the borrow another place, and has something else that borrows there.
+
+E0810 + no func f(t inout Two) { p := &t.a; q := &p.list[0]; for v := range upTo(3) { p.list = []int{4}; println(q); if v == 1 { p = &t.b; break } } }
+E0810 + no func f(t inout Two) { p := &t.a; q := &p.list[:]; for v := range upTo(3) { p.list = []int{4}; println(q[0]); if v == 1 { p = &t.b; break } } }
+E0810 + no func f(t inout Two) { p := &t.a; q := &p.list[0]; r := &q; for v := range upTo(3) { p.list = []int{4}; println(r); if v == 1 { p = &t.b; break } } }
+E0810 + no func f(t inout Two) { p := &t.a; show := func() { println(p.name) }; for v := range upTo(3) { if v == 1 { p.name += "!"; show(); p = &t.b; break } } }
+ok - ok func f(t inout Two) { p := &t.a; show := func() { println(p.name) }; for v := range upTo(3) { show(); if v == 1 { p = &t.b; p.name += "!"; break } } }
+E0810 - ok func f(t inout Two) { p := &t.a; show := func() { println(p.name) }; for v := range upTo(3) { show(); if v == 1 { p = &t.b; break } }; p.name += "!" }
+E0812 + ok func f(t inout Two) { p := &t.a; mark := func() { p.name += "!" }; for v := range upTo(3) { mark(); if v == 1 { p = &t.b; break } }; say(p) }
+ok - ok func f(t inout Two) { p := &t.a; show := func() { println(p.name) }; show(); for v := range upTo(3) { p.name += "!"; if v == 1 { p = &t.b; break } } }
+
 # A call that is put off reads one view of a list, and another one borrows what changes before the call runs.
 
 ok - ok func f(b []byte, k int) { d := bytes(2); rs := []Row{Row{Key: b, n: 7}, Row{Key: b, n: 8}}; cur := &rs[0]; defer func() { showr(cur) }(); rs[1] = Row{Key: d, n: 1}; d[1] = 66 }
