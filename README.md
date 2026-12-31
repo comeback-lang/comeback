@@ -315,8 +315,8 @@ or endorses it.
 
 ### How the code is written
 
-A fair amount of comeback's current code is written with the help of AI. We say so openly,
-to avoid any misunderstandings. The concept, the language design and the architecture of
+Most of comeback's current code is written with the help of AI. We say so openly, to avoid
+any misunderstandings. The concept, the language design and the architecture of
 the compiler come from the human mind of comeback's creator, who rules on every decision of
 the specification. AI helps implement them.
 
