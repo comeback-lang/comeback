@@ -52,6 +52,9 @@ func TestDebugger(t *testing.T) {
 				t.Skip("macOS lets a debugger into a program in a terminal only where somebody is at the screen, and this is a session without one")
 			}
 			got := debugged(t, string(text))
+			if runtime.GOOS == "darwin" && strings.Contains(got, notLetIn) {
+				t.Skip("macOS asked at the screen whether the debugger may into the program in the terminal, and nobody answered")
+			}
 			if *update && got != string(text) {
 				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
 					t.Fatal(err)
@@ -65,8 +68,12 @@ func TestDebugger(t *testing.T) {
 	}
 }
 
-// letIn reports whether the system lets a debugger into a program that an editor has started in its terminal. macOS asks
-// at the screen for that, and a session over SSH has none.
+// notLetIn is what `cb debug` says where macOS has refused. In a session with a screen it asks there, and a machine that
+// runs the tests by itself has nobody who answers.
+const notLetIn = "no: macOS did not let the debugger into the program in the terminal."
+
+// letIn reports whether the system may let a debugger into a program that an editor has started in its terminal. macOS
+// asks at the screen for that, and a session over SSH has none.
 func letIn() bool {
 	if runtime.GOOS != "darwin" {
 		return true
