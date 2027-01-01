@@ -828,10 +828,11 @@ var turns = []struct{ name, body, stdout string }{
 
 func main() {
 	wg, once := shared(sync.WaitGroup{}), shared(sync.Once{})
+	once.Do(func() { println("once") }) // here, since the program may end before a goroutine has written
 	for range 300 {
 		go func() {
 			for {
-				once.Do(func() { println("once") })
+				once.Do(func() { println("twice") })
 				wg.Add(1)
 				wg.Done()
 			}
