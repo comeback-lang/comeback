@@ -1,0 +1,23 @@
+package main
+
+// A `&` in front of a value that no variable holds is one mistake, however many forms look into the value.
+type Shower interface{ Show() string }
+
+type Tag struct{ text string }
+
+func (t Tag) Show() string { return t.text }
+
+func given(v sink Tag) any { return v }
+
+func maybe(v sink Tag) any? { return v }
+
+func main() {
+	if s := &given(Tag{text: "a"}).(Shower) {
+		println(s.Show())
+	}
+	t := &given(Tag{text: "b"}).(Shower) or { return }
+	println(t.Show())
+	if u := &(maybe(Tag{text: "c"}) or { return }).(Shower) {
+		println(u.Show())
+	}
+}

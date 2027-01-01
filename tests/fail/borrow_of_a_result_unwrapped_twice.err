@@ -1,0 +1,37 @@
+error[E0803]: `given(Tag{text: "a"})` is a value that no variable holds, so there is nothing to borrow
+  at fail/borrow_of_a_result_unwrapped_twice.cb:15:10
+   |
+15 |     if s := &given(Tag{text: "a"}).(Shower) {
+   |             ^ `&` borrows what is inside a variable, a field or an element
+   |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+   |
+15 |     if s := &given(Tag{text: "a"}).(Shower) {
+   |             -
+
+error[E0803]: `given(Tag{text: "b"})` is a value that no variable holds, so there is nothing to borrow
+  at fail/borrow_of_a_result_unwrapped_twice.cb:18:7
+   |
+18 |     t := &given(Tag{text: "b"}).(Shower) or { return }
+   |          ^ `&` borrows what is inside a variable, a field or an element
+   |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+   |
+18 |     t := &given(Tag{text: "b"}).(Shower) or { return }
+   |          -
+
+error[E0803]: `(maybe(Tag{text: "c"}) or { return })` is a value that no variable holds, so there is nothing to borrow
+  at fail/borrow_of_a_result_unwrapped_twice.cb:20:10
+   |
+20 |     if u := &(maybe(Tag{text: "c"}) or { return }).(Shower) {
+   |             ^ `&` borrows what is inside a variable, a field or an element
+   |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+   |
+20 |     if u := &(maybe(Tag{text: "c"}) or { return }).(Shower) {
+   |             -
+
+cb: found 3 errors; run `cb explain E0803` to read more about the first

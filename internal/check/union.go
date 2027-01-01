@@ -1940,7 +1940,9 @@ func (c *checker) typeAssert(node int32) operand {
 	}
 	switch {
 	case amp && !place:
-		c.notAPlace(n.A)
+		if !x.dropped {
+			c.notAPlace(n.A)
+		}
 		found.dropped = true
 	case amp && c.askedToGrow(n.A, t, n.B):
 		return invalid()
@@ -2086,7 +2088,9 @@ func (c *checker) typeSwitch(node int32, label string) {
 	}
 	place := x.mode == modeVar || x.place
 	if amp && x.mode != modeInvalid && !place {
-		c.notAPlace(value)
+		if !x.dropped {
+			c.notAPlace(value)
+		}
 		amp = false
 	}
 	taken, refused := false, false

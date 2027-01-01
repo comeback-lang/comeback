@@ -1942,7 +1942,9 @@ func (c *checker) orExpr(node int32) operand {
 		c.info.Held[node] = true
 	}
 	if amp && x.mode != modeInvalid && !place {
-		c.notAPlace(n.A)
+		if !x.dropped {
+			c.notAPlace(n.A)
+		}
 		amp, dropped = false, true
 	}
 	if x.lent != 0 {
@@ -2654,7 +2656,9 @@ func (c *checker) ifPresent(node int32) {
 			amp = true
 			x = c.borrowedIn(value, true)
 			if x.mode != modeInvalid && x.mode != modeVar && !x.place && !c.lendsSeveral(x) {
-				c.notAPlace(c.operandOf(value))
+				if !x.dropped {
+					c.notAPlace(c.operandOf(value))
+				}
 				amp = false
 			}
 		} else {
