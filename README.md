@@ -263,7 +263,7 @@ just stress 60    # the same programs again and again for so many seconds, witho
 just static       # the programs that must run, built as static programs with musl
 just sqlite DIR   # a program with SQLite, linked with that of the system and built from its source
 just wasi         # the programs that must run, built for WebAssembly and run under Node
-just editors      # the grammars and the VS Code extension (see doc/editors.md)
+just editors      # the grammars, and comeback in VS Code, Zed and Neovim (see doc/editors.md)
 just proof        # the model of the ownership rules in Lean, and its proofs
 just proof-oracle # cb's ownership checker compared with that model, over the test programs
 just              # lists every recipe

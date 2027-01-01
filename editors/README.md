@@ -7,7 +7,8 @@ definitions, references, renames and the outline of a file; and between the word
 value is given away (`moved`) and where one is freed (`frees pages`).
 
 Each setup below needs `cb` on the `PATH`. Visual Studio Code has an extension, in
-[`vscode`](vscode/README.md), and needs none of them.
+[`vscode`](vscode/README.md), and Zed has one too, in [`zed`](zed/README.md): they need
+none of them.
 
 ## Neovim
 

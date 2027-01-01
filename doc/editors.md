@@ -7,6 +7,10 @@ fail until the grammars read the new syntax.
   the language server, `cb lsp`, and shows the explanation of a code. It runs the `cb` on
   the `PATH`, or the one the user setting `comeback.cbPath` names. `just vsix` packages it
   as `_OUT/comeback-0.2.0.vsix`, which `code --install-extension` installs.
+* `editors/zed`: the extension for Zed. It starts `cb lsp` too, and takes its highlights
+  from the tree-sitter grammar. `just zed-export` lays it out as it is published in
+  [comeback-lang/zed-comeback](https://github.com/comeback-lang/zed-comeback); Zed
+  installs that folder with the command `zed: install dev extension`.
 * `editors/README.md`: how Neovim, Vim and Helix are set up to start `cb lsp` and to color
   comeback. The setup of Neovim is tested as it stands there.
 * `editors/textmate`: the TextMate grammar, which VS Code uses and other editors read.

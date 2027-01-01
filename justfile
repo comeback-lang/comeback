@@ -26,6 +26,8 @@ tree_sitter_parser := justfile_directory() / "_OUT/tree-sitter/comeback.so"
 neovim_version := "0.13.0"
 neovim_sha256 := "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
 neovim_dir := justfile_directory() / "_OUT/tools/neovim-" + neovim_version
+# The Zed extension as its repository comeback-lang/zed-comeback holds it.
+zed_dir := justfile_directory() / "_OUT/zed-comeback"
 # The VS Code extension as it is packaged: editors/vscode with the TextMate grammar, the
 # license and the packages that it needs when it runs.
 vscode_dir := justfile_directory() / "_OUT/vscode-comeback"
@@ -258,12 +260,28 @@ tree-sitter-export: tree-sitter
     cp LICENSE "{{tree_sitter_dir}}/LICENSE"
     printf 'src/** linguist-generated\n' > "{{tree_sitter_dir}}/.gitattributes"
 
+# The files of editors/zed with the license, and the highlights of the grammar: a name that no
+# theme of Zed knows is replaced by one that the themes know. Committing them in the
+# repository comeback-lang/zed-comeback is a step of its own, after the commit of the grammar
+# that editors/zed/extension.toml names.
+# Lay out the Zed extension for its own repository, in _OUT/zed-comeback.
+zed-export:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{zed_dir}}"
+    rm -rf "$out"
+    mkdir -p "$out"
+    cp -R editors/zed/. "$out/"
+    cp LICENSE "$out/LICENSE"
+    sed -e 's/@module$/@variable @namespace/' -e 's/@character$/@string/' \
+        editors/tree-sitter/queries/highlights.scm > "$out/languages/comeback/highlights.scm"
+
 # The tree-sitter grammar's own tests, the gates of both grammars over the compiler's
 # cases, and the VS Code extension's unit tests and its end to end test in VS Code. Needs
 # a C compiler, node, and the packages of editors/vscode (`npm ci --ignore-scripts`
 # there); a tool that is missing fails the recipe.
 # Run every test of the editor support: the grammars and the VS Code extension.
-editors: build tree-sitter neovim vscode-stage
+editors: build tree-sitter neovim zed-export vscode-stage
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -d editors/vscode/node_modules/@vscode/test-electron ]; then
@@ -272,8 +290,8 @@ editors: build tree-sitter neovim vscode-stage
     fi
     cb="{{justfile_directory()}}/{{bin}}"
     (cd "{{tree_sitter_dir}}" && "{{tree_sitter}}" test)
-    CB_EDITORS=required CB_TREE_SITTER="{{tree_sitter}}" CB_TREE_SITTER_PARSER="{{tree_sitter_parser}}" CB_NEOVIM="{{neovim_dir}}/bin/nvim" CB_BIN="$cb" \
-        go test ./tests -run '^(TestTreeSitter|TestTreeSitterCorpusCoversGrammar|TestTextMate|TestNeovim)$' -count=1 -v
+    CB_EDITORS=required CB_TREE_SITTER="{{tree_sitter}}" CB_TREE_SITTER_PARSER="{{tree_sitter_parser}}" CB_NEOVIM="{{neovim_dir}}/bin/nvim" CB_ZED="{{zed_dir}}" CB_BIN="$cb" \
+        go test ./tests -run '^(TestTreeSitter|TestTreeSitterCorpusCoversGrammar|TestTextMate|TestNeovim|TestZed)$' -count=1 -v
     (cd editors/vscode && CB_EDITORS=required CB_BIN="$cb" npm test)
     (cd editors/vscode && CB_BIN="$cb" node test/e2e/run.js "{{vscode_dir}}")
 

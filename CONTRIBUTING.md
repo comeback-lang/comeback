@@ -66,7 +66,7 @@ comeback is built with `just`. Please do not add a Makefile.
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
 | `tools/bench`, `bench/` | small programs and what they need in instructions, memory and size: `just bench` |
 | `tools/cbtokens` | what the compiler reads each token as, for the tests of the grammars |
-| `editors/` | the TextMate and tree-sitter grammars and the VS Code extension |
+| `editors/` | the TextMate and tree-sitter grammars, the extensions for VS Code and Zed, and the setups of other editors |
 | `proof/` | the model of the ownership rules in Lean 4, the proof that its checker is sound, and `cbmodel`, which CI runs beside `cb` |
 | `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`), programs with their expected MIR (`mir/`) and libraries that only `cb check` takes (`check/`) |
 

@@ -1,0 +1,15 @@
+id = "comeback"
+name = "comeback"
+version = "0.1.0"
+schema_version = 1
+authors = ["The comeback contributors <dev@cblang.dev>"]
+description = "The comeback programming language: highlighting, the outline of a file, and the language server of its compiler."
+repository = "https://github.com/comeback-lang/zed-comeback"
+
+[grammars.comeback]
+repository = "https://github.com/comeback-lang/tree-sitter-comeback"
+rev = "dddfd4f053e0f69ff3becc3a92d9f7334fb8bd50"
+
+[language_servers.comeback]
+name = "cb lsp"
+languages = ["comeback"]
