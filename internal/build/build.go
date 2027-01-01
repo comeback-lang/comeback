@@ -268,7 +268,11 @@ func below(prog load.Program, named understood, on target.Target, asProgram bool
 	hints := []diag.Diagnostic{}
 	if ask.hints != NoHints {
 		bodies = append(bodies, lowered)
-		hints = hint.Of(tree, info, bodies, target.Or(on).Layout, outside(prog, on), ask.hints == AllHints)
+		// What lies beside the files of the program can only take hints away, and is read where there are some.
+		hints = hint.Of(tree, info, bodies, target.Or(on).Layout, hint.Outside{}, ask.hints == AllHints)
+		if len(hints) > 0 {
+			hints = hint.Of(tree, info, bodies, target.Or(on).Layout, outside(prog, on), ask.hints == AllHints)
+		}
 	}
 	return lowered, inOrder(info.Warnings, endless, own.Endless(lowered, decls, neverReturn(prog, lowered)), hints)
 }

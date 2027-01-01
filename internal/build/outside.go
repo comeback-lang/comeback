@@ -116,7 +116,7 @@ func outside(prog load.Program, on target.Target) hint.Outside {
 func neighborOf(file source.File, pkg string) neighbor {
 	toks, _ := syntax.Lex(file)
 	tree, _ := syntax.Parse(file, toks)
-	b := neighbor{declares: setOf(topLevelNames(file, pkg)), writes: map[string]bool{}, tree: tree}
+	b := neighbor{declares: setOf(namesAtTop(tree, pkg)), writes: map[string]bool{}, tree: tree}
 	for _, t := range toks {
 		if t.Kind == syntax.Ident && (tree.Package == 0 || t.Span != tree.Node(tree.Package).Span) {
 			b.writes[file.Slice(t.Span)] = true

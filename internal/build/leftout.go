@@ -213,9 +213,14 @@ func share(a map[string]bool, b map[string]bool) bool {
 // file of the package: constants, variables, types, the members of enums, and
 // functions, `main` included.
 func topLevelNames(file source.File, pkg string) []string {
-	names := []string{}
 	toks, _ := syntax.Lex(file)
 	tree, _ := syntax.Parse(file, toks)
+	return namesAtTop(tree, pkg)
+}
+
+// namesAtTop returns the names that topLevelNames returns, of a file that was parsed.
+func namesAtTop(tree syntax.Tree, pkg string) []string {
+	names := []string{}
 	if tree.Package == 0 || tree.Name(tree.Package) != pkg {
 		return names
 	}
