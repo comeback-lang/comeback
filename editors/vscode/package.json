@@ -2,7 +2,7 @@
   "name": "comeback",
   "displayName": "comeback",
   "description": "The comeback programming language: the compiler's messages with their fixes, hover, definitions, rename, where each value is moved and freed, and a debugger.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "comeback-lang",
   "license": "BSD-3-Clause",
   "author": "The comeback contributors",
@@ -95,7 +95,7 @@
             "Hints for what no other package can call.",
             "Hints for exported functions too, whose callers outside of the program would have to change as well."
           ],
-          "default": "off",
+          "default": "own",
           "description": "Show a hint where a signature asks for more than its function needs, as `inout` where nothing is written."
         }
       }

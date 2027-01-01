@@ -81,6 +81,29 @@ func TestServerProcess(t *testing.T) {
 		ended(t, cmd, 0)
 		says(t, out.String(), answers...)
 	})
+	t.Run("hints unasked, for what no other package can call", func(t *testing.T) {
+		t.Parallel()
+		const program = `package sums\n\nfunc total(xs inout []int) int { return len(xs) }\n\nfunc Count(xs inout []int) int { return len(xs) }\n`
+		open := `{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://` + path + `","languageId":"comeback","version":1,"text":"` + program + `"}}}`
+		for _, c := range []struct {
+			settings string
+			own, all int
+		}{{`{}`, 1, 0}, {`{"hints":"off"}`, 0, 0}, {`{"hints":"all"}`, 1, 1}} {
+			cmd := command()
+			start := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{},"initializationOptions":` + c.settings + `}}`
+			cmd.Stdin = strings.NewReader(overWire(start, open, hover, stop, exit))
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			says(t, string(out), "func total(")
+			// A message has the name once in its first line, in front of what it says of the function.
+			own, all := strings.Count(string(out), "`total` never writes it"), strings.Count(string(out), "`Count` never writes it")
+			if min(own, 1) != c.own || min(all, 1) != c.all {
+				t.Errorf("settings %s: %d hints on `total` and %d on `Count`\n%s", c.settings, own, all, out)
+			}
+		}
+	})
 	t.Run("a socket", func(t *testing.T) {
 		t.Parallel()
 		pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)

@@ -314,9 +314,10 @@ place at once. It ends when the editor does.
 Settings of the client, in the options that it starts the server with or in the section
 "comeback" of its settings:
 
-    hints                 "off", "own" or "all": the hints of cb check --hints
-    inlayHints.moved      true or false: mark where a value is given away
-    inlayHints.freed      true or false: mark where a value is freed
+    hints                 "off", "own" or "all": the hints of cb check --hints, for what
+                          no other package can call (own) or for everything (default: own)
+    inlayHints.moved      true or false: mark where a value is given away (default: true)
+    inlayHints.freed      true or false: mark where a value is freed (default: true)
 
 Flags:
 
@@ -657,7 +658,7 @@ func runFix(args []string) Result {
 
 // runLSP serves an editor until it has had enough.
 func runLSP(args []string) Result {
-	opts := build.Options{}
+	opts := build.Options{Hints: build.OwnHints} // an editor shows them unasked, until its settings say otherwise
 	for _, arg := range args[1:] {
 		folder, include := strings.CutPrefix(arg, "--c-include=")
 		switch {

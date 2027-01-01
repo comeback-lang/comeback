@@ -75,8 +75,8 @@ The switch "Panics" among the breakpoints says whether the program stops where a
 * `comeback.inlayHints.moved` and `comeback.inlayHints.freed`: whether `moved` and `frees`
   are shown between the words of a program. Both are on.
 * `comeback.hints`: whether a hint is shown where a signature asks for more than its
-  function needs, as `inout` where nothing is written: `off`, `own` for what no other
-  package can call, or `all`.
+  function needs, as `inout` where nothing is written: `own` for what no other package can
+  call, which is the default, `all` for exported functions too, or `off`.
 
 A variable that owns something, a borrow, and a variable whose value is given away at a
 place carry the semantic token modifiers `owner`, `borrow` and `moved`, so that your
