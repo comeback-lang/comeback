@@ -1,0 +1,81 @@
+// What a call passes to a `...` parameter is lent, as it is to any other parameter: the caller keeps
+// it, wherever it stands, and may pass it twice.
+package main
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+type Page struct {
+	rows []int
+	cols [2][]int
+	next *File
+}
+
+func open(name string) File { return File{name: name} }
+
+func count(lists ...[]int) int {
+	n := 0
+	for i := range lists {
+		n = n*10 + len(lists[i])
+	}
+	return n
+}
+
+func see(fs ...File) int {
+	for i := range fs {
+		println("see", fs[i].name)
+	}
+	return len(fs)
+}
+
+func onward(lists ...[]int) int { return count(lists[0], lists[1]) + count(lists...) }
+
+func part(p Page, xs []int) int {
+	xs = xs[1:]
+	return count(xs, p.rows, xs)
+}
+
+func change(xs inout []int, ys inout var []int, p inout Page) int {
+	ys = append(ys, 1)
+	xs[0], p.rows[0] = 5, 6
+	return count(xs, ys, p.rows)
+}
+
+func main() {
+	a, b := []int{1, 2}, []int{3}
+	println(count(a, b), count(a, a, a), count(a, []int{7, 8, 9}), count())
+	a = append(a, 4)
+	println(count(a), len(a), len(b))
+
+	f := open("f")
+	println(see(f, open("temporary"), f))
+	println("still", f.name)
+	for i := range 2 {
+		g := File{name: "turn", rows: make([]int, i)}
+		println(see(g), count(g.rows, a))
+	}
+
+	p := Page{rows: []int{1, 2}, cols: [2][]int{{1}, {2, 3, 4}}, next: new(File{name: "next", rows: []int{1}})}
+	println(count(p.rows, p.cols[0], p.cols[1], p.next.rows), see(*p.next))
+	grid := [][]int{{1}, {2, 2}, {3, 3, 3}}
+	for i := range grid {
+		println(count(grid[i], grid[0], p.rows))
+	}
+	println(onward(grid[0], grid[2]), part(p, grid[2]), change(&grid[1], &grid[2], &p))
+
+	m := map[string]File{"x": {name: "x", rows: []int{1}}}
+	if e := &m["x"] {
+		println(see(e), count(e.rows))
+	}
+	s := shared([]int{1, 2, 3, 4})
+	println(count(s, p.rows), len(s))
+	r := &grid[1]
+	println(count(r, grid[2]))
+	r = []int{9}
+	println(count(grid[1]))
+	println("end")
+}

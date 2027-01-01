@@ -292,7 +292,7 @@ func (c *checker) follow(x *operand, w way, target types.Type) {
 		x.mode = modeInvalid
 		return
 	}
-	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice && !(c.lendsWindow && (shown(w.steps) || c.lendsWithin && within(w.steps))) {
+	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice && !(c.lendsWindow && (shown(w.steps) || c.lendsWithin && within(w.steps)) && (!c.amongValues || c.lentAsWhole(*x))) {
 		c.noWindow(*x, "stored in "+c.a(target))
 		x.mode = modeInvalid
 		return

@@ -94,7 +94,7 @@ var rangeFuncRules = []bodyRule{
 		},
 		fails: []string{
 			"rangefunc_led_into_a_view_of_the_turn", "rangefunc_given_behind_a_led_borrow", "rangefunc_list_of_its_own_type_behind_a_led_borrow",
-			"rangefunc_view_led_to_what_ends_with_the_turn", "rangefunc_view_given_through_a_borrow", "rangefunc_list_of_a_view_changed", "rangefunc_taken_from_behind_a_led_borrow", "rangefunc_leaves_with_what_a_led_view_borrows", "rangefunc_view_led_to_what_is_changed", "rangefunc_view_led_while_a_function_value_has_it",
+			"rangefunc_view_led_to_what_ends_with_the_turn", "rangefunc_map_handle_ends_with_the_turn", "rangefunc_deferred_copy_of_a_view_of_the_turn", "rangefunc_view_given_through_a_borrow", "rangefunc_list_of_a_view_changed", "rangefunc_taken_from_behind_a_led_borrow", "rangefunc_leaves_with_what_a_led_view_borrows", "rangefunc_view_led_to_what_is_changed", "rangefunc_view_led_while_a_function_value_has_it",
 			"rangefunc_body_returns_what_ends_with_the_turn", "rangefunc_body_returns_no_place_of_the_parameter", "rangefunc_body_returns_a_place_beside_another_use",
 			"rangefunc_view_follows_one_of_what_is_changed", "rangefunc_view_written_through_a_led_borrow",
 		},
@@ -112,7 +112,7 @@ var rangeFuncRules = []bodyRule{
 			{"rangefunc_deferred_call_leaves_the_loop", "defer sizes(some, 10*i+j)"}, {"rangefunc_deferred_call_uses_led_borrow", "defer mark(&p, 10*i+v)"},
 			{"rangefunc_code_never_reached", "defer func() { p.list = []int{v} }()"}, {"rangefunc_code_never_reached", "more(&xs[1])"}, {"rangefunc_code_never_reached", "defer func() { _ = recover() }()"}, {"rangefunc_code_never_reached", "println(\"on and on\")"},
 			{"rangefunc_deferred_call_in_the_last_turn", "defer grow(&p)"}, {"rangefunc_deferred_call_in_the_last_turn", "defer grow(&q.a)"}, {"rangefunc_window_of_an_outer_turn", "defer set(&w, 70)"},
-			{"rangefunc_gives_away_views_beside_calls", "defer done(rows)"},
+			{"rangefunc_gives_away_views_beside_calls", "defer done(rows)"}, {"rangefunc_defers_a_window_of_the_turn", "defer show(tail(same(cells[i:])))"}, {"rangefunc_defers_a_window_of_the_turn", "defer show(same(r.cells))"}, {"rangefunc_map_and_view_go_on_past_the_turn", "defer show(same(v.m))"}, {"rangefunc_map_and_view_go_on_past_the_turn", "defer b.show()"}, {"rangefunc_map_and_view_go_on_past_the_turn", "last = counts(same(v.m))"},
 		},
 		fails: []string{
 			"rangefunc_deferred_call_uses_the_turn", "rangefunc_deferred_call_holds_what_is_changed", "rangefunc_deferred_call_takes_variable_over",

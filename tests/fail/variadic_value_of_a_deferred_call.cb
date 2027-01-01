@@ -1,0 +1,43 @@
+// A deferred call borrows its values until the function returns: they are neither changed nor moved
+// before, and live as long.
+package main
+
+func count(lists ...[]int) int { return len(lists) }
+
+func show(args ...any) {}
+
+func have(lists ...([]int)?) int { return len(lists) }
+
+func keep(x sink []int) int { return len(x) }
+
+func changed() {
+	a := []int{1, 2}
+	defer show(1, a)
+	a = append(a, 3)
+}
+
+func moved() {
+	a := []int{1, 2}
+	defer count(a)
+	println(keep(a))
+}
+
+func turns() {
+	for i := range 3 {
+		c := []int{i}
+		defer show(i, c)
+	}
+}
+
+func within() {
+	a := []int{1}
+	defer have(a)
+	println(len(a))
+}
+
+func main() {
+	changed()
+	moved()
+	turns()
+	within()
+}

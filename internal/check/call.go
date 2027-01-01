@@ -365,6 +365,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	}
 	variadic := T.Variadic(f.Sig)
 	nparams, nargs := len(f.Params), c.tree.ListLen(n.B)
+	values := c.valuesOf(node, fi)
 	args := []operand{}
 	// later lists the arguments whose check as a function that is lent waits for the
 	// type arguments: what their parameter is depends on them.
@@ -487,10 +488,14 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				// The sequence that an adapter takes over, with what it borrows from.
 				c.expect(arg, useGiven)
 			}
+			if i >= nparams-1 && values == ValuesLent && !c.starts(node) && c.lendsFunctions(node, fi) {
+				// A literal may borrow what it captures here too: the function may call it, and keeps none.
+				c.expect(arg, useLent)
+			}
 			if nparams > 0 && !infer {
 				c.forNode, c.forType = c.strip(arg), c.info.Objects[f.Params[min(i, nparams-1)]].Type
 			}
-			if i < nparams && c.info.Objects[f.Params[i]].Mode == types.ModeDefault && !(variadic && i == nparams-1) && !c.starts(node) {
+			if (i < nparams && c.info.Objects[f.Params[i]].Mode == types.ModeDefault && !(variadic && i == nparams-1) || i >= nparams-1 && values == ValuesLent) && !c.starts(node) {
 				c.onlyLooks(arg)
 			}
 			x := c.argument(arg)
@@ -562,6 +567,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			kind = CallMethod
 			c.selected(c.strip(n.A), fi)
 		}
+		values = c.valuesOf(node, fi) // the elements have the types of the instance now
 		c.info.Calls[node] = Call{Kind: kind, Func: fi}
 		if f.Unsafe {
 			c.crossing(node, n.A, crossCall)
@@ -645,7 +651,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			c.assignable(T.At(parts, i), t, args[0].node, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(args[0].node)+"`", context, decl)
 		}
 		call := c.info.Calls[node]
-		call.Spread = true
+		call.Spread, call.Values = true, values
 		c.info.Calls[node] = call
 		c.lends(node, fi, args, &result, true)
 		return result
@@ -713,6 +719,11 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		}
 		return result
 	}
+	if values != ValuesKept {
+		call := c.info.Calls[node]
+		call.Values = values
+		c.info.Calls[node] = call
+	}
 	c.asArgument = true
 	for i := range args {
 		t, context, decl := c.parameterAt(node, fi, name, i)
@@ -724,17 +735,22 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		if args[i].mode == modeInvalid {
 			c.nilStored(args[i].node, t, context, decl)
 		}
-		if !variadic || i < nparams-1 {
+		among := variadic && i >= nparams-1
+		if !among {
 			c.lentAsElement(node, i, &args[i], c.paramMode(fi, i), t)
 		}
 		c.partNow = 0
 		if arg := args[i].node; arg != 0 && c.tree.Node(arg).Kind == syntax.NodePart {
 			c.partNow = arg
 		}
-		// The values of a `...` parameter are stored in a new slice.
-		c.lendsWithin = !(variadic && i >= nparams-1) && c.optionalLent(node, fi, c.paramOf(fi, i))
-		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, variadic && i >= nparams-1, c.paramOf(fi, i))
-		c.lendsWithin = false
+		// The values of a `...` parameter are stored in a slice that is made for the call,
+		// which most of them are only lent to.
+		c.lendsWithin = !among && c.optionalLent(node, fi, c.paramOf(fi, i))
+		if c.amongValues = among && values == ValuesLent; c.amongValues {
+			c.lendsWithin = c.lentInOptionals(node, fi, c.paramOf(fi, i), t)
+		}
+		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, among && values != ValuesLent, c.paramOf(fi, i))
+		c.lendsWithin, c.amongValues = false, false
 		if worked.ok && len(c.diags) > before {
 			c.workedOutFrom(before, node, template, worked, i, had, args)
 		}

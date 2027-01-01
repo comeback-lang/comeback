@@ -1495,6 +1495,10 @@ func (v *verifier) stmt(s Stmt) {
 // build checks an RvBuild: the alternative exists, and it is given what it holds.
 func (v *verifier) build(s Stmt, dest types.Type) {
 	T := v.p.Types
+	if T.Under(dest) == types.KindArray {
+		v.beside(s, dest)
+		return
+	}
 	if int(s.Alt) < 0 || int(s.Alt) >= Alternatives(T, dest) {
 		v.fail("a " + v.name(dest) + " is built as an alternative it does not have")
 		return
@@ -1528,6 +1532,30 @@ func (v *verifier) build(s Stmt, dest types.Type) {
 	for i, arg := range s.Args {
 		if t := v.operand(arg); t != types.Invalid && !v.same(t, parts[i]) {
 			v.fail("the alternative " + name + " of " + v.name(dest) + " is built from a value of type " + v.name(t))
+		}
+	}
+}
+
+// beside checks an RvBuild of an array: each element is a value that lies elsewhere, and the array
+// has their bits for as long as it borrows them.
+func (v *verifier) beside(s Stmt, dest types.Type) {
+	T := v.p.Types
+	elem := T.Elem(T.Underlying(dest))
+	switch {
+	case s.Alt != 0 || s.Flag || s.Mut || int64(len(s.Args)) != T.Len(T.Underlying(dest)):
+		v.fail("a " + v.name(dest) + " is built from " + strconv.Itoa(len(s.Args)) + " values, or as one of several alternatives")
+	case len(s.Dest.Proj) > 0 || Gathers(v.p, v.f, s.Dest) < 0:
+		v.fail("a " + v.name(dest) + " is built from values that are lent, and not in a dependent local with an end")
+	}
+	for _, arg := range s.Args {
+		if arg.Reads() && !arg.Place.Global && !s.Dest.Global && arg.Place.Root == s.Dest.Root {
+			v.fail("a " + v.name(dest) + " is built from a part of the place it is assigned to")
+		}
+		if t := v.operand(arg); t != types.Invalid && !v.same(t, elem) {
+			v.fail("an element of " + v.name(dest) + " is built from a value of type " + v.name(t))
+		}
+		if arg.Kind != OperandCopy {
+			v.fail("an element of " + v.name(dest) + " is not lent")
 		}
 	}
 }

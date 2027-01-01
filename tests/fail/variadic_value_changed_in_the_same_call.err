@@ -1,0 +1,47 @@
+error[E0810]: `a` is lent for writing while an earlier argument of the same call lends it
+  at fail/variadic_value_changed_in_the_same_call.cb:20:24
+   |
+20 |     println(count(a, grow(&a)))
+   |                   ~ `a` is lent to the call here, as it is at this point
+   |                           ^^ `a` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `a`: a `clone`
+
+error[E0810]: `a` is lent for writing while an earlier argument of the same call lends it
+  at fail/variadic_value_changed_in_the_same_call.cb:21:27
+   |
+21 |     println(show(a, "x", set(&a)))
+   |                  ~ `a` is lent to the call here, as it is at this point
+   |                              ^^ `a` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `a`: a `clone`
+
+error[E0810]: `grid` is changed while an earlier argument of the same call lends it
+  at fail/variadic_value_changed_in_the_same_call.cb:23:25
+   |
+23 |     println(count(grid[0], replace(&grid[0], []int{})))
+   |                   ~~~~~~~ `grid[0]` is lent to the call here, as it is at this point
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^ `grid` is changed here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `grid[0]`: a `clone`
+
+error[E0810]: `grid` is lent for writing while `b` borrows from it
+  at fail/variadic_value_changed_in_the_same_call.cb:25:24
+   |
+24 |     b := &grid[1]
+   |          ~~~~~~~~ `b` borrows `grid` here
+25 |     println(count(b, grow(&grid[1])), len(b))
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~ `b` is used here, after that
+   |                           ^^^^^^^^ `grid` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `b` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

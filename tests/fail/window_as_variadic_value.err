@@ -1,27 +1,55 @@
 error[E0804]: `cells[:]` is a window and cannot be passed as one of the values of a `...` parameter
-  at fail/window_as_variadic_value.cb:14:17
+  at fail/window_as_variadic_value.cb:18:17
    |
-14 |     println(widest(cells[:], half, []int{1}))
+18 |     println(widest(cells[:], half, []int{1}))
    |                    ^^^^^^^^ this refers to elements that `cells` owns
    |
 note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
-14 |     println(widest(clone(cells[:]), half, []int{1}))
+18 |     println(widest(clone(cells[:]), half, []int{1}))
    |                    ++++++        +
 
 error[E0804]: `half` is a window and cannot be passed as one of the values of a `...` parameter
-  at fail/window_as_variadic_value.cb:14:27
+  at fail/window_as_variadic_value.cb:18:27
    |
-13 |     half := cells[:4]
+17 |     half := cells[:4]
    |     ~~~~ `half` holds a window
-14 |     println(widest(cells[:], half, []int{1}))
+18 |     println(widest(cells[:], half, []int{1}))
    |                              ^^^^ this refers to elements that `cells` owns
    |
 note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
-14 |     println(widest(cells[:], clone(half), []int{1}))
+18 |     println(widest(cells[:], clone(half), []int{1}))
    |                              ++++++    +
 
-cb: found 2 errors; run `cb explain E0804` to read more about the first
+error[E0804]: `half` is a window and cannot be passed as one of the values of a `...` parameter
+  at fail/window_as_variadic_value.cb:19:16
+   |
+17 |     half := cells[:4]
+   |     ~~~~ `half` holds a window
+18 |     println(widest(cells[:], half, []int{1}))
+19 |     println(count(half, cells[4:], []int{1}))
+   |                   ^^^^ this refers to elements that `cells` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+19 |     println(count(clone(half), cells[4:], []int{1}))
+   |                   ++++++    +
+
+error[E0804]: `cells[4:]` is a window and cannot be passed as one of the values of a `...` parameter
+  at fail/window_as_variadic_value.cb:19:22
+   |
+19 |     println(count(half, cells[4:], []int{1}))
+   |                         ^^^^^^^^^ this refers to elements that `cells` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: `T` is `[]int` in this call: cb worked it out from `half`, the first argument that says what `T` is
+help: to keep the elements, copy them into a slice of their own
+   |
+19 |     println(count(half, clone(cells[4:]), []int{1}))
+   |                         ++++++         +
+
+cb: found 4 errors; run `cb explain E0804` to read more about the first

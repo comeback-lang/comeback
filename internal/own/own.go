@@ -470,11 +470,16 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is used up here: a `once func` is called at most once"
 		}
 	}
+	among := false // a cell, which the slice for a `...` parameter is not lent
 	if move.stmt >= 0 && len(gone.Proj) == 0 {
 		// A value that is wrapped on its way moves into what is built around it,
 		// which the program does not show.
 		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && (s.Rv == mir.RvBuild || s.Rv == mir.RvInterface) {
 			label.Text = "`" + goneName + "` is moved here, into the `" + T.String(mir.PlaceType(c.p, c.f, s.Dest)) + "` that is made of it"
+		}
+		if c.amongValues(move) {
+			label.Text = "`" + goneName + "` is moved here, into the slice that the call makes for its `...` parameter"
+			among = T.HoldsCell(t)
 		}
 	}
 	if move.stmt >= 0 && !goneHeld {
@@ -584,6 +589,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.HelpAt = move.span // what keeps the value is written where it is moved
 	}
 	d.Notes = []string{T.WhyMoves(t) + ": each value has one owner, and a value that is moved is no longer where it was"}
+	if among {
+		d.Notes = append(d.Notes, "the slice that a call makes for a `...` parameter has the bytes of each value a second time: a write through the cell would reach one of the two, so the slice takes a value with a cell over, and is only lent every other one. A parameter whose elements are of an interface type, as those of `...any` are, is lent such a value too, by its address")
+	}
 	if c.spread(move) {
 		d.Notes = append(d.Notes, "`append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied")
 	}

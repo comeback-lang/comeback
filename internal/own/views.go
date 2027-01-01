@@ -387,7 +387,7 @@ func (ls *loans) views() [][]int32 {
 // reached through a borrow, whose loans were carried along.
 func (ls *loans) origin(id int32) bool {
 	l := ls.list[id]
-	return l.entry || l.place.Global || ls.number[l.place.Root] < 0 || ls.seated(id) || ls.inside(l)
+	return l.entry || l.place.Global || ls.number[l.place.Root] < 0 || ls.seated(id) || ls.inside(l) || mir.Gathers(ls.p, ls.f, l.place) >= 0 && !leads(l.place)
 }
 
 // inside reports whether a loan is of the storage of a view, and of nothing that the view

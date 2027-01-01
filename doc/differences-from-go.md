@@ -79,6 +79,12 @@ The features themselves are described, with programs, in the pages of the
   on, and may not return it or keep it. It returns a slice of its own instead, such as
   `clone(s)`. A parameter declared `sink` takes the slice over. A slice passed for an
   optional parameter, as in `total(xs)` for `func total(xs ([]int)?) int`, is lent as well.
+* The values of a `...` parameter are lent in the same way, and nothing is allocated for the
+  call: after `show(page, rows)` both are still there. `func join(parts sink ...Part)` takes
+  them over. A value that holds a mutex or an atomic number is taken over too, unless the
+  elements of the parameter are of an interface type, as those of `...any` are. What such a
+  function returns with a `from` clause ends with the statement, since the slice of the
+  values does: `list := []Page{a, b}` and `first(list...)` keep it for longer.
 * A function literal that is only called, or passed to a function, borrows the variables it
   uses, also where the parameter is optional: Go's callback that may be `nil` is a
   `visit (func(Node))?`, which is given a literal or `none`. One that is stored or returned

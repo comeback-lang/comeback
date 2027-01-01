@@ -1,0 +1,113 @@
+// The slice that a call makes for its `...` parameter ends with the statement, whatever the values
+// are and wherever they stay: nothing that the function returns is used after that.
+package main
+
+import "iter"
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+type Lists view struct{ all [][]int }
+
+func lists(xs ...[]int) Lists { return Lists{all: xs[:]} }
+
+type Names view struct{ all []string }
+
+func names(xs ...string) Names { return Names{all: xs[:]} }
+
+type Files view struct{ all []File }
+
+func files(fs ...File) Files { return Files{all: fs[:]} }
+
+type Things view struct{ all []any }
+
+func things(xs ...any) Things { return Things{all: xs[:]} }
+
+func whole(xs ...[]int) [][]int from xs { return xs[:] }
+
+func print(xs [][]int) { println(len(xs)) }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func join(a string, b string) string { return a + b }
+
+func kept(a []int, f File) {
+	l := lists(a, a)
+	n := names(join("a string", " of its own"), "x")
+	fs := files(f, File{name: "made"})
+	ts := things(1, a, "y")
+	println(len(l.all), len(n.all), len(fs.all), len(ts.all))
+}
+
+func returned(a []int) Lists from a { return lists(a, a) }
+
+type Both view struct {
+	all  []string
+	rows []int
+}
+
+func both(rows []int, xs ...string) Both from (rows, xs) { return Both{all: xs[:], rows: rows} }
+
+func strings(rows []int, a string) Both from rows { return both(rows, a, "x") }
+
+func gathered(grid [][]int) int {
+	all := []Lists{}
+	for i := range grid {
+		all = append(all, lists(grid[i]))
+	}
+	return len(all)
+}
+
+func deferred(grid [][]int) {
+	for i := range grid {
+		defer print(whole(grid[i]))
+	}
+}
+
+func inBody(a []int, b []int) {
+	l := Lists{all: [][]int{}}
+	for i := range turns(3) {
+		l = lists(a, b)
+		println(i)
+	}
+	println(len(l.all))
+}
+
+// The function around the loop goes on with `l`, and it does not matter that the turn gives it another value.
+func givenAgain(a []int, grid [][]int) {
+	l := lists(grid...)
+	for range turns(3) {
+		l = lists(a)
+		l = lists(grid...)
+	}
+	println(len(l.all))
+}
+
+type Options view struct{ all []([]int?) }
+
+func options(xs ...([]int?)) Options { return Options{all: xs[:]} }
+
+func optional() {
+	returned := options(none, []int{1})
+	println(len(returned.all))
+}
+
+func main() {
+	a := []int{1}
+	optional()
+	kept(a, File{name: "f"})
+	println(len(returned(a).all), gathered([][]int{{1}, {2}}))
+	deferred([][]int{{1}, {2}})
+	inBody(a, []int{2})
+	givenAgain(a, [][]int{{1}, {2}})
+	println(len(strings(a, "s").all))
+}

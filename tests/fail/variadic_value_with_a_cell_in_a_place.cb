@@ -1,0 +1,20 @@
+// What the slice of a call takes over has to be a whole variable: a value that holds a cell, or that
+// may hold one since its type is a type parameter.
+package main
+
+import "sync/atomic"
+
+type Stats struct{ hits atomic.Int64 }
+
+func total(cs ...atomic.Int64) int { return len(cs) }
+
+func Count[T any](xs ...T) int { return len(xs) }
+
+func twice[T any](x T) int { return Count(x, x) }
+
+func main() {
+	s := Stats{}
+	println(total(s.hits))
+	list := []atomic.Int64{}
+	println(total(list[0]), twice(4))
+}

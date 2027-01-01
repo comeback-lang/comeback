@@ -64,10 +64,12 @@ func (c *checker) borrowed() {
 	// A loan that outlives its variable is reported where the variable is freed. When
 	// the variable is one that a loop declares, the declaration is reached again with
 	// the loan of the turn before still in use, which says the same thing less well.
-	outlived := map[int32]bool{}
+	// So is the interface value made again that a call was given for a value which no variable holds.
+	outlived, unheld := map[int32]bool{}, map[source.Span]bool{}
 	for _, x := range kept {
 		if x.kind == clashLoan && x.acc.how == accFree {
 			outlived[x.loan] = true
+			unheld[ls.list[x.loan].span] = c.unnamed(x.acc.place)
 		}
 	}
 	// A deferred call that uses a borrow which a loop makes anew in every turn: the
@@ -120,8 +122,10 @@ func (c *checker) borrowed() {
 	// moves where a turn of it ends too, back to the function around the loop.
 	itself, selves := map[source.Span]bool{}, map[[2]int32]bool{}
 	strange := map[source.Span]bool{}
+	foreign := []source.Span{}
 	for _, x := range kept {
 		if x.kind == clashForeign {
+			foreign = append(foreign, ls.list[x.loan].span)
 			left[x.loan] = true
 			strange[ls.list[x.loan].span] = strange[ls.list[x.loan].span] || !x.returned
 			if x.self {
@@ -196,6 +200,58 @@ func (c *checker) borrowed() {
 		if x.kind == clashLoan && x.user >= 0 && x.acc.how != accFree && (turned[x.user] && !turn(x) || outlived[x.loan] && c.isDeferHolder(x.user)) {
 			follows = append(follows, x)
 			continue
+		}
+		if x.kind == clashLoan && x.acc.how == accFree && c.unnamed(x.acc.place) {
+			// The slice for the values of a `...` parameter ends with what was made to stand in it, which
+			// is one mistake; and what the function may not return of these values is told as that.
+			made, again := c.intoGathered(x.acc.place.Root), false
+			for _, y := range kept {
+				again = again || made && y.kind == clashLoan && y.acc.how == accFree && c.gathered(y.acc.place) != types.Invalid
+			}
+			if made || c.gathered(x.acc.place) != types.Invalid {
+				for _, at := range foreign {
+					again = again || around(ls.list[x.loan].span, at)
+				}
+			}
+			if again {
+				follows = append(follows, x)
+				continue
+			}
+		}
+		if x.kind == clashLoan && x.acc.how == accFree && c.unnamed(x.acc.place) && c.toldWith(ls, kept, x) {
+			follows = append(follows, x)
+			continue
+		}
+		if x.kind == clashLoan && x.acc.how == accFree && c.panicEnds(x) {
+			// The variable ends where the turn does, and where a panic leaves the body: that is one mistake.
+			ends := false
+			for _, y := range kept {
+				ends = ends || y.kind == clashLoan && y.loan == x.loan && y.acc.how == accFree && !c.panicEnds(y)
+			}
+			if ends {
+				follows = append(follows, x)
+				continue
+			}
+		}
+		if x.kind == clashLoan && x.acc.how == accFree && c.unnamed(x.acc.place) {
+			// An interface value that is made for a call, and the variable that it shows: where both end
+			// too early, the variable is the one that the program can do something about.
+			if at, shown := c.shownIn(ls.list[x.loan]); shown {
+				named := false
+				for _, y := range kept {
+					named = named || y.kind == clashLoan && y.acc.how == accFree && ls.list[y.loan].span == at && !c.unnamed(y.acc.place)
+				}
+				if named {
+					follows = append(follows, x)
+					continue
+				}
+			}
+		}
+		if x.kind == clashLoan && x.acc.how == accWrite {
+			if at, shown := c.shownIn(ls.list[x.loan]); shown && unheld[at] {
+				follows = append(follows, x)
+				continue
+			}
 		}
 		if x.kind == clashLoan && x.acc.captured && c.f.Locals[ls.list[x.loan].holder].Lent && ls.sameCall(ls.list[x.loan].holder, x) {
 			// A function literal among the later arguments of a call, which captures
@@ -277,6 +333,145 @@ func (c *checker) declaredAt(a access) bool {
 // no variable of the program holds.
 func (c *checker) unnamed(place mir.Place) bool {
 	return !place.Global && len(place.Proj) == 0 && c.f.Locals[place.Root].Name == ""
+}
+
+// gathered returns the type of the values, where a place is the array that stands for the slice
+// which a call makes for its `...` parameter, and the invalid type for any other place.
+func (c *checker) gathered(place mir.Place) types.Type {
+	T := c.p.Types
+	if !c.unnamed(place) || c.f.Locals[place.Root].Kind != mir.LocalTemp || T.Under(c.f.Locals[place.Root].Type) != types.KindArray {
+		return types.Invalid
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvWindow && !s.Base.Global && s.Base.Root == place.Root && len(s.Base.Proj) == 0 {
+				return T.Elem(T.Underlying(c.f.Locals[place.Root].Type))
+			}
+		}
+	}
+	return types.Invalid
+}
+
+// intoGathered reports whether a local is one of the values that stand in such an array, or what an
+// interface value or an optional among them was made of.
+func (c *checker) intoGathered(local int32) bool {
+	has := func(o mir.Operand) bool {
+		return o.Reads() && !o.Place.Global && o.Place.Root == local
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Dest.Global || s.Dest.Root == local || s.Rv != mir.RvBuild && s.Rv != mir.RvInterface {
+				continue
+			}
+			found := has(s.A)
+			for _, arg := range s.Args {
+				found = found || has(arg)
+			}
+			if found && (mir.Gathers(c.p, c.f, s.Dest) >= 0 || c.f.Locals[s.Dest.Root].Dependent && c.f.Locals[s.Dest.Root].Kind == mir.LocalTemp && c.intoGathered(s.Dest.Root)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// toldWith reports whether a value that no variable holds ends too early together with another one, whose message
+// says what can be done about both: a value that is shown by an interface value which ends as well, and the slice
+// for the values of a `...` parameter where what the call returns is a value of its own.
+func (c *checker) toldWith(ls loans, kept []clash, x clash) bool {
+	slice := c.gathered(x.acc.place) != types.Invalid
+	for _, y := range kept {
+		if y.kind != clashLoan || y.acc.how != accFree || !c.unnamed(y.acc.place) || y.acc.place.Root == x.acc.place.Root {
+			continue
+		}
+		if slice && y.use == x.use && ls.list[y.loan].span == ls.list[x.loan].span && c.gathered(y.acc.place) == types.Invalid && !c.intoGathered(y.acc.place.Root) {
+			return true
+		}
+		if as, _ := c.shownBy(x.acc.place.Root); !slice && as == y.acc.place.Root {
+			return true
+		}
+	}
+	return false
+}
+
+// shownBy returns the interface value that is lent what a local holds, for a call, and -1 where there is none. copied
+// is the variable, or the part of one, that the local has a copy of, and empty where it has none.
+func (c *checker) shownBy(local int32) (as int32, copied string) {
+	as = -1
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Dest.Global || len(s.Dest.Proj) > 0 {
+				continue
+			}
+			if s.Rv == mir.RvInterface && s.Flag && s.A.Reads() && !s.A.Place.Global && s.A.Place.Root == local {
+				as = s.Dest.Root
+			}
+			if s.Rv == mir.RvUse && s.Dest.Root == local && s.A.Kind == mir.OperandCopy {
+				if name, named := c.variable(s.A.Place); named {
+					copied = name
+					if at := s.A.Place.Proj; len(at) > 0 && at[len(at)-1].Kind == mir.ProjIndex {
+						copied = c.text(pick(s.A, s.Span))
+					}
+				}
+			}
+		}
+	}
+	return as, copied
+}
+
+// gatheredGone gives a message its words where what ends too early is the slice that a call makes
+// for its `...` parameter: elem is the type of the values, and maker the variable that borrows.
+// used is the label on the last use of the borrow.
+func (c *checker) gatheredGone(d *diag.Diagnostic, used *diag.Label, x clash, elem types.Type, maker string, deferred bool) {
+	until, where := "as long as the borrow of it", "a slice"
+	d.Primary.Text = "what this call returns borrows from that slice"
+	if maker != "" {
+		d.Primary.Text = "`" + maker + "` borrows from that slice here"
+	}
+	if deferred {
+		until, where = "until the function returns, where a deferred call uses it", "in the outermost block of the function a slice"
+		d.Primary.Text = "a deferred call is lent a part of that slice here, and the call runs when the function returns"
+	}
+	d.Message = "the slice that the call makes for its `...` parameter does not live " + until
+	d.Related[0].Text = "the slice is gone here, where the statement ends"
+	d.Notes = []string{gatheredNote}
+	own := c.gatheredOwn(where, elem)
+	d.Help = []string{own, keepOwned}
+	if deferred {
+		d.Help = []string{deferCalls, "or " + own}
+	}
+	if x.atReturn || c.returnsAt(x.use) {
+		d.Related = []diag.Label{}
+		used.Text = "it is returned here, and the slice is gone then"
+		d.Help = []string{"return a value that owns what it holds: a slice, or a struct that is no `view struct`"}
+	}
+}
+
+// gatheredNote says what such a slice is.
+const gatheredNote = "the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result"
+
+// copiedNote says why a value of a copy type is gone before the variable that it was copied from.
+const copiedNote = "a value of a copy type, as a number or a string is one, is copied where an interface value is made of it, and the copy is there until its statement ends"
+
+// gatheredOwn returns the help that puts a slice of the program in place of the one that a call makes. where says where it
+// is declared.
+func (c *checker) gatheredOwn(where string, elem types.Type) string {
+	T := c.p.Types
+	each := T.String(elem)
+	if T.Kind(elem) == types.KindOptional {
+		each = "(" + each + ")" // `[]int?` is an optional slice
+	}
+	own := "declare " + where + " that lives as long, `list := []" + each + "{...}`, and pass it with `...` behind it: `list...`"
+	if !T.IsCopy(elem) {
+		own += ". Such a slice owns its elements, so it takes the values over"
+	}
+	return own
+}
+
+// returnsAt reports whether a span is that of a `return` statement.
+func (c *checker) returnsAt(span source.Span) bool {
+	rest, is := strings.CutPrefix(c.p.File.Slice(span), "return")
+	return is && (rest == "" || strings.ContainsAny(rest[:1], " \t\n(;"))
 }
 
 // text returns what the program wrote at a span, when that is short enough to quote.
@@ -549,6 +744,9 @@ func done(a access) string {
 // breaks reports an access that a loan in use forbids.
 func (c *checker) breaks(ls loans, x clash) {
 	l := ls.list[x.loan]
+	if at, shown := c.shownIn(l); shown && around(l.span, at) {
+		l.span = at // the argument, and not the call that lent it on
+	}
 	what := c.quoted(x.acc.place, x.acc.span)
 	lent := c.quoted(l.place, l.span)
 	// The borrow is named by the variable that holds it where it is used again, and
@@ -868,6 +1066,39 @@ func (c *checker) breaks(ls loans, x clash) {
 				used.Text = "the deferred call runs here"
 				d.Notes = []string{"a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends"}
 				d.Help = []string{deferCloned, "or give the value a name in the outermost block of the function, and defer the call with that variable"}
+				if at, shown := c.shownIn(l); shown {
+					// An interface value made for a call in the body of a loop over a function. What it shows
+					// may well live as long as the function around the loop, and it does not.
+					as, of := "`"+c.p.Types.String(c.f.Locals[l.place.Root].Type)+"`", "its argument"
+					d.Message = "the " + as + " that is made for a call"
+					if text := c.text(at); text != "" {
+						of = "`" + text + "`"
+						d.Message = "the " + as + " that is made of " + of
+					}
+					if key := "shown " + strconv.Itoa(int(l.holder)) + " " + d.Message; of != "its argument" && c.said[key] {
+						return // the same value, lent twice to one call
+					} else {
+						c.said[key] = true
+					}
+					d.Message += " does not live until the function returns, where a deferred call uses it"
+					d.Primary = diag.Label{Span: at, Text: "a call is lent " + of + " as " + as + " here, and what it returns is lent to a deferred call"}
+					d.Related[0].Text = "the " + as + " is gone here, where the turn of the loop ends"
+					d.Notes = []string{"a deferred call runs when the function returns, and what it is lent has to be there until then; the body of a loop over a function is a function of its own, and an interface value that is made for a call in it is there until the turn ends, also where what it shows lives longer"}
+					d.Help = []string{deferCalls}
+				}
+			}
+			if as, copied := c.shownBy(x.acc.place.Root); as >= 0 && copied != "" && c.text(l.span) == copied {
+				// A number, a string or another value of a copy type, which the program sees as the variable.
+				into := "`var shown " + c.p.Types.String(c.f.Locals[as].Type) + " = " + copied + "`"
+				d.Message = "the copy of `" + copied + "` that is made for a call does not live as long as the borrow of it"
+				d.Related[0].Text = "the copy is gone here, where its statement ends"
+				d.Notes = []string{copiedNote}
+				if x.user >= 0 && c.isDeferHolder(x.user) {
+					d.Message = "the copy of `" + copied + "` that is made for a call does not live until the function returns, where a deferred call uses it"
+					d.Help = []string{deferCalls, "or give the interface value a name in the outermost block of the function, " + into + ", and use that"}
+				} else {
+					d.Help[0] = "give the interface value a name where " + whose + " is declared, so that it lives as long: " + into + ", and use `shown`"
+				}
 			}
 			if x.acc.window {
 				// A window that something refers to stays as long as one with a name.
@@ -878,11 +1109,21 @@ func (c *checker) breaks(ls loans, x clash) {
 					}
 					until, block = "until the function returns, where a deferred call uses it", "the outermost block of the function"
 				}
-				d.Message = "the window " + lent + " does not live " + until
-				d.Related[0].Text = "the window is gone here, with the block that makes it"
-				d.Notes = []string{"a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a window that no variable holds is there until the block that makes it ends"}
+				what := "window"
+				if c.p.Types.Under(c.f.Locals[x.acc.place.Root].Type) == types.KindMap {
+					what = "handle of the map"
+				}
+				d.Message = "the " + what + " " + lent + " does not live " + until
+				d.Related[0].Text = "the " + what + " is gone here, with the block that makes it"
+				d.Notes = []string{"a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a " + what + " that no variable holds is there until the block that makes it ends"}
 				d.Notes = append(d.Notes, c.windowNote(l)...)
-				d.Help[0] = "make the window in " + block + ", so that it lives as long"
+				d.Help[0] = "make the " + what + " in " + block + ", so that it lives as long"
+				if what != "window" {
+					d.Help[0] = "give the map a name in " + block + ", and lend it by that name, so that it lives as long"
+				}
+			}
+			if elem := c.gathered(x.acc.place); elem != types.Invalid {
+				c.gatheredGone(&d, &used, x, elem, maker, deferred || x.user >= 0 && c.isDeferHolder(x.user))
 			}
 		}
 	case x.acc.how == accMove:
@@ -1277,6 +1518,7 @@ const (
 	deferOwned  = "or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`"
 	deferCopied = "or give the deferred call a value of its own: a copy, or a `clone`"
 	deferCloned = "give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here"
+	deferCalls  = "defer a function literal that makes all of the calls, as in `defer func() { ... }()`: what they are lent is then made when it runs"
 	oneTurn     = "put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn"
 	deferItself = "defer the function literal itself, as in `defer func() { ... }()`: what it captured is then kept for the call until it has run"
 	onceOutside = "do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again"
@@ -2080,10 +2322,11 @@ func (c *checker) againInLoop(ls loans, x clash, l loan, name string, what strin
 	}
 	d.Notes = []string{"a deferred call that is given a borrow with `&` holds the place the borrow refers to until the function returns. Each turn of the loop that defers the call holds the place once more, and while one deferred call holds it, nothing else borrows it for writing"}
 	d.Help = []string{"do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again"}
-	if made := c.madeOf(l); made != "" && name == "" {
+	if made := c.madeOf(l); made != "" {
 		d.Code = diag.BorrowOutlives
 		d.Message = made + " does not live until the function returns, where a deferred call uses it"
 		d.Primary.Text = "every turn of the loop makes another one in its place"
+		d.Help = []string{deferCalls, "or do in the loop what does not have to wait"}
 		d.Notes[0] = "a field of an interface type refers to an interface value. Where the view is given a value of another type, one is made of it for the call, and it is there until the same statement makes the next one"
 		c.diags = append(c.diags, d)
 		return

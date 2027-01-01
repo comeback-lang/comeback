@@ -73,10 +73,35 @@ func (c *checker) madeOf(l loan) string {
 		}
 	}
 	made := "the `" + c.p.Types.String(c.f.Locals[l.place.Root].Type) + "` that is made"
-	if text := c.text(l.span); text != "" {
+	from := l.span
+	if at, shown := c.shownIn(l); shown {
+		from = at // and not the call that is lent the interface value
+	}
+	if text := c.text(from); text != "" {
 		made += " of `" + text + "`"
 	}
 	return made
+}
+
+// shownIn returns where the program writes the value of which an interface value was made for a call,
+// where a loan is of that interface value and there is one such place.
+func (c *checker) shownIn(l loan) (source.Span, bool) {
+	at, found := source.Span{}, false
+	if l.place.Global || !madeFor(c.p, c.f, l.place) {
+		return at, false
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Dest.Global || s.Dest.Root != l.place.Root || len(s.Dest.Proj) > 0 {
+				continue
+			}
+			if found || s.Rv != mir.RvInterface && s.Rv != mir.RvAs || s.Flag != (s.Rv == mir.RvInterface) {
+				return at, false
+			}
+			at, found = pick(s.A, s.Span), true
+		}
+	}
+	return at, found
 }
 
 // shown returns the name of the function for a message, as its declaration has it: one with
@@ -113,15 +138,22 @@ func isLiteral(f mir.Func) bool {
 	return dot >= 0 && !strings.Contains(f.Name[dot+1:], ".")
 }
 
-// windowNote says why a borrow of a slice is a borrow of the local that has a window, for a loan
-// of that local, or nothing for any other loan.
+// windowNote says why a borrow of a slice or a map is a borrow of the local that has a window or
+// the handle, for a loan of that local, or nothing for any other loan.
 func (c *checker) windowNote(l loan) []string {
 	if !l.slot {
 		return []string{}
 	}
 	name, there := "`"+c.f.Locals[l.place.Root].Name+"`", "`"+c.f.Locals[l.place.Root].Name+"` itself"
+	isMap := c.p.Types.Under(c.f.Locals[l.place.Root].Type) == types.KindMap
 	if c.f.Locals[l.place.Root].Name == "" {
 		name, there = "this", "the window, which has no name,"
+		if isMap {
+			there = "the handle, which has no name,"
+		}
+	}
+	if isMap {
+		return []string{name + " is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is " + there + " and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries"}
 	}
 	if at := c.f.Locals[l.holder]; at.Ref || c.p.Types.Under(at.Type) == types.KindFunc {
 		return []string{name + " is a window, with a start and a length of its own. A function value that borrows a slice for writing refers to the place that has the slice: here that is " + there + " and not the elements alone"}

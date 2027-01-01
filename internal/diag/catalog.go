@@ -2541,16 +2541,21 @@ Put the variadic parameter last:
         return scale
     }
 
-The values of such a parameter are put in a slice made for the call, which the function
-only reads. So the parameter cannot be inout, and it cannot hold functions of a
-mutating func type: a call through such a function is a write of the place that holds
-it, and no function in that slice could ever be called.
+The function sees the values of such a parameter as a slice, which it only reads. They are
+lent to it, as what is passed to any other parameter without a mode: after sum(1, n) or
+show(page, page) the caller still has n and page. So the parameter cannot be inout, and it
+cannot hold functions of a mutating func type: a call through such a function is a write
+of the place that holds it, and no function in that slice could ever be called.
 
     func total(steps ...mutating func() int) int
 
 Take a slice of them by inout, which the caller lends with &:
 
     func total(steps inout []mutating func() int) int
+
+With sink in front of the dots the function takes the values over, and may keep them:
+
+    func folder(files sink ...File) Folder { return Folder{files: files} }
 
 A function of C is declared with ... alone behind its parameters, since C says nothing of
 the type of these arguments. No function type of comeback ends so, only the one that a
@@ -4167,8 +4172,8 @@ That holds for a parameter of an interface type too. A parameter that only reads
 lent what it is given, so a window may go there as an interface value, and nothing is
 stored: describe(all[1:]) for func describe(v Sized). A window lent with & goes to an
 inout parameter of an interface type the same way. What stays an error is an interface
-value that owns what it holds: a variable, a field, a sink parameter, a value of a ...
-parameter.
+value that owns what it holds: a variable, a field, a sink parameter. A window is no
+value of a ... parameter either.
 
 A function value that borrows is held to the same rule. A function that is declared
 with from returns a function value that borrows from an argument:
@@ -5041,6 +5046,17 @@ or keep a value that owns what it holds in place of the borrow, with clone:
         }
         println(len(kept))
     }
+
+The values that a call gives to a ... parameter stand in a slice that is made for the call.
+That slice ends with the statement, so nothing that the function returns may refer to it
+longer, also where the values themselves stay:
+
+    n := names(first, second)        refused where n is used afterwards
+
+Declare the slice, and pass it with ... behind it:
+
+    list := []string{first, second}
+    n := names(list...)
 
 In a loop over a function the turn is a call, and a borrow that is declared outside of the
 loop goes on from one turn to the next. It is given nothing that ends with the turn, also

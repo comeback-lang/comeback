@@ -1,0 +1,57 @@
+// A value is lent within an optional too, and what an `or` finds is lent where it is.
+package main
+
+type Slot ([]int)?
+
+func (s inout Slot) cleanup() { println("slot", s != none) }
+
+func use(ss ...Slot) int { return len(ss) }
+
+func have(os ...([]int)?) int {
+	n := 0
+	for i := range os {
+		if x := &os[i] {
+			n = n*10 + len(x)
+		}
+	}
+	return n
+}
+
+func calls(fs ...(func() int)?) int {
+	n := 0
+	for i := range fs {
+		if f := &fs[i] {
+			n += f()
+		}
+	}
+	return n
+}
+
+func count(lists ...[]int) int {
+	n := 0
+	for i := range lists {
+		n = n*10 + len(lists[i])
+	}
+	return n
+}
+
+func show(args ...any) int { return len(args) }
+
+func find(m map[string][]int, k string) int { return count(m[k] or { return -1 }, []int{1}) }
+
+func first(o ([]int)?) int { return show(o or { return -1 }, 1) }
+
+func main() {
+	a := []int{1, 2}
+	println(have(a, none, a, []int{1}), len(a))
+	k := 4
+	f := func() int { return k }
+	println(calls(f, none, f), f())
+	var o ([]int)? = []int{5, 6, 7}
+	println(have(o, a), o != none)
+	println(count(o or { return }), o != none)
+	m := map[string][]int{"a": {1, 2}}
+	println(find(m, "a"), find(m, "b"), len(m))
+	println(first([]int{1}), first(none))
+	println(use([]int{1}, none))
+}

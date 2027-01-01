@@ -1,0 +1,247 @@
+func main.count(_0 lists lent [][]int) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0)
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.show(_0 args lent []any) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0)
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.length(_0 parts lent []string) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0)
+    _1 = _2
+    return
+b1:
+    unreachable
+}
+
+func main.keep(_0 lists [][]int) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0)
+    _1 = _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.pair() (_0 string, _1 []int) {
+    _2 []int
+b0:
+    _2 = make([]int, 1, 1)
+    _2[0] = 1, first value
+    _0 = "k"
+    _1 = move _2
+    end _2
+    return
+b1:
+    unreachable
+}
+
+func main.main() {
+    _0 lent int
+    _1 lent int
+    _2 a []int
+    _3 s string
+    _4 []int
+    _5 lent [2][]int
+    _6 lent [][]int
+    _7 int
+    _8 int
+    _9 lent any
+    _10 lent any
+    _11 lent [2]any
+    _12 lent []any
+    _13 int
+    _14 int
+    _15 string
+    _16 string
+    _17 lent [2]string
+    _18 lent []string
+    _19 int
+    _20 int
+    _21 n int
+    _22 string
+    _23 []int
+    _24 lent any
+    _25 lent any
+    _26 lent [2]any
+    _27 lent []any
+    _28 int
+    _29 int
+    _30 []int
+    _31 int
+    _32 int
+    _33 bool
+    _34 int
+    _35 int
+    _36 []int
+    _37 [][]int
+    _38 int
+    _39 int
+    _40 int
+b0:
+    _0 = 0
+    _1 = 0
+    _4 = make([]int, 1, 1)
+    _4[0] = 1, first value
+    _2 = move _4
+    _3 = "s"
+    end _4
+    _5 = build(_2, _2)
+    _6 = _5[0:2]
+    _7 = call main.count(lend _6) -> b1 unwind b19
+b1:
+    _8 = 1
+    _9 = lend interface any(_8)
+    _10 = lend interface any(_2)
+    _11 = build(_9, _10)
+    _12 = _11[0:2]
+    _13 = call main.show(lend _12) -> b2 unwind b19
+b2:
+    _14 = _7 + _13
+    _15 = _3
+    _16 = "x"
+    _17 = build(_15, _16)
+    _18 = _17[0:2]
+    _19 = call main.length(lend _18) -> b3 unwind b17
+b3:
+    _20 = _14 + _19
+    _21 = _20
+    drop _16
+    drop _15
+    end _17, _16, _15, _11, _8, _5
+    _22, _23 = call main.pair() -> b4 unwind b19
+b4:
+    _24 = lend interface any(_22)
+    _25 = lend interface any(_23)
+    _26 = build(_24, _25)
+    _27 = _26[0:2]
+    _28 = call main.show(lend _27) -> b5 unwind b15
+b5:
+    _29 = _21 + _28
+    _21 = _29
+    drop _23
+    drop _22
+    end _26, _23, _22
+    _30 = make([]int, 1, 1)
+    _30[0] = 2, first value
+    _0 = defer main.main.defer1(lend _2, move _30)
+    end _30
+    _32 = 0
+    goto b6
+b6:
+    _33 = _32 < 2
+    branch _33, b7, b9
+b7:
+    _1 = defer main.main.defer2(_3, "y"), in a loop
+    goto b8
+b8:
+    _32 = _32 + 1
+    goto b6
+b9:
+    _35 = _21
+    _36 = make([]int, 1, 1)
+    _36[0] = 3, first value
+    _37 = make([][]int, 1, 1)
+    _37[0] = move _36, first value
+    _38 = call main.keep(move _37) -> b10 unwind b12
+b10:
+    println(_35, _38)
+    end _37, _36
+    _39 = run deferred _0, _1
+    check deferred calls returned -> b11 unwind b19
+b11:
+    drop _3
+    drop _2
+    end _21, _3, _2
+    return
+b12:
+    _40 = run deferred _0, _1
+    goto b13
+b13:
+    end _37
+    goto b14
+b14:
+    end _36
+    goto b19
+b15:
+    drop _23
+    end _23
+    goto b16
+b16:
+    drop _22
+    end _22
+    goto b19
+b17:
+    drop _16
+    end _16
+    goto b18
+b18:
+    drop _15
+    end _15
+    goto b19
+b19:
+    drop _3
+    end _3
+    goto b20
+b20:
+    drop _2
+    end _2
+    resume
+}
+
+func main.main.defer1(_0 lent []int, _1 []int) {
+    _2 int
+    _3 lent [2][]int
+    _4 lent [][]int
+b0:
+    _3 = build(_0, _1)
+    _4 = _3[0:2]
+    _2 = call main.count(lend _4) -> b1 unwind b2
+b1:
+    end _3
+    drop _1
+    return
+b2:
+    drop _1
+    resume
+}
+
+func main.main.defer2(_0 string, _1 string) {
+    _2 int
+    _3 [2]string
+    _4 lent []string
+b0:
+    _3 = zero [2]string
+    _3[0] = _0, first value
+    _3[1] = _1, first value
+    _4 = _3[0:2]
+    _2 = call main.length(lend _4) -> b1 unwind b2
+b1:
+    drop _3
+    end _3
+    drop _1
+    drop _0
+    return
+b2:
+    drop _3
+    end _3
+    drop _1
+    drop _0
+    resume
+}

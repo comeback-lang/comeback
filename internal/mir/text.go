@@ -483,7 +483,10 @@ func stmtText(p Program, f Func, s Stmt) string {
 			value = "first " + base
 		}
 	case RvBuild:
-		value = "build " + AltName(p.Types, PlaceType(p, f, s.Dest), int(s.Alt))
+		value = "build"
+		if to := PlaceType(p, f, s.Dest); p.Types.Under(to) != types.KindArray {
+			value += " " + AltName(p.Types, to, int(s.Alt))
+		}
 		if len(s.Args) > 0 {
 			parts := []string{}
 			for _, arg := range s.Args {

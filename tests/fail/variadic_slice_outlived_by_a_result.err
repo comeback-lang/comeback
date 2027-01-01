@@ -1,0 +1,142 @@
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:44:7
+   |
+44 |     l := lists(a, a)
+   |          ^^^^^^^^^^^ `l` borrows from that slice here
+   |                    ~ the slice is gone here, where the statement ends
+  ...
+48 |     println(len(l.all), len(n.all), len(fs.all), len(ts.all))
+   |                 ~~~~~ and `l` is used here, after that
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: declare a slice that lives as long, `list := [][]int{...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:45:7
+   |
+45 |     n := names(join("a string", " of its own"), "x")
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `n` borrows from that slice here
+   |                                                    ~ the slice is gone here, where the statement ends
+  ...
+48 |     println(len(l.all), len(n.all), len(fs.all), len(ts.all))
+   |                             ~~~~~ and `n` is used here, after that
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: declare a slice that lives as long, `list := []string{...}`, and pass it with `...` behind it: `list...`
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:46:8
+   |
+46 |     fs := files(f, File{name: "made"})
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `fs` borrows from that slice here
+   |                                      ~ the slice is gone here, where the statement ends
+47 |     ts := things(1, a, "y")
+48 |     println(len(l.all), len(n.all), len(fs.all), len(ts.all))
+   |                                         ~~~~~~ and `fs` is used here, after that
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: declare a slice that lives as long, `list := []File{...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:47:8
+   |
+47 |     ts := things(1, a, "y")
+   |           ^^^^^^^^^^^^^^^^^ `ts` borrows from that slice here
+   |                           ~ the slice is gone here, where the statement ends
+48 |     println(len(l.all), len(n.all), len(fs.all), len(ts.all))
+   |                                                      ~~~~~~ and `ts` is used here, after that
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: declare a slice that lives as long, `list := []any{...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:51:46
+   |
+51 | func returned(a []int) Lists from a { return lists(a, a) }
+   |                                       ~~~~~~~~~~~~~~~~~~ it is returned here, and the slice is gone then
+   |                                              ^^^^^^^^^^^ what this call returns borrows from that slice
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: return a value that owns what it holds: a slice, or a struct that is no `view struct`
+
+error[E1501]: `strings` returns a borrow of `both(rows, a, "x")`, which is gone when the function returns
+  at fail/variadic_slice_outlived_by_a_result.cb:60:53
+   |
+60 | func strings(rows []int, a string) Both from rows { return both(rows, a, "x") }
+   |                                         ~~~~~~~~~ the result borrows from `rows`
+   |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `both(rows, a, "x")`
+   |
+note: what is returned is lent by `rows` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:65:21
+   |
+65 |         all = append(all, lists(grid[i]))
+   |                           ^^^^^^^^^^^^^^ `all` borrows from that slice here
+   |                                         ~ the slice is gone here, where the statement ends
+66 |     }
+67 |     return len(all)
+   |                ~~~ and `all` is used here, after that
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: declare a slice that lives as long, `list := [][]int{...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+help: or keep what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live until the function returns, where a deferred call uses it
+  at fail/variadic_slice_outlived_by_a_result.cb:72:15
+   |
+72 |         defer print(whole(grid[i]))
+   |                     ^^^^^^^^^^^^^^ a deferred call is lent a part of that slice here, and the call runs when the function returns
+   |                                   ~ the slice is gone here, where the statement ends
+73 |     }
+74 | }
+   | ~ the deferred call runs here
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: defer a function literal that makes all of the calls, as in `defer func() { ... }()`: what they are lent is then made when it runs
+help: or declare in the outermost block of the function a slice that lives as long, `list := [][]int{...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:79:7
+   |
+79 |         l = lists(a, b)
+   |             ^^^^^^^^^^^ `l` borrows from that slice here
+   |                       ~ the slice is gone here, where the statement ends
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+note: `l` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+help: declare where `l` is declared a slice that lives as long, `list := [][]int{...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+help: or declare `l` in the body of the loop, where it is not used past the turn
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:89:7
+   |
+89 |         l = lists(a)
+   |             ^^^^^^^^ `l` borrows from that slice here
+   |                    ~ the slice is gone here, where the statement ends
+   |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+note: `l` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+help: declare where `l` is declared a slice that lives as long, `list := [][]int{...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+help: or declare `l` in the body of the loop, where it is not used past the turn
+
+error[E0813]: the slice that the call makes for its `...` parameter does not live as long as the borrow of it
+  at fail/variadic_slice_outlived_by_a_result.cb:100:14
+    |
+100 |     returned := options(none, []int{1})
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^ `returned` borrows from that slice here
+    |                                       ~ the slice is gone here, where the statement ends
+101 |     println(len(returned.all))
+    |                 ~~~~~~~~~~~~ and `returned` is used here, after that
+    |
+note: the values for a `...` parameter are lent to the function in a slice that is made for the call: what the function returns may refer to it until the statement ends, or the loop that ranges over the result
+help: declare a slice that lives as long, `list := []([]int?){...}`, and pass it with `...` behind it: `list...`. Such a slice owns its elements, so it takes the values over
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+cb: found 11 errors; run `cb explain E0813` to read more about the first

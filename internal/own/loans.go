@@ -1009,7 +1009,9 @@ func (ls *loans) begins(b int, j int) []loan {
 			out = append(out, l)
 			continue
 		}
-		lent := i == 0 && s.Rv == mir.RvInterface && s.Flag
+		// An array for the values of a `...` parameter has the bits of a copy that is counted, which
+		// another local goes on to hold.
+		lent := i == 0 && s.Rv == mir.RvInterface && s.Flag || mir.Gathers(ls.p, ls.f, s.Dest) >= 0 && T.NeedsDrop(o.Type)
 		if o.Kind == mir.OperandCopy && (lent || !T.IsCopy(o.Type)) {
 			// A function in the optional may be called by whoever has that, which needs the
 			// function alone.
@@ -1172,7 +1174,8 @@ func (ls *loans) sameCall(holder int32, x clash) bool {
 
 // calledFor returns the call that yields what a StmtHeld is about, and the place that is
 // borrowed for as long as its result is used: the one that the call was lent, or the
-// elements of it where the call has the bits of a slice. The last result says that the call is a loop,
+// elements of it where the call has the bits of a slice, or its result has nothing but the handle of a map
+// that it reads. The last result says that the call is a loop,
 // whose body gave a borrow that place.
 func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place, bool) {
 	for _, block := range ls.f.Blocks {
@@ -1183,7 +1186,7 @@ func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place, bool) 
 		if !ok {
 			continue
 		}
-		if ls.isSlice(held.Base) && !callee.Whole {
+		if ls.isSlice(held.Base) && !callee.Whole || !held.Mut && ls.isMap(held.Base) && mir.TakesBits(ls.p, ls.f, held.Dest.Root, ls.typeOf(held.Base)) {
 			return block.Term.Span, elems(held.Base), callee.Arg < 0
 		}
 		return block.Term.Span, held.Base, callee.Arg < 0
@@ -1507,7 +1510,7 @@ func (ls *loans) accesses(b int, j int) []access {
 	case mir.StmtEnd:
 		for _, local := range s.Locals {
 			if at := ls.f.Locals[local]; (!at.Dependent || at.Pinned) && !at.Ref {
-				window := at.Dependent && ls.p.Types.Under(at.Type) == types.KindSlice
+				window := at.Dependent && mir.LentByBits(ls.p, at.Type)
 				out = append(out, access{place: mir.LocalPlace(local), how: accFree, span: s.Span, window: window})
 			}
 		}
@@ -2345,11 +2348,14 @@ func (ls *loans) copiesOut(l loan) bool {
 	if mir.LeavesView(ls.p, ls.f, l.place) {
 		return true
 	}
-	if mir.LeadsInto(ls.p, ls.f, l.holder) || !mir.LeadsInto(ls.p, ls.f, l.place.Root) || ls.windowIn(l.place) {
+	if !mir.LeadsInto(ls.p, ls.f, l.place.Root) || ls.windowIn(l.place) {
 		return false // a copy of a window leads where the window does
 	}
 	from, to := ls.typeOf(l.place), ls.f.Locals[l.holder].Type
-	return l.bits || (T.Under(from) == types.KindSlice && T.Under(to) == types.KindSlice || T.IsDynamic(from) && T.IsDynamic(to))
+	if (mir.LentByBits(ls.p, to) || T.HoldsBorrow(to)) && mir.TakesBits(ls.p, ls.f, l.holder, from) {
+		return true
+	}
+	return !mir.LeadsInto(ls.p, ls.f, l.holder) && (l.bits || T.IsDynamic(from) && T.IsDynamic(to))
 }
 
 // back takes the holders a position of a block gives something to hold out of a set,

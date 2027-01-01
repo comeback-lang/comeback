@@ -1,0 +1,133 @@
+// A deferred call is given the bits of a slice, so it goes on to have them when the window or the
+// view is gone in which the body of the loop found the slice: what it reads is the slice itself.
+package main
+
+import "iter"
+
+type Row view struct{ cells []int }
+
+func (r Row) tail() []int from r { return r.cells[1:] }
+
+func (r Row) show() { println("row", len(r.cells)) }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func same[T any](x T) T from x { return x }
+
+func tail(xs []int) []int from xs { return xs[1:] }
+
+func show(xs []int) { println(len(xs), xs[0]) }
+
+func inBody(cells []int) {
+	for i := range turns(2) {
+		defer show(same(cells[i+1:]))
+		defer show(tail(same(cells[i:])))
+		w := cells[i:]
+		defer show(same(same(w)))
+		r := Row{cells: w}
+		defer show(same(r.cells))
+		defer show(r.tail())
+		defer r.show()
+		if i == 0 {
+			w = w[3:]
+		}
+		defer show(same(w))
+		println("turn", i)
+	}
+	println("end of the loop")
+}
+
+func inBlock(cells []int, deep bool) []int from cells {
+	kept := cells
+	if deep {
+		w := cells[1:]
+		defer show(tail(same(w)))
+		defer show(same(cells[3:]))
+		kept = tail(same(w))
+	}
+	return kept
+}
+
+type Mark struct{ name string }
+
+func (m Mark) Name() string { return m.name }
+
+type Page struct{ lines []string }
+
+func (p Page) Name() string { return p.lines[0] }
+
+type Named interface{ Name() string }
+
+type Label view struct{ of Named }
+
+func label(of Named) Label from of { return Label{of: of} }
+
+func pick(of Named) Named from of { return of }
+
+func read(of Named) { println("read", of.Name()) }
+
+func mark(m Mark) { println("mark", m.name) }
+
+// What is copied for a deferred call is its own, also where the body found it through a borrow.
+func copies(of Mark) {
+	for i := range turns(2) {
+		own := Mark{name: "own"}
+		b := &own
+		defer mark(b)
+		if m := &pick(of).(Mark) {
+			defer mark(m)
+			defer println(m.name, i)
+		}
+	}
+}
+
+// An interface value that is made for a call is there until the turn ends, and a deferred call may
+// be lent what a view refers to that lives longer.
+func shown(ps []Page) {
+	var kept Named = Page{lines: []string{"kept"}}
+	around := label(kept)
+	for i := range turns(2) {
+		l := label(ps[i])
+		println(l.of.Name(), pick(l.of).Name())
+		if i == 0 {
+			own := Page{lines: []string{"own"}}
+			l = label(own)
+			println(l.of.Name())
+		}
+		for j := range 2 {
+			l = label(ps[j])
+			read(pick(l.of))
+		}
+		defer read(around.of)
+		defer read(label(kept).of)
+		defer read(ps[i])
+	}
+}
+
+// In a function that is no such body it is there until the function returns.
+func inFunction(p Page, q Page) {
+	defer read(pick(p))
+	if len(q.lines) > 0 {
+		defer read(pick(q))
+		defer read(label(p).of)
+	}
+}
+
+func main() {
+	cells := []int{1, 2, 3, 4, 5}
+	inBody(cells)
+	show(inBlock(cells, true))
+	show(inBlock(cells, false))
+	copies(Mark{name: "of"})
+	ps := []Page{Page{lines: []string{"p"}}, Page{lines: []string{"q"}}}
+	shown(ps)
+	inFunction(ps[0], ps[1])
+}

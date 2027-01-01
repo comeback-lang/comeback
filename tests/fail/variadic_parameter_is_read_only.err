@@ -1,0 +1,58 @@
+error[E0410]: `lists[0][0]` is assigned, but the parameter `lists` is read only
+  at fail/variadic_parameter_is_read_only.cb:6:28
+  |
+6 | func set(lists ...[]int) { lists[0][0] = 0 }
+  |          ~~~~~ `lists` is declared in the default mode, which borrows it for reading
+  |                            ^^^^^^^^^^^ this would change what the caller lent
+  |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`, without the `...`: `lists inout [][]int`; the caller then passes a slice with `&`
+
+error[E0410]: `lists` is assigned, but the parameter `lists` is read only
+  at fail/variadic_parameter_is_read_only.cb:8:29
+  |
+8 | func grow(lists ...[]int) { lists = append(lists, []int{1}) }
+  |           ~~~~~ `lists` is declared in the default mode, which borrows it for reading
+  |                             ^^^^^ this would change what the caller lent
+  |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change how many elements the caller's slice has, declare the parameter `inout var`: `lists inout var [][]int`; the caller then passes the variable that owns the slice with `&`
+help: a slice parameter can be given another window of itself, as in `lists = lists[1:]`, or of any slice that is reached through a parameter in the default mode, as in `lists = t.rows[i][:]` with a parameter `t`; for a slice that the function owns, declare a variable: `mine := clone(lists)`
+
+error[E0701]: `lists[0]` cannot be returned: that would move it out of the parameter `lists`, which the caller lent
+  at fail/variadic_parameter_is_read_only.cb:10:43
+   |
+10 | func first(lists ...[]int) []int { return lists[0] }
+   |            ~~~~~ `lists` is declared in the default mode, which borrows it from the caller
+   |                                           ^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(lists[0])`
+help: to lend the caller elements that stay in `lists`, say so in the signature
+   |
+10 | func first(lists ...[]int) []int from lists { return lists[0] }
+   |                                  ++++++++++
+
+error[E0701]: `lists[0]` cannot be stored in `f.lists`: that would move it out of the parameter `lists`, which the caller lent
+  at fail/variadic_parameter_is_read_only.cb:12:71
+   |
+12 | func keep(f inout Folder, lists ...[]int) { f.lists = append(f.lists, lists[0]) }
+   |                           ~~~~~ `lists` is declared in the default mode, which borrows it from the caller
+   |                                                                       ^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to keep what refers to the elements where they are, declare a view with one field, `type Part view struct { Items []int }`, and make a slice of those
+help: to store a copy of its own, write `clone(lists[0])`
+
+error[E0701]: `lists` cannot be stored in `f.lists`: that would move it out of the parameter `lists`, which the caller lent
+  at fail/variadic_parameter_is_read_only.cb:14:54
+   |
+14 | func all(f inout Folder, lists ...[]int) { f.lists = lists }
+   |                          ~~~~~ `lists` is declared in the default mode, which borrows it from the caller
+   |                                                      ^^^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(lists)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 5 errors; run `cb explain E0410` to read more about the first

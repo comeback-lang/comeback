@@ -1,0 +1,24 @@
+// An optional that the values are put into cannot borrow in two cases, and takes the value over: where
+// the function returns what it borrows from the parameter, and where the optional has a cleanup method.
+package main
+
+type Slot ([]int)?
+
+func (s inout Slot) cleanup() {}
+
+func first(os ...([]int)?) []int from os {
+	for i := range os {
+		if x := &os[i] {
+			return x[:]
+		}
+	}
+	return []int{}
+}
+
+func use(ss ...Slot) int { return len(ss) }
+
+func main() {
+	a, b := []int{1}, []int{1}
+	println(len(first(a, none)), use(b))
+	println(len(a), len(b))
+}

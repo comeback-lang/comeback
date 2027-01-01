@@ -31,6 +31,16 @@ func gathered(ps []Page) int {
 	return all[0].s.size()
 }
 
+func seen(s Sizer) Seen from s { return Seen{s: s} }
+
+func through(ps []Page) int {
+	all := []Seen{}
+	for i := range ps {
+		all = append(all, seen(ps[i]))
+	}
+	return all[0].s.size()
+}
+
 func deferred(ps []Page) {
 	for i := range ps {
 		defer show(Seen{s: ps[i]})
@@ -39,6 +49,6 @@ func deferred(ps []Page) {
 
 func main() {
 	ps := []Page{Page{data: []byte("a"), n: 1}, Page{data: []byte("b"), n: 2}}
-	println(returned(ps[0]).s.size(), gathered(ps))
+	println(returned(ps[0]).s.size(), gathered(ps), through(ps))
 	deferred(ps)
 }

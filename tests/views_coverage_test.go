@@ -65,7 +65,7 @@ var viewRules = []bodyRule{
 			{"view_made_for_one_call", "deep(Two{a: Call{to: loud(\"h\"),"}, {"view_literals_made_for_a_call", "println(two([2]Row{{Key: bytes(1)}, {Key: bytes(2)}}))"},
 			{"view_literals_made_for_a_call", "Req{lent: []Row{{Key: bytes(1)}, {Key: bytes(2)}}, own: []Row{{Key: bytes(4)}}}.size()"},
 		},
-		fails: []string{"view_given_a_value_without_a_name", "view_outlives_its_source", "view_lent_what_is_made_for_it", "view_made_while_a_result_is_computed"},
+		fails: []string{"view_given_a_value_without_a_name", "view_outlives_its_source", "view_lent_what_is_made_for_it", "view_made_while_a_result_is_computed", "view_over_a_number_made_for_a_call"},
 	},
 	{
 		section: viewMade, rule: "In a view that is made for one call, what a lent field is given may be converted to the type of the field, as an argument is: an interface value refers to the value where it is, and an optional or a union takes it over. What was made is gone when the statement ends",

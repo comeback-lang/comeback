@@ -1,0 +1,55 @@
+// A deferred call is given a copy of a view, and the copy borrows what the view does, which ends with the turn here.
+package main
+
+import "iter"
+
+type Row view struct{ cells []int }
+
+type Two view struct {
+	row Row
+	n   int
+}
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func show(r Row) { println(len(r.cells), r.cells[0]) }
+
+func behindBorrow() {
+	for i := range turns(2) {
+		in := []int{i}
+		r := Row{cells: in}
+		b := &r
+		defer show(b)
+	}
+}
+
+func partOfView() {
+	for i := range turns(2) {
+		in := []int{i}
+		t := Two{row: Row{cells: in}, n: i}
+		defer show(t.row)
+	}
+}
+
+func partBehindBorrow() {
+	for i := range turns(2) {
+		in := []int{i}
+		t := Two{row: Row{cells: in}, n: i}
+		b := &t
+		defer show(b.row)
+	}
+}
+
+func main() {
+	behindBorrow()
+	partOfView()
+	partBehindBorrow()
+}

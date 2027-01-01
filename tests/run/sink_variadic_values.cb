@@ -1,0 +1,29 @@
+// A `sink` parameter with `...` takes its values over, and may keep them: they are in a slice of
+// their own.
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+type Folder struct{ files []File }
+
+func folder(files sink ...File) Folder { return Folder{files: files} }
+
+func (f inout Folder) add(files sink ...File) { f.files = append(f.files, files...) }
+
+func last(files sink ...File) File? { return pop(&files) }
+
+func main() {
+	a := File{name: "a"}
+	f := folder(a, File{name: "b"})
+	println(len(f.files), f.files[0].name)
+	c := File{name: "c"}
+	f.add(c)
+	f.add()
+	println(len(f.files), f.files[2].name)
+	if l := last(File{name: "x"}, File{name: "y"}) {
+		println("last", l.name)
+	}
+	println("end")
+}

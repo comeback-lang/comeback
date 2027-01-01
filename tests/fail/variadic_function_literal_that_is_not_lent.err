@@ -1,0 +1,37 @@
+error[E0701]: `xs` cannot be passed to parameter `xs` of `eat`, which is `sink`: that would move it out of the variable `xs`, which the function literal captured
+  at fail/variadic_function_literal_that_is_not_lent.cb:13:43
+   |
+13 |     println(run(func(i int) int { return eat(xs) }))
+   |                                              ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to store a copy of its own, write `clone(xs)`
+help: to take the value and leave another in its place, write `replace(&xs, ...)`
+
+error[E0402]: `func(i int) int { n++; return n }` may change what it captured, but parameter `fs` of `run` is `func(int) int`, which promises that a call changes nothing
+  at fail/variadic_function_literal_that_is_not_lent.cb:14:14
+   |
+ 5 | func run(fs ...func(int) int) int { return fs[0](1) }
+   |          ~~ parameter `fs` of `run` is declared here
+  ...
+14 |     println(run(func(i int) int { n++; return n }))
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a `mutating func(int) int`
+   |                                   ~ the literal changes `n` here, a variable of the function around it
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: the functions of a `...` parameter are reached through a slice that is only read, so none of them can be one that changes what it captured. To take such functions, declare the parameter `fs inout []mutating func(int) int`; the caller then lends a slice of them, as in `&fs`
+
+error[E0813]: `pick(func(i int) int { return n })` borrows from a value that no variable holds, and cannot be held in a variable
+  at fail/variadic_function_literal_that_is_not_lent.cb:15:12
+   |
+ 7 | func pick(fs ...func(int) int) (func(int) int) from fs { return func(i int) int { return fs[0](i) } }
+   |                                                ~~~~~~~ what `pick` returns borrows from `fs`
+  ...
+15 |     h := pick(func(i int) int { return n })
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ what is passed for a `...` parameter is a slice made for the call: it has no name, and is dropped when the statement ends
+   |
+note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
+help: put the values in a slice that has a name, and spread that over the parameter: the result then borrows from that slice
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

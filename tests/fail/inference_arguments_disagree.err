@@ -77,6 +77,7 @@ error[E0402]: `f` is of type `float64`, but parameter `xs` of `Sum` is `int`
    |
 note: comeback, like Go, never converts between types by itself
 note: `T` is `int` in this call: cb worked it out from `n`, the first argument that says what `T` is
+note: `T` stands for one type in a call, and the two arguments say two
 help: convert the value
    |
 50 |     println(Sum(n, int(f), 3))

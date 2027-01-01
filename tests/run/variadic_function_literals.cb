@@ -1,0 +1,63 @@
+// A function literal among the values borrows what it uses, as one for any other parameter does that
+// only reads and calls it.
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func run(fs ...func(int) int) int {
+	n := 0
+	for i := range fs {
+		n = n*10 + fs[i](i)
+	}
+	return n
+}
+
+func opts(fs ...(func(int) int)?) int {
+	n := 0
+	for i := range fs {
+		if f := &fs[i] {
+			n = n*10 + f(i)
+		}
+	}
+	return n
+}
+
+func pick(fs ...func(int) int) (func(int) int) from fs { return func(i int) int { return fs[0](i) } }
+
+func Any[T any](x T, preds ...func(T) bool) bool {
+	for i := range preds {
+		if preds[i](x) {
+			return true
+		}
+	}
+	return false
+}
+
+func later() {
+	xs := []int{1, 2, 3}
+	defer run(func(i int) int { println("later", len(xs)); return 1 }, func(i int) int { return len(xs) })
+	xs = append(xs, len(xs))
+	println(len(xs))
+}
+
+func main() {
+	xs := []int{1, 2}
+	f := File{name: "f"}
+	println(run(func(i int) int { return len(xs) + i }, func(i int) int { return len(xs) * 2 }), len(xs))
+	println(opts(func(i int) int { return len(f.name) }, none, func(i int) int { return len(xs) }), f.name)
+	g := func(i int) int { return len(xs) + len(f.name) }
+	println(run(g, g), g(1), len(xs))
+	println(Any(3, func(n int) bool { return n == len(xs) }, func(n int) bool { return n > len(xs) }), len(xs))
+	println(Any(f, func(f File) bool { return len(f.name) == len(xs) }), f.name)
+	n := 5
+	println(run(func(i int) int { return n }, func(i int) int { return n - 1 }), n)
+	for i := range 2 {
+		ys := []int{i}
+		println(run(func(j int) int { return ys[0] + j }, func(j int) int { return len(ys) }), len(ys))
+	}
+	println(pick(func(i int) int { return len(xs) })(1), len(xs))
+	later()
+	println("end", f.name)
+}

@@ -25,7 +25,7 @@ func reset(f inout File) {
 	f.fd = 0
 }
 
-func all(ls ...List) int {
+func all(ls sink ...List) int {
 	return len(ls)
 }
 

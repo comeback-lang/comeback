@@ -21,13 +21,26 @@ note: a field of an interface type refers to an interface value. Where the view 
 help: use `all` for the last time before this
 help: or keep the interface values in a variable, as the elements of a slice, and make each view of one of them
 
-error[E0813]: the `Sizer` that is made of `ps[i]` does not live until the function returns, where a deferred call uses it
-  at fail/view_interface_value_made_for_a_field.cb:36:22
+error[E0810]: the `Sizer` that is made of `ps[i]` is given another value while `all` borrows from it
+  at fail/view_interface_value_made_for_a_field.cb:39:26
    |
-36 |         defer show(Seen{s: ps[i]})
+39 |         all = append(all, seen(ps[i]))
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `all` is used here, after that
+   |                                ^^^^^ the `Sizer` that is made of `ps[i]` is made again here when the loop comes round
+   |
+note: a field of an interface type refers to an interface value. Where the view is given a value of another type, one is made of it for the call, and it is there until the same statement makes the next one
+note: the function that is called there may return a view of `ps[i]`, and what the view refers to is not known here, so that all of `ps[i]` stays lent from the call to the last use of the view
+help: use `all` for the last time before this
+help: or keep the interface values in a variable, as the elements of a slice, and make each view of one of them
+
+error[E0813]: the `Sizer` that is made of `ps[i]` does not live until the function returns, where a deferred call uses it
+  at fail/view_interface_value_made_for_a_field.cb:46:22
+   |
+46 |         defer show(Seen{s: ps[i]})
    |                            ^^^^^ every turn of the loop makes another one in its place
    |
 note: a field of an interface type refers to an interface value. Where the view is given a value of another type, one is made of it for the call, and it is there until the same statement makes the next one
-help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+help: defer a function literal that makes all of the calls, as in `defer func() { ... }()`: what they are lent is then made when it runs
+help: or do in the loop what does not have to wait
 
-cb: found 3 errors; run `cb explain E1501` to read more about the first
+cb: found 4 errors; run `cb explain E1501` to read more about the first

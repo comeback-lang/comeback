@@ -1,0 +1,20 @@
+// A value that holds a cell is taken over by the slice that the call makes, and the message says why.
+package main
+
+import "sync/atomic"
+
+type Stats struct{ hits atomic.Int64 }
+
+func total(cs ...atomic.Int64) int { return len(cs) }
+
+func count(ss ...Stats) int { return len(ss) }
+
+func made() atomic.Int64 { return atomic.Int64{} }
+
+func main() {
+	a, b := atomic.Int64{}, atomic.Int64{}
+	println(total(a, made(), b))
+	println(a.Load(), b.Load())
+	s := Stats{}
+	println(count(s, s))
+}

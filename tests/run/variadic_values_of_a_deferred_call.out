@@ -1,0 +1,26 @@
+work 7 2 changed f
+shown 0
+int 3
+slice 2
+string ok
+slice 2
+slice 1
+shown 5
+see f
+see made
+see f
+close made
+close f
+2
+int 2
+string turns
+shown 2
+int 1
+string turns
+shown 2
+int 0
+string turns
+shown 2
+handed given
+see given
+close given

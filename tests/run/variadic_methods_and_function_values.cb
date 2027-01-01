@@ -1,0 +1,37 @@
+// A method, a method of an interface, a function value and a literal borrow the values of a `...`
+// parameter as a function does, and functions are such values too.
+package main
+
+type Log struct{ count int }
+
+func (l inout Log) Print(args ...any) { l.count += len(args) }
+
+type Printer interface{ inout Print(args ...any) }
+
+func use(p inout Printer, xs []int) { p.Print("a", xs, xs) }
+
+func pair() (string, []int) { return "k", []int{1} }
+
+func run(fs ...func(int) int) int {
+	n := 0
+	for i := range fs {
+		n = n*100 + fs[i](i+1)
+	}
+	return n
+}
+
+func double(n int) int { return 2 * n }
+
+func main() {
+	l := Log{}
+	xs := []int{1, 2}
+	l.Print("x", xs)
+	l.Print(pair())
+	use(&l, xs)
+	f := func(rest ...[]int) int { return len(rest) }
+	println(l.count, f(xs, xs), func(ns ...[]int) int { return len(ns[0]) }(xs), len(xs))
+
+	k := 10
+	add := func(n int) int { return n + k }
+	println(run(add, double, func(n int) int { return n * k }), add(1), run(add, add))
+}

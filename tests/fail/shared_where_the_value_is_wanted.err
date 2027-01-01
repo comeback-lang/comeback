@@ -38,7 +38,7 @@ help: what keeps the value is declared as a `shared File`, and is one more owner
 error[E0402]: `l` is of type `shared List`, but parameter `ls` of `all` is `List`
   at fail/shared_where_the_value_is_wanted.cb:37:24
    |
-28 | func all(ls ...List) int {
+28 | func all(ls sink ...List) int {
    |          ~~ parameter `ls` of `all` is declared here
   ...
 37 |     println(close(f), all(l))

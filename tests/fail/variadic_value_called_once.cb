@@ -1,0 +1,17 @@
+// A `once func` is used up by the call that it is lent to, so the slice of a call takes it over.
+package main
+
+func Count[T any](xs ...T) int { return len(xs) }
+
+func some(fs ...(once func())?) int { return len(fs) }
+
+func run(f sink once func(), g sink once func()) {
+	println(Count(f), some(g, none))
+	f()
+	g()
+}
+
+func main() {
+	xs := []int{1}
+	run(func() { println(len(xs)) }, func() {})
+}

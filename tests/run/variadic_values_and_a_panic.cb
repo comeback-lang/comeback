@@ -1,0 +1,38 @@
+// A panic frees the values that were made for the call and those that the caller keeps, each once:
+// in the function that is called, and while a later value is computed.
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func open(name string, fail bool) File {
+	if fail {
+		panic("open " + name)
+	}
+	return File{name: name}
+}
+
+func most(n int, fs ...File) int {
+	if len(fs) > n {
+		panic("too many")
+	}
+	return len(fs)
+}
+
+func try(n int, fail bool) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	f := open("f", false)
+	println(most(n, f, open("a", false), open("b", fail)))
+	println("after", f.name)
+}
+
+func main() {
+	try(5, false)
+	try(1, false)
+	try(5, true)
+}

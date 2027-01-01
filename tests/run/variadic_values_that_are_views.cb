@@ -1,0 +1,57 @@
+// A view among the values stays with the caller as well, one that owns a part of itself too.
+package main
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+type Row view struct {
+	cells []int
+	name  string
+}
+
+type Win view struct {
+	rows []int
+	own  sink File
+}
+
+func join(a string, b string) string { return a + b }
+
+func total(rows ...Row) int {
+	n := 0
+	for i := range rows {
+		n = n*10 + len(rows[i].cells)
+	}
+	return n
+}
+
+func found(rows ...Row?) int {
+	n := 0
+	for i := range rows {
+		if r := &rows[i] {
+			n = n*10 + len(r.cells)
+		}
+	}
+	return n
+}
+
+func wins(ws ...Win) int {
+	n := 0
+	for i := range ws {
+		n = n*10 + len(ws[i].rows) + len(ws[i].own.rows)
+	}
+	return n
+}
+
+func main() {
+	a := []int{1, 2, 3}
+	r := Row{cells: a[1:], name: join("ta", "il")}
+	println(total(r, Row{cells: a, name: "all"}, r), r.name, len(r.cells), len(a))
+	println(found(r, none, r))
+	w := Win{rows: a[1:], own: File{name: "w", rows: []int{1}}}
+	println(wins(w, Win{rows: a, own: File{name: "made", rows: []int{}}}, w), w.own.name)
+	println(len(a))
+}

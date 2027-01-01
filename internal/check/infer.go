@@ -1400,6 +1400,9 @@ func (c *checker) workedOutFrom(from int, node int32, template int32, worked inf
 	if declared == types.Invalid {
 		return
 	}
+	if T.Variadic(g.Sig) && i >= len(g.Params)-1 && c.tree.Node(node).Flag&syntax.FlagVariadic == 0 {
+		declared = T.Elem(declared) // one of the values of a `...` parameter
+	}
 	for k, p := range d.params {
 		by := worked.said[k]
 		if by < 0 && k >= worked.given && T.MentionsParam(declared, p) {
@@ -1411,6 +1414,9 @@ func (c *checker) workedOutFrom(from int, node int32, template int32, worked inf
 			continue
 		}
 		name := c.typeName(p)
+		if name == c.typeName(worked.bound[k]) {
+			continue // the type parameter of the caller has the same name: there is nothing to say
+		}
 		how := ", the first argument that says what `" + name + "` is"
 		if worked.rebound[k] {
 			how = ": a declared type is what the type parameter stands for, also where an argument before it has the unnamed type it is declared as"

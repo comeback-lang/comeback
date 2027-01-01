@@ -77,12 +77,30 @@ func (c *staleCheck) lentOfFrame(arg Arg) bool {
 	if !c.f.Locals[place.Root].Ref && (arg.Pass == PassRef || arg.Pass == PassInout) {
 		return own(place)
 	}
+	typ := PlaceType(c.p, c.f, place)
+	if arg.Pass == PassCopy && c.p.Types.IsCopy(typ) && !c.p.Types.IsBorrow(typ) {
+		// The call is given a value of its own, wherever it was read. A view borrows what the one does that it
+		// is a copy of.
+		if !c.p.Types.HoldsBorrow(typ) {
+			return false
+		}
+		made, _, ok := c.resolve(Lent(place), []Proj{})
+		for _, r := range made {
+			if ok && own(r.place) {
+				return true
+			}
+		}
+		return false
+	}
 	d := c.wholeDep(place)
 	if d < 0 || c.st[d].lost {
 		return false
 	}
+	// A slice and a map are given by their bits, which the call goes on to have when the window or the view
+	// is gone where they were found (see taken).
+	bits := (arg.Pass == PassLend || arg.Pass == PassCopy) && LentByBits(c.p, typ) && !c.p.Types.HoldsBorrow(typ)
 	for _, r := range c.st[d].reach {
-		if own(r.place) {
+		if own(r.place) && !(bits && c.seat(r)) {
 			return true
 		}
 	}

@@ -1,0 +1,22 @@
+package main
+
+func count(lists ...[]int) int { return len(lists) }
+
+func show(args ...any) int { return len(args) }
+
+func length(parts ...string) int { return len(parts) }
+
+func keep(lists sink ...[]int) int { return len(lists) }
+
+func pair() (string, []int) { return "k", []int{1} }
+
+func main() {
+	a, s := []int{1}, "s"
+	n := count(a, a) + show(1, a) + length(s, "x")
+	n += show(pair())
+	defer count(a, []int{2})
+	for range 2 {
+		defer length(s, "y") // given the copies themselves: nothing is counted for the call alone
+	}
+	println(n, keep([]int{3}))
+}

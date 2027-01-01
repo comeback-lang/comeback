@@ -109,7 +109,7 @@ func manyOf(a sink File, b sink File) {
 	println("many")
 }
 
-func eatAll(fs ...File) { println("  all", len(fs)) }
+func eatAll(fs sink ...File) { println("  all", len(fs)) }
 
 func counted() {
 	s := shared(open("shared"))

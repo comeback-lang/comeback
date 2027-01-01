@@ -605,7 +605,19 @@ type Call struct {
 	Builtin Builtin
 	Func    int32 // CallFunc, CallMethod and CallInterface: the index in Info.Funcs
 	Spread  bool  // the same kinds: the one argument is a call whose results are the arguments
+	// Values says, for a call that gives a `...` parameter separate values, where these go.
+	Values ValuesKind
 }
+
+// ValuesKind says where the values go that a call gives to a `...` parameter.
+type ValuesKind uint8
+
+// The places for the values of a `...` parameter.
+const (
+	ValuesKept ValuesKind = iota // in a slice of their own, which is given away with them
+	ValuesHeld                   // in an array that the caller has for the length of the call, which takes them over
+	ValuesLent                   // in such an array by their bits alone: each stays with the caller, as one for any parameter does that only reads
+)
 
 // A Handing is a place that a deferred call is given to keep: the call, and the place as the program writes it.
 // Argument is set where the place is one of the arguments, and not the receiver of a method.
@@ -1530,6 +1542,9 @@ type checker struct {
 	// lendsWithin is set while an argument is passed to an optional parameter that may borrow what
 	// it holds: see lentWithin.
 	lendsWithin bool
+	// amongValues is set while one of the values for a `...` parameter is passed that the call is
+	// lent: see valuesOf.
+	amongValues bool
 	// lentField is set while a value is given to a lent field of a view.
 	lentField bool
 	// partly is, while a capture is refused, that capture, and partCopied what makes a copy of the

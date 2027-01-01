@@ -1,0 +1,27 @@
+// The values are lent until the call returns, so no later one may take an earlier one away.
+package main
+
+type File struct {
+	name string
+	rows []int
+}
+
+func (f inout File) cleanup() {}
+
+func count(lists ...[]int) int { return len(lists) }
+
+func show(args ...any) int { return len(args) }
+
+func keep(x sink []int) []int { return x }
+
+func end(f sink File) int { return len(f.rows) }
+
+func lists() int {
+	a := []int{1, 2}
+	return count(a, keep(a))
+}
+
+func main() {
+	f := File{name: "f", rows: []int{}}
+	println(show(1, f, end(f)), lists())
+}

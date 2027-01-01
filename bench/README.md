@@ -29,6 +29,7 @@ scheduler does the same in every run. `just bench-go` runs both programs as they
 | --- | --- |
 | `callint`, `callopt`, `callpair`, `callres` | a call that returns an `int`, an `int?`, a struct of two `int`, an `int ! error` |
 | `callvalue`, `callmethod` | the same result out of a function value, and out of a method of an interface |
+| `callvalues` | a `...` parameter that is given numbers, strings, and values of several types |
 | `fannkuch`, `mandelbrot`, `matmul`, `sieve` | loops, floating point numbers, slices |
 | `matrices` | loops over a large struct that a function is lent, and that lends it to a method |
 | `binarytrees`, `treeslog`, `treeshandles` | the same trees with a block for each node, in an `arena.Log`, and in an `arena.Arena` |

@@ -1,0 +1,33 @@
+// What a literal among the values uses stays as it is until the call returns, or the function does where
+// the call is deferred.
+package main
+
+func run(fs ...func(int) int) int { return fs[0](1) }
+
+func keep(fs sink ...func(int) int) int { return len(fs) }
+
+func eat(xs sink []int) int { return len(xs) }
+
+func times(n int) func(int) int { return func(i int) int { return n * i } }
+
+func turns() {
+	for i := range 2 {
+		ys := []int{i}
+		defer run(func(j int) int { return len(ys) + j })
+	}
+}
+
+func meanwhile() {
+	xs := []int{1}
+	println(run(func(i int) int { return len(xs) }, times(eat(xs))))
+}
+
+func main() {
+	ys := []int{1}
+	println(keep(func(i int) int { return len(ys) }), len(ys))
+	zs := []int{1}
+	go run(func(i int) int { return len(zs) })
+	println(len(zs))
+	turns()
+	meanwhile()
+}

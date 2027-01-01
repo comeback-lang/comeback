@@ -1,0 +1,50 @@
+error[E0813]: `ys` does not live until the function returns, where a deferred call uses it
+  at fail/variadic_function_literal_outlives_a_variable.cb:16:42
+   |
+16 |         defer run(func(j int) int { return len(ys) + j })
+   |                                                ^^ a deferred call uses `ys` here, and it runs when the function returns
+17 |     }
+   |     ~ `ys` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0811]: `xs` is moved while a function literal captures it
+  at fail/variadic_function_literal_outlives_a_variable.cb:22:60
+   |
+22 |     println(run(func(i int) int { return len(xs) }, times(eat(xs))))
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+   |                                              ~~ the function literal uses `xs` here
+   |                                                               ^^ `xs` is moved here
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: give one of the two a value of its own: a copy of `xs`, as a `clone`
+
+error[E0703]: `ys` is used after it was moved
+  at fail/variadic_function_literal_outlives_a_variable.cb:27:56
+   |
+27 |     println(keep(func(i int) int { return len(ys) }), len(ys))
+   |                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `ys` is moved here, into the function literal, which may be called later and so owns what it holds
+   |                                                           ^^ `ys` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `ys`, move a copy of it: `clone(ys)`
+help: use `ys` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `zs` is used after it was moved
+  at fail/variadic_function_literal_outlives_a_variable.cb:30:14
+   |
+29 |     go run(func(i int) int { return len(zs) })
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `zs` is moved here, into the function literal: a goroutine is given the literal, which therefore owns what it holds
+30 |     println(len(zs))
+   |                 ^^ `zs` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the function literal, as in `mine := clone(zs)`, and use the copy in the literal
+help: to read one value in both, make it with `shared(...)`: `zs` is then a `shared []int`, and the goroutine gets one more owner of the value
+help: or use `zs` before the function literal is made
+
+cb: found 4 errors; run `cb explain E0813` to read more about the first

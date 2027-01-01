@@ -1,0 +1,55 @@
+// The slice that a call makes for its values takes over those that hold a cell, since a write through
+// the cell reaches one place only. An interface value lends such a value as it lends every other.
+package main
+
+import "sync/atomic"
+
+type File struct {
+	name string
+	uses atomic.Int64
+}
+
+func (f inout File) cleanup() { println("close", f.name, f.uses.Load()) }
+
+func total(cs ...atomic.Int64) int64 {
+	n := int64(0)
+	for i := range cs {
+		cs[i].Add(1)
+		n += cs[i].Load()
+	}
+	return n
+}
+
+func use(fs ...File) int {
+	for i := range fs {
+		fs[i].uses.Add(int64(i) + 1)
+	}
+	return len(fs)
+}
+
+func show(args ...any) int {
+	n := 0
+	for i := range args {
+		if f := &args[i].(File) {
+			n += int(f.uses.Add(5))
+		}
+	}
+	return n
+}
+
+func later() {
+	f := File{name: "given"}
+	defer use(f, File{name: "made"})
+	println(f.uses.Add(10))
+}
+
+func main() {
+	a, b := atomic.Int64{}, atomic.Int64{}
+	a.Store(4)
+	println(total(a, b))
+	println(use(File{name: "a"}, File{name: "b"}))
+	f := File{name: "f"}
+	println(show(f, 1, f))
+	println(f.uses.Load())
+	later()
+}

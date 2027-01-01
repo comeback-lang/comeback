@@ -1,0 +1,162 @@
+error[E0813]: the copy of `m` that is made for a call does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:48:13
+   |
+48 |         l = label(m)
+   |                   ^ `l` borrows the copy of `m` here
+   |                    ~ the copy is gone here, where its statement ends
+   |
+note: a value of a copy type, as a number or a string is one, is copied where an interface value is made of it, and the copy is there until its statement ends
+note: `l` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+help: give the interface value a name where `l` is declared, so that it lives as long: `var shown Shower = m`, and use `shown`
+help: or declare `l` in the body of the loop, where it is not used past the turn
+
+error[E0813]: the `Shower` that is made of `f` does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:49:10
+   |
+49 |         last = label(f)
+   |                ^^^^^^^^ `last` borrows the `Shower` that is made of `f` here
+50 |     }
+   |     ~ the `Shower` that is made of `f` is freed here, where its scope ends
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used
+note: `last` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+help: make it where `last` is declared, so that it lives as long
+help: or let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E0813]: the copy of `ranks[1]` that is made for a call does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:56:16
+   |
+56 |     high := label(ranks[1])
+   |                   ^^^^^^^^ `high` borrows `ranks[1]` here
+   |                           ~ the copy is gone here, where its statement ends
+57 |     println(high.of.Show())
+   |             ~~~~~~~ and `high` is used here, after that
+   |
+note: a value of a copy type, as a number or a string is one, is copied where an interface value is made of it, and the copy is there until its statement ends
+help: give the interface value a name where `high` is declared, so that it lives as long: `var shown Shower = ranks[1]`, and use `shown`
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the copy of `ranks[i]` that is made for a call does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:59:16
+   |
+59 |         high = label(ranks[i])
+   |                      ^^^^^^^^ `high` borrows the copy of `ranks[i]` here
+   |                              ~ the copy is gone here, where its statement ends
+   |
+note: a value of a copy type, as a number or a string is one, is copied where an interface value is made of it, and the copy is there until its statement ends
+note: `high` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+help: give the interface value a name where `high` is declared, so that it lives as long: `var shown Shower = ranks[i]`, and use `shown`
+help: or declare `high` in the body of the loop, where it is not used past the turn
+
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:67:13
+   |
+67 |     l := label(Level(4))
+   |                ^^^^^^^^ `l` borrows `Level(4)` here
+   |                        ~ the value is freed here, where its statement ends
+68 |     println(l.of.Show())
+   |             ~~~~ and `l` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+help: give the value a name where `l` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:72:27
+   |
+72 |         all = append(all, label(Level(i)))
+   |                                 ^^^^^^^^ `all` borrows `Level(i)` here
+   |                                          ~ the value is freed here, where its statement ends
+73 |     }
+74 |     println(len(all))
+   |                 ~~~ and `all` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+help: give the value a name where `all` is declared, so that it lives as long
+help: or keep what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:76:11
+   |
+76 |     b := box(7)
+   |              ^ the result of `box(7)` borrows `7` here
+   |               ~ the value is freed here, where its statement ends
+77 |     println(b.held)
+   |             ~~~~~~ and `b` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+note: the function that is called there returns a view of `7`, and what the view refers to is not known here, so that all of `7` stays lent from the call to the last use of the view
+help: give the value a name where `b` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:81:29
+   |
+81 |         boxes = append(boxes, box(i+1))
+   |                                   ^^^ the result of `box(i+1)` borrows `i+1` here
+   |                                       ~ the value is freed here, where its statement ends
+82 |     }
+83 |     println(len(boxes))
+   |                 ~~~~~ and `boxes` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+note: the function that is called there returns a view of `i+1`, and what the view refers to is not known here, so that all of `i+1` stays lent from the call to the last use of the view
+help: give the value a name where `boxes` is declared, so that it lives as long
+help: or keep what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:87:7
+   |
+87 |     h := higher(levels())
+   |          ^^^^^^^^^^^^^^^^ the result of `higher(levels())` borrows `higher(levels())` here
+   |                         ~ the value is freed here, where its statement ends
+88 |     println(h.of.Show(), higher(levels()).of.Show())
+   |             ~~~~ and `h` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+note: the function that is called there returns a view of `higher(levels())`, and what the view refers to is not known here, so that all of `higher(levels())` stays lent from the call to the last use of the view
+help: give the value a name where `h` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:91:27
+   |
+91 |     same, sum := box(n), box(n+1)
+   |                              ^^^ the result of `box(n+1)` borrows `n+1` here
+   |                                 ~ the value is freed here, where its statement ends
+92 |     println(same.held, sum.held, box(n+1).held)
+   |                        ~~~~~~~~ and `sum` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+note: the function that is called there returns a view of `n+1`, and what the view refers to is not known here, so that all of `n+1` stays lent from the call to the last use of the view
+help: give the value a name where `sum` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the copy of `m` that is made for a call does not live as long as the borrow of it
+  at fail/view_over_a_number_made_for_a_call.cb:96:14
+   |
+96 |     of := label(m)
+   |                 ^ `of` borrows `m` here
+   |                  ~ the copy is gone here, where its statement ends
+97 |     println(of.of.Show())
+   |             ~~~~~ and `of` is used here, after that
+   |
+note: a value of a copy type, as a number or a string is one, is copied where an interface value is made of it, and the copy is there until its statement ends
+help: give the interface value a name where `of` is declared, so that it lives as long: `var shown Shower = m`, and use `shown`
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the copy of `m` that is made for a call does not live until the function returns, where a deferred call uses it
+  at fail/view_over_a_number_made_for_a_call.cb:99:19
+    |
+ 99 |     defer read(label(m))
+    |                      ^ `m` is lent to a deferred call here, and the call runs when the function returns
+    |                        ~ the copy is gone here, where its statement ends
+100 | }
+    | ~ the deferred call runs here
+    |
+note: a value of a copy type, as a number or a string is one, is copied where an interface value is made of it, and the copy is there until its statement ends
+help: defer a function literal that makes all of the calls, as in `defer func() { ... }()`: what they are lent is then made when it runs
+help: or give the interface value a name in the outermost block of the function, `var shown Shower = m`, and use that
+
+cb: found 12 errors; run `cb explain E0813` to read more about the first

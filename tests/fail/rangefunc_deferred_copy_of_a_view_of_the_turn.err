@@ -1,0 +1,51 @@
+error[E0813]: `in` does not live as long as the borrow of it
+  at fail/rangefunc_deferred_copy_of_a_view_of_the_turn.cb:28:19
+   |
+28 |         r := Row{cells: in}
+   |                         ^^ `r` borrows `in` here
+  ...
+31 |     }
+   |     ~ `in` is freed here, where its scope ends
+32 | }
+   | ~ and a deferred call uses `b` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: `b` was made from `r`: a borrow that is made from another keeps in use what the first one borrowed
+help: declare `in` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `in` does not live as long as the borrow of it
+  at fail/rangefunc_deferred_copy_of_a_view_of_the_turn.cb:37:28
+   |
+37 |         t := Two{row: Row{cells: in}, n: i}
+   |                                  ^^ `t` borrows `in` here
+38 |         defer show(t.row)
+39 |     }
+   |     ~ `in` is freed here, where its scope ends
+40 | }
+   | ~ and a deferred call uses `t` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `in` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `in` does not live as long as the borrow of it
+  at fail/rangefunc_deferred_copy_of_a_view_of_the_turn.cb:45:28
+   |
+45 |         t := Two{row: Row{cells: in}, n: i}
+   |                                  ^^ `t` borrows `in` here
+  ...
+48 |     }
+   |     ~ `in` is freed here, where its scope ends
+49 | }
+   | ~ and a deferred call uses `b` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: `b` was made from `t`: a borrow that is made from another keeps in use what the first one borrowed
+help: declare `in` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+cb: found 3 errors; run `cb explain E0813` to read more about the first

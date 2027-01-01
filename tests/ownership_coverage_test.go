@@ -8,6 +8,7 @@ import (
 
 const (
 	yields     = "Places and borrows: what a place yields when used"
+	gathered   = "Places and borrows: the values of a `...` parameter"
 	unwraps    = "Places and borrows: unwrapping, temporaries, dependent locals"
 	liveness   = "Places and borrows: liveness and freezing"
 	chaining   = "Places and borrows: chaining"
@@ -70,7 +71,62 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "An argument to a `sink` parameter or the operand of `return`, move type: a move, only from a whole local, a `sink` parameter, or a movable field of one",
 		runs:  []use{{"resources", "pool.Put(c)"}, {"resources", "pool.Put(p.right)"}, {"tree", "return least"}, {"callbacks", "b.handlers = append(b.handlers, handler)"}, {"arguments_read_before_moves", "eat(d, d.n)"}, {"sink_receiver_on_a_converted_place", "Open(b).Eat()"}},
-		fails: []string{"sink_receiver_on_a_converted_lent_place", "sink_receiver_on_a_converted_place_used_after", "slice_parameter_returned", "move_into_sink_argument", "move_out_of_parameter", "move_out_of_lent_pointee", "move_out_of_package_variable", "move_through_conversion", "interface_place_under_another_name_moved", "move_by_sink_receiver", "move_variadic_value", "sink_receiver_then_used", "borrow_on_sink_parameter", "wrapped_for_parameter_then_used", "value_moved_inside_statement_that_lends_it", "value_moved_and_lent_by_one_call", "chan_value_sent_that_was_lent", "chan_value_used_after_it_was_sent", "select_value_used_after_it_was_sent", "once_func_called_where_it_lies", "once_func_given_away_and_called"},
+		fails: []string{"sink_receiver_on_a_converted_lent_place", "sink_receiver_on_a_converted_place_used_after", "slice_parameter_returned", "move_into_sink_argument", "move_out_of_parameter", "move_out_of_lent_pointee", "move_out_of_package_variable", "move_through_conversion", "interface_place_under_another_name_moved", "move_by_sink_receiver", "sink_receiver_then_used", "borrow_on_sink_parameter", "wrapped_for_parameter_then_used", "value_moved_inside_statement_that_lends_it", "value_moved_and_lent_by_one_call", "chan_value_sent_that_was_lent", "chan_value_used_after_it_was_sent", "select_value_used_after_it_was_sent", "once_func_called_where_it_lies", "once_func_given_away_and_called"},
+	},
+	{
+		section: gathered, rule: "What a call passes to a `...` parameter in the default mode is lent for the call, wherever it stands: the caller keeps it, and the function neither changes nor keeps it",
+		runs:  []use{{"variadic_values_stay_with_the_caller", "count(a, a, a)"}, {"variadic_values_stay_with_the_caller", "count(p.rows, p.cols[0], p.cols[1], p.next.rows)"}, {"variadic_values_stay_with_the_caller", "see(f, open(\"temporary\"), f)"}, {"variadic_values_that_are_views", "total(r, Row{cells: a, name: \"all\"}, r)"}, {"variadic_methods_and_function_values", "run(add, double, func(n int) int { return n * k })"}, {"variadic_values_out_of_another_call", "println(kinds(files()), names(files()), look(files()))"}},
+		fails: []string{"variadic_parameter_is_read_only"},
+	},
+	{
+		section: gathered, rule: "The values are computed from left to right and stay lent until the call returns, so a later one neither changes nor moves an earlier one, and a panic frees what was made for the call",
+		runs:  []use{{"variadic_values_in_order", "number(i, bump(&i), i)"}, {"variadic_values_in_order", "text(s, reset(&s), s)"}, {"variadic_values_that_are_counted", "tags(t, renamed(&t), t)"}, {"variadic_values_and_a_panic", "most(n, f, open(\"a\", false), open(\"b\", fail))"}},
+		fails: []string{"variadic_value_moved_in_the_same_call", "variadic_value_changed_in_the_same_call"},
+	},
+	{
+		section: gathered, rule: "For `...any`, and for every other interface type, each value is an interface value that is lent the place of the caller",
+		runs:     []use{{"variadic_values_as_interfaces", "show(1, \"x\", xs, t, p, s, join(s, s), 2.5, true)"}, {"variadic_values_as_interfaces", "sums(p, Point{x: 1, y: 1}, t, p)"}, {"variadic_values_in_generic_functions", "show(x, xs, 1, x)"}},
+		onlyRuns: "what is forbidden is the same for every type of the parameter, and is in the rows around this one",
+	},
+	{
+		section: gathered, rule: "A value is lent within an optional too, and what an `or` finds is lent where it is. An optional that cannot borrow takes the value over",
+		runs:  []use{{"variadic_values_in_optionals", "have(a, none, a, []int{1})"}, {"variadic_values_in_optionals", "calls(f, none, f)"}, {"variadic_values_in_optionals", "count(m[k] or { return -1 }, []int{1})"}, {"variadic_values_in_optionals", "use([]int{1}, none)"}},
+		fails: []string{"variadic_value_kept_in_an_optional"},
+	},
+	{
+		section: gathered, rule: "The slice of the call takes over a value that holds a cell, or that may hold one since its type is a type parameter, as a write through the cell reaches one place only",
+		runs:  []use{{"variadic_values_with_a_cell", "total(a, b)"}, {"variadic_values_with_a_cell", "show(f, 1, f)"}, {"variadic_values_with_a_cell", "defer use(f, File{name: \"made\"})"}, {"variadic_values_in_generic_functions", "func Given[T any](x sink T) int { return Count(x) }"}},
+		fails: []string{"variadic_value_with_a_cell", "variadic_value_with_a_cell_in_a_place"},
+	},
+	{
+		section: gathered, rule: "A function among the values is not called, so one that changes what it captured is lent as well; a `once func` is used up where it is lent, and is taken over",
+		runs:  []use{{"variadic_functions_that_are_not_called", "Count(f, counter(), f)"}, {"variadic_functions_that_are_not_called", "some(f, none, f)"}, {"variadic_functions_that_are_not_called", "Count(f, f) + Count(g)"}},
+		fails: []string{"variadic_value_called_once"},
+	},
+	{
+		section: gathered, rule: "A function literal among the values borrows what it uses until the call returns, as one for any other parameter in the default mode does",
+		runs:  []use{{"variadic_function_literals", "println(run(func(i int) int { return len(xs) + i }, func(i int) int { return len(xs) * 2 }), len(xs))"}, {"variadic_function_literals", "opts(func(i int) int { return len(f.name) }, none, func(i int) int { return len(xs) })"}, {"variadic_function_literals", "println(run(g, g), g(1), len(xs))"}},
+		fails: []string{"variadic_function_literal_that_is_not_lent", "variadic_function_literal_outlives_a_variable"},
+	},
+	{
+		section: gathered, rule: "What a function returns from its `...` parameter borrows the values until the statement ends, or the loop that ranges over it",
+		runs:  []use{{"variadic_results_that_borrow", "range all(a, b, []int{6})"}, {"variadic_results_that_borrow", "first(f, File{name: \"made\"}).name"}},
+		fails: []string{"variadic_value_changed_while_ranged_over"},
+	},
+	{
+		section: gathered, rule: "The slice that a call makes for its `...` parameter ends with the statement, and with it whatever refers to it; a slice that is passed with `...` stays",
+		runs:  []use{{"variadic_results_that_borrow", "len(lists(a, b).all[1])"}, {"variadic_results_that_borrow", "l := lists(own...)"}},
+		fails: []string{"variadic_slice_outlived_by_a_result"},
+	},
+	{
+		section: gathered, rule: "A deferred call is lent its values until the function returns, and a goroutine takes them over",
+		runs:  []use{{"variadic_values_of_a_deferred_call", "defer show(n, xs, s, xs, []int{n})"}, {"variadic_values_of_a_deferred_call", "defer see(f, File{name: \"made\"}, f)"}, {"variadic_values_of_a_goroutine", "go count(out, a, b, []int{1})"}},
+		fails: []string{"variadic_value_of_a_deferred_call", "variadic_value_given_to_a_goroutine"},
+	},
+	{
+		section: gathered, rule: "A `sink` parameter with `...` takes its values over, in a slice of their own that the function may keep",
+		runs:  []use{{"sink_variadic_values", "func folder(files sink ...File) Folder { return Folder{files: files} }"}, {"sink_variadic_values", "f.files = append(f.files, files...)"}},
+		fails: []string{"sink_variadic_value_used_afterwards", "move_variadic_value"},
 	},
 	{
 		section: yields, rule: "`s[a:b]`: a read only window",
@@ -700,7 +756,7 @@ var ownershipRules = []rule{
 	{
 		section: functions, rule: "A deferred call holds what it was given until it runs, and deferred calls run last in, first out, each to its end before the next one begins, before the frees",
 		runs:  []use{{"deferred_literal_beside_a_view_that_goes_on", "defer func() { show(last) }()"}, {"deferred_call_reads_one_view_of_a_list", "defer func() { println(cur.Text()) }()\n\trows[1] = Row{key: d, n: 3}"}, {"deferred_call_beside_cursor_that_goes_on", "cur = &cur.kids[0]\n\t\tit = &cur.it\n\t} else {\n\t\tdefer grow(&cur.it)"}, {"resources", "defer shut(c)"}, {"resources", "defer a.Send(\"goodbye\")"}, {"defer_forms", "defer f.Note(\"late\")"}, {"deferred_call_owns_temporary", "defer grow(&mk(8))"}, {"deferred_method_values_in_a_loop", "defer run(Loud{text: \"last\"}.Say)"}, {"deferred_calls_each_run_to_their_end", "defer func() { p.n++ }()"}, {"deferred_calls_each_run_to_their_end", "defer bump(&p.n)"}, {"deferred_calls_each_run_to_their_end", "defer set(&w, 4)"}, {"deferred_calls_each_run_to_their_end", "defer func() { println(\"read first\", p.n) }()"}, {"deferred_calls_on_some_ways", "defer keep(Loud{name: \"given\"})"}, {"deferred_calls_on_some_ways", "defer say(10 + i)"}, {"deferred_calls_that_panic_on_some_ways", "defer fail(4)"}, {"deferred_call_of_a_turn", "defer func(f sink File) { f.Flush() }(f)"}, {"deferred_call_of_a_turn", "defer clone(b).Count()"}, {"deferred_call_beside_cursor_that_goes_on", "defer grow(&cur.it)\n\tcur = &cur.kids[0]"}},
-		fails: []string{"deferred_literal_beside_a_view_that_a_call_undoes", "window_read_by_function_lent_to_deferred_call", "deferred_argument_changed", "deferred_calls_conflict", "borrow_given_another_place_after_conflicting_deferred_calls", "deferred_calls_conflict_before_cursor_moves", "moved_while_deferred_call_needs_it", "deferred_closure_uses_turn_variable", "deferred_call_uses_variable_that_ends_at_several_places", "deferred_literal_uses_turn_variable", "deferred_literal_calls_function_value_of_inner_block", "deferred_literal_uses_turn_window", "defer_missing_borrow", "window_rebound_while_deferred_literal_reaches_it", "window_rebound_while_lent_to_deferred_call", "deferred_call_given_function_value_and_what_it_changes", "deferred_call_lent_part_of_temporary", "deferred_call_of_field_that_stays", "deferred_call_uses_borrow_of_loop_turn", "deferred_call_uses_loop_borrow_and_slice_grows", "window_of_temporary_lent_to_deferred_call", "deferred_call_changes_what_borrow_given_to_another", "deferred_window_of_variable_of_loop_turn", "deferred_window_of_temporary_in_loop", "deferred_calls_in_loop_through_function_variable", "function_variable_called_while_deferred_call_holds_it", "deferred_call_grows_slice_another_deferred_call_borrows", "deferred_call_reads_value_another_deferred_call_writes_through_borrow", "deferred_calls_of_loop_take_turns_with_borrow", "deferred_call_replaces_element_another_deferred_call_borrows", "part_changed_after_borrow_given_to_deferred_call_went_on", "slice_changed_after_window_given_to_deferred_call_went_on", "variable_of_cleanup_type_assigned_while_lent_to_deferred_call", "deferred_call_borrows_same_slice_in_every_turn", "window_of_loop_turn_lent_to_deferred_call", "place_changed_while_deferred_call_uses_borrow_of_type_switch", "borrow_of_outer_variable_placed_again_in_loop_after_defer", "deferred_call_changes_place_that_cursor_went_on_to", "deferred_call_changes_second_borrow_of_one_place", "view_given_what_a_deferred_call_changes"},
+		fails: []string{"deferred_literal_beside_a_view_that_a_call_undoes", "window_read_by_function_lent_to_deferred_call", "deferred_argument_changed", "deferred_calls_conflict", "deferred_call_uses_interface_value_of_loop_turn", "rangefunc_deferred_copy_of_a_view_of_the_turn", "rangefunc_map_handle_ends_with_the_turn", "borrow_given_another_place_after_conflicting_deferred_calls", "deferred_calls_conflict_before_cursor_moves", "moved_while_deferred_call_needs_it", "deferred_closure_uses_turn_variable", "deferred_call_uses_variable_that_ends_at_several_places", "deferred_literal_uses_turn_variable", "deferred_literal_calls_function_value_of_inner_block", "deferred_literal_uses_turn_window", "defer_missing_borrow", "window_rebound_while_deferred_literal_reaches_it", "window_rebound_while_lent_to_deferred_call", "deferred_call_given_function_value_and_what_it_changes", "deferred_call_lent_part_of_temporary", "deferred_call_of_field_that_stays", "deferred_call_uses_borrow_of_loop_turn", "deferred_call_uses_loop_borrow_and_slice_grows", "window_of_temporary_lent_to_deferred_call", "deferred_call_changes_what_borrow_given_to_another", "deferred_window_of_variable_of_loop_turn", "deferred_window_of_temporary_in_loop", "deferred_calls_in_loop_through_function_variable", "function_variable_called_while_deferred_call_holds_it", "deferred_call_grows_slice_another_deferred_call_borrows", "deferred_call_reads_value_another_deferred_call_writes_through_borrow", "deferred_calls_of_loop_take_turns_with_borrow", "deferred_call_replaces_element_another_deferred_call_borrows", "part_changed_after_borrow_given_to_deferred_call_went_on", "slice_changed_after_window_given_to_deferred_call_went_on", "variable_of_cleanup_type_assigned_while_lent_to_deferred_call", "deferred_call_borrows_same_slice_in_every_turn", "window_of_loop_turn_lent_to_deferred_call", "place_changed_while_deferred_call_uses_borrow_of_type_switch", "borrow_of_outer_variable_placed_again_in_loop_after_defer", "deferred_call_changes_place_that_cursor_went_on_to", "deferred_call_changes_second_borrow_of_one_place", "view_given_what_a_deferred_call_changes"},
 	},
 	{
 		section: functions, rule: "A deferred function literal may give away a variable of the function or a field of one, which the function has until it returns and does not give away itself: the variable has a value from the `defer` statement on, no other deferred call that names it runs later, and nothing else borrows it then. Neither a result nor a function value that borrows is given away",

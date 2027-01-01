@@ -1,0 +1,37 @@
+error[E0701]: `x` cannot be passed as one of the values of a `...` parameter: that would move it out of the parameter `x`, which the caller lent
+  at fail/variadic_value_with_a_cell_in_a_place.cb:13:43
+   |
+13 | func twice[T any](x T) int { return Count(x, x) }
+   |                   ~ `x` is declared in the default mode, which borrows it from the caller
+   |                                           ^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the slice that a call makes for a `...` parameter has the bytes of each value a second time. A `T` may hold a cell, and a write through the cell would reach one of the two, so the slice takes the value over
+help: to take the caller's value over, declare the parameter `sink`
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(x)`
+
+error[E0701]: `x` cannot be passed as one of the values of a `...` parameter: that would move it out of the parameter `x`, which the caller lent
+  at fail/variadic_value_with_a_cell_in_a_place.cb:13:46
+   |
+13 | func twice[T any](x T) int { return Count(x, x) }
+   |                   ~ `x` is declared in the default mode, which borrows it from the caller
+   |                                              ^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the slice that a call makes for a `...` parameter has the bytes of each value a second time. A `T` may hold a cell, and a write through the cell would reach one of the two, so the slice takes the value over
+help: to take the caller's value over, declare the parameter `sink`
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(x)`
+
+error[E0701]: `list[0]` cannot be passed as one of the values of a `...` parameter: that would move it out of the slice `list`
+  at fail/variadic_value_with_a_cell_in_a_place.cb:19:16
+   |
+18 |     list := []atomic.Int64{}
+   |     ~~~~ `list` is declared here
+19 |     println(total(list[0]), twice(4))
+   |                   ^^^^^^^ an `atomic.Int64` is moved, not copied
+   |
+note: an `atomic.Int64` holds a cell, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the slice that a call makes for a `...` parameter has the bytes of each value a second time. An `atomic.Int64` holds a cell, and a write through the cell would reach one of the two, so the slice takes the value over
+help: to take the value and leave another in its place, write `replace(&list[0], ...)`
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

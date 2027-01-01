@@ -116,6 +116,36 @@ func (c *checker) changedBy(s mir.Stmt, gone mir.Place) bool {
 	return false
 }
 
+// amongValues reports whether a move puts a value among those a call is given for a `...` parameter
+// that only reads them, and that take them over all the same: they stand in an array in the frame, and
+// of no other array that has no name is a window made. A temporary may hold the value until the later
+// ones are computed.
+func (c *checker) amongValues(move site) bool {
+	s := c.f.Blocks[move.block].Stmts[move.stmt]
+	if s.Kind != mir.StmtAssign || s.Rv != mir.RvUse || s.Dest.Global || c.f.Locals[s.Dest.Root].Kind != mir.LocalTemp {
+		return false
+	}
+	if len(s.Dest.Proj) == 0 {
+		for i, b := range c.f.Blocks {
+			for j, next := range b.Stmts {
+				if next.Kind == mir.StmtAssign && next.Rv == mir.RvUse && next.A.Kind == mir.OperandMove && !next.A.Place.Global && next.A.Place.Root == s.Dest.Root && len(next.Dest.Proj) == 1 {
+					return c.amongValues(site{block: int32(i), stmt: int32(j)})
+				}
+			}
+		}
+		return false
+	}
+	if len(s.Dest.Proj) != 1 || c.p.Types.Under(c.f.Locals[s.Dest.Root].Type) != types.KindArray {
+		return false
+	}
+	for _, next := range c.f.Blocks[move.block].Stmts[move.stmt+1:] {
+		if next.Kind == mir.StmtAssign && next.Rv == mir.RvWindow && !next.Base.Global && next.Base.Root == s.Dest.Root {
+			return true
+		}
+	}
+	return false
+}
+
 // waitsWith returns the `defer` statement whose call owns what a literal took over in a slot.
 func (c *checker) waitsWith(slot int32) (mir.Stmt, bool) {
 	for _, b := range c.f.Blocks {

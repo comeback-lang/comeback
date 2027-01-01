@@ -1,0 +1,26 @@
+// The values are lent until the call returns, so no later one may change an earlier one.
+package main
+
+func count(lists ...[]int) int { return len(lists) }
+
+func show(args ...any) int { return len(args) }
+
+func grow(x inout var []int) []int {
+	x = append(x, 1)
+	return []int{}
+}
+
+func set(x inout []int) int {
+	x[0] = 9
+	return 1
+}
+
+func main() {
+	a := []int{1, 2}
+	println(count(a, grow(&a)))
+	println(show(a, "x", set(&a)))
+	grid := [][]int{{1}, {2}}
+	println(count(grid[0], replace(&grid[0], []int{})))
+	b := &grid[1]
+	println(count(b, grow(&grid[1])), len(b))
+}

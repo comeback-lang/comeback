@@ -1,0 +1,17 @@
+// A literal that changes what it uses, or gives it away, is no value of a `...func(int) int`, and a
+// function that is returned from the values lives as long as they do.
+package main
+
+func run(fs ...func(int) int) int { return fs[0](1) }
+
+func pick(fs ...func(int) int) (func(int) int) from fs { return func(i int) int { return fs[0](i) } }
+
+func eat(xs sink []int) int { return len(xs) }
+
+func main() {
+	xs, n := []int{1}, 1
+	println(run(func(i int) int { return eat(xs) }))
+	println(run(func(i int) int { n++; return n }))
+	h := pick(func(i int) int { return n })
+	println(h(1))
+}

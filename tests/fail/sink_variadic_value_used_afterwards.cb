@@ -1,0 +1,16 @@
+// A `sink` parameter with `...` takes its values over.
+package main
+
+type File struct{ rows []int }
+
+func folder(files sink ...File) int { return len(files) }
+
+func show(args sink ...any) int { return len(args) }
+
+func main() {
+	a := File{rows: []int{1}}
+	println(folder(a))
+	println(len(a.rows))
+	b := []int{1}
+	println(show(1, b), len(b))
+}

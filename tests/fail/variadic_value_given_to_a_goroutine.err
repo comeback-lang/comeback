@@ -1,0 +1,41 @@
+error[E0703]: `a` is used after it was moved
+  at fail/variadic_value_given_to_a_goroutine.cb:11:14
+   |
+10 |     go count(a, b)
+   |              ~ `a` is moved into the goroutine here
+11 |     println(len(a))
+   |                 ^ `a` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(a)` in the call
+help: or use `a` before the goroutine is started
+
+error[E0703]: `b` is used after it was moved
+  at fail/variadic_value_given_to_a_goroutine.cb:14:14
+   |
+10 |     go count(a, b)
+   |                 ~ `b` is moved into the goroutine here
+  ...
+14 |     println(len(b), len(c))
+   |                 ^ `b` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(b)` in the call
+help: or use `b` before the goroutine is started
+
+error[E0703]: `c` is used after it was moved
+  at fail/variadic_value_given_to_a_goroutine.cb:14:22
+   |
+13 |     go show(1, c)
+   |                ~ `c` is moved into the goroutine here
+14 |     println(len(b), len(c))
+   |                         ^ `c` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(c)` in the call
+help: or use `c` before the goroutine is started
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

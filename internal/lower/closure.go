@@ -1297,6 +1297,17 @@ type heldCall struct {
 	// constraint lists it as the caller's variable. The call is held as the constraint
 	// lists it, also where what the type argument has takes `inout` there.
 	listed []bool
+	// values says which of the arguments are the values of a `...` parameter: the last ones.
+	values gathered
+}
+
+// gathered says of a call that is held back how many values it is given for a `...` parameter,
+// the slice type of that, and whether they are lent. The deferred call puts them together when it
+// runs, as it makes an interface value then, so that each turn of a loop has its own.
+type gathered struct {
+	count int
+	typ   types.Type
+	lent  bool
 }
 
 // made makes a call, or holds it back when it is the call of a `defer` statement.
@@ -1313,7 +1324,8 @@ func (l *lowerer) made(t mir.Term, node int32) {
 	for _, d := range t.Dests {
 		held.yields = append(held.yields, l.f.Locals[d.Root].Type)
 	}
-	l.deferring, l.deferred = 0, held
+	held.values = l.together
+	l.deferring, l.deferred, l.together = 0, held, gathered{}
 }
 
 // deferStmt lowers `defer f(...)`. The function and the arguments are computed here.
@@ -1567,8 +1579,16 @@ func (l *lowerer) deferStmt(node int32) {
 		}
 		rest := func(from int) []mir.Arg {
 			out := []mir.Arg{}
-			for i := from; i < len(pieces); i++ {
+			first := len(pieces) - held.values.count
+			for i := from; i < first; i++ {
 				out = append(out, piece(i))
+			}
+			if held.values.count > 0 {
+				values := []mir.Operand{}
+				for i := first; i < len(pieces); i++ {
+					values = append(values, piece(i).Value)
+				}
+				out = append(out, mir.Arg{Value: l.inFrame(values, held.values.typ, held.values.lent, span), Pass: mir.PassLend})
 			}
 			if hands {
 				passed := ps[len(ps)-1]

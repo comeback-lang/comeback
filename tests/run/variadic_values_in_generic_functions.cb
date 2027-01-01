@@ -1,0 +1,56 @@
+// A `...T` borrows what it is given for every T that holds no cell, and a value of a type parameter
+// is lent as an interface value whatever it is.
+package main
+
+func Count[T any](xs ...T) int { return len(xs) }
+
+func Concat[T copyable](lists ...[]T) []T {
+	out := []T{}
+	for i := range lists {
+		out = append(out, lists[i]...)
+	}
+	return out
+}
+
+func Max[T int | float64](xs ...T) T {
+	m := xs[0]
+	for _, x := range xs {
+		m = max(m, x)
+	}
+	return m
+}
+
+func Twice[T copyable](x T) int { return Count(x, x) }
+
+func Given[T any](x sink T) int { return Count(x) }
+
+func show(args ...any) int { return len(args) }
+
+func Log[T any](x T, xs []T) int { return show(x, xs, 1, x) }
+
+type Named interface{ Name() string }
+
+type Dog struct{ name string }
+
+func (d Dog) Name() string { return d.name }
+
+func names(ns ...Named) string {
+	s := ""
+	for i := range ns {
+		s += ns[i].Name()
+	}
+	return s
+}
+
+func Both[T Named](a T, b T) string { return names(a, b) }
+
+func main() {
+	a, b := []int{1, 2}, []int{3}
+	println(Count(a, b, a), len(a), len(b))
+	c := Concat(a, b, a)
+	println(len(c), len(a), Max(1, 5, 3), Max(1.5, 0.5))
+	println(Twice(4), Twice("x"), Given(5), Given([]int{1}))
+	println(Log(a, [][]int{{1}}), Log(4, []int{1}), len(a))
+	d := Dog{name: "rex"}
+	println(Both(d, Dog{name: "fido"}), names(d, d), d.name)
+}

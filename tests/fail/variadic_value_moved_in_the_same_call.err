@@ -1,0 +1,24 @@
+error[E0703]: `a` is used after it was moved
+  at fail/variadic_value_moved_in_the_same_call.cb:21:15
+   |
+21 |     return count(a, keep(a))
+   |                  ^ `a` holds no value here
+   |                          ~ `a` is moved here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them
+help: to keep `a`, move a copy of it: `clone(a)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `a` with its caller
+
+error[E0703]: `f` is used after it was moved
+  at fail/variadic_value_moved_in_the_same_call.cb:26:18
+   |
+26 |     println(show(1, f, end(f)), lists())
+   |                     ^ `f` holds no value here
+   |                            ~ `f` is moved here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `f` with its caller
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

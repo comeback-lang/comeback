@@ -1555,6 +1555,37 @@ func (t Table) holdsCell(x Type) bool {
 	return false
 }
 
+// HoldsArray reports whether a value of x has an array with elements inside of it, and not behind a pointer
+// or in a slice: whoever has a window of such an array refers to a part of the value itself.
+func (t Table) HoldsArray(x Type) bool {
+	if x == Invalid || t.comesBack(x) {
+		return false
+	}
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindArray:
+		return n.length > 0
+	case KindOptional:
+		return t.HoldsArray(n.elem)
+	case KindResult:
+		return t.HoldsArray(n.elem) || t.HoldsArray(n.key)
+	case KindInterface, KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsArray(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.HoldsArray(f.Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // IsRaw reports whether x is a raw pointer type, typed or not, a `c.Func[F]` included.
 func (t Table) IsRaw(x Type) bool {
 	return t.Under(x) == KindRaw
@@ -2395,11 +2426,11 @@ func (t Table) refersTo(x Type, kind Kind, place Type, depth int) bool {
 	return false
 }
 
-// RefersToSlice reports whether a value of a type may hold the address of a place that has a
-// slice of another type, as the field `x T` of a view does where `T` is that slice, and not only
-// windows.
-func (t Table) RefersToSlice(x Type, slice Type) bool {
-	return t.refersTo(x, KindSlice, slice, 0)
+// RefersToBits reports whether a value of a type may hold the address of a place that has a
+// slice or a map of another type, as the field `x T` of a view does where `T` is that slice, and not
+// only windows.
+func (t Table) RefersToBits(x Type, held Type) bool {
+	return t.refersTo(x, t.Under(held), held, 0)
 }
 
 // IsNumeric reports whether x is an integer or floating point type.

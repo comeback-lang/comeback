@@ -377,6 +377,26 @@ func holdsLead(f mir.Func) bool {
 	return false
 }
 
+// gathersLent reports whether a function makes an array of values that it lends a call for a `...` parameter, where these
+// are of a type with an owner: the array has the bits of each, and owns none of them. The model knows no such array, and
+// takes the bits for a copy.
+func gathersLent(p mir.Program, f mir.Func) bool {
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind != mir.StmtAssign || mir.Gathers(p, f, s.Dest) < 0 {
+				continue
+			}
+			operands := []mir.Operand{s.A}
+			for _, o := range append(operands, s.Args...) {
+				if o.Kind == mir.OperandCopy && (!p.Types.IsCopy(o.Type) || p.Types.NeedsDrop(o.Type)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // takesWindowByItsBits reports whether a function made for a deferred call has a window for writing by its
 // bits (mir.Local.Borrow). The JSON of the MIR does not say so, and to the model the function may only read
 // what it is lent there.
@@ -510,6 +530,11 @@ func judge(name string, p mir.Program, mv []modelVerdict) judgement {
 		}
 		if takesWindowByItsBits(f) {
 			o.outside["a window for writing that a deferred call is lent by its bits"]++
+			inScope = inScope && len(codes) == 0
+			continue
+		}
+		if gathersLent(p, f) {
+			o.outside["an array of the values that a call is lent for a `...` parameter"]++
 			inScope = inScope && len(codes) == 0
 			continue
 		}

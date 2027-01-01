@@ -63,6 +63,21 @@ func (c *checker) strayed(ls loans, x clash) {
 		// An interface value that borrows, and lends what a method of it returns.
 		d.Help[0] = "make it where " + name + " is declared, so that it lives as long"
 	}
+	if elem := c.gathered(mir.LocalPlace(l.place.Root)); elem != types.Invalid {
+		// The slice for the values of a `...` parameter.
+		d.Message = "the slice that the call makes for its `...` parameter does not live as long as the borrow of it"
+		d.Primary.Text = name + " borrows from that slice here"
+		d.Related = []diag.Label{{Span: ends, Text: "the slice is gone here, where the statement ends"}}
+		d.Notes = []string{gatheredNote, turns}
+		d.Help = []string{c.gatheredOwn("where "+name+" is declared a slice", elem), d.Help[2]}
+	} else if as, copied := c.shownBy(l.place.Root); as >= 0 && copied != "" && c.text(l.span) == copied {
+		// A number, a string or another value of a copy type.
+		d.Message = "the copy of `" + copied + "` that is made for a call does not live as long as the borrow of it"
+		d.Primary.Text = name + " borrows the copy of `" + copied + "` here"
+		d.Related = []diag.Label{{Span: ends, Text: "the copy is gone here, where its statement ends"}}
+		d.Notes = []string{copiedNote, turns}
+		d.Help = []string{"give the interface value a name where " + name + " is declared, so that it lives as long: `var shown " + c.p.Types.String(c.f.Locals[as].Type) + " = " + copied + "`, and use `shown`", d.Help[2]}
+	}
 	d.Notes = append(d.Notes, c.windowNote(l)...)
 	c.diags = append(c.diags, d)
 }

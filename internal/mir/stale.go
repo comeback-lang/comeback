@@ -3906,14 +3906,14 @@ func (c *staleCheck) seat(r reach) bool {
 // view that the place lies in: a window of a slice, and an interface value that is seen as
 // another one. A window of an array leads to the array where it is.
 func (c *staleCheck) taken(local int32, place Place, made []reach, through int32) []reach {
-	if through < 0 || LeadsInto(c.p, c.f, local) || !LeadsInto(c.p, c.f, c.deps[through]) {
+	if through < 0 || !LeadsInto(c.p, c.f, c.deps[through]) {
 		return made
 	}
 	from := PlaceType(c.p, c.f, place)
-	if c.p.Types.Under(from) != types.KindSlice && !c.p.Types.IsDynamic(from) {
-		return made
+	if TakesBits(c.p, c.f, local, from) || c.p.Types.IsDynamic(from) && !LeadsInto(c.p, c.f, local) {
+		return c.unseated(made)
 	}
-	return c.unseated(made)
+	return made
 }
 
 // unseated leaves the locals that hold views out of a list of places.
@@ -4254,6 +4254,11 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		// A view that was lent holds the value, or a copy of it: what was lent of it may
 		// lie in the local that holds the view.
 		made, through, ok := c.resolve(s.Base, []Proj{})
+		if LentByBits(c.p, PlaceType(c.p, c.f, s.Base)) {
+			// The call was lent the bits of a slice or a map, or returns those: a slice that it returns has
+			// left the window or the view where the borrow of it leads.
+			made = c.taken(s.Dest.Root, s.Base, made, through)
+		}
 		turn := c.turnOf()
 		c.fromBefore(s, made, turn)
 		if !c.lentSlice(s.Dest.Root) {
@@ -4553,6 +4558,11 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		more := c.viewsAt(local, s.Base)
 		c.bind(local, made, through, ok, false)
 		c.withViews(local, more)
+		if at := Gathers(c.p, c.f, s.Base); at >= 0 {
+			// The window leads into the array that has the values of a `...` parameter.
+			c.add(&c.st[d], reach{place: LocalPlace(at)})
+			c.st[d].parts = true
+		}
 	case s.Rv == RvMapLookup || s.Rv == RvMapKey || s.Rv == RvMapValue:
 		which := int32(entryValue)
 		if s.Rv == RvMapKey {
@@ -4603,7 +4613,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 				c.also(local, made, through, ok)
 				continue
 			}
-			if o.Kind == OperandCopy && ((byAddress && i == 0) || !T.IsCopy(o.Type)) {
+			if o.Kind == OperandCopy && ((byAddress && i == 0) || !T.IsCopy(o.Type) || T.NeedsDrop(o.Type) && Gathers(c.p, c.f, s.Dest) >= 0) {
 				made, through, ok := c.resolve(o.Place, []Proj{})
 				if s.Rv == RvAs {
 					made = c.taken(local, o.Place, made, through)

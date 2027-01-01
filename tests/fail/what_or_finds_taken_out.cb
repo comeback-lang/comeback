@@ -26,7 +26,7 @@ func look(l Leaf) int { return len(l.xs) }
 
 func keep(l sink Leaf) int { return len(l.xs) }
 
-func lookAll(ls ...Leaf) int { return len(ls) }
+func keepAll(ls sink ...Leaf) int { return len(ls) }
 
 func fallback(c Conf) int {
 	println((c.base or { Leaf{name: "none"} }).name)
@@ -39,7 +39,7 @@ func moved(c Conf) string {
 }
 
 func given(c Conf) int {
-	println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+	println(keep(c.base or { return 1 }), keepAll(c.list[0] or { return 2 }))
 	mine := c.more or { return 3 }
 	all := []Leaf{c.kept or { return 4 }}
 	go look(c.base or { return 5 })

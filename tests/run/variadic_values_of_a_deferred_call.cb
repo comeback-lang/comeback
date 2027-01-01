@@ -1,0 +1,62 @@
+// A deferred call is lent its values until the function returns, and the program goes on reading
+// them. What is copied, and what is made for the call, is there when it runs.
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func see(fs ...File) {
+	for i := range fs {
+		println("see", fs[i].name)
+	}
+}
+
+func show(args ...any) {
+	for i := range args {
+		switch v := &args[i].(type) {
+		case int:
+			println("int", v)
+		case []int:
+			println("slice", len(v))
+		case string:
+			println("string", v)
+		}
+	}
+	println("shown", len(args))
+}
+
+func join(a string, b string) string { return a + b }
+
+func work(n int) int {
+	f := File{name: "f"}
+	xs := []int{1, 2}
+	s := join("o", "k")
+	defer see(f, File{name: "made"}, f)
+	defer show(n, xs, s, xs, []int{n})
+	defer show()
+	n = 7
+	s = "changed"
+	if n == len(xs) {
+		return 0
+	}
+	println("work", n, len(xs), s, f.name)
+	return len(xs)
+}
+
+func turns() {
+	for i := range 3 {
+		defer show(i, join("turn", "s"))
+	}
+}
+
+func handed(fs sink File) {
+	defer see(fs)
+	println("handed", fs.name)
+}
+
+func main() {
+	println(work(3))
+	turns()
+	handed(File{name: "given"})
+}

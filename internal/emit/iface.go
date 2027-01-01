@@ -51,7 +51,7 @@ func key(a types.Type, b types.Type) string {
 
 // inline reports whether a value of a type is kept in the second word of an interface
 // value, and not in a box: it is no larger and no more aligned than a pointer, and it
-// holds no cell.
+// holds no cell and no array.
 func (e *emitter) inline(t types.Type) bool {
 	T := e.p.Types
 	if T.Size(t, e.layout) > e.layout.Pointer || T.Align(t, e.layout) > e.layout.Pointer {
@@ -62,6 +62,12 @@ func (e *emitter) inline(t types.Type) bool {
 		// that go where they are needed, also while the value is lent. A cell is
 		// never copied while it is lent, so a value that holds one lives in a box,
 		// or stays where it is when the interface value is only lent it.
+		return false
+	}
+	if T.HoldsArray(t) {
+		// A window has the address of an array and not that of the interface value, and goes on
+		// where the interface value ends, as one does that is made for a call. Both nets of the
+		// ownership rules count on it that the elements of a slice never lie in these two words.
 		return false
 	}
 	if !e.fits[t] {

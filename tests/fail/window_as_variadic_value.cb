@@ -8,8 +8,13 @@ func widest(rows ...[]int) int {
 	return n
 }
 
+func count[T any](values ...T) int {
+	return len(values)
+}
+
 func main() {
 	var cells [8]int
 	half := cells[:4]
 	println(widest(cells[:], half, []int{1}))
+	println(count(half, cells[4:], []int{1}))
 }

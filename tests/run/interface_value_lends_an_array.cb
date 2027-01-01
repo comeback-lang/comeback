@@ -1,0 +1,198 @@
+// An interface value of a type that holds an array has the value in a box, or refers to it where it is, however
+// small it is: a slice of the array leads there, and never into the two words of the interface value.
+package main
+
+import "iter"
+
+type Page struct{ name string }
+
+type Named interface{ Name() string }
+
+type Ref struct{ a [1](shared Page) }
+
+func (r Ref) Name() string { return "ref" }
+
+type Num struct{ n int }
+
+func (n Num) Name() string { return "num" }
+
+type Pages view struct{ all [](shared Page) }
+
+func view(xs [](shared Page)) Pages from xs { return Pages{all: xs} }
+
+func same[T any](x T) T from x { return x }
+
+func tail[E any](xs []E) []E from xs { return xs[0:] }
+
+func pages(a any, other [](shared Page)) [](shared Page) from (a, other) {
+	if r := &a.(Ref) {
+		return r.a[:]
+	}
+	return other
+}
+
+func show(xs [](shared Page)) { println(len(xs), xs[0].name) }
+
+type Row struct{ a [1]int }
+
+func (r Row) Cells() int { return r.a[0] }
+
+type Celled interface{ Cells() int }
+
+type Cells view struct{ all []int }
+
+func cells(a any) []int from a {
+	if r := &a.(Row) {
+		return r.a[:]
+	}
+	panic("no row")
+}
+
+func cellsView(xs []int) Cells from xs { return Cells{all: xs} }
+
+func first(row Celled) Cells from row {
+	return cellsView(tail(same(cells(row))))
+}
+
+func byList(row Celled) Cells from row {
+	list := []Cells{cellsView(cells(row))}
+	return cellsView(tail(list[0].all))
+}
+
+func smash(n int) int {
+	a := [64]int{}
+	for i := range a {
+		a[i] = n
+	}
+	return a[n%64]
+}
+
+type ID [8]byte
+
+func (id ID) Sum() int {
+	n := 0
+	for _, b := range id {
+		n += int(b)
+	}
+	return n
+}
+
+type Summed interface{ Sum() int }
+
+type Bytes view struct{ all []byte }
+
+func bytesOf(a any) Bytes from a {
+	if id := &a.(ID) {
+		return Bytes{all: id[:]}
+	}
+	panic("no id")
+}
+
+func idOf(s Summed) Bytes from s {
+	return Bytes{all: tail(same(bytesOf(s).all))}
+}
+
+// Maybe has its array in an optional.
+type Maybe struct{ of ([4]byte)? }
+
+func (m Maybe) Sum() int { return 4 }
+
+type Pair struct{ two [2]byte }
+
+type One struct{ n byte }
+
+type Either interface{ Pair | One }
+
+// Pick has its array in a member of a union.
+type Pick struct{ of Either }
+
+func (p Pick) Sum() int { return 2 }
+
+func inMaybe(a any) Bytes from a {
+	if m := &a.(Maybe) {
+		if four := &m.of {
+			return Bytes{all: four[:]}
+		}
+	}
+	panic("nothing there")
+}
+
+func inPick(a any) Bytes from a {
+	if p := &a.(Pick) {
+		if pair := &p.of.(Pair) {
+			return Bytes{all: pair.two[:]}
+		}
+	}
+	panic("no pair")
+}
+
+func maybeOf(s Summed) Bytes from s { return Bytes{all: tail(same(inMaybe(s).all))} }
+
+func pickOf(s Summed) Bytes from s { return Bytes{all: tail(same(inPick(s).all))} }
+
+func showCells(xs []int) { println("cells", len(xs), xs[0]) }
+
+func deferred(rows []Celled) {
+	for i := range rows {
+		defer showCells(same(tail(cells(rows[i]))))
+	}
+	println("deferred")
+}
+
+func gathered(vs []Named, other [](shared Page)) {
+	all := []Pages{}
+	for i := range vs {
+		all = append(all, view(tail(same(pages(vs[i], other)))))
+	}
+	for _, p := range all {
+		show(p.all)
+	}
+	for i := range vs {
+		defer show(same(pages(vs[i], other)))
+	}
+}
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func inTurns(rows []Celled) {
+	last := Cells{}
+	for i := range turns(len(rows)) {
+		last = first(rows[i])
+	}
+	println(smash(7))
+	println("last", last.all[0])
+}
+
+func main() {
+	other := [](shared Page){shared(Page{name: "other"})}
+	gathered([]Named{Ref{a: [1](shared Page){shared(Page{name: "first"})}}, Num{n: 4096}}, other)
+	var row Celled = Row{a: [1]int{41}}
+	c, d := first(row), byList(row)
+	println(smash(7777777))
+	println(c.all[0], d.all[0])
+	var id Summed = ID{1, 2, 3, 4}
+	b := idOf(id)
+	println(smash(7777777))
+	println(len(b.all), int(b.all[0]), int(b.all[3]), id.Sum())
+	var maybe Summed = Maybe{of: [4]byte{5, 6, 7, 8}}
+	four := maybeOf(maybe)
+	println(smash(7777777))
+	println(len(four.all), int(four.all[0]), int(four.all[3]), maybe.Sum())
+	var pick Summed = Pick{of: Pair{two: [2]byte{10, 11}}}
+	two := pickOf(pick)
+	println(smash(7777777))
+	println(len(two.all), int(two.all[0]), int(two.all[1]), pick.Sum())
+	deferred([]Celled{Row{a: [1]int{1}}, Row{a: [1]int{2}}, Row{a: [1]int{3}}})
+	inTurns([]Celled{Row{a: [1]int{1}}, Row{a: [1]int{2}}})
+	var any1 any = ID{9}
+	var any2 any = ID{9}
+	println(any1 == any2, (any1.(ID) or { ID{} })[0] == 9)
+}

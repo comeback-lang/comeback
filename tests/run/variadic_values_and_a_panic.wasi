@@ -1,0 +1,2 @@
+panic: too many
+  at variadic_values_and_a_panic.cb:18:3, in main.most

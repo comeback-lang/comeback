@@ -1,0 +1,30 @@
+// What a loop ranges over borrows the values of the call until the loop ends.
+package main
+
+import "iter"
+
+func longest(lists ...[]int) []int from lists { return lists[0][:] }
+
+func all(lists ...[]int) iter.Seq[int] from lists {
+	return func(yield func(int) bool) {
+		for i := range lists {
+			for _, v := range lists[i] {
+				if !yield(v) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func main() {
+	a := []int{1, 2}
+	for v := range all(a, []int{3}) {
+		a = append(a, v)
+	}
+	b := []int{1, 2}
+	for _, v := range longest(a, b) {
+		b = []int{v}
+	}
+	println(len(a), len(b))
+}

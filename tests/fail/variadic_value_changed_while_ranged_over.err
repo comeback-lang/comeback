@@ -1,0 +1,27 @@
+error[E0810]: `a` is changed by the body of the loop while it is borrowed
+  at fail/variadic_value_changed_while_ranged_over.cb:23:3
+   |
+22 |     for v := range all(a, []int{3}) {
+   |                    ~~~~~~~~~~~~~~~~ the loop uses the borrow here, and runs its body from inside that use
+   |                        ~ `a` is borrowed here
+23 |         a = append(a, v)
+   |         ^ `a` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the borrow is no longer used
+
+error[E0810]: `b` is changed while it is borrowed
+  at fail/variadic_value_changed_while_ranged_over.cb:27:3
+   |
+26 |     for _, v := range longest(a, b) {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |                                  ~ `b` is borrowed here
+27 |         b = []int{v}
+   |         ^^^^^^^^^^^^ `b` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

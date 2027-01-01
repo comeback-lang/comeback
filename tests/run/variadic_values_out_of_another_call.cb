@@ -1,0 +1,92 @@
+// The results of a call may be the values: they are held until the call that they are lent to has
+// returned, also where it sees them as interface values.
+package main
+
+import "sync/atomic"
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func (f File) Name() string { return f.name }
+
+type Named interface{ Name() string }
+
+type Cell struct{ n atomic.Int64 }
+
+func pair() (string, []int) { return "k", []int{1} }
+
+func files() (File, File) { return File{name: "a"}, File{name: "b"} }
+
+func cells() (Cell, int) { return Cell{}, 3 }
+
+func anys() (any, error?) { return 4, none }
+
+func kinds(args ...any) int {
+	n := 0
+	for i := range args {
+		switch v := &args[i].(type) {
+		case string:
+			n = n*10 + 1
+		case []int:
+			n = n*10 + 2 + len(v)
+		case File:
+			println("see", v.name)
+			n = n*10 + 4
+		case Cell:
+			v.n.Add(2)
+			n = n*10 + int(v.n.Load())
+		case int:
+			n = n*10 + v
+		default:
+			n = n*10 + 9
+		}
+	}
+	return n
+}
+
+func two(a any, b any) int { return kinds(a, b) }
+
+func first(a any, rest ...any) int { return kinds(a) + kinds(rest...) }
+
+func names(ns ...Named) string {
+	s := ""
+	for i := range ns {
+		s += ns[i].Name()
+	}
+	return s
+}
+
+func look(fs ...File) int { return len(fs) }
+
+func words(ss ...string) int { return len(ss) }
+
+func strs() (string, string) { return "x", "y" }
+
+func keep(args sink ...any) int { return len(args) }
+
+func both(a sink any, b sink any, rest sink ...any) int { return kinds(a, b) + len(rest) }
+
+func may() (int, string) ! error { return 1, "s" }
+
+func late() {
+	defer kinds(files())
+	defer two(pair())
+	defer first(pair())
+	println("late")
+}
+
+func run() ! error {
+	println(kinds(may() or return))
+	return
+}
+
+func main() {
+	println(kinds(pair()), two(pair()), first(pair()))
+	println(kinds(files()), names(files()), look(files()))
+	println(kinds(cells()), two(cells()), kinds(anys()))
+	println(words(strs()), keep(files()), keep(pair()))
+	println(both(files()), both(pair()))
+	late()
+	run() or { println("failed") }
+}

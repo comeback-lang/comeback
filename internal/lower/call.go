@@ -29,6 +29,10 @@ type pending struct {
 	under types.Type  // late, with as: the name the place or window is shown under, as in `Stack(xs[1:])`
 	as    int32       // late: the conversions that show the place as an interface value, or 0
 	span  source.Span // late: of the argument
+	// among are the values that a call gives to a `...` parameter and that stay where they are. They
+	// are shown to the call in an array, and the parameter is a window of that. typ is the type of
+	// the parameter then, and late is not set.
+	among []pending
 }
 
 // passOf returns how a value goes to a parameter or a receiver. A copy type is copied,
@@ -50,9 +54,14 @@ func (l *lowerer) passOf(obj int32) mir.PassKind {
 // settle returns an argument as the call passes it, with the indices of a place
 // checked. Nothing of the program may run between this and the call.
 func (l *lowerer) settle(p pending) mir.Arg {
+	if len(p.among) > 0 {
+		return mir.Arg{Value: l.besideEachOther(p), Pass: p.pass}
+	}
 	v := p.value
-	if p.pass == mir.PassRef && !p.late && !v.Reads() {
-		v = mir.Copy(l.hold(v, p.span), v.Type) // lent where it is, so it is somewhere
+	if p.pass == mir.PassRef && !p.late {
+		if !v.Reads() {
+			v = mir.Copy(l.hold(v, p.span), v.Type) // lent where it is, so it is somewhere
+		}
 	}
 	if p.late {
 		if p.wide {
@@ -79,10 +88,44 @@ func (l *lowerer) settle(p pending) mir.Arg {
 		}
 	}
 	v.Type = p.typ
+	if p.pass == mir.PassRef {
+		l.lentUntil(v.Place)
+	}
 	if p.pass == mir.PassMove {
 		v = l.give(v)
 	}
 	return mir.Arg{Value: v, Pass: p.pass}
+}
+
+// besideEachOther returns the parameter that a call is given for values that are lent to it
+// together: see inFrame.
+func (l *lowerer) besideEachOther(p pending) mir.Operand {
+	held := []mir.Operand{}
+	for _, one := range p.among {
+		held = append(held, l.settle(one).Value)
+	}
+	return l.inFrame(held, p.typ, true, p.span)
+}
+
+// inFrame returns what a `...` parameter of the slice type t is given for values: a window of an
+// array in the frame. The array has the bits of each of them and owns none where they are lent, and
+// takes them over where they are not.
+func (l *lowerer) inFrame(values []mir.Operand, t types.Type, lent bool, span source.Span) mir.Operand {
+	T := &l.info.Types
+	array := T.Array(T.Elem(T.Underlying(t)), int64(len(values)))
+	local := l.temp(array, span)
+	if lent {
+		l.f.Locals[local].Dependent, l.f.Locals[local].Pinned = true, true
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBuild, Dest: mir.LocalPlace(local), Args: values, Span: span})
+	} else {
+		l.use(mir.LocalPlace(local), mir.Zero(array), span)
+		for i, v := range values {
+			l.fill(mir.IndexConst(mir.LocalPlace(local), int64(i)), v, span)
+		}
+	}
+	window := l.compute(t, mir.Stmt{Rv: mir.RvWindow, Base: mir.LocalPlace(local), A: mir.Int(0), B: mir.Int(int64(len(values)))}, span)
+	l.f.Locals[window.Place.Root].Dependent = true
+	return window
 }
 
 // call lowers a call and returns its results: none, one or several.
@@ -414,33 +457,70 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 		fixed = params - 1
 	}
 	out := []pending{}
-	extra := []mir.Operand{}
+	// The values past the fixed parameters: what each holds, or where it stays.
+	extra, among := []mir.Operand{}, []pending{}
+	elem := types.Invalid
+	if variadic && !spread {
+		elem = T.Elem(T.Underlying(l.obj(callee.Params[fixed]).Type))
+	}
+	lends := target.Values == check.ValuesLent && !T.IsCopy(elem)
+	// A copy that is counted, as a string is, is held beside the array, which is lent it as well: what
+	// goes through the counts later can then lend the original in place of the copy. A copy of a view is
+	// a view of its own wherever it stands.
+	counted := target.Values == check.ValuesLent && T.IsCopy(elem) && T.NeedsDrop(elem) && !T.HoldsBorrow(elem) && l.deferring != node
+	aside := func(v mir.Operand) pending {
+		return pending{pass: mir.PassLend, typ: elem, late: true, path: path{root: l.view(v, span), typ: elem, steps: []step{}}, span: span}
+	}
 	reserved := []int32{}
 	if target.Spread {
 		from := l.tree.ListAt(n.B, 0)
 		for i, v := range l.call(from) {
+			t, pass := elem, mir.PassLend
+			if i < fixed {
+				t, pass = l.obj(callee.Params[i]).Type, l.passTo(callee, callee.Params[i])
+			}
+			if first := l.info.PartConv(from, i); pass == mir.PassLend && (lends || i < fixed) && l.onlyShown(first) {
+				// The result is held until the call returns, and the interface value has its address.
+				p := pending{pass: pass, typ: t, late: true, path: path{root: l.lentUntil(l.view(v, span)), typ: v.Type, steps: []step{}}, as: first, span: span}
+				if i < fixed {
+					out = append(out, p)
+				} else {
+					among = append(among, p)
+				}
+				continue
+			}
 			v = l.part(from, i, v)
 			if i < fixed {
-				obj := callee.Params[i]
-				out = append(out, pending{pass: l.passTo(callee, obj), typ: l.obj(obj).Type, value: v, span: span})
+				out = append(out, pending{pass: pass, typ: t, value: v, span: span})
+				continue
+			}
+			if lends || counted {
+				among = append(among, aside(v))
 				continue
 			}
 			extra = append(extra, v)
 		}
 	} else {
 		for i := 0; i < l.tree.ListLen(n.B); i++ {
-			if i >= fixed {
-				elem := T.Elem(T.Underlying(l.obj(callee.Params[fixed]).Type))
-				extra = append(extra, l.argument(n.B, i, elem))
+			if i >= fixed && !lends {
+				if v := l.argument(n.B, i, elem); counted {
+					among = append(among, aside(v))
+				} else {
+					extra = append(extra, v)
+				}
 				continue
 			}
-			obj := callee.Params[i]
-			t, pass := l.obj(obj).Type, l.passTo(callee, obj)
+			obj := callee.Params[min(i, fixed)]
+			t, pass := elem, mir.PassLend
+			if i < fixed {
+				t, pass = l.obj(obj).Type, l.passTo(callee, obj)
+			}
 			if looks(pass) || pass == mir.PassInout {
 				p := l.lent(l.tree.ListAt(n.B, i), pass, t)
-				if l.info.Within[l.tree.ListAt(n.B, i)] {
+				if i < fixed && l.info.Within[l.tree.ListAt(n.B, i)] {
 					// The function may call what the optional holds, unless it only
-					// reads the parameter.
+					// reads the parameter. Of the values of a `...` parameter it
+					// calls none that changes what it captured.
 					p.write = T.HoldsMutating(p.under) && !l.obj(obj).NoCall
 				}
 				if T.IsOnce(t) && !l.obj(obj).NoCall {
@@ -459,7 +539,11 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 						reserved = append(reserved, local)
 					}
 				}
-				out = append(out, p)
+				if i >= fixed {
+					among = append(among, p)
+				} else {
+					out = append(out, p)
+				}
 				continue
 			}
 			v := mir.Operand{}
@@ -479,20 +563,38 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 	for _, local := range reserved {
 		l.stand(mir.LocalPlace(local), l.f.Locals[local].Type, false, span)
 	}
-	if variadic && !spread {
+	if count := len(extra) + len(among); count > 0 && target.Values != check.ValuesKept && l.deferring == node {
+		// A deferred call is given the values one by one, and puts them together when it runs.
+		l.together = gathered{count: count, typ: l.obj(callee.Params[fixed]).Type, lent: len(among) > 0}
+		for _, v := range extra {
+			pass := mir.PassMove
+			if T.IsCopy(elem) {
+				pass = mir.PassCopy
+			}
+			out = append(out, pending{pass: pass, typ: elem, value: v, span: span})
+		}
+		for _, p := range among {
+			out = append(out, p)
+		}
+	} else if variadic && !spread {
 		// The slice is made for the call, and holds the values: one of a move type
-		// leaves the place it is read from.
+		// leaves the place it is read from, unless it is only lent. Where the call only reads
+		// them, they stand in the frame, and nothing is allocated.
 		obj := callee.Params[fixed]
 		st := l.obj(obj).Type
 		packed := mir.Zero(st)
-		if len(extra) > 0 {
+		switch {
+		case len(among) > 0:
+		case len(extra) > 0 && target.Values != check.ValuesKept:
+			packed = l.inFrame(extra, st, false, span)
+		case len(extra) > 0:
 			size := mir.Int(int64(len(extra)))
 			packed = l.compute(st, mir.Stmt{Rv: mir.RvMakeSlice, A: size, B: size}, span)
 			for i, v := range extra {
 				l.fill(mir.IndexConst(packed.Place, int64(i)), v, span)
 			}
 		}
-		out = append(out, pending{pass: l.passTo(callee, obj), typ: st, value: packed, span: span})
+		out = append(out, pending{pass: l.passTo(callee, obj), typ: st, value: packed, span: span, among: among})
 	}
 	return l.apart(out, false, span)
 }
@@ -615,6 +717,13 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 				// the borrow would be. It is not stored in a value of the interface
 				// type, which would own what it holds.
 				p.path, p.as, p.write = l.pathFor(node, true), l.info.Conv[node], true
+				return p
+			}
+			if pass == mir.PassLend && l.onlyShown(l.info.Conv[node]) {
+				// What is made for the call, a copy too, stands in the frame, and the interface
+				// value has its address: a box is for a value that is kept.
+				o := l.unlent(l.plain(node, types.Invalid), l.span(node))
+				p.path, p.as = path{root: l.lentUntil(l.view(o, l.span(node))), typ: o.Type, steps: []step{}}, l.info.Conv[node]
 				return p
 			}
 			o := l.value(node, want)
@@ -1034,6 +1143,16 @@ func (l *lowerer) cleanedWhole(t types.Type, sel types.Selection) bool {
 // interface value and nothing more: place is the argument without its `&`.
 func (l *lowerer) asInterfaceOnly(node int32, place int32) bool {
 	return l.asInterfaces(node) && l.isPlace(place)
+}
+
+// onlyShown reports whether there are conversions from first on, and each is one to an interface type.
+func (l *lowerer) onlyShown(first int32) bool {
+	for at := first; at != 0; at = l.conv(at).Next {
+		if l.conv(at).Kind != check.ConvInterface {
+			return false
+		}
+	}
+	return first != 0
 }
 
 // asInterfaces reports whether the call sees an argument as an interface value and

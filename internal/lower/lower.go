@@ -206,6 +206,8 @@ type lowerer struct {
 	// call would have been.
 	deferring int32
 	deferred  heldCall
+	// together says which of the arguments of that call are the values of a `...` parameter.
+	together gathered
 	// turns is set for a program whose functions each start with a check for tests.
 	turns bool
 	// shows says, for a temporary that holds an interface value which is lent a value,
@@ -1303,7 +1305,7 @@ func (l *lowerer) over(local int32, span source.Span) {
 
 // marked reports whether a temporary of a type gets an end. One that holds a number, a
 // boolean or a member of a closed enum does not: it owns nothing, and nothing can refer
-// to a part of it.
+// to a part of it. One that is lent where it is has one all the same: see lentUntil.
 func (l *lowerer) marked(t types.Type) bool {
 	T := &l.info.Types
 	if T.IsBorrow(t) {
@@ -1313,6 +1315,46 @@ func (l *lowerer) marked(t types.Type) bool {
 	// A number with a cleanup method, as a `type Fd int`, owns what the method
 	// stands for, and has an end like any other value of a move type.
 	return !(T.IsNumeric(u) || T.IsBoolean(u) || T.IsEnum(t)) || !T.IsCopy(t)
+}
+
+// lentUntil gives a temporary whose address a call is lent an end, whatever it holds: what the
+// call returns may refer to it, and it lives until the end of its statement, as every value does
+// that is made for a call.
+//
+// An interface value that is lent what it shows owns nothing, and lasts as long as the function. In the body
+// of a loop over a function that is one turn of the loop, and a call that the body puts off runs later, when
+// the function around the loop returns. So there its end is said, where the body ends. A window that no
+// variable holds is given an end where something refers to it, in every function: see emit.
+func (l *lowerer) lentUntil(at mir.Place) mir.Place {
+	if at.Global || l.f.Locals[at.Root].Kind != mir.LocalTemp {
+		return at
+	}
+	for _, step := range at.Proj {
+		if step.Kind == mir.ProjLent {
+			return at // a place that the temporary only leads to
+		}
+	}
+	if made := l.f.Locals[at.Root]; made.Dependent {
+		if l.f.Loop && !made.Ref && !made.Pinned && l.info.Types.Under(made.Type) != types.KindSlice {
+			l.release(at.Root)
+			l.f.Locals[at.Root].Pinned = true
+			locals := l.scopes[0].locals
+			locals = append(locals, at.Root)
+			l.scopes[0].locals = locals
+		}
+		return at
+	} else if l.marked(made.Type) {
+		return at
+	}
+	for _, open := range l.scopes {
+		for _, local := range open.locals {
+			if local == at.Root {
+				return at
+			}
+		}
+	}
+	l.keep(at.Root)
+	return at
 }
 
 // emit adds a statement to the current block.

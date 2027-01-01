@@ -1,0 +1,37 @@
+// A goroutine takes its values over, and lends them to the function that it runs.
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func count(out chan int, lists ...[]int) {
+	n := 0
+	for i := range lists {
+		n += len(lists[i])
+	}
+	out <- n
+}
+
+func show(out chan int, args ...any) {
+	n := 0
+	for i := range args {
+		switch v := &args[i].(type) {
+		case int:
+			n += v
+		case []int:
+			n += len(v)
+		}
+	}
+	out <- n
+}
+
+func main() {
+	out := make(chan int)
+	a, b := []int{1, 2}, []int{3}
+	go count(out, a, b, []int{1})
+	println(<-out or { 0 })
+	c := []int{1, 2, 3}
+	go show(out, 4, c, "x")
+	println(<-out or { 0 })
+}

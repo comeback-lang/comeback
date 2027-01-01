@@ -1,0 +1,112 @@
+package main
+
+// The body of a loop over a function has returned when its deferred calls run, and with it an interface
+// value is gone that was made for a call there, also where the variable that it shows lives longer.
+
+import "iter"
+
+type Page struct {
+	lines []string
+}
+
+func (p Page) Text() string {
+	return p.lines[0]
+}
+
+type Texter interface {
+	Text() string
+}
+
+type Reader view struct {
+	from Texter
+}
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func same(a any) any from a {
+	return a
+}
+
+func longer(a Texter, b Texter) Texter from (a, b) {
+	if len(a.Text()) > len(b.Text()) {
+		return a
+	}
+	return b
+}
+
+func reader(t Texter) Reader from t {
+	return Reader{from: t}
+}
+
+func show(a any) {}
+
+func whole(p Page) {}
+
+type Level int
+
+func (l Level) Text() string {
+	return "level"
+}
+
+func text(t Texter) {
+	println(t.Text())
+}
+
+func read(r Reader) {
+	println(r.from.Text())
+}
+
+func main() {
+	p, q := Page{lines: []string{"first"}}, Page{lines: []string{"second"}}
+	pages := []Page{Page{lines: []string{"third"}}}
+	for i := range turns(2) {
+		defer show(same(p))
+		defer text(longer(p, q))
+		if i > 0 {
+			defer read(reader(q))
+		}
+		defer longer(p, q).Text()
+		defer text(p)
+		defer println(len(longer(p, q).Text()))
+		defer func() {
+			text(longer(p, q))
+		}()
+	}
+
+	// It is the same where the result has a name, or is looked at first.
+	for i := range turns(2) {
+		r := reader(q)
+		defer read(r)
+		if r := reader(p); i > 0 {
+			defer read(r)
+		}
+		if f := &same(p).(Page) {
+			defer whole(f)
+		}
+		defer text(longer(p, p))
+		defer text(longer(Level(i), pages[len(pages)-1-i+len(pages)-len(pages)+0*len(pages)]))
+	}
+
+	// A loop that is not over a function makes the next one in the place of the one before.
+	for range 2 {
+		r := reader(q)
+		defer read(r)
+		defer read(reader(p))
+	}
+
+	// Where the variable ends with the turn as well, that is the mistake.
+	for range turns(2) {
+		own := Page{lines: []string{"own"}}
+		defer show(same(own))
+		var held Texter = Page{lines: []string{"held"}}
+		defer show(same(held))
+	}
+}

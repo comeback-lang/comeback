@@ -213,7 +213,8 @@ const (
 //
 // Pinned is set on a dependent local that a function literal uses by its address: a
 // window or a function value that the literal captures. Its storage has an end like
-// that of an owner, so that a function value which outlives it is found.
+// that of an owner, so that a function value which outlives it is found. It is set as well on the
+// array that has the values a call is lent for a `...` parameter: see Gathers.
 //
 // Whole is set on a parameter of a slice type that is declared `inout var`: a Ref local
 // that stands for a variable of the caller which owns its slice. The function may give
@@ -803,7 +804,9 @@ const (
 	// elaboration writes out what that comes to, so the emitter never meets the flag.
 	//
 	// Where the destination is a dependent local, the value borrows what it is built from. With
-	// Mut a function value in it is lent to be called: see LendsCalled.
+	// Mut a function value in it is lent to be called: see LendsCalled. Such a local may be an
+	// array too, which Args are the elements of: the values that a call is lent for a `...` parameter.
+	// It has no alternatives, and Alt is 0.
 	RvBuild
 	RvTag // which alternative the place Base holds, as an int
 	// RvInterface is A, a value of a type that is no interface, stored in an interface
@@ -1379,22 +1382,61 @@ func ViewIn(p Program, f Func, place Place) int32 {
 	return place.Root
 }
 
-// WindowIn returns the local that has a window when a place is the whole of it and the local
-// into, which borrows the place, gets the address of the slice that is there, or minus one.
-// The length and the start of a window are the local's own, so such a borrow leads into the
-// local, and is good while the local is there and has that window.
+// WindowIn returns the local that has a window, or the handle of a map that it was lent, when a
+// place is the whole of it and the local into, which borrows the place, gets the address of the
+// slice or the map that is there, or minus one. The length and the start of a window are the
+// local's own, and so is a handle, so such a borrow leads into the local, and is good while the
+// local is there and has that window or map.
 func WindowIn(p Program, f Func, place Place, into int32) int32 {
 	if place.Global || len(place.Proj) != 0 {
 		return -1
 	}
-	at, to := f.Locals[place.Root], f.Locals[into]
-	if !at.Dependent || at.Ref || p.Types.HoldsBorrow(at.Type) || p.Types.Under(at.Type) != types.KindSlice {
+	at := f.Locals[place.Root]
+	if !at.Dependent || at.Ref || p.Types.HoldsBorrow(at.Type) || !LentByBits(p, at.Type) {
 		return -1
 	}
-	if to.Ref || p.Types.HoldsBorrow(to.Type) && p.Types.RefersToSlice(to.Type, at.Type) {
+	if LeadsToBits(p, f, into, at.Type) {
 		return place.Root
 	}
 	return -1
+}
+
+// LeadsToBits reports whether a local that borrows a slice or a map of a type may have the address of
+// the place where the bits of that are, as a borrow of it has, and a view with a field of that type
+// which is declared with a type parameter. Any other one has the bits, or what they lead to.
+func LeadsToBits(p Program, f Func, local int32, held types.Type) bool {
+	at := f.Locals[local]
+	return at.Ref || p.Types.HoldsBorrow(at.Type) && p.Types.RefersToBits(at.Type, held)
+}
+
+// TakesBits reports whether a local that borrows something has the bits alone of a slice or a map that it was
+// given, and so goes on where the local ends in which they were found. A slice of views is no such one: the
+// views in it refer to what they did.
+func TakesBits(p Program, f Func, local int32, from types.Type) bool {
+	return LentByBits(p, from) && !p.Types.HoldsBorrow(from) && !LeadsToBits(p, f, local, from)
+}
+
+// LentByBits reports whether a value of a type is lent by its bits, the few words that lead to what it has: a
+// slice by where its elements begin and their number, a map by its handle. Whoever has the bits goes on
+// where the place ends in which they were found.
+func LentByBits(p Program, t types.Type) bool {
+	u := p.Types.Under(t)
+	return u == types.KindSlice || u == types.KindMap
+}
+
+// Gathers returns the local that a place starts at, where that is the array which has the values
+// that a call is lent for a `...` parameter, or minus one. The array owns none of them, and its
+// storage is its own all the same: a window of it is good while the array is there and has
+// these values, and while each of them is there.
+func Gathers(p Program, f Func, place Place) int32 {
+	if place.Global {
+		return -1
+	}
+	at := f.Locals[place.Root]
+	if at.Kind != LocalTemp || !at.Dependent || !at.Pinned || at.Ref || p.Types.Under(at.Type) != types.KindArray {
+		return -1
+	}
+	return place.Root
 }
 
 // HasViews reports whether a place holds views, which a call that is lent the place may hand on

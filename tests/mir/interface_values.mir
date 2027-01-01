@@ -225,125 +225,116 @@ func main.main() {
     _4 int
     _5 any
     _6 string
-    _7 any
-    _8 any
-    _9 bool
-    _10 map[any]int
-    _11 any
-    _12 int
-    _13 Token
-    _14 int
-    _15 Square
+    _7 int
+    _8 string
+    _9 lent any
+    _10 lent any
+    _11 bool
+    _12 map[any]int
+    _13 int
+    _14 lent any
+    _15 int
     _16 Token
-    _17 any
+    _17 int
     _18 Square
-    _19 any
-    _20 bool
-    _21 flag of _2 bool
+    _19 Token
+    _20 any
+    _21 Square
+    _22 lent any
+    _23 bool
+    _24 flag of _2 bool
 b0:
-    _21 = false
+    _24 = false
     _0 = zero Square
     _0.side = 3, first value
     _1 = interface Shape(_0)
     _2 = move _1
-    _21 = true
+    _24 = true
     end _1, _0
-    _3 = call main.twice(lend _2) -> b1 unwind b22
+    _3 = call main.twice(lend _2) -> b1 unwind b19
 b1:
-    _4 = call main.side(lend _2) -> b2 unwind b22
+    _4 = call main.side(lend _2) -> b2 unwind b19
 b2:
-    _21 = false
-    _5 = call main.widen(move _2) -> b3 unwind b22
+    _24 = false
+    _5 = call main.widen(move _2) -> b3 unwind b19
 b3:
-    _6 = call main.name(lend _5) -> b4 unwind b21
+    _6 = call main.name(lend _5) -> b4 unwind b18
 b4:
-    _7 = interface any(1)
-    _8 = interface any("1")
-    _9 = call main.same(lend _7, lend _8) -> b5 unwind b18
+    _7 = 1
+    _8 = "1"
+    _9 = lend interface any(_7)
+    _10 = lend interface any(_8)
+    _11 = call main.same(lend _9, lend _10) -> b5 unwind b16
 b5:
-    _10 = make(map[any]int)
-    _11 = interface any(2)
-    _12 = call main.count(lend _10, lend _11) -> b6 unwind b16
+    _12 = make(map[any]int)
+    _13 = 2
+    _14 = lend interface any(_13)
+    _15 = call main.count(lend _12, lend _14) -> b6 unwind b15
 b6:
-    println(_3, _4, _6, _9, _12)
-    drop _11
-    drop _10
+    println(_3, _4, _6, _11, _15)
+    drop _12
     drop _8
-    drop _7
     drop _6
     drop _5
-    end _11, _10, _8, _7, _6, _5
-    _13 = build Count(4)
-    _14 = call main.area(_13) -> b7 unwind b15
+    end _13, _12, _8, _7, _6, _5
+    _16 = build Count(4)
+    _17 = call main.area(_16) -> b7 unwind b14
 b7:
-    _15 = zero Square
-    _15.side = 1, first value
-    _16 = build Square(_15)
-    _17 = call main.store(_16) -> b8 unwind b13
-b8:
     _18 = zero Square
     _18.side = 1, first value
-    _19 = interface any(_18)
-    _20 = call main.same(lend _17, lend _19) -> b9 unwind b10
+    _19 = build Square(_18)
+    _20 = call main.store(_19) -> b8 unwind b12
+b8:
+    _21 = zero Square
+    _21.side = 1, first value
+    _22 = lend interface any(_21)
+    _23 = call main.same(lend _20, lend _22) -> b9 unwind b10
 b9:
-    println(_14, _20)
-    drop _19
-    drop _17
-    end _19, _18, _17, _16, _15, _13
+    println(_17, _23)
+    drop _20
+    end _21, _20, _19, _18, _16
     end _2
-    _21 = false
+    _24 = false
     return
 b10:
-    drop _19
-    end _19
+    end _21
     goto b11
 b11:
-    end _18
+    drop _20
+    end _20
     goto b12
 b12:
-    drop _17
-    end _17
+    end _19
     goto b13
 b13:
-    end _16
+    end _18
     goto b14
 b14:
-    end _15
-    goto b15
+    end _16
+    goto b19
 b15:
-    end _13
-    goto b22
+    drop _12
+    end _12
+    goto b16
 b16:
-    drop _11
-    end _11
-    goto b17
-b17:
-    drop _10
-    end _10
-    goto b18
-b18:
     drop _8
     end _8
-    goto b19
-b19:
-    drop _7
-    end _7
-    goto b20
-b20:
+    goto b17
+b17:
     drop _6
     end _6
-    goto b21
-b21:
+    goto b18
+b18:
     drop _5
     end _5
-    goto b22
-b22:
-    branch _21, b23, b24
-b23:
+    goto b19
+b19:
+    branch _24, b20, b21
+b20:
     drop _2
-    goto b24
-b24:
+    goto b21
+b21:
     end _2
-    _21 = false
+    _24 = false
     resume
 }

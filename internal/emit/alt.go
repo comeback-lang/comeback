@@ -174,6 +174,12 @@ func (e *emitter) rooms() []string {
 func (e *emitter) build(s mir.Stmt, owns bool) {
 	T := e.p.Types
 	at, t := e.address(s.Dest)
+	if T.Under(t) == types.KindArray {
+		for i, arg := range s.Args {
+			e.put(e.def("getelementptr inbounds "+e.ty(t)+", ptr "+at+", i32 0, i64 "+strconv.Itoa(i)), arg)
+		}
+		return
+	}
 	e.setTag(at, t, int(s.Alt))
 	if len(s.Args) == 0 {
 		return

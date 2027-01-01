@@ -1,0 +1,98 @@
+// The handle of a map and a copy of a view are given to a deferred call, and to a view of the function around the
+// loop, by the body of a loop over a function: what they lead to goes on past the turn in which they were found.
+package main
+
+import "iter"
+
+type Counts view struct{ m map[string]int }
+
+type Row view struct{ cells []int }
+
+type Two view struct {
+	row Row
+	n   int
+}
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func same[T any](x T) T from x { return x }
+
+func counts(m map[string]int) Counts from m { return Counts{m: m} }
+
+func row(xs []int) Row from xs { return Row{cells: xs} }
+
+func show(m map[string]int) { println("map", len(m), m["a"] or { 0 }) }
+
+func showRow(r Row) { println("row", len(r.cells), r.cells[0]) }
+
+func (r Row) show() { println("method", r.cells[0]) }
+
+func deferred(out map[string]int) {
+	for range turns(2) {
+		v := Counts{m: out}
+		defer show(same(v.m))
+	}
+	println("deferred")
+}
+
+func kept(out map[string]int, cells []int) {
+	last, line := counts(out), row(cells)
+	for range turns(2) {
+		v, r := Counts{m: out}, Row{cells: cells}
+		last = counts(same(v.m))
+		line = row(same(r.cells))
+	}
+	show(last.m)
+	showRow(line)
+}
+
+func byCall(out map[string]int) {
+	last := counts(out)
+	for range turns(2) {
+		for range turns(2) {
+			v := Counts{m: out}
+			last = counts(v.m)
+		}
+	}
+	show(last.m)
+}
+
+func returned(out map[string]int) Counts from out {
+	for range turns(2) {
+		v := Counts{m: out}
+		defer show(v.m)
+		return counts(v.m)
+	}
+	return Counts{m: out}
+}
+
+func copied(cells []int) {
+	for i := range turns(2) {
+		r := Row{cells: cells}
+		b := &r
+		defer showRow(b)
+		defer b.show()
+		t := Two{row: Row{cells: cells[i:]}, n: i}
+		defer showRow(t.row)
+		c := &t
+		defer showRow(c.row)
+	}
+	println("copied")
+}
+
+func main() {
+	out := map[string]int{"a": 7}
+	deferred(out)
+	kept(out, []int{5, 6})
+	byCall(out)
+	show(returned(out).m)
+	copied([]int{1, 2})
+}

@@ -1,0 +1,46 @@
+// A field that a view declares with a type parameter has the address of its value: of a map that is found in a view,
+// that is the handle, which the call has for the length of its statement.
+package main
+
+import "iter"
+
+type Counts view struct{ m map[string]int }
+
+type Held[T any] view struct{ held T }
+
+func held[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func same[T any](x T) T from x { return x }
+
+func show(h Held[map[string]int]) { println(len(h.held)) }
+
+func kept(out map[string]int) {
+	last := held(out)
+	for range turns(2) {
+		v := Counts{m: out}
+		last = held(same(v.m)) // ERROR
+	}
+	println(len(last.held))
+}
+
+func deferred(out map[string]int) {
+	for range turns(2) {
+		v := Counts{m: out}
+		defer show(held(same(v.m))) // ERROR
+	}
+}
+
+func main() {
+	kept(map[string]int{"a": 7})
+	deferred(map[string]int{"a": 7})
+}

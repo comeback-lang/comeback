@@ -1,0 +1,74 @@
+// Strings, channels and what holds them are copied as the values of a `...` parameter as well: each is
+// what it was when its turn came, and is counted once for every owner.
+package main
+
+type Tag struct {
+	name string
+	n    int
+}
+
+func join(a string, b string) string { return a + b }
+
+func tags(ts ...Tag) int {
+	n := 0
+	for i := range ts {
+		n = n*10 + len(ts[i].name) + ts[i].n
+	}
+	return n
+}
+
+func opts(ss ...string?) string {
+	out := ""
+	for i := range ss {
+		out += (ss[i] or { "-" }) + "|"
+	}
+	return out
+}
+
+func pairs(ps ...[2]string) string {
+	out := ""
+	for i := range ps {
+		out += ps[i][0] + ps[i][1]
+	}
+	return out
+}
+
+func last(ss ...string) string { return ss[len(ss)-1] }
+
+func lent(ss ...string) string from ss { return ss[0] }
+
+func renamed(t inout Tag) Tag {
+	t.name = join(t.name, "!")
+	return Tag{name: join("r", t.name), n: 1}
+}
+
+func two() (string, string) { return join("p", "q"), join("r", "s") }
+
+func chans(cs ...chan int) int { return len(cs) }
+
+func ended(ss ...string) { println("ended", ss[0], ss[len(ss)-1]) }
+
+var world = join("wor", "ld")
+
+func main() {
+	t := Tag{name: join("a", "b"), n: 1}
+	println(tags(t, t, Tag{name: join("c", "de")}), t.name)
+	println(tags(t, renamed(&t), t), t.name)
+	println(opts(t.name, none, "x", join("y", "z")))
+	println(pairs([2]string{t.name, "x"}, [2]string{"y", join("z", "z")}))
+	s := last("x", join("1", "2"), t.name)
+	t.name = "gone"
+	println(s, last(s), last("k", s), lent(s, "x"), last(two()), last(world, world))
+	list := []string{join("l", "0"), join("l", "1")}
+	for i := range list {
+		println(last(list[0], list[i]))
+		list[0] = last(list[1], join(list[0], "+"))
+	}
+	c := make(chan int)
+	println(chans(c, c, make(chan int)))
+	defer println(last(list[0], s))
+	for i := range 2 {
+		defer ended(list[i], s, join("q", "r"))
+	}
+	defer func() { println(last("in", s, list[1])) }()
+}

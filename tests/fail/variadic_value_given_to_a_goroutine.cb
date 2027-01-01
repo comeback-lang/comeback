@@ -1,0 +1,15 @@
+// A goroutine takes the values over, as it takes over every argument that is not copied.
+package main
+
+func count(lists ...[]int) {}
+
+func show(args ...any) {}
+
+func main() {
+	a, b := []int{1, 2}, []int{3}
+	go count(a, b)
+	println(len(a))
+	c := []int{1}
+	go show(1, c)
+	println(len(b), len(c))
+}

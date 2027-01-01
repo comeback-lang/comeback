@@ -1574,11 +1574,14 @@ func (c *checker) operandOf(node int32) int32 {
 	return c.tree.Node(c.strip(node)).A
 }
 
+// amongValues says in a message where a value goes that is one of those for a `...` parameter.
+const amongValues = "passed as one of the values of a `...` parameter"
+
 // pass checks one argument against the parameter it goes to: the mode says whether the
 // argument is lent, lent for writing, or given away. context names the parameter, and
 // decl is the node that declares it. value is set for one of the values of a `...`
-// parameter, which are stored in a slice that the call builds. param is the parameter,
-// or 0.
+// parameter that are stored in a slice which the call builds, and takes over: see
+// valuesOf. param is the parameter, or 0.
 func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string, decl int32, value bool, param int32) {
 	if x.mode == modeInvalid {
 		return
@@ -1708,7 +1711,7 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		case x.mode == modeInvalid:
 			return
 		case value:
-			how = "passed as one of the values of a `...` parameter"
+			how = amongValues
 		case mode == types.ModeSink:
 			how = "passed to " + context + ", which is `sink`"
 		case c.lendsWithin && c.lentWithin(node, before.typ):
@@ -1721,6 +1724,13 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		case c.wrapped(node):
 			// The argument is stored in a new value that the call owns.
 			how = "wrapped into " + c.a(t) + " for " + context
+		case c.amongValues:
+			// Lent for the call as well, in the slice that is made for it. A window that is written
+			// here is not, and neither is a variable that holds one.
+			if !c.lentAsWhole(*x) {
+				c.noWindow(*x, amongValues)
+			}
+			return
 		default:
 			return // lent for the call
 		}
@@ -1734,7 +1744,49 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		if mode == types.ModeDefault && !value {
 			c.notLentWithin(told, before, t, param)
 		}
+		if mode == types.ModeDefault && value {
+			c.notLentAmong(told, t)
+		}
 	}
+}
+
+// valuesOf returns where the values go that a call gives to the `...` parameter of a function
+// (ruling of 2026-12-12). A parameter in the default mode only reads them, so they are lent, as an
+// argument for any such parameter is. Two kinds are taken over, for the reasons that lentWithin has
+// for an optional: the slice that the function sees has the bytes of each value a second time, so
+// none of them holds a cell; and a `once func` is used up where it is lent. A function that changes
+// what it captured is lent, and not called: see E0433.
+func (c *checker) valuesOf(node int32, fi int32) ValuesKind {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	if !T.Variadic(f.Sig) || len(f.Params) == 0 || c.tree.Node(node).Flag&syntax.FlagVariadic != 0 {
+		return ValuesKept
+	}
+	p := c.info.Objects[f.Params[len(f.Params)-1]]
+	if p.Mode != types.ModeDefault || p.Type == types.Invalid {
+		return ValuesKept
+	}
+	if held := T.Elem(T.Underlying(p.Type)); held == types.Invalid || T.HoldsCell(held) || T.IsOnce(held) {
+		return ValuesHeld
+	}
+	return ValuesLent
+}
+
+// lendsFunctions reports whether the values that a call lends to a `...` parameter are functions, or
+// optionals that borrow one.
+func (c *checker) lendsFunctions(node int32, fi int32) bool {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	last := f.Params[len(f.Params)-1]
+	held := T.Elem(T.Underlying(c.info.Objects[last].Type))
+	return T.Under(held) == types.KindFunc || c.lentInOptionals(node, fi, last, held) && c.callsInside(held)
+}
+
+// lentAsWhole reports whether a slice that something else owns is one that the program names as a
+// whole: a parameter, whatever part of a slice the caller gave for it, or a borrow of a place that
+// holds a slice. What is cut out of a slice here, and a variable that holds that, is not.
+func (c *checker) lentAsWhole(x operand) bool {
+	return x.lent != 0 || c.stands(x.node)
 }
 
 // optionalLent reports whether a call lends what it is given for a parameter inside an optional
@@ -1749,6 +1801,16 @@ func (c *checker) optionalLent(node int32, fi int32, param int32) bool {
 	}
 	p := c.info.Objects[param]
 	if p.Mode != types.ModeDefault || p.Type == types.Invalid || T.Under(p.Type) != types.KindOptional || T.HasCleanup(p.Type) {
+		return false
+	}
+	return !c.info.Names(c.info.Funcs[fi], param)
+}
+
+// lentInOptionals reports whether the elements of a `...` parameter are optionals that borrow what
+// they are given, as an optional parameter does: see optionalLent.
+func (c *checker) lentInOptionals(node int32, fi int32, param int32, held types.Type) bool {
+	T := &c.info.Types
+	if T.Under(held) != types.KindOptional || T.HasCleanup(held) || c.deferredCall != 0 && c.deferredCall == c.strip(node) {
 		return false
 	}
 	return !c.info.Names(c.info.Funcs[fi], param)
@@ -1785,6 +1847,27 @@ func (c *checker) notLentWithin(told int, x operand, t types.Type, param int32) 
 		}
 	}
 }
+
+// notLentAmong gives the messages from told on their reason, where they say that a value cannot be
+// moved into the slice for a `...` parameter in the default mode: most values are only lent there.
+func (c *checker) notLentAmong(told int, held types.Type) {
+	T := &c.info.Types
+	if !T.HoldsCell(held) {
+		return
+	}
+	why := twiceThere + upperFirst(c.a(held)) + " holds a cell, and a write through the cell would reach one of the two, so the slice takes the value over"
+	if T.Mentions(held) {
+		why = twiceThere + upperFirst(c.a(held)) + " may hold a cell, and a write through the cell would reach one of the two, so the slice takes the value over"
+	}
+	for i := told; i < len(c.diags); i++ {
+		if c.diags[i].Code == diag.MovedOutOfPlace {
+			c.diags[i].Notes = append(c.diags[i].Notes, why)
+		}
+	}
+}
+
+// twiceThere begins the reason of notLentAmong.
+const twiceThere = "the slice that a call makes for a `...` parameter has the bytes of each value a second time. "
 
 // callsInside reports whether a parameter of the type t holds a function that is lent to be
 // called, in one optional: a literal that is written for it may use the caller's variables. A

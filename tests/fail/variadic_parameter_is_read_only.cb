@@ -1,0 +1,23 @@
+// A function neither changes nor keeps what its `...` parameter is lent.
+package main
+
+type Folder struct{ lists [][]int }
+
+func set(lists ...[]int) { lists[0][0] = 0 }
+
+func grow(lists ...[]int) { lists = append(lists, []int{1}) }
+
+func first(lists ...[]int) []int { return lists[0] }
+
+func keep(f inout Folder, lists ...[]int) { f.lists = append(f.lists, lists[0]) }
+
+func all(f inout Folder, lists ...[]int) { f.lists = lists }
+
+func main() {
+	f := Folder{lists: [][]int{}}
+	set([]int{1})
+	grow([]int{1})
+	println(len(first([]int{1})))
+	keep(&f, []int{1})
+	all(&f, []int{1})
+}

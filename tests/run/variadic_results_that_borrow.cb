@@ -1,0 +1,64 @@
+// What a function returns of the values of its `...` parameter is used where the call is written, and
+// the values stay with the caller.
+package main
+
+import "iter"
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func longest(lists ...[]int) []int from lists {
+	best := 0
+	for i := range lists {
+		if len(lists[i]) > len(lists[best]) {
+			best = i
+		}
+	}
+	return lists[best][:]
+}
+
+type Lists view struct{ all [][]int }
+
+func lists(xs ...[]int) Lists { return Lists{all: xs[:]} }
+
+func first(fs ...File) File from fs { return fs[0] }
+
+func whole(args ...any) []any from args { return args[:] }
+
+func all(lists ...[]int) iter.Seq[int] from lists {
+	return func(yield func(int) bool) {
+		for i := range lists {
+			for _, v := range lists[i] {
+				if !yield(v) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func main() {
+	a, b := []int{1, 2}, []int{3, 4, 5}
+	println(len(longest(a, b)), longest(a, b)[0], len(a), len(b))
+	for _, v := range longest(b, a) {
+		println(v)
+	}
+	for v := range all(a, b, []int{6}) {
+		if v == 4 {
+			break
+		}
+		println("of all", v)
+	}
+	f := File{name: "f"}
+	println(first(f, File{name: "made"}).name, f.name)
+	println(len(whole(a, 1, "x")))
+	a = append(a, 1)
+	println(len(a), len(b))
+
+	// A slice of its own, passed with `...`, lives as long as the variable that holds it.
+	println(len(lists(a, b).all[1]))
+	own := [][]int{a, b}
+	l := lists(own...)
+	println(len(l.all), len(l.all[0]), len(l.all[1]))
+}

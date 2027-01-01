@@ -1,0 +1,67 @@
+// The values are computed from left to right, and each is what it was when its turn came.
+package main
+
+func say(n int) int {
+	println("say", n)
+	return n
+}
+
+func list(n int) []int {
+	println("list", n)
+	return []int{n}
+}
+
+func bump(x inout int) int {
+	x++
+	return x
+}
+
+func join(a string, b string) string { return a + b }
+
+func reset(s inout string) string {
+	s = join("new", s)
+	return join("r", "s")
+}
+
+func number(xs ...int) int {
+	n := 0
+	for _, x := range xs {
+		n = n*10 + x
+	}
+	return n
+}
+
+func heads(lists ...[]int) int {
+	n := 0
+	for i := range lists {
+		n = n*10 + lists[i][0]
+	}
+	return n
+}
+
+func text(args ...any) string {
+	s := ""
+	for i := range args {
+		switch v := &args[i].(type) {
+		case string:
+			s += v + "|"
+		case int:
+			s += "#"
+			for range v {
+				s += "i"
+			}
+		}
+	}
+	return s
+}
+
+func main() {
+	println(number(say(1), say(2), say(3)))
+	i := 1
+	println(number(i, bump(&i), i), text(i, bump(&i), i))
+	a := []int{7}
+	println(heads(list(1), a, list(3)), a[0])
+	s := join("ab", "cd")
+	println(text(s, reset(&s), s), s)
+	println(number(number(1, 2), number(number(), 3)))
+}

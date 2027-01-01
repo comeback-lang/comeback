@@ -1,0 +1,53 @@
+error[E0810]: `a` is changed while it is lent to a deferred call
+  at fail/variadic_value_of_a_deferred_call.cb:16:2
+   |
+15 |     defer show(1, a)
+   |                   ~ `a` is lent to a deferred call here, until the function returns
+16 |     a = append(a, 3)
+   |     ^^^^^^^^^^^^^^^^ `a` is changed here
+17 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call holds what it was lent from the `defer` statement to the return of the function: until then the value may be read, and may not be changed, moved or freed
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or defer a function literal that names `a`: a literal uses the variable as it is when the function returns
+
+error[E0811]: `a` is moved while a deferred call still needs it
+  at fail/variadic_value_of_a_deferred_call.cb:22:15
+   |
+21 |     defer count(a)
+   |                 ~ `a` is lent to a deferred call here, until the function returns
+22 |     println(keep(a))
+   |                  ^ `a` is moved here
+23 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: give the deferred call a value of its own: a copy or a `clone`
+help: or give the value to the deferred call itself, through a parameter that is declared `sink`
+
+error[E0813]: `c` does not live until the function returns, where a deferred call uses it
+  at fail/variadic_value_of_a_deferred_call.cb:28:17
+   |
+28 |         defer show(i, c)
+   |                       ^ `c` is lent to a deferred call here, until the function returns
+29 |     }
+   |     ~ `c` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0703]: `a` is used after it was moved
+  at fail/variadic_value_of_a_deferred_call.cb:35:14
+   |
+34 |     defer have(a)
+   |                ~ `a` is moved here, into the `[]int?` that is made of it
+35 |     println(len(a))
+   |                 ^ `a` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: use `a` before it is moved, or read the value afterwards from where it went
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

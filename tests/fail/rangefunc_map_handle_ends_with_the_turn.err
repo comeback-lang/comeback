@@ -1,0 +1,32 @@
+error[E0813]: `v.m` does not live as long as the borrow of it
+  at fail/rangefunc_map_handle_ends_with_the_turn.cb:31:20
+   |
+31 |         last = held(same(v.m)) // ERROR
+   |                          ^^^ `last` borrows `v.m` here
+32 |     }
+   |     ~ `v.m` is freed here, where its scope ends
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used
+note: `last` is declared outside of the loop, and goes on from one turn to the next and to what follows the loop. The function that is ranged over calls the body once for each turn, and what the body has of its own ends when that call returns
+note: this is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is the handle, which has no name, and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries
+help: make it where `last` is declared, so that it lives as long
+help: or let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+help: or declare `last` in the body of the loop, where it is not used past the turn
+
+error[E0813]: the handle of the map `v.m` does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_map_handle_ends_with_the_turn.cb:39:24
+   |
+39 |         defer show(held(same(v.m))) // ERROR
+   |                              ^^^ `v.m` is lent to a deferred call here, and the call runs when the function returns
+40 |     }
+   |     ~ the handle of the map is gone here, with the block that makes it
+41 | }
+   | ~ the deferred call runs here
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a handle of the map that no variable holds is there until the block that makes it ends
+note: this is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is the handle, which has no name, and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries
+note: the function that is called there is declared with a `from` clause: it returns a place of `v.m`, and which place is not known here, so that all of `v.m` stays lent from the call to the last use of what is returned
+help: give the map a name in the outermost block of the function, and lend it by that name, so that it lives as long
+help: or give the value a name in the outermost block of the function, and defer the call with that variable
+
+cb: found 2 errors; run `cb explain E0813` to read more about the first

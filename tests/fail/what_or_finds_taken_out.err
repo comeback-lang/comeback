@@ -61,7 +61,7 @@ error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it h
    |
 41 | func given(c Conf) int {
    |            ~ `c` is declared in the default mode, which borrows it from the caller
-42 |     println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+42 |     println(keep(c.base or { return 1 }), keepAll(c.list[0] or { return 2 }))
    |                  ^^^^^^ a `Leaf?` is moved, not copied
    |
 note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
@@ -73,19 +73,18 @@ error[E0701]: `c.list[0]` cannot be unwrapped as a value: that would move what i
    |
 41 | func given(c Conf) int {
    |            ~ `c` is declared in the default mode, which borrows it from the caller
-42 |     println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+42 |     println(keep(c.base or { return 1 }), keepAll(c.list[0] or { return 2 }))
    |                                                   ^^^^^^^^^ a `Leaf?` is moved, not copied
    |
 note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(c.list[0])`
-help: to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &c.list[0] or { ... }`, and pass `v`
 
 error[E0701]: `c.more` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
   at fail/what_or_finds_taken_out.cb:43:10
    |
 41 | func given(c Conf) int {
    |            ~ `c` is declared in the default mode, which borrows it from the caller
-42 |     println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+42 |     println(keep(c.base or { return 1 }), keepAll(c.list[0] or { return 2 }))
 43 |     mine := c.more or { return 3 }
    |             ^^^^^^ a `Leaf?` is moved, not copied
    |

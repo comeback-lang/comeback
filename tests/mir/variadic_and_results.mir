@@ -40,25 +40,25 @@ b6:
 func main.main() {
     _0 a int
     _1 b int
-    _2 []int
-    _3 int
+    _2 [3]int
+    _3 lent []int
     _4 int
+    _5 int
 b0:
-    _2 = make([]int, 3, 3)
+    _2 = zero [3]int
     _2[0] = 1, first value
     _2[1] = 2, first value
     _2[2] = 3, first value
-    _3, _4 = call main.ends(lend _2) -> b1 unwind b2
+    _3 = _2[0:3]
+    _4, _5 = call main.ends(lend _3) -> b1 unwind b2
 b1:
-    _0 = _3
-    _1 = _4
-    drop _2
+    _0 = _4
+    _1 = _5
     end _2
     println(_0, _1)
     end _1, _0
     return
 b2:
-    drop _2
     end _2
     resume
 }

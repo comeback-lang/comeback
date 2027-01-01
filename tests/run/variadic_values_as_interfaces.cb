@@ -1,0 +1,76 @@
+// A value of any type is lent to a `...` parameter of an interface type as it is, and stays with the
+// caller: this is how a program prints what it goes on using.
+package main
+
+type Point struct{ x, y int }
+
+func (p Point) Sum() int { return p.x + p.y }
+
+type Tree struct{ kids []Tree }
+
+func (t Tree) Sum() int { return len(t.kids) }
+
+type Summer interface{ Sum() int }
+
+type Shape interface{ Point | Tree }
+
+func show(args ...any) int {
+	for i := range args {
+		switch v := &args[i].(type) {
+		case int:
+			println("int", v)
+		case string:
+			println("string", v)
+		case []int:
+			println("slice", len(v))
+		case Tree:
+			println("tree", len(v.kids))
+		case Point:
+			println("point", v.x)
+		default:
+			println("other")
+		}
+	}
+	return len(args)
+}
+
+func sums(ss ...Summer) int {
+	n := 0
+	for i := range ss {
+		n = n*10 + ss[i].Sum()
+	}
+	return n
+}
+
+func shapes(ss ...Shape) int {
+	n := 0
+	for i := range ss {
+		switch s := &ss[i].(type) {
+		case Point:
+			n = n*10 + s.x
+		case Tree:
+			n = n*10 + len(s.kids)
+		}
+	}
+	return n
+}
+
+func join(a string, b string) string { return a + b }
+
+func main() {
+	xs := []int{1, 2, 3}
+	t := Tree{kids: []Tree{{}, {}}}
+	p := Point{x: 1, y: 2}
+	s := join("ab", "cd")
+	println(show(1, "x", xs, t, p, s, join(s, s), 2.5, true))
+	println(len(xs), len(t.kids), p.x, s)
+	println(sums(p, Point{x: 1, y: 1}, t, p))
+	for i := range 2 {
+		show(i, s, xs)
+	}
+	var held any = Tree{kids: []Tree{{}}}
+	println(show(held, held, t))
+	var shape Shape = Tree{kids: []Tree{{}, {}, {}}}
+	println(shapes(shape, Point{x: 4}, shape), show(shape, shape))
+	println(len(t.kids))
+}

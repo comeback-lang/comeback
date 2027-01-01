@@ -1,0 +1,102 @@
+// A number that is made for a call lives to the end of its statement, as every value does that no
+// variable holds: a view that the call returns is not used after that.
+package main
+
+import "iter"
+
+type Shower interface{ Show() int }
+
+type Level int
+
+func (l Level) Show() int { return int(l) }
+
+type Label view struct{ of Shower }
+
+func label(of Shower) Label from of { return Label{of: of} }
+
+type Box[T any] view struct{ held T }
+
+func box[T any](held T) Box[T] from held { return Box[T]{held: held} }
+
+func higher(a Shower, b Shower) Label from (a, b) {
+	if a.Show() > b.Show() {
+		return Label{of: a}
+	}
+	return Label{of: b}
+}
+
+func levels() (Level, Level) { return 1, 2 }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type File struct{ rows []int }
+
+func (f File) Show() int { return len(f.rows) }
+
+// What a turn of the loop makes for a call is gone before the next one.
+func inBody(m Level, f File) int {
+	l, last := label(f), label(f)
+	for range turns(2) {
+		l = label(m)
+		last = label(f)
+	}
+	return l.of.Show() + last.of.Show()
+}
+
+// An element is copied as a variable is.
+func elements(ranks [2]Level) {
+	high := label(ranks[1])
+	println(high.of.Show())
+	for i := range turns(2) {
+		high = label(ranks[i])
+	}
+	println(high.of.Show())
+}
+
+func main() {
+	println(inBody(3, File{rows: []int{1}}))
+	elements([2]Level{1, 2})
+	l := label(Level(4))
+	println(l.of.Show())
+
+	all := []Label{}
+	for i := range 3 {
+		all = append(all, label(Level(i)))
+	}
+	println(len(all))
+
+	b := box(7)
+	println(b.held)
+
+	boxes := []Box[int]{}
+	for i := range 3 {
+		boxes = append(boxes, box(i+1))
+	}
+	println(len(boxes))
+
+	println(label(Level(5)).of.Show(), box(8).held)
+
+	h := higher(levels())
+	println(h.of.Show(), higher(levels()).of.Show())
+
+	n := 2
+	same, sum := box(n), box(n+1)
+	println(same.held, sum.held, box(n+1).held)
+
+	// An interface value that is made of a number has a copy of it.
+	m := Level(6)
+	of := label(m)
+	println(of.of.Show())
+	defer println(label(m).of.Show())
+	defer read(label(m))
+}
+
+func read(l Label) { println(l.of.Show()) }

@@ -1,0 +1,29 @@
+// A function may be among the values of a `...` parameter that calls none of them: one that changes what
+// it captured stays with the caller, and a `once func` is taken over.
+package main
+
+func Count[T any](xs ...T) int { return len(xs) }
+
+func some(fs ...(mutating func() int)?) int { return len(fs) }
+
+func counter() mutating func() int {
+	n := 0
+	return func() int {
+		n++
+		return n
+	}
+}
+
+func each(f mutating func() int) int { return Count(f) + f() }
+
+func maybe(f (mutating func() int)?, g sink once func()) int { return Count(f, f) + Count(g) }
+
+func main() {
+	f := counter()
+	println(Count(f, counter(), f), some(f, none, f), f())
+	println(f(), each(f), f())
+	n := 5
+	println(each(func() int { n++; return n }), n)
+	xs := []int{1}
+	println(maybe(f, func() { println(len(xs)) }), f())
+}

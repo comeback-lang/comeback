@@ -1,0 +1,26 @@
+int 1
+string x
+slice 3
+tree 2
+point 1
+string abcd
+string abcdabcd
+other
+other
+9
+3 2 1 abcd
+3223
+int 0
+string abcd
+slice 3
+int 1
+string abcd
+slice 3
+tree 1
+tree 1
+tree 2
+3
+tree 3
+tree 3
+343 2
+2
