@@ -1,7 +1,6 @@
 package lsp
 
 import (
-	"sort"
 	"strconv"
 	"strings"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
+	"github.com/comeback-lang/comeback/internal/words"
 )
 
 // longest is how many lines of a declaration are shown.
@@ -205,9 +205,9 @@ func happens(u unit, thing meaning.Thing, n meaning.Name) []string {
 		if n.Span.Start < f.Span.Start || n.Span.Start >= f.Span.End {
 			continue
 		}
-		for _, m := range moves(u, f) {
-			if m.of == thing.At && m.span.Start == n.Span.Start {
-				if m.part {
+		for _, m := range words.Moves(u.open.Info.Types, f) {
+			if m.Of == thing.At && m.Span.Start == n.Span.Start {
+				if m.Part {
 					return []string{"A part of it is given away here."}
 				}
 				return []string{"Given away here."}
@@ -255,122 +255,36 @@ func lastUse(u unit, declared source.Span) int {
 	return 0
 }
 
-// gone is a value that is moved: the place that names it, and where the variable is declared.
-type gone struct {
-	span source.Span
-	of   source.Span
-	part bool
-}
-
-// moves returns the places where a function gives away what a variable of its own holds, or a part of it.
-func moves(u unit, f mir.Func) []gone {
-	out, T := []gone{}, u.open.Info.Types
-	list := []mir.Operand{}
-	for _, block := range f.Blocks {
-		for _, s := range block.Stmts {
-			if s.Kind == mir.StmtAssign {
-				list = append(list, s.A, s.B)
-				list = append(list, s.Args...)
-			}
-		}
-		list = append(list, block.Term.A)
-		for _, a := range block.Term.Args {
-			list = append(list, a.Value)
-		}
-	}
-	for _, o := range list {
-		if o.Kind != mir.OperandMove || o.Place.Global || o.Span.End == 0 {
-			continue
-		}
-		if local := f.Locals[o.Place.Root]; local.Name != "" && !local.Ref && !T.IsCopy(o.Type) {
-			out = append(out, gone{span: o.Span, of: local.Span, part: len(o.Place.Proj) > 0})
-		}
-	}
-	return out
-}
-
 // inlays says which hints the editor shows between the words of a program.
 type inlays struct {
 	moved bool
 	freed bool
 }
 
-// inlay is one mark, and where it stands in its file.
-type inlay struct {
-	at    int
-	value json.Value
-}
-
-// inlayHints returns the marks for a part of a file: `moved` behind what is given away, and at the end of a block, or
-// behind a `return`, what is freed there.
+// inlayHints returns the words for a part of a file (see the package words).
 func (s *Server) inlayHints(p place, part json.Value) json.Value {
 	u, text := s.units[p.unit], s.docs[p.doc].text
 	span, is := text.spanOf(part, s.wide)
 	if !is {
 		span = source.Span{Start: 0, End: len(text.text)}
 	}
-	// A hint may stand behind the last character of a line, which not every editor counts in.
+	// A word may stand behind the last character of a line, which not every editor counts in.
 	for span.End < len(text.text) && text.text[span.End] != '\n' {
 		span.End++
 	}
-	found, seen := []inlay{}, map[int]bool{}
-	add := func(at int, label string, tip string) {
-		at -= p.start
-		if at < span.Start || at > span.End || seen[at] {
-			return
-		}
-		seen[at] = true
-		found = append(found, inlay{at: at, value: json.New().
-			With("position", text.point(at, s.wide)).
-			With("label", json.Str(label)).
-			With("tooltip", json.Str(tip)).
-			With("paddingLeft", json.Flag(true))})
-	}
-	end := p.start + len(text.text)
-	for _, f := range u.open.Lowered.Funcs {
-		if f.Span.Start < p.start || f.Span.Start >= end || f.Made {
+	list := []json.Value{}
+	for _, word := range words.Of(u.open.Lowered, text.text, p.start) {
+		shown := word.Kind == words.Moved && s.inlay.moved || word.Kind == words.Freed && s.inlay.freed
+		if !shown || word.At < span.Start || word.At > span.End {
 			continue
 		}
-		if s.inlay.moved {
-			for _, m := range moves(u, f) {
-				if !returned(text.text, m.span.Start-p.start) {
-					add(m.span.End, "moved", "The value has another owner from here on.")
-				}
-			}
-		}
-		if s.inlay.freed {
-			for _, block := range f.Blocks {
-				names, at := []string{}, source.Span{}
-				for _, stmt := range block.Stmts {
-					if stmt.Kind != mir.StmtDrop || stmt.Base.Global || len(stmt.Base.Proj) > 0 || f.Locals[stmt.Base.Root].Name == "" {
-						continue
-					}
-					word := text.text[min(max(stmt.Span.Start-p.start, 0), len(text.text)):]
-					if !strings.HasPrefix(word, "}") && !strings.HasPrefix(word, "return") {
-						continue // a value that is replaced, or what a panic frees on its way
-					}
-					names, at = append(names, f.Locals[stmt.Base.Root].Name), stmt.Span
-				}
-				if len(names) == 0 {
-					continue
-				}
-				add(at.End, "frees "+strings.Join(names, ", "), "What these variables own is freed here, unless it was given away on the way.")
-			}
-		}
-	}
-	sort.Slice(found, func(i int, k int) bool { return found[i].at < found[k].at })
-	list := []json.Value{}
-	for _, one := range found {
-		list = append(list, one.value)
+		list = append(list, json.New().
+			With("position", text.point(word.At, s.wide)).
+			With("label", json.Str(word.Text)).
+			With("tooltip", json.Str(word.Kind.Tip())).
+			With("paddingLeft", json.Flag(true)))
 	}
 	return json.List(list)
-}
-
-// returned reports whether the statement that a place is in begins with `return`: what is returned is given away as
-// the word says.
-func returned(text string, at int) bool {
-	line := strings.LastIndexAny(text[:at], "\n;{") + 1
-	return strings.HasPrefix(strings.TrimLeft(text[line:at], " \t"), "return")
 }
 
 // What the tokens of a file can be. The first names are those that the protocol has, and the modifiers from `owner` on
@@ -386,9 +300,9 @@ func (s *Server) tokens(p place) json.Value {
 	end, away := p.start+len(text.text), map[int]bool{}
 	for _, f := range u.open.Lowered.Funcs {
 		if f.Span.Start >= p.start && f.Span.Start < end {
-			for _, m := range moves(u, f) {
-				if !m.part {
-					away[m.span.Start] = true
+			for _, m := range words.Moves(u.open.Info.Types, f) {
+				if !m.Part {
+					away[m.Span.Start] = true
 				}
 			}
 		}
