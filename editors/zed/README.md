@@ -62,8 +62,12 @@ out what is given away, with these settings:
 
 ## Debugging
 
-`cb debug` needs the debugger LLDB, of LLVM 20 or a later one. A session is described in
-`.zed/debug.json`:
+`cb debug` needs the debugger LLDB, of LLVM 20 or a later one. With a `.cb` file open, F5
+offers a session for the program that the file belongs to, and so does the button beside
+`func main`, which runs the program too. A task of your own that starts a program with
+`cb run` is offered as a session as well. These tasks look for `cb` on the `PATH`.
+
+A session with settings of its own is described in `.zed/debug.json`:
 
 ```json
 [

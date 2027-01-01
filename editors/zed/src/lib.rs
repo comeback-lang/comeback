@@ -1,11 +1,12 @@
 //! The extension of Zed for comeback. Zed reads the grammar and the queries by itself; what
 //! is done here is to start the language server of the compiler, `cb lsp`, to hand it the
-//! settings of the user, and to start its debugger, `cb debug --dap`.
+//! settings of the user, and to start its debugger, `cb debug --dap`. Of a task that runs a
+//! program it makes a session that debugs it.
 
 use zed_extension_api::{
     self as zed, serde_json, settings::LspSettings, DebugAdapterBinary, DebugConfig, DebugRequest,
     DebugScenario, DebugTaskDefinition, LanguageServerId, Result, StartDebuggingRequestArguments,
-    StartDebuggingRequestArgumentsRequest,
+    StartDebuggingRequestArgumentsRequest, TaskTemplate,
 };
 
 struct Comeback;
@@ -129,6 +130,45 @@ impl zed::Extension for Comeback {
         Ok(DebugScenario {
             label: config.label,
             adapter: config.adapter,
+            build: None,
+            config: settings.to_string(),
+            tcp_connection: None,
+        })
+    }
+
+    // Zed hands over every task of the open file, those of languages/comeback/tasks.json and those of the
+    // user, before it puts a value in the place of a variable such as $ZED_FILE. `cb debug` builds the
+    // program by itself, so the session has no step that builds.
+    fn dap_locator_create_scenario(
+        &mut self,
+        _locator: String,
+        task: TaskTemplate,
+        label: String,
+        adapter: String,
+    ) -> Option<DebugScenario> {
+        let [run, program, args @ ..] = task.args.as_slice() else {
+            return None;
+        };
+        // What stands behind a flag may be its value, so a task with flags is left alone. And `cb run .` is the
+        // second way to run the open program: for `cb debug` the file stands for its package.
+        if adapter != "comeback" || task.command != "cb" || run != "run" || program.starts_with('-') || program == "." {
+            return None;
+        }
+        let env: serde_json::Map<String, serde_json::Value> = task
+            .env
+            .into_iter()
+            .map(|(name, value)| (name, value.into()))
+            .collect();
+        let settings = serde_json::json!({
+            "request": "launch",
+            "program": program,
+            "args": args,
+            "env": env,
+            "cwd": task.cwd.unwrap_or_else(|| "$ZED_WORKTREE_ROOT".to_string()),
+        });
+        Some(DebugScenario {
+            label: label.replacen("cb run", "cb debug", 1),
+            adapter,
             build: None,
             config: settings.to_string(),
             tcp_connection: None,

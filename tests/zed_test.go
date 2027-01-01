@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +27,35 @@ func TestZedSettings(t *testing.T) {
 	}
 }
 
+// TestZedTasks holds the tasks that Zed offers for an open program to what puts the button beside `func main`, and to the
+// part of the extension that makes a session of them: they run `cb run`, and carry the tag of the query.
+func TestZedTasks(t *testing.T) {
+	var tasks []struct {
+		Label, Command string
+		Args, Tags     []string
+	}
+	text, err := os.ReadFile("../editors/zed/languages/comeback/tasks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(text, &tasks); err != nil || len(tasks) == 0 {
+		t.Fatalf("%d tasks: %v", len(tasks), err)
+	}
+	query, err := os.ReadFile("../editors/zed/languages/comeback/runnables.scm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tag := regexp.MustCompile(`#set! tag ([a-z-]+)`).FindSubmatch(query)
+	if tag == nil {
+		t.Fatal("the query sets no tag")
+	}
+	for _, task := range tasks {
+		if task.Command != "cb" || len(task.Args) != 2 || task.Args[0] != "run" || !strings.HasPrefix(task.Label, "cb run ") || !slices.Equal(task.Tags, []string{string(tag[1])}) {
+			t.Errorf("the extension makes no session of this task, or it has no button: %+v", task)
+		}
+	}
+}
+
 // zedNames are the names of Zed's documentation that a theme may give a color. Zed takes a name that none of them
 // fits by its beginning: `keyword.modifier.ownership` is colored as `keyword`.
 var zedNames = []string{"attribute", "boolean", "comment", "comment.doc", "constant", "constant.builtin", "constructor", "embedded", "emphasis",
@@ -40,6 +70,7 @@ var zedCaptures = map[string][]string{
 	"indents":     {"indent", "start", "end", "outdent"},
 	"outline":     {"annotation", "context", "context.extra", "item", "name"},
 	"overrides":   {"comment.inclusive", "string"},
+	"runnables":   {"run"},
 	"textobjects": {"class.around", "class.inside", "comment.around", "function.around", "function.inside"},
 }
 

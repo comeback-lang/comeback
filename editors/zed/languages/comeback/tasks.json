@@ -1,0 +1,15 @@
+[
+  {
+    "label": "cb run $ZED_FILENAME",
+    "command": "cb",
+    "args": ["run", "$ZED_FILE"],
+    "tags": ["comeback-main"]
+  },
+  {
+    "label": "cb run .",
+    "command": "cb",
+    "args": ["run", "."],
+    "cwd": "$ZED_DIRNAME",
+    "tags": ["comeback-main"]
+  }
+]

@@ -1,6 +1,6 @@
 id = "comeback"
 name = "comeback"
-version = "0.2.0"
+version = "0.3.0"
 schema_version = 1
 authors = ["The comeback contributors <dev@cblang.dev>"]
 description = "The comeback programming language: highlighting, the outline of a file, the language server of its compiler, and a debugger."
@@ -15,3 +15,5 @@ name = "cb lsp"
 languages = ["comeback"]
 
 [debug_adapters.comeback]
+
+[debug_locators.comeback]
