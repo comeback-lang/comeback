@@ -1,0 +1,110 @@
+// What the body of a loop over a function finds as an interface type is a value of its own, and is gone when the turn is over:
+// no deferred call may have the place of it, in a view or in a literal that names it.
+package main
+
+import "iter"
+
+type Shower interface{ Show() int }
+
+type Named interface{ Name() int }
+
+type Small struct{ n int }
+
+func (s Small) Show() int { return s.n }
+
+func (s Small) Name() int { return s.n }
+
+type Big struct{ xs []int }
+
+func (b Big) Show() int { return len(b.xs) }
+
+func (b Big) Name() int { return len(b.xs) }
+
+type Held[T any] view struct{ held T }
+
+type Shown view struct{ s Shower }
+
+func held[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func plain(s Shower) { println(s.Show()) }
+
+func ofHeld(h Held[Shower]) { println(h.held.Show()) }
+
+func ofShown(h Shown) { println(h.s.Show()) }
+
+func ofGeneric(x Named) {
+	for range turns(2) {
+		s := &x.(Shower) or { return }
+		defer ofHeld(held(s))
+	}
+}
+
+func ofField(x Named) {
+	for range turns(2) {
+		if s := &x.(Shower) {
+			defer ofShown(Shown{s: s})
+		}
+	}
+}
+
+func ofLiteral(x Named) {
+	for range turns(2) {
+		s := &x.(Shower) or { return }
+		defer func() { println(s.Show()) }()
+	}
+}
+
+func ofCase(x Named) {
+	for range turns(2) {
+		switch s := &x.(type) {
+		case Shower:
+			defer ofShown(Shown{s: s})
+		}
+	}
+}
+
+func outOfASlice(x Named) {
+	for range turns(2) {
+		s := &x.(Shower) or { return }
+		all := []Held[Shower]{held(s)}
+		defer ofHeld(all[0])
+	}
+}
+
+func inAnInnerLoop(x Named) {
+	for range turns(1) {
+		s := &x.(Shower) or { return }
+		for range turns(2) {
+			defer plain(s)
+		}
+	}
+}
+
+func twoViews(a Held[Shower], b Shown) { println(a.held.Show(), b.s.Show()) }
+
+func twiceInOneCall(x Named) {
+	for range turns(2) {
+		s := &x.(Shower) or { return }
+		defer twoViews(held(s), Shown{s: s})
+	}
+}
+
+func main() {
+	twiceInOneCall(Small{n: 3})
+	ofGeneric(Small{n: 3})
+	ofField(Small{n: 3})
+	ofLiteral(Small{n: 3})
+	ofCase(Small{n: 3})
+	outOfASlice(Big{xs: []int{1, 2}})
+	inAnInnerLoop(Small{n: 3})
+}

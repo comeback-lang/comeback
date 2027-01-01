@@ -69,10 +69,10 @@ func (v *verifier) borrowing() {
 	for _, param := range f.Named() {
 		// Whatever is returned may hold the address of the parameter, also a function value
 		// that captured a view of it: that has to be the address of the caller's place, and
-		// not of a copy which the call was given. Of a slice and of a function value the bits
+		// not of a copy which the call was given. Of a slice, a map and a function value the bits
 		// are enough, and a view is copied, or taken over, with what it borrows.
 		p := f.Locals[param]
-		if kind := T.Under(p.Type); !p.Ref && !p.Carried && kind != types.KindSlice && kind != types.KindFunc && !T.HoldsBorrow(p.Type) {
+		if kind := T.Under(p.Type); !p.Ref && !p.Carried && kind != types.KindSlice && kind != types.KindMap && kind != types.KindFunc && !T.HoldsBorrow(p.Type) {
 			v.fail("the parameter that `from` names is not passed as the place that the caller has: what is returned may refer to it")
 		}
 	}

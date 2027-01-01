@@ -212,6 +212,14 @@ var fromRules = []bodyRule{
 		fails:   []string{"from_window_for_writing_returned", "lent_window_held_for_writing_returned"},
 	},
 	{
+		section: fromInside, rule: "A map that is lent for reading is held by its handle, which leads to the entries of the caller: the function value may borrow a map that a call lends, or that a variable had which is gone. A map that is lent for writing is held where it is",
+		accepts: []use{
+			{"from_map_held_by_its_handle", "return keys(x.Names())"}, {"from_map_held_by_its_handle", "return keys(n.m)"},
+			{"from_map_held_by_its_handle", "return counter(lent)"}, {"from_map_held_by_its_handle", "add := grow(&other)"},
+		},
+		fails: []string{"from_map_held_by_its_handle"},
+	},
+	{
 		section: fromInside, rule: "Within the function that makes a window, a value that borrows it for writing is used like any other. The window stays until its block ends, also one without a name, and is given no other start or length while the value is used",
 		accepts: []use{{"from_window_held_in_its_function", "f := Bump(&xs[1:])\n\tprintln(fill(1))"}, {"from_window_held_in_its_function", "defer f()"}, {"from_window_held_in_its_function", "g := Bump(&w)"}},
 		fails:   []string{"from_window_gone_or_changed", "from_window_a_reader_has_by_address"},

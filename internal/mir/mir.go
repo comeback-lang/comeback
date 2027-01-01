@@ -1386,8 +1386,17 @@ func ViewIn(p Program, f Func, place Place) int32 {
 // place is the whole of it and the local into, which borrows the place, gets the address of the
 // slice or the map that is there, or minus one. The length and the start of a window are the
 // local's own, and so is a handle, so such a borrow leads into the local, and is good while the
-// local is there and has that window or map.
-func WindowIn(p Program, f Func, place Place, into int32) int32 {
+// local is there and has that window or map. part is as in LeadsToBits.
+func WindowIn(p Program, f Func, place Place, into int32, part int32) int32 {
+	if at := HasBits(p, f, place); at >= 0 && LeadsToBits(p, f, into, part, f.Locals[at].Type) {
+		return at
+	}
+	return -1
+}
+
+// HasBits returns the local that has a window, or the handle of a map that it was lent, when a place is the
+// whole of it, or minus one.
+func HasBits(p Program, f Func, place Place) int32 {
 	if place.Global || len(place.Proj) != 0 {
 		return -1
 	}
@@ -1395,25 +1404,31 @@ func WindowIn(p Program, f Func, place Place, into int32) int32 {
 	if !at.Dependent || at.Ref || p.Types.HoldsBorrow(at.Type) || !LentByBits(p, at.Type) {
 		return -1
 	}
-	if LeadsToBits(p, f, into, at.Type) {
-		return place.Root
-	}
-	return -1
+	return place.Root
 }
 
 // LeadsToBits reports whether a local that borrows a slice or a map of a type may have the address of
 // the place where the bits of that are, as a borrow of it has, and a view with a field of that type
-// which is declared with a type parameter. Any other one has the bits, or what they lead to.
-func LeadsToBits(p Program, f Func, local int32, held types.Type) bool {
+// which is declared with a type parameter. Any other one has the bits, or what they lead to. Of a local that
+// has several values together, which a function that can fail returned, part names the one that is asked for,
+// from 1, and is 0 for all of them (see Stmt.Part). Through a borrow of a view something is given to that view.
+func LeadsToBits(p Program, f Func, local int32, part int32, held types.Type) bool {
 	at := f.Locals[local]
-	return at.Ref || p.Types.HoldsBorrow(at.Type) && p.Types.RefersToBits(at.Type, held)
+	t := at.Type
+	if several := Together(p.Types, t); part > 0 && several != types.Invalid {
+		t = p.Types.At(several, int(part)-1)
+	}
+	if at.Ref && (!p.Types.HoldsBorrow(t) || p.Types.Underlying(t) == p.Types.Underlying(held)) {
+		return true
+	}
+	return p.Types.HoldsBorrow(t) && p.Types.RefersToBits(t, held)
 }
 
 // TakesBits reports whether a local that borrows something has the bits alone of a slice or a map that it was
 // given, and so goes on where the local ends in which they were found. A slice of views is no such one: the
-// views in it refer to what they did.
-func TakesBits(p Program, f Func, local int32, from types.Type) bool {
-	return LentByBits(p, from) && !p.Types.HoldsBorrow(from) && !LeadsToBits(p, f, local, from)
+// views in it refer to what they did. part is as in LeadsToBits.
+func TakesBits(p Program, f Func, local int32, part int32, from types.Type) bool {
+	return LentByBits(p, from) && !p.Types.HoldsBorrow(from) && !LeadsToBits(p, f, local, part, from)
 }
 
 // LentByBits reports whether a value of a type is lent by its bits, the few words that lead to what it has: a
@@ -1458,9 +1473,9 @@ func ViewsLent(p Program, f Func, block int, held Stmt) bool {
 	return false
 }
 
-// KeepsBits reports whether the function value that a carrier calls has the bits of the slice
+// KeepsBits reports whether the function value that a carrier calls has the bits of the slice or the map
 // that an argument of the carrier names: the elements have to stay for it, and the local that
-// has the slice does not. A slice that was lent for writing (Local.Borrow), and one with a cell in
+// has the slice does not. One that was lent for writing (Local.Borrow), and one with a cell in
 // it, is held by the address of the place that has it.
 func KeepsBits(p Program, f Func, carrier int32, arg Arg) bool {
 	if int(carrier) < 0 || int(carrier) >= len(p.Funcs) || !p.Funcs[carrier].Carrier || arg.Pass != PassRef || !arg.Value.Reads() {
@@ -1470,7 +1485,7 @@ func KeepsBits(p Program, f Func, carrier int32, arg Arg) bool {
 		return false
 	}
 	t := arg.Value.Type
-	return p.Types.Under(t) == types.KindSlice && !p.Types.HoldsCell(t)
+	return LentByBits(p, t) && !p.Types.HoldsCell(t)
 }
 
 // LeadsInto reports whether a local holds the address of what it borrows, and not the bits

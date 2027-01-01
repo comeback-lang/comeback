@@ -1,0 +1,117 @@
+// A function that lends a map for reading gives the handle of it, as one that lends a slice gives the bits: the map
+// may have been found in a view, whose field has the handle and not the place of the map.
+package main
+
+import "iter"
+
+type Row view struct {
+	tags map[string]int
+	n    int
+}
+
+type Page struct {
+	tags  map[string]int
+	names []string
+}
+
+type Tagged interface {
+	Tags() map[string]int from receiver
+}
+
+func (r Row) Tags() map[string]int from r { return r.tags }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+func (p inout Page) Own() map[string]int from p { return p.tags }
+
+func (r Row) maybe() ((map[string]int)?) from r {
+	if r.n == 0 {
+		return none
+	}
+	return r.tags
+}
+
+func both(r Row, p Page) (map[string]int, map[string]int) from (r, p) { return r.tags, p.tags }
+
+func pick(a, b map[string]int, first bool) map[string]int from (a, b) {
+	if first {
+		return a
+	}
+	return b
+}
+
+func itself(m map[string]int) map[string]int from m { return m }
+
+func inner(ms []map[string]int, i int) map[string]int from ms { return ms[i] }
+
+func same[T any](x T) T from x { return x }
+
+func row(m map[string]int) Row from m { return Row{tags: m, n: len(m)} }
+
+func sum(m map[string]int) int {
+	n := 0
+	for _, v := range m {
+		n += v
+	}
+	return n
+}
+
+func seen(t Tagged) int { return sum(t.Tags()) }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func inTurns(m map[string]int) map[string]int from m {
+	last := row(m)
+	for i := range turns(3) {
+		r := Row{tags: m, n: i}
+		last = row(itself(r.Tags()))
+		defer show("deferred", r.Tags())
+		if i == 1 {
+			return r.Tags()
+		}
+	}
+	return last.tags
+}
+
+func show(what string, m map[string]int) { println(what, len(m), sum(m)) }
+
+func main() {
+	m := map[string]int{"a": 1, "b": 2}
+	r := Row{tags: m, n: 2}
+	println(len(r.Tags()), r.Tags()["b"] or { 0 }, sum(r.Tags()))
+	for k, v := range r.Tags() {
+		if k == "a" {
+			println(k, v)
+		}
+	}
+	t := r.Tags()
+	show("named", t)
+	if found := r.maybe() {
+		show("maybe", found)
+	}
+	p := Page{tags: map[string]int{"c": 5}, names: []string{}}
+	x, y := both(r, p)
+	show("both", x)
+	show("both", y)
+	show("pick", pick(r.Tags(), p.Tags(), false))
+	show("same", same(itself(r.Tags())))
+	println(seen(r.owned()), seen(p))
+	show("turns", inTurns(m))
+	own := &p.Own()
+	own["d"] = 6
+	show("own", p.tags)
+	list := []map[string]int{m, map[string]int{"z": 9}}
+	show("inner", inner(list, 1))
+	read := itself
+	show("value", read(list[0]))
+}
+
+func (r Row) owned() Page { return Page{tags: clone(r.tags), names: []string{}} }

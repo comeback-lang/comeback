@@ -1,0 +1,25 @@
+// A function that lends a map to be read gives the handle, and one whose result is declared with a type parameter the place: where
+// the one is asked for, the other is of another type.
+package main
+
+type Page struct{ tags map[string]int }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+type Getter[T any] interface {
+	Tags() T from receiver
+}
+
+func size(g Getter[map[string]int]) int { return len(g.Tags()) }
+
+func itself(m map[string]int) map[string]int from m { return m }
+
+func apply[T any](x T, lend func(x T) T from x, count func(T) int) int { return count(lend(x)) }
+
+func count(m map[string]int) int { return len(m) }
+
+func main() {
+	p := Page{tags: map[string]int{"a": 1}}
+	println(size(p))
+	println(apply(p.tags, itself, count))
+}

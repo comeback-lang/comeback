@@ -1,0 +1,157 @@
+// Who has the handle of a map goes on with the entries, wherever the variable is that had the handle: a deferred call, a
+// variable that is given what another call lends, and what an `or` goes on with.
+package main
+
+import "iter"
+
+type Page struct{ tags map[string]int }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+type Table struct{ rows []int }
+
+func (t Table) Rows() []int from t { return t.rows }
+
+// A Held has the address of what it is given, where that is a slice or a map.
+type Held[T any] view struct{ held T }
+
+func hold[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type Tags map[string]int
+
+type Row view struct{ tags Tags }
+
+type Bad struct{}
+
+func (b Bad) Error() string { return "bad" }
+
+type List[T any] struct{ items []T }
+
+func (l List[T]) At(i int) T? from l {
+	if i < len(l.items) {
+		return l.items[i]
+	}
+	return none
+}
+
+func (l List[T]) Get(i int) T ! Bad from l {
+	if i < len(l.items) {
+		return l.items[i]
+	}
+	return Bad{}
+}
+
+func same[T any](x T) T from x { return x }
+
+func as[M ~map[string]int](m map[string]int) M from m { return M(m) }
+
+func maybe[M ~map[string]int](m map[string]int, ok bool) M? from m {
+	if !ok {
+		return none
+	}
+	return M(m)
+}
+
+func show(what string, m map[string]int) { println(what, len(m)) }
+
+func write(what string, s []int) { println(what, len(s)) }
+
+// deferred gives calls the handle of a map, and a window, that a variable of a block has.
+func deferred(p Page, t Table) {
+	if len(p.tags) > 0 {
+		tags, rows := p.Tags(), t.Rows()
+		for i := range turns(2) {
+			defer show("deferred", tags)
+			if i == 1 {
+				defer write("deferred window", rows)
+			}
+		}
+	}
+	println("returns")
+}
+
+// another gives the variable another map, while what was made of the one before goes on.
+func another(a Page, b Page) {
+	best := a.Tags()
+	x := same(best)
+	best = b.Tags()
+	y := &x
+	println(len(x), len(best), len(y))
+	for range turns(1) {
+		y = &same(best)
+	}
+	best = a.Tags()
+	println(len(y), len(best))
+}
+
+// fields does the same with the field of a view.
+func fields(a Tags, b Tags) {
+	r := Row{tags: a}
+	x := &r.tags
+	r = Row{tags: b}
+	println(len(x), len(r.tags))
+}
+
+// found goes on with the place that one call lends, or with the handle that another one does.
+func found(l List[map[string]int], p Page, other map[string]int) {
+	for i := range 2 {
+		x := l.At(i) or { p.Tags() }
+		y := l.Get(i) or { p.Tags() }
+		z := l.At(i) or { other }
+		println(len(x), len(y), len(z))
+		x = p.Tags()
+		y = l.At(i) or { other }
+		println(len(x), len(y))
+	}
+	for k := range l.At(1) or { p.Tags() } {
+		println(len(k))
+	}
+}
+
+// ended defers a call that has the handle of a variable which ends before the call runs.
+func ended(p Page) {
+	if len(p.tags) > 0 {
+		x := p.Tags()
+		h := hold(x)
+		defer show("ended", x)
+		println(len(h.held))
+	}
+	println("left")
+}
+
+// passedOn gives each of three variables the map of the next one, in both orders in which they may be declared.
+func passedOn(p Page, m map[string]int) {
+	a, b, c := &m, &m, &m
+	z, y, x := &m, &m, &m
+	for range 4 {
+		a = &b
+		b = &c
+		c = &p.Tags()
+		x = &y
+		y = &z
+		z = &p.Tags()
+		println(len(a), len(b), len(x), len(y))
+	}
+}
+
+func main() {
+	p := Page{tags: map[string]int{"b": 2, "c": 3}}
+	deferred(p, Table{rows: []int{1, 2, 3}})
+	another(Page{tags: map[string]int{"a": 1}}, p)
+	fields(Tags{"a": 1}, Tags{"b": 2, "c": 3})
+	l := List[map[string]int]{items: []map[string]int{map[string]int{"a": 1}}}
+	ended(p)
+	passedOn(p, map[string]int{"a": 1})
+	found(l, p, map[string]int{"x": 1, "y": 2, "z": 3})
+	println(len(as[Tags](p.tags)), len(maybe[Tags](p.tags, true) or { Tags(l.items[0]) }), len(maybe[Tags](p.tags, false) or { Tags(l.items[0]) }))
+}

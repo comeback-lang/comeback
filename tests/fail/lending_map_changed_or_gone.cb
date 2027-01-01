@@ -1,0 +1,80 @@
+// A map that a function lends is held as what it was found in: it is neither changed nor gone while the map is read.
+package main
+
+import "iter"
+
+type Row view struct{ tags map[string]int }
+
+type Page struct{ tags map[string]int }
+
+func (r Row) Tags() map[string]int from r { return r.tags }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+func itself(m map[string]int) map[string]int from m { return m }
+
+func pick(a, b map[string]int) map[string]int from (a, b) { return b }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func grown(m inout map[string]int) {
+	r := Row{tags: m}
+	tags := r.Tags()
+	m["new"] = 1
+	println(len(tags))
+}
+
+func replaced(p inout Page) {
+	tags := p.Tags()
+	p = Page{tags: map[string]int{}}
+	println(len(tags))
+}
+
+func given(p sink Page) {
+	tags := itself(p.Tags())
+	keep(p)
+	println(len(tags))
+}
+
+func keep(p sink Page) { println(len(p.tags)) }
+
+func made() Page { return Page{tags: map[string]int{"a": 1}} }
+
+func ofTurn(m map[string]int) {
+	last := Row{tags: m}
+	for range turns(2) {
+		in := map[string]int{"a": 1}
+		r := Row{tags: in}
+		last = Row{tags: pick(m, r.Tags())}
+	}
+	println(len(last.tags))
+}
+
+func put(m map[string]int) {
+	for range turns(2) {
+		in := map[string]int{"a": 1}
+		r := Row{tags: in}
+		defer show(r.Tags())
+	}
+	show(m)
+}
+
+func show(m map[string]int) { println(len(m)) }
+
+func main() {
+	m := map[string]int{"a": 1}
+	grown(&m)
+	p := made()
+	replaced(&p)
+	given(made())
+	ofTurn(m)
+	put(m)
+}

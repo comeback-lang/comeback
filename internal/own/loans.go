@@ -372,16 +372,16 @@ func conflicts(a access, l loan) bool {
 	return false
 }
 
-// outOfReach reports whether an access is the end of a variable that has a window, and a loan is what
-// something has of it that was given the bits of the window for its own. The elements stay lent by the loans that the
-// window has itself.
+// outOfReach reports whether an access is the end of a variable that has a window or the handle of a map, and a loan is
+// what something has of it that was given these bits for its own. The elements stay lent by the loans that the
+// variable has itself.
 func (ls *loans) outOfReach(a access, l loan) bool {
 	at := l.place
 	if a.how != accFree || !l.bits || at.Global || len(at.Proj) != 0 {
 		return false
 	}
 	local := ls.f.Locals[at.Root]
-	return local.Dependent && !local.Ref && ls.p.Types.Under(local.Type) == types.KindSlice
+	return local.Dependent && !local.Ref && mir.LentByBits(ls.p, local.Type)
 }
 
 // borrowsFor reports whether a statement gives a function value, or a deferred call, the
@@ -462,13 +462,13 @@ func (ls *loans) declares(local int32, b int, j int) bool {
 	return count == 1
 }
 
-// windowVar reports whether a place is a variable of the program that holds a window.
+// windowVar reports whether a place is a variable of the program that holds a window, or the handle of a map.
 func (ls *loans) windowVar(p mir.Place) bool {
 	if p.Global || len(p.Proj) != 0 {
 		return false
 	}
 	at := ls.f.Locals[p.Root]
-	return at.Kind == mir.LocalVar && at.Name != "" && at.Dependent && !at.Ref && ls.p.Types.Under(at.Type) == types.KindSlice
+	return at.Kind == mir.LocalVar && at.Name != "" && at.Dependent && !at.Ref && mir.LentByBits(ls.p, at.Type)
 }
 
 // lent returns the loans of what a function value or a deferred call borrows: one for
@@ -568,6 +568,8 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 				// A method that reads its receiver: in Go its value holds the receiver as it
 				// was where the value was made, so nothing may change it before the call runs.
 				keep.kind, keep.reach = loanShared, false
+				// It has the address of a variable that holds the handle of a map, which is given no other one until then.
+				keep.where = ls.windowVar(keep.place)
 				if ls.viewed(keep.place) {
 					behind := keep
 					behind.place = mir.Lent(keep.place)
@@ -852,8 +854,18 @@ func (ls *loans) begins(b int, j int) []loan {
 				return out
 			}
 			l := loan{kind: kindOf(s.Mut), place: s.Base, holder: s.Dest.Root, span: s.Span, via: viaDefer}
-			if ls.isSlice(s.Base) {
-				l.place = elems(s.Base)
+			if held := ls.typeOf(s.Base); mir.LentByBits(ls.p, held) {
+				leads := ls.p.GivesAddress(call, held)
+				l.bits = !leads && !T.HoldsCell(held)
+				if at := mir.HasBits(ls.p, ls.f, s.Base); leads && at >= 0 {
+					// The call has the address of the variable that has the window or the handle.
+					out = append(out, loan{kind: loanShared, place: mir.LocalPlace(at), holder: l.holder, span: s.Span, via: viaDefer, where: true, slot: true})
+				} else if leads {
+					out = append(out, l) // and here that of the place in a view
+				}
+				if ls.isSlice(s.Base) || !s.Mut {
+					l.place = elems(s.Base)
+				}
 			}
 			out = append(out, l)
 			return out
@@ -895,6 +907,9 @@ func (ls *loans) begins(b int, j int) []loan {
 		case !mir.LeadsInto(ls.p, ls.f, dest) && ls.isSlice(s.Base):
 			// A window of a whole slice reaches its elements, and never its length.
 			l.place = elems(s.Base)
+		case !s.Mut && ls.isMap(s.Base) && mir.TakesBits(ls.p, ls.f, dest, 0, ls.typeOf(s.Base)):
+			// The handle of a map leads to the entries, wherever the one that it was copied from is.
+			l.place = elems(s.Base)
 		}
 		if view := mir.ViewIn(ls.p, ls.f, s.Base); view >= 0 && ref && !mir.LeavesView(ls.p, ls.f, s.Base) {
 			// The borrow leads into the variable or the temporary that holds the view.
@@ -907,7 +922,7 @@ func (ls *loans) begins(b int, j int) []loan {
 		if madeFor(ls.p, ls.f, s.Base) {
 			l.where = true // the same for the interface value that was made for a field of a view
 		}
-		if mir.WindowIn(ls.p, ls.f, s.Base, dest) >= 0 {
+		if mir.WindowIn(ls.p, ls.f, s.Base, dest, 0) >= 0 {
 			// The same for the local that has the window.
 			l.where, l.slot = true, true
 		}
@@ -1039,7 +1054,7 @@ func (ls *loans) heldBy(b int, s mir.Stmt) []loan {
 			continue // or the statement is about another of them
 		}
 		one := s
-		one.Mut = s.Mut && T.LentToWrite(value)
+		one.Mut, one.Part = s.Mut && T.LentToWrite(value), int32(i)+1
 		for _, l := range ls.heldFor(b, one) {
 			l.part = int32(i) + 1
 			out = append(out, l)
@@ -1102,6 +1117,13 @@ func (ls *loans) heldFor(b int, s mir.Stmt) []loan {
 			}
 			return out
 		}
+		if window := mir.WindowIn(ls.p, ls.f, s.Base, dest, s.Part); window >= 0 {
+			// What the body gave the variable refers to the local that has the window, or the handle of a map.
+			one := l
+			one.kind, one.place, one.where, one.slot = loanShared, mir.LocalPlace(window), true, true
+			out = append(out, one)
+			l.place = elems(s.Base)
+		}
 		out = append(out, l)
 		return out
 	}
@@ -1124,7 +1146,7 @@ func (ls *loans) heldFor(b int, s mir.Stmt) []loan {
 		// What the call lends may lie in the local that holds the view it was lent.
 		out = append(out, loan{kind: loanShared, place: mir.LocalPlace(view), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true})
 	}
-	if window := mir.WindowIn(ls.p, ls.f, s.Base, dest); window >= 0 {
+	if window := mir.WindowIn(ls.p, ls.f, s.Base, dest, s.Part); window >= 0 {
 		// The same for the local that has the window it was lent.
 		// Who has the bits of the slice alone goes on when that local ends.
 		out = append(out, loan{kind: loanShared, place: mir.LocalPlace(window), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true, slot: true})
@@ -1186,7 +1208,7 @@ func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place, bool) 
 		if !ok {
 			continue
 		}
-		if ls.isSlice(held.Base) && !callee.Whole || !held.Mut && ls.isMap(held.Base) && mir.TakesBits(ls.p, ls.f, held.Dest.Root, ls.typeOf(held.Base)) {
+		if ls.isSlice(held.Base) && !callee.Whole || !held.Mut && ls.isMap(held.Base) && mir.TakesBits(ls.p, ls.f, held.Dest.Root, held.Part, ls.typeOf(held.Base)) {
 			return block.Term.Span, elems(held.Base), callee.Arg < 0
 		}
 		return block.Term.Span, held.Base, callee.Arg < 0
@@ -2352,10 +2374,11 @@ func (ls *loans) copiesOut(l loan) bool {
 		return false // a copy of a window leads where the window does
 	}
 	from, to := ls.typeOf(l.place), ls.f.Locals[l.holder].Type
-	if (mir.LentByBits(ls.p, to) || T.HoldsBorrow(to)) && mir.TakesBits(ls.p, ls.f, l.holder, from) {
+	if (mir.LentByBits(ls.p, to) || T.HoldsBorrow(to)) && mir.TakesBits(ls.p, ls.f, l.holder, l.part, from) {
 		return true
 	}
-	return !mir.LeadsInto(ls.p, ls.f, l.holder) && (l.bits || T.IsDynamic(from) && T.IsDynamic(to))
+	// Whoever has the bits of a view, or of a slice of views, has what these refer to.
+	return !mir.LeadsInto(ls.p, ls.f, l.holder) && (l.bits && !T.HoldsBorrow(from) || T.IsDynamic(from) && T.IsDynamic(to))
 }
 
 // back takes the holders a position of a block gives something to hold out of a set,

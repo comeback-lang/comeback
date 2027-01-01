@@ -1,0 +1,45 @@
+error[E1501]: `M(p.Tags())` is the handle of a map, and `lent` returns the place that holds an `M`
+  at fail/lending_map_handle_returned_as_a_place.cb:13:56
+   |
+13 | func lent[M ~map[string]int](p Page) M from p { return M(p.Tags()) }
+   |                                        ~~~~~~ what `lent` returns borrows from `p`
+   |                                                        ^^^^^^^^^^^ the handle leads to the entries, and not to the place that holds the map
+   |
+note: the result is declared with a type parameter, so it is the place of `p` that holds a whole `M`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value
+help: declare the result as a map, `map[string]int`: such a result is the handle
+
+error[E1501]: `M(tags)` is the handle of a map, and `named` returns the place that holds an `M`
+  at fail/lending_map_handle_returned_as_a_place.cb:20:9
+   |
+15 | func named[M ~map[string]int](p Page, own bool) M from p {
+   |                                                   ~~~~~~ what `named` returns borrows from `p`
+  ...
+20 |     return M(tags)
+   |            ^^^^^^^ the handle leads to the entries, and not to the place that holds the map
+   |
+note: the result is declared with a type parameter, so it is the place of `p` that holds a whole `M`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value
+help: declare the result as a map, `map[string]int`: such a result is the handle
+
+error[E1501]: `M(r.tags)` is the handle of a map, and `As` returns the place that holds an `M`
+  at fail/lending_map_handle_returned_as_a_place.cb:23:56
+   |
+23 | func (r Row) As[M ~map[string]int]() M from r { return M(r.tags) }
+   |                                        ~~~~~~ what `As` returns borrows from `r`
+   |                                                        ^^^^^^^^^ the handle leads to the entries, and not to the place that holds the map
+   |
+note: the result is declared with a type parameter, so it is the place of `r` that holds a whole `M`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value
+help: declare the result as a map, `map[string]int`: such a result is the handle
+
+error[E1501]: `M(tags)` is the handle of a map, and `borrowed` returns the place that holds an `M`
+  at fail/lending_map_handle_returned_as_a_place.cb:27:9
+   |
+25 | func borrowed[M ~map[string]int](r Row) M? from r {
+   |                                            ~~~~~~ what `borrowed` returns borrows from `r`
+26 |     tags := &r.tags
+27 |     return M(tags)
+   |            ^^^^^^^ the handle leads to the entries, and not to the place that holds the map
+   |
+note: the result is declared with a type parameter, so it is the place of `r` that holds a whole `M`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value
+help: declare the result as a map, `map[string]int`: such a result is the handle
+
+cb: found 4 errors; run `cb explain E1501` to read more about the first

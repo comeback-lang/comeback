@@ -1,0 +1,118 @@
+error[E0813]: the `Shower` that is found here does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_found_interface_value.cb:47:8
+   |
+47 |         s := &x.(Shower) or { return }
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^ what is found here is a `Shower` of its own, which is there for this turn of the loop
+48 |         defer ofHeld(held(s))
+   |         ~~~~~~~~~~~~~~~~~~~~~ a deferred call is lent the place of it here, and runs when the function returns
+49 |     }
+   |     ~ it is gone here, where the turn of the loop ends
+50 | }
+   | ~ the deferred call runs here
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn
+help: look for the `Shower` ahead of the loop, and lend the deferred call what was found there
+help: or defer a call that is lent the `Shower` itself, and no view of it nor a literal that names it: such a call has it for itself
+
+error[E0813]: the `Shower` that is found here does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_found_interface_value.cb:54:6
+   |
+54 |         if s := &x.(Shower) {
+   |            ^^^^^^^^^^^^^^^^ what is found here is a `Shower` of its own, which is there for this turn of the loop
+55 |             defer ofShown(Shown{s: s})
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~~ a deferred call is lent the place of it here, and runs when the function returns
+56 |         }
+57 |     }
+   |     ~ it is gone here, where the turn of the loop ends
+58 | }
+   | ~ the deferred call runs here
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn
+help: look for the `Shower` ahead of the loop, and lend the deferred call what was found there
+help: or defer a call that is lent the `Shower` itself, and no view of it nor a literal that names it: such a call has it for itself
+
+error[E0813]: the `Shower` that is found here does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_found_interface_value.cb:62:8
+   |
+62 |         s := &x.(Shower) or { return }
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^ what is found here is a `Shower` of its own, which is there for this turn of the loop
+63 |         defer func() { println(s.Show()) }()
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ a deferred call is lent the place of it here, and runs when the function returns
+64 |     }
+   |     ~ it is gone here, where the turn of the loop ends
+65 | }
+   | ~ the deferred call runs here
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn
+help: look for the `Shower` ahead of the loop, and lend the deferred call what was found there
+help: or defer a call that is lent the `Shower` itself, and no view of it nor a literal that names it: such a call has it for itself
+
+error[E0813]: the `Shower` that is found here does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_found_interface_value.cb:70:3
+   |
+70 |         case Shower:
+   |         ^^^^^^^^^^^^ what is found here is a `Shower` of its own, which is there for this turn of the loop
+71 |             defer ofShown(Shown{s: s})
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~~ a deferred call is lent the place of it here, and runs when the function returns
+72 |         }
+73 |     }
+   |     ~ it is gone here, where the turn of the loop ends
+74 | }
+   | ~ the deferred call runs here
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn
+help: look for the `Shower` ahead of the loop, and lend the deferred call what was found there
+help: or defer a call that is lent the `Shower` itself, and no view of it nor a literal that names it: such a call has it for itself
+
+error[E0813]: the `Shower` that is found here does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_found_interface_value.cb:78:8
+   |
+78 |         s := &x.(Shower) or { return }
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^ what is found here is a `Shower` of its own, which is there for this turn of the loop
+79 |         all := []Held[Shower]{held(s)}
+80 |         defer ofHeld(all[0])
+   |         ~~~~~~~~~~~~~~~~~~~~ a deferred call is lent the place of it here, and runs when the function returns
+81 |     }
+   |     ~ it is gone here, where the turn of the loop ends
+82 | }
+   | ~ the deferred call runs here
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn
+help: look for the `Shower` ahead of the loop, and lend the deferred call what was found there
+help: or defer a call that is lent the `Shower` itself, and no view of it nor a literal that names it: such a call has it for itself
+
+error[E0813]: the `Shower` that is found here does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_found_interface_value.cb:86:8
+   |
+86 |         s := &x.(Shower) or { return }
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^ what is found here is a `Shower` of its own, which is there for this turn of the loop
+87 |         for range turns(2) {
+88 |             defer plain(s)
+   |             ~~~~~~~~~~~~~~ a deferred call is lent the place of it here, and runs when the function returns
+89 |         }
+90 |     }
+   |     ~ it is gone here, where the turn of the loop ends
+91 | }
+   | ~ the deferred call runs here
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn
+help: look for the `Shower` ahead of the loop, and lend the deferred call what was found there
+help: or look for the `Shower` in the body that has the `defer`, and lend it to the call itself: such a call has it for itself
+
+error[E0813]: the `Shower` that is found here does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_found_interface_value.cb:97:8
+    |
+ 97 |         s := &x.(Shower) or { return }
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^ what is found here is a `Shower` of its own, which is there for this turn of the loop
+ 98 |         defer twoViews(held(s), Shown{s: s})
+    |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ a deferred call is lent the place of it here, and runs when the function returns
+ 99 |     }
+    |     ~ it is gone here, where the turn of the loop ends
+100 | }
+    | ~ the deferred call runs here
+    |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn
+help: look for the `Shower` ahead of the loop, and lend the deferred call what was found there
+help: or defer a call that is lent the `Shower` itself, and no view of it nor a literal that names it: such a call has it for itself
+
+cb: found 7 errors; run `cb explain E0813` to read more about the first

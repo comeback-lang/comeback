@@ -1170,13 +1170,22 @@ func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Fl
 		text := "`" + c.typeName(c.info.lentValue(asked, at)) + "`"
 		l.notes = append(l.notes,
 			"the two signatures are written alike, and they are two: where the result is declared with a type parameter, the method lends the place that holds the whole "+text+", which can be given another value there",
-			"a method whose result is declared as "+text+" lends no such place: of a slice it lends a window, which may be a part of the slice",
+			"a method whose result is declared as "+text+" lends no such place: "+c.lentInstead(c.info.lentValue(asked, at)),
 		)
 		if T.Lends(asked, at)&types.LendsWhole != 0 {
 			l.help = append(l.help, "a method that declares its result with a type parameter of its type lends such a place for every type, as `At` of `type List[T any] struct { items []T }` does with `func (l List[T]) At(i int) T from l`")
 		}
 	}
 	return true
+}
+
+// lentInstead says what a function lends whose result is declared with a type itself, where one that declares it with
+// a type parameter lends the place.
+func (c *checker) lentInstead(t types.Type) string {
+	if c.info.Types.Under(t) == types.KindMap {
+		return "of a map that is only read it lends the handle, which leads to the entries"
+	}
+	return "of a slice it lends a window, which may be a part of the slice"
 }
 
 // wholeNote says what `inout var` on a method of an interface is for.

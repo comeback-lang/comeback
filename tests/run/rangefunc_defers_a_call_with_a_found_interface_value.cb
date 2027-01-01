@@ -1,0 +1,142 @@
+// The body of a loop over a function looks for an interface type in a value, and puts off a call that is lent what was found:
+// the call has the two words of that for itself, and runs when the turn is over.
+package main
+
+import "iter"
+
+type Shower interface{ Show() int }
+
+type Named interface{ Name() int }
+
+type Small struct{ n int }
+
+func (s Small) Show() int { return s.n }
+
+func (s Small) Name() int { return s.n }
+
+type Big struct{ xs []int }
+
+func (b Big) Show() int { return len(b.xs) }
+
+func (b Big) Name() int { return len(b.xs) }
+
+func (b Big) Show2() { println("shown", len(b.xs)) }
+
+// A Pair has an array of moved values: its bytes are copied for the call, and its elements stay where they are.
+type Pair struct{ of [2][]int }
+
+func (p Pair) Show() int { return len(p.of[0]) + len(p.of[1]) }
+
+func (p Pair) Name() int { return len(p.of[0]) }
+
+func (p Pair) Show2() { println("pair", len(p.of[0]), len(p.of[1])) }
+
+type Held[T any] view struct{ held T }
+
+type Shown view struct{ s Shower }
+
+func held[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func plain(s Shower) { println(s.Show()) }
+
+func ofHeld(h Held[Shower]) { println(h.held.Show()) }
+
+func ofShown(h Shown) { println(h.s.Show()) }
+
+func same(s Shower) Shower from s { return s }
+
+func found(x Named) {
+	for range turns(2) {
+		s := &x.(Shower) or { return }
+		defer plain(s)
+	}
+}
+
+func ofView(x Named) {
+	for range turns(1) {
+		s := &x.(Shower) or { return }
+		all := []Held[Shower]{held(s)}
+		r := Shown{s: s}
+		defer plain(all[0].held)
+		defer plain(r.s)
+		defer plain(held(s).held)
+		defer plain(same(s))
+		defer s.Show()
+	}
+}
+
+func chosen(x Named) {
+	for range turns(1) {
+		switch s := &x.(type) {
+		case Small:
+			defer plain(s)
+		case Shower:
+			defer plain(s)
+		}
+	}
+}
+
+func count(b Big) { println("count", len(b.xs)) }
+
+// within looks for a type in what was found: the call has the bytes of that for itself.
+func within(x Named) {
+	for range turns(2) {
+		s := &x.(Shower) or { return }
+		if b := &s.(Big) {
+			defer count(b)
+			defer b.Show2()
+		}
+		switch v := &s.(type) {
+		case Big:
+			defer plain(v)
+			defer func(b Big) { println("given", b.Show()) }(v)
+		case Small:
+			defer plain(v)
+		case Pair:
+			defer v.Show2()
+		}
+	}
+}
+
+func inner(x Named) {
+	for range turns(1) {
+		for range turns(2) {
+			s := &x.(Shower) or { return }
+			defer plain(s)
+		}
+	}
+}
+
+func ahead(x Named) {
+	s := &x.(Shower) or { return }
+	for range turns(2) {
+		defer ofHeld(held(s))
+		defer func() { println(s.Show()) }()
+	}
+}
+
+func main() {
+	small, big := Small{n: 3}, Big{xs: []int{1, 2}}
+	found(small)
+	found(big)
+	ofView(small)
+	ofView(big)
+	chosen(small)
+	chosen(big)
+	within(small)
+	within(big)
+	within(Pair{of: [2][]int{[]int{1}, []int{1, 2}}})
+	inner(big)
+	ahead(small)
+	ahead(big)
+}

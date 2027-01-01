@@ -1366,7 +1366,7 @@ func (l *lowerer) emit(s mir.Stmt) {
 	stmts = append(stmts, s)
 	l.f.Blocks[l.cur].Stmts = stmts
 	if (s.Kind == mir.StmtBorrow || s.Kind == mir.StmtHeld) && !s.Base.Global && len(s.Base.Proj) == 0 && l.f.Locals[s.Base.Root].Dependent {
-		if at := mir.WindowIn(mir.Program{Types: l.info.Types}, l.f, s.Base, s.Dest.Root); at >= 0 && l.f.Locals[at].Kind != mir.LocalParam {
+		if at := mir.WindowIn(mir.Program{Types: l.info.Types}, l.f, s.Base, s.Dest.Root, s.Part); at >= 0 && l.f.Locals[at].Kind != mir.LocalParam {
 			// What refers to the variable of a window, and not to the elements alone, is good
 			// until the variable ends with its block. A window without a name owns nothing
 			// that its statement would have to free, so it stays as long as one with a name.
@@ -1737,9 +1737,10 @@ func (l *lowerer) variable(obj int32) mir.Place {
 		local.Span = l.span(o.Ident)
 	}
 	// A borrow stands for a place that something else owns: it holds the address. A
-	// window holds the bits of a slice, whose elements something else owns.
-	local.Ref = borrows(o)
-	local.Dependent = windows(o) && !l.info.Types.IsCopy(o.Type)
+	// window holds the bits of a slice, whose elements something else owns, and so does a borrow
+	// that is given the handle of a map.
+	local.Ref = addresses(o)
+	local.Dependent = (windows(o) || o.Handle) && !l.info.Types.IsCopy(o.Type)
 	if o.Lit != 0 && !l.info.Funcs[o.Lit-1].Escapes {
 		// A literal that is only called or lent borrows what it captured, and the
 		// variable holds it without owning anything.

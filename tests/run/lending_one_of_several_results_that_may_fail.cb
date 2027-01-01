@@ -1,0 +1,115 @@
+// Each of several results of a function that can fail refers to what its own clause names: one that has the bits of a slice
+// or of a map goes on where the window ends that it was made of, and so does one beside a view of the place of a window.
+package main
+
+type Row view struct{ cells []int }
+
+type Counts view struct{ m map[string]int }
+
+type Held[T any] view struct{ held T }
+
+// A Node holds windows alone, in itself and in the nodes below it.
+type Node view struct {
+	text []byte
+	kids sink []Node
+}
+
+type Empty struct{}
+
+func (e Empty) Error() string { return "empty" }
+
+func both(a, b []int) (Held[[]int] from a, Held[[]int] from b) ! Empty {
+	if len(a) == 0 {
+		return Empty{}
+	}
+	return Held[[]int]{held: a}, Held[[]int]{held: b}
+}
+
+func cut(a, b []int) ([]int from a, Held[[]int] from b) ! Empty {
+	if len(a) == 0 {
+		return Empty{}
+	}
+	return a[:1], Held[[]int]{held: b}
+}
+
+func rows(a, b []int) (Row from a, Held[[]int] from b) ! Empty {
+	if len(a) == 0 {
+		return Empty{}
+	}
+	return Row{cells: a}, Held[[]int]{held: b}
+}
+
+func maps(a, b map[string]int) (map[string]int from a, Held[map[string]int] from b) ! Empty {
+	if len(a) == 0 {
+		return Empty{}
+	}
+	return a, Held[map[string]int]{held: b}
+}
+
+func second(xs []int) Held[[]int] from xs {
+	r := Row{cells: xs}
+	a, b := both(r.cells[1:], xs) or { return Held[[]int]{held: xs} }
+	println(len(a.held))
+	return b
+}
+
+func front(xs []int) []int from xs {
+	r := Row{cells: xs}
+	a, b := cut(r.cells, xs) or { return xs }
+	println(len(b.held))
+	return a
+}
+
+func row(xs []int) Row from xs {
+	w := xs[:]
+	a, b := rows(w, xs) or { return Row{cells: xs} }
+	println(len(b.held))
+	w = xs[:1]
+	return Row{cells: a.cells[len(w):]}
+}
+
+func changed(xs, ys []int) int {
+	w := xs[:]
+	_, b := both(w, ys) or { return 0 }
+	w = ys[1:]
+	return len(b.held) + len(w)
+}
+
+func table(m map[string]int) map[string]int from m {
+	c := Counts{m: m}
+	a, b := maps(c.m, m) or { return m }
+	println(len(b.held))
+	return a
+}
+
+func parse(text []byte) (Node, int) ! Empty from text {
+	if len(text) == 0 {
+		return Empty{}
+	}
+	if text[0] != '(' {
+		return Node{text: text[:1], kids: []Node{}}, 1
+	}
+	node, at := Node{text: text[:1], kids: []Node{}}, 1
+	for at < len(text) && text[at] != ')' {
+		rest := text[at:]
+		kid, used := parse(rest) or return
+		node.kids = append(node.kids, kid)
+		at += used
+	}
+	return node, at + 1
+}
+
+func deepest(line []byte) Node from line {
+	rest := line[1:]
+	n, _ := parse(rest) or { return Node{text: line, kids: []Node{}} }
+	return n
+}
+
+func main() {
+	xs, ys := []int{7, 8, 9}, []int{1, 2}
+	println(len(second(xs).held), len(front(xs)), len(row(xs).cells), changed(xs, ys))
+	println(len(table(map[string]int{"a": 1, "b": 2})))
+	line := []byte("x(ab(c))")
+	n := deepest(line)
+	println(len(n.kids), string(n.kids[0].text), len(n.kids[2].kids), string(n.kids[2].kids[0].text))
+}

@@ -28,6 +28,8 @@ func TestResultsThatAFunctionTypeLends(t *testing.T) {
 	row := named(T, "Row", T.ViewStruct([]Field{of("keys", ints)}))
 	link := named(T, "Link", T.ViewStruct([]Field{of("to", entry)}))
 	at := named(T, "At", T.ViewStruct([]Field{of("some", T.Optional(ints))}))
+	counts := T.Map(String, Int)
+	tally := named(T, "Tally", T.ViewStruct([]Field{of("counts", counts)}))
 	call := T.Func([]Type{}, []Mode{}, []bool{}, false, c.none)
 	read, write, give := []Mode{ModeDefault}, []Mode{ModeInout}, []Mode{ModeSink}
 	for _, r := range []struct {
@@ -65,6 +67,10 @@ func TestResultsThatAFunctionTypeLends(t *testing.T) {
 		{entry, read, row, 0, false, "Row", true, "func(Entry) Row"},
 		{entry, read, link, 0, false, "Link", true, "func(Entry) Link"},
 		{ints, read, at, 0, false, "At", false, "func([]int) At"},
+		// A view has a map by its handle, as it has a window of a slice.
+		{counts, read, tally, 0, false, "Tally", false, "func(map[string]int) Tally"},
+		{counts, read, row, 0, false, "Row", false, "func(map[string]int) Row"},
+		{entry, read, tally, 0, false, "Tally", true, "func(Entry) Tally"},
 		{T.Slice(row), read, T.Slice(row), 0, false, "[]Row", false, "func([]Row) []Row"},
 		{T.Slice(row), read, T.Slice(row), 0, true, "&[]Row", false, "func(p []Row) []Row from &p"},
 		{row, read, ints, 0, false, "&[]int", false, "func(p Row) []int from p"},
@@ -101,8 +107,9 @@ func TestResultsThatAFunctionTypeLends(t *testing.T) {
 
 // TestLendingOfAnInstance pins that a function which is declared with a type parameter has, for
 // each type argument, the type of the function that is written with that type, but where the
-// result is a slice, an optional or a function: there the first lends a place that can be given
-// another value, and the second a window, a place that may be missing, or a function that borrows.
+// result is a slice, a map that is only read, an optional or a function: there the first lends a place that
+// can be given another value, and the second a window, a handle, a place that may be missing, or a function that
+// borrows.
 func TestLendingOfAnInstance(t *testing.T) {
 	c := newConstraints()
 	T := &c.T
@@ -119,8 +126,8 @@ func TestLendingOfAnInstance(t *testing.T) {
 		arg  Type
 		same bool
 	}{
-		{Int, true}, {String, true}, {entry, true}, {T.Map(String, Int), true}, {T.Pointer(entry), true}, {T.Array(Int, 2), true},
-		{T.Slice(Int), false}, {names, false}, {T.Optional(entry), false}, {T.Func([]Type{}, []Mode{}, []bool{}, false, c.none), false},
+		{Int, true}, {String, true}, {entry, true}, {T.Pointer(entry), true}, {T.Array(Int, 2), true},
+		{T.Map(String, Int), false}, {T.Slice(Int), false}, {names, false}, {T.Optional(entry), false}, {T.Func([]Type{}, []Mode{}, []bool{}, false, c.none), false},
 	} {
 		for _, f := range []struct {
 			generic Type
@@ -132,6 +139,28 @@ func TestLendingOfAnInstance(t *testing.T) {
 			if (made == written) != r.same || T.SameLending(made, written) != r.same {
 				t.Errorf("`%s` made for %s and written with it are one type: %v, want %v", T.String(written), T.String(r.arg), made == written, r.same)
 			}
+		}
+	}
+}
+
+// TestLendingOfAMapToWrite pins the one way in which a map differs from a slice: the function that lends it to be
+// written through lends the place of it, since it may get another table, so there an instance and the function that is
+// written with the type are of one type.
+func TestLendingOfAMapToWrite(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	p := T.NewParam("T", 0)
+	generic := lends(T, []Type{T.Slice(p)}, []Mode{ModeInout}, p, 0, LendsWhole)
+	for _, r := range []struct {
+		arg  Type
+		same bool
+	}{{T.Map(String, Int), true}, {T.Slice(Int), false}} {
+		made, written := T.Subst(generic, []Type{p}, []Type{r.arg}), lends(T, []Type{T.Slice(r.arg)}, []Mode{ModeInout}, r.arg, 0, 0)
+		if (made == written) != r.same || T.SameLending(made, written) != r.same {
+			t.Errorf("`%s` made for %s and written with it are one type: %v, want %v", T.String(written), T.String(r.arg), made == written, r.same)
+		}
+		if bits := T.LendsBits(r.arg, T.Lends(written, 0), T.LendsToWrite(written, 0)); bits == r.same {
+			t.Errorf("`%s` lends bits: %v, want %v", T.String(written), bits, !r.same)
 		}
 	}
 }
@@ -156,7 +185,7 @@ func TestLendingOfAnInstanceWithSeveralResults(t *testing.T) {
 	for _, r := range []struct {
 		arg  Type
 		same bool
-	}{{entry, true}, {T.Map(String, Int), true}, {T.Pointer(entry), true}, {Int, false}, {T.Slice(Int), false}, {T.Optional(entry), false}} {
+	}{{entry, true}, {T.Map(String, Int), false}, {T.Pointer(entry), true}, {Int, false}, {T.Slice(Int), false}, {T.Optional(entry), false}} {
 		made, written := T.Subst(generic, []Type{p}, []Type{r.arg}), declared(T.Slice(r.arg), []Type{Int, r.arg, r.arg})
 		if (made == written) != r.same || T.SameLending(made, written) != r.same {
 			t.Errorf("`%s` made for %s and written with it are one type: %v, want %v", T.String(written), T.String(r.arg), made == written, r.same)
@@ -224,6 +253,40 @@ func TestSeveralResultsThatAreLent(t *testing.T) {
 			if got := table.ParamLentWhole(x, 0); got != r.whole {
 				t.Errorf("%s: the parameter is the place of the argument: %v, want %v", T.String(x), got, r.whole)
 			}
+		}
+	}
+}
+
+// TestTypesThatHoldAnAddress pins which values that borrow may hold the address of a place, and which have only
+// the bits of a slice or the handle of a map.
+func TestTypesThatHoldAnAddress(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	ints, counts := T.Slice(Int), T.Map(String, Int)
+	entry := named(T, "Entry", T.Struct([]Field{{Name: "keys", Type: ints}}))
+	of := func(name string, by Type) Field { return Field{Name: name, Type: by, By: by} }
+	row := named(T, "Row", T.ViewStruct([]Field{of("keys", ints), of("counts", counts)}))
+	link := named(T, "Link", T.ViewStruct([]Field{of("to", entry)}))
+	any := T.Interface([]IMethod{}, []Type{})
+	call := T.Func([]Type{}, []Mode{}, []bool{}, false, c.none)
+	for _, r := range []struct {
+		x    Type
+		want bool
+	}{
+		{row, false},
+		{T.Slice(row), false},
+		{T.Optional(row), false},
+		{T.Tuple([]Type{row, Int}), false},
+		{link, true},
+		{T.Slice(link), true},
+		{T.Optional(link), true},
+		{T.Tuple([]Type{Int, link}), true},
+		{T.Result(Int, link), true},
+		{any, true},
+		{call, true},
+	} {
+		if got := T.HoldsAddress(r.x); got != r.want {
+			t.Errorf("`%s` may hold an address: %v, want %v", T.String(r.x), got, r.want)
 		}
 	}
 }

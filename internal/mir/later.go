@@ -41,6 +41,22 @@ func (f Func) AheadOf(b int, j int) (Stmt, bool) {
 	return Stmt{}, false
 }
 
+// GivesAddress reports whether a call that the body of a loop puts off may have the address of a place with a slice or a
+// map of a type, and not only the bits that it found there. The function around the loop names the place for the list
+// of the calls, and that says nothing of what each of them has: the function that is put off does.
+func (p Program) GivesAddress(call Stmt, held types.Type) bool {
+	if int(call.Func) < 0 || int(call.Func) >= len(p.Funcs) {
+		return true
+	}
+	f := p.Funcs[call.Func]
+	for _, param := range f.Params {
+		if LeadsToBits(p, f, param, 0, held) {
+			return true
+		}
+	}
+	return false
+}
+
 // A Said is what the function around a loop says of the body of the loop with one statement: that a call was put off, with
 // a Slot of -1, or what a borrow or a view leads to that the body captured as number Slot.
 type Said struct {

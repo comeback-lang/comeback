@@ -73,7 +73,7 @@ func entries(w Whole[map[string]int]) (func() int) from w {
 	return func() int { return len(w.of) }
 }
 
-func indexed(m map[string]int) (func() int) from m { return entries(whole(m)) }
+func indexed(m map[string]int) (func() int) from m { return func() int { return entries(whole(m))() } }
 
 func indexedAgain(m map[string]int) (func() int) from m { return indexed(m) }
 

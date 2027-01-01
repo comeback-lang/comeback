@@ -1,0 +1,151 @@
+// A variable for a map that a call lends to be read has the handle of it, and is given another map wherever the
+// program does so: in a branch, in a loop, in a block behind `or`, and in the body of a loop over a function.
+package main
+
+import "iter"
+
+type Page struct{ tags map[string]int }
+
+type Row view struct{ tags map[string]int }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+func (r Row) Tags() map[string]int from r { return r.tags }
+
+func itself(m map[string]int) map[string]int from m { return m }
+
+func maybe(m map[string]int, there bool) ((map[string]int)?) from m {
+	if there {
+		return m
+	}
+	return none
+}
+
+func sure(m map[string]int, bad bool) map[string]int ! error from m {
+	if bad {
+		return Empty{}
+	}
+	return m
+}
+
+func two(m, k map[string]int, bad bool) (map[string]int, map[string]int) ! error from (m, k) {
+	if bad {
+		return Empty{}
+	}
+	return m, k
+}
+
+type Empty struct{}
+
+func (e Empty) Error() string { return "empty" }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func larger(a, b Page) map[string]int from (a, b) {
+	best := a.Tags()
+	if len(b.Tags()) > len(best) {
+		best = b.Tags()
+	}
+	return best
+}
+
+func largest(pages []Page) map[string]int from pages {
+	best := pages[0].Tags()
+	for _, p := range &pages {
+		if len(p.Tags()) > len(best) {
+			best = p.Tags()
+		}
+	}
+	return best
+}
+
+func chosen(a, b Page, n int) map[string]int from (a, b) {
+	best := &a.tags
+	switch n {
+	case 0:
+		best = &itself(b.tags)
+	case 1:
+		best = &b.tags
+	}
+	return best
+}
+
+func inTurns(a, b map[string]int) map[string]int from (a, b) {
+	last := itself(a)
+	for i := range turns(3) {
+		r := Row{tags: b}
+		if i == 1 {
+			last = r.Tags()
+			defer show("deferred", last)
+		}
+	}
+	return last
+}
+
+func otherwise(m, k map[string]int, there bool) map[string]int from (m, k) { return maybe(m, there) or { k } }
+
+func places(p Page, m map[string]int, there bool) map[string]int from (p, m) {
+	held := (map[string]int)?(none)
+	if there {
+		held = clone(m)
+	}
+	if found := &held {
+		println("held", len(found))
+	}
+	return maybe(p.tags, !there) or { itself(m) }
+}
+
+func sum(m map[string]int) int {
+	n := 0
+	for _, v := range m {
+		n += v
+	}
+	return n
+}
+
+func show(what string, m map[string]int) { println(what, len(m), sum(m)) }
+
+func main() {
+	a, b := Page{tags: map[string]int{"a": 1}}, Page{tags: map[string]int{"b": 2, "c": 3}}
+	show("larger", larger(a, b))
+	show("larger", larger(b, a))
+	show("largest", largest([]Page{Page{tags: clone(a.tags)}, Page{tags: clone(b.tags)}}))
+	for i := range 3 {
+		show("chosen", chosen(a, b, i))
+	}
+	show("turns", inTurns(a.tags, b.tags))
+	show("or", otherwise(a.tags, b.tags, true))
+	show("or", otherwise(a.tags, b.tags, false))
+	show("places", places(a, b.tags, true))
+	show("places", places(a, b.tags, false))
+	show("sure", sure(a.tags, true) or { b.tags })
+	x, y := two(a.tags, b.tags, true) or { b.tags, a.tags }
+	show("two", x)
+	show("two", y)
+	x, y = &y, &x
+	show("swapped", x)
+	show("swapped", y)
+	z := &x
+	x = b.Tags()
+	show("copied", z)
+	read := func() int { return sum(x) + sum(z) }
+	println("literal", read())
+	for k := range x {
+		x = a.Tags()
+		println(len(k))
+	}
+	show("ranged", x)
+	for k, v := range &x {
+		x = b.Tags()
+		println(len(k), v)
+	}
+	show("ranged", x)
+}

@@ -6,6 +6,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // The body of a loop over a function may put calls off: `for f := range files { defer f.Close() }`. They run
@@ -283,13 +284,72 @@ func (c *checker) lateResults(found []clash) map[int32]lateResult {
 
 // ofTurn reports whether a loan is of what the body of a loop has for each turn and ends nowhere in it: what the loop
 // declares, or, where a call reaches the variable itself, the one that the body has for a window of the function around
-// the loop, which it gives another one.
+// the loop, which it gives another one. An interface value that is lent what another place holds is a value of its own,
+// which has no end in the body, and is no longer there when that has returned.
 func (ls *loans) ofTurn(id int32) bool {
 	l := ls.list[id]
+	if ls.seated(id) && mir.ViewIn(ls.p, ls.f, l.place) >= 0 {
+		return true
+	}
 	if ls.f.Locals[l.place.Root].Kind == mir.LocalParam {
 		return !ls.f.Captured(l.place.Root) && ls.origin(id)
 	}
 	return l.where && ls.windowVar(l.place) && mir.BoundTo(ls.f, l.place.Root) >= 0
+}
+
+// foundGone says of an interface value that the body of a loop over a function found in another value, as
+// `s := &x.(I)` does, that a deferred call refers to it which runs when the body has returned.
+func (c *checker) foundGone(ls *loans, d *diag.Diagnostic, x clash) {
+	as := "`" + c.p.Types.String(c.f.Locals[x.acc.place.Root].Type) + "`"
+	d.Message = "the " + as + " that is found here does not live until the function returns, where a deferred call uses it"
+	d.Primary.Text = "what is found here is a " + as + " of its own, which is there for this turn of the loop"
+	d.Related = []diag.Label{}
+	if at, ok := ls.putOff(x.user); ok {
+		d.Related = append(d.Related, diag.Label{Span: at, Text: "a deferred call is lent the place of it here, and runs when the function returns"})
+	}
+	d.Related = append(d.Related, diag.Label{Span: x.acc.span, Text: "it is gone here, where the turn of the loop ends"})
+	d.Notes = []string{"to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. The body of a loop over a function is a function of its own, and what it makes ends with the turn"}
+	d.Help = []string{"look for the " + as + " ahead of the loop, and lend the deferred call what was found there"}
+	if ls.saidOf(x.user) {
+		// The body of a loop inside this one puts the call off.
+		d.Help = append(d.Help, "or look for the "+as+" in the body that has the `defer`, and lend it to the call itself: such a call has it for itself")
+	} else {
+		d.Help = append(d.Help, "or defer a call that is lent the "+as+" itself, and no view of it nor a literal that names it: such a call has it for itself")
+	}
+}
+
+// saidOf reports whether the calls that a local has are put off by the bodies of loops, and not by the function itself.
+func (ls *loans) saidOf(calls int32) bool {
+	said := false
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && !s.Dest.Global && s.Dest.Root == calls {
+				if !s.Mut {
+					return false
+				}
+				said = true
+			}
+		}
+	}
+	return said
+}
+
+// givenBits reports whether the body of a loop puts a call off that is given a value of a type by its bits already.
+func (ls *loans) givenBits(calls int32, held types.Type) bool {
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || !s.Mut || s.Dest.Global || s.Dest.Root != calls {
+				continue
+			}
+			off := ls.p.Funcs[s.Func]
+			for _, param := range off.Params {
+				if off.Locals[param].Type == held && mir.LentByBits(ls.p, held) && !mir.LeadsToBits(ls.p, off, param, 0, held) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // A deferred literal that names a borrow goes on with the place that the borrow refers to where the `defer`

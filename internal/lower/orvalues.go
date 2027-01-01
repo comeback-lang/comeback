@@ -68,7 +68,7 @@ func (l *lowerer) landing(t types.Type, place bool, lent int32, span source.Span
 	if !place {
 		return landing{local: l.temp(t, span), typ: t}
 	}
-	bits := l.obj(lent).Window
+	bits := l.obj(lent).Window || l.obj(lent).Handle
 	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Ref: !bits, Dependent: true, Span: span})
 	local := int32(len(l.f.Locals) - 1)
 	l.leads[local] = true

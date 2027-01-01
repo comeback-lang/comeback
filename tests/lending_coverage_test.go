@@ -30,6 +30,7 @@ var lendingRules = []bodyRule{
 			{"lending_several_results", "func (t inout Tree) Sides() (Node, Node) from t { return t.left, t.right }"}, {"lending_several_results", "func (t Tree) Look() (Node, int, []byte) from t { return t.right, t.count, t.bytes[1:] }"},
 			{"lending_several_results", "func (p inout Pair[A, B]) Parts() (A, B) from p { return p.a, p.b }"}, {"lending_several_results", "inout Sides() (Node, Node) from receiver"},
 			{"view_among_several_results", "func next(b []byte) (Row, []byte) from b {"},
+			{"lending_one_of_several_results_that_may_fail", "a, b := cut(r.cells, xs) or { return xs }"},
 		},
 		fails: []string{"from_on_several_results", "lending_several_results_misused", "lending_several_results_told_once"},
 	},
@@ -192,6 +193,33 @@ var lendingRules = []bodyRule{
 			{"lending_windows_given_another_place", "w := At(xs, 0)\n\tprintln(len(w))\n\tw = At(xs, 1)"}, {"lending_windows_given_another_place", "w = xs[2][1:]"},
 		},
 		fails: []string{"lending_window_given_another_slice", "lending_window_variable_takes_no_place", "lending_window_kept_while_its_source_changes"},
+	},
+	{
+		section: lendCalls, rule: "A map that a call lends for reading is found in a view as well as in a place that owns it: it is read, ranged over, lent and returned, and what it was found in stays as it is meanwhile",
+		accepts: []use{
+			{"lending_map_found_in_a_view", "func (r Row) Tags() map[string]int from r { return r.tags }"}, {"lending_map_found_in_a_view", "for k, v := range r.Tags() {"},
+			{"lending_map_found_in_a_view", "last = row(itself(r.Tags()))"}, {"lending_map_found_in_a_view", "return r.Tags()"},
+		},
+		fails: []string{"lending_map_changed_or_gone"},
+	},
+	{
+		section: lendCalls, rule: "A variable that is bound to such a map has the handle of it, and is given another map in a branch, in a loop and in the body of a loop over a function, which another function may have lent. What was made of the map before goes on with it. A view that refers to the variable itself ends with it, and a method value and a deferred call that reach the variable keep it as it is",
+		accepts: []use{
+			{"lending_map_variable_given_another", "best = b.Tags()"}, {"lending_map_variable_given_another", "last = r.Tags()"},
+			{"lending_map_variable_given_another", "return maybe(m, there) or { k }"}, {"lending_map_variable_given_another", "x, y = &y, &x"},
+			{"lending_map_variable_given_another", "for k := range x {\n\t\tx = a.Tags()"},
+			{"lending_map_by_its_handle_goes_on", "x := same(best)\n\tbest = b.Tags()"}, {"lending_map_by_its_handle_goes_on", "x := &r.tags\n\tr = Row{tags: b}"},
+			{"lending_map_by_its_handle_goes_on", "x := l.At(i) or { p.Tags() }"}, {"lending_map_by_its_handle_goes_on", "y := l.Get(i) or { p.Tags() }"},
+		},
+		fails: []string{"lending_map_variable_given_another", "lending_map_variable_to_a_method_value"},
+	},
+	{
+		section: lendCalls, rule: "A map that is lent to be written through is the place that has it, whether the result is declared with the type of the map or with a type parameter. One that is lent to be read is the handle with the first and the place with the second, and the two functions are of two types",
+		accepts: []use{
+			{"lending_map_to_write_for_a_type_parameter", "put(&p, k)"}, {"lending_map_to_write_for_a_type_parameter", "grown(&p.tags, itself, add)"},
+			{"lending_map_by_its_handle_goes_on", "func as[M ~map[string]int](m map[string]int) M from m { return M(m) }"},
+		},
+		fails: []string{"lending_map_where_a_place_is_asked", "lending_map_handle_returned_as_a_place"},
 	},
 	{
 		section: lendCalls, rule: "A variable that is declared from the call is bound to the place: for reading, or for writing where the call has an `&` before it. A value of a copy type is copied without the `&`. The variable is given another place with `=`, and no value of its own",

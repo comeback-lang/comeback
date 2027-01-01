@@ -64,7 +64,7 @@ func (c *checker) partsOf(of int32, call int32, x operand) operand {
 			}
 		}
 		if len(lenders) > 0 && c.info.LendsAt(f, i) {
-			y = c.partLent(call, part, y.typ, c.info.LendsWindow(f, i, y.typ), lenders)
+			y = c.partLent(call, part, y.typ, i, lenders)
 		}
 		made.list = append(made.list, y)
 	}

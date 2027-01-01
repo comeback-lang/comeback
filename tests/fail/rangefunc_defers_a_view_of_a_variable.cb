@@ -1,0 +1,134 @@
+// A call that the body of a loop over a function puts off may have the address of a variable with a window, or with the
+// handle of a map: in a view with a field of a type parameter, or as what it is given. The variable is then
+// given no other one until the function returns, and has to be there until then. The same holds for a view that the
+// body gives a variable of the function around it.
+package main
+
+import "iter"
+
+type Page struct{ tags map[string]int }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+type Table struct{ rows []int }
+
+func (t Table) Rows() []int from t { return t.rows }
+
+// A Held has the address of what it is given, where that is a slice or a map.
+type Held[T any] view struct{ held T }
+
+func hold[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func show(h Held[map[string]int]) { println(len(h.held)) }
+
+func write(h Held[[]int]) { println(len(h.held)) }
+
+func another(a Page) {
+	best := a.Tags()
+	for range turns(1) {
+		defer show(hold(best))
+	}
+	if len(best) == 1 {
+		b := Page{tags: map[string]int{"b": 2, "c": 3}}
+		best = b.Tags()
+		println(len(best))
+	}
+}
+
+func anotherWindow(a Table) {
+	best := a.Rows()
+	for range turns(1) {
+		defer write(hold(best))
+	}
+	if len(best) == 1 {
+		b := Table{rows: []int{2, 3}}
+		best = b.Rows()
+		println(len(best))
+	}
+}
+
+func gone(a Page) {
+	if len(a.tags) > 0 {
+		tags := a.Tags()
+		for range turns(2) {
+			defer show(Held[map[string]int]{held: tags})
+		}
+	}
+}
+
+func goneWindow(a Table) {
+	if len(a.rows) > 0 {
+		rows := a.Rows()
+		for range turns(2) {
+			defer write(hold(rows))
+		}
+	}
+}
+
+func inBody(a Page, b Page) {
+	best := a.Tags()
+	for i := range turns(2) {
+		if i == 0 {
+			defer show(hold(best))
+		} else {
+			best = b.Tags()
+		}
+	}
+	println(len(best))
+}
+
+func given(a Page, b Page) {
+	best := a.Tags()
+	h := hold(best)
+	for range turns(1) {
+		h = hold(best)
+	}
+	best = b.Tags()
+	println(len(h.held), len(best))
+}
+
+func givenWindow(a Table, b Table) {
+	best := a.Rows()
+	h := hold(best)
+	for range turns(1) {
+		h = hold(best)
+	}
+	best = b.Rows()
+	println(len(h.held), len(best))
+}
+
+func both(rows []int, h Held[[]int]) { println(len(rows), len(h.held)) }
+
+// byTwoArguments gives the call the elements of one variable and the address of another. What the function says of the
+// call is the same for both.
+func byTwoArguments(a Table, b Table) {
+	best, other := a.Rows(), b.Rows()
+	for range turns(1) {
+		defer both(best, hold(other))
+	}
+	best = b.Rows()
+	println(len(best))
+}
+
+func main() {
+	a, b := Page{tags: map[string]int{"a": 1}}, Page{tags: map[string]int{"b": 2}}
+	s, t := Table{rows: []int{1}}, Table{rows: []int{2}}
+	another(a)
+	anotherWindow(s)
+	gone(a)
+	goneWindow(s)
+	inBody(a, b)
+	given(a, b)
+	givenWindow(s, t)
+	byTwoArguments(s, t)
+}

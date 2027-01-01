@@ -1,0 +1,36 @@
+// A map that is lent to be written through is lent as the place that has it, whether the result is declared with the type of the
+// map or with a type parameter: the two are one type.
+package main
+
+type Page struct{ tags map[string]int }
+
+func (p inout Page) Own() map[string]int from p { return p.tags }
+
+type Owner[T any] interface {
+	inout Own() T from receiver
+}
+
+func put(o inout Owner[map[string]int], k string) {
+	tags := &o.Own()
+	tags[k] = len(tags)
+}
+
+func itself(m inout map[string]int) map[string]int from m { return m }
+
+func grown[T any](x inout T, lend func(x inout T) T from x, grow func(x inout T)) { grow(&lend(&x)) }
+
+func add(m inout map[string]int) {
+	for _, k := range []string{"q", "r", "s", "t", "u", "v", "w", "x", "y"} {
+		m[k] = len(m)
+	}
+}
+
+func main() {
+	p := Page{tags: map[string]int{}}
+	for _, k := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
+		put(&p, k)
+	}
+	println(len(p.tags), p.tags["j"] or { 0 })
+	grown(&p.tags, itself, add)
+	println(len(p.tags), p.tags["y"] or { 0 })
+}

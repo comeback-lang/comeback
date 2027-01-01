@@ -4308,6 +4308,44 @@ func (c *checker) spreadWrites() {
 	}
 }
 
+// spreadHandles finds the variables that hold the handle of a map: `best := a.Tags()`, `best := &m` with a
+// `best = b.Tags()` further on, and what is given such a variable in turn. What a call lends by the handle has no
+// place of the caller's that an address could name. Where a call lends a place that has a map, as one does that is
+// declared with a type parameter, a variable which only reads takes the handle that is there: the place may be
+// a variable that has a handle itself, and is given another one. So it does of the field of a view, which has nothing
+// but the handle. It runs when it is known what is written through.
+func (c *checker) spreadHandles() {
+	T := c.info.Types
+	reach := func(borrow int32, source int32) bool {
+		if borrow == 0 || source == 0 {
+			return false
+		}
+		b, s := c.info.Objects[borrow], c.info.Objects[source]
+		if field, ok := c.borrowingField(s.field); !s.Handle && s.call == 0 && (s.field == 0 || !ok || !T.LentBits(field)) {
+			return false
+		}
+		if b.Handle || !b.Borrow || b.Written || b.field != 0 || b.Seen || T.Under(b.Type) != types.KindMap {
+			return false
+		}
+		c.info.Objects[borrow].Handle = true
+		return true
+	}
+	for changed := true; changed; {
+		changed = false
+		for i, o := range c.info.Objects {
+			if o.call == 0 && reach(int32(i), o.Source) {
+				changed = true
+			}
+		}
+		for _, b := range c.binds {
+			// What a call lends stands for what an `or` behind it goes on with: the block may give a handle.
+			if reach(b.borrow, b.source) {
+				changed = true
+			}
+		}
+	}
+}
+
 // rooted checks that what a variable is to borrow outlives the statement: a temporary
 // does not. name is the variable when it is declared here from `&value`: it can then
 // hold the value itself.

@@ -70,6 +70,12 @@ func (info *Info) LendsWindow(f Func, i int, lent types.Type) bool {
 	return info.Types.Under(lent) == types.KindSlice && info.Types.Lends(f.Sig, i)&types.LendsWhole == 0
 }
 
+// LendsHandle reports whether what a function lends as its result i is the handle of a map: it is declared to
+// return a map as such, and lends it to be read.
+func (info *Info) LendsHandle(f Func, i int, lent types.Type) bool {
+	return info.Types.Under(lent) == types.KindMap && info.Types.LendsBits(lent, info.Types.Lends(f.Sig, i), info.LendsToWrite(f, i))
+}
+
 // placeOfCall makes the operand of a call that lends its caller a place. x is the value that
 // the call would have without the clause, with what it borrows from in lenders. opened is
 // set where the form around the call takes a borrow out of an optional or a result.
@@ -81,7 +87,7 @@ func (c *checker) placeOfCall(node int32, x operand, opened bool) operand {
 		held = T.Value(held)
 	}
 	held = c.info.Lent(f, held)
-	place := c.partLent(node, node, held, c.info.LendsWindow(f, 0, held), x.lenders)
+	place := c.partLent(node, node, held, 0, x.lenders)
 	switch {
 	case !f.Fails && T.Lends(f.Sig, 0)&types.LendsMaybe == 0:
 		return place
@@ -101,9 +107,11 @@ func (c *checker) placeOfCall(node int32, x operand, opened bool) operand {
 }
 
 // partLent makes the operand of a place that a call lends, for the node that stands for it:
-// the call, or one part of what it returns. lenders are what the place may be a part of.
-func (c *checker) partLent(call int32, node int32, held types.Type, window bool, lenders []lender) operand {
-	o := Object{Kind: ObjVar, Name: c.text(call), Type: held, Func: c.fn, Window: window, Borrow: !window, From: node, Used: true, call: call, state: resolved}
+// the call, or one part of what it returns, which is its result i. lenders are what the place may be a part of.
+func (c *checker) partLent(call int32, node int32, held types.Type, i int, lenders []lender) operand {
+	f := c.info.Funcs[c.info.Calls[call].Func]
+	window := c.info.LendsWindow(f, i, held)
+	o := Object{Kind: ObjVar, Name: c.text(call), Type: held, Func: c.fn, Window: window, Borrow: !window, Handle: c.info.LendsHandle(f, i, held), From: node, Used: true, call: call, state: resolved}
 	// What the place may be a part of: variables, and what the views in others borrow.
 	roots, behind := []int32{}, []int32{}
 	for _, from := range lenders {
@@ -627,7 +635,7 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		// of what the clause names is for the program to know.
 		return
 	}
-	c.places = append(c.places, placeReturned{value: value, fn: fn, nth: c.nth, root: x.root})
+	c.places = append(c.places, placeReturned{value: value, fn: fn, nth: c.nth, root: x.root, typ: x.typ})
 	if c.info.LendsToWrite(f, c.nth) {
 		// The caller may write through what it is lent.
 		if c.sealed(x.root, value) {
@@ -648,6 +656,7 @@ type placeReturned struct {
 	fn    int32
 	nth   int // which of the results the place is
 	root  int32
+	typ   types.Type
 }
 
 // placesReturned asks once more, when every function has been checked, whether each place
@@ -655,6 +664,13 @@ type placeReturned struct {
 // another place after the `return`, and be returned in the next turn of a loop.
 func (c *checker) placesReturned() {
 	for _, p := range c.places {
+		if c.info.Types.Lends(c.info.Funcs[p.fn].Sig, p.nth)&types.LendsWhole != 0 && c.handleOf(p.value, p.root) {
+			c.from(p.value)
+			c.nth = p.nth
+			c.windowAsPlace(operand{typ: p.typ}, p.value, p.fn)
+			c.nth = 0
+			continue
+		}
 		if other, ok := c.startsAt(p.root, c.info.SourceVars(c.info.Returning(c.info.Funcs[p.fn], p.nth))...); !ok {
 			c.from(p.value)
 			c.nth = p.nth
@@ -662,6 +678,25 @@ func (c *checker) placesReturned() {
 			c.nth = 0
 		}
 	}
+}
+
+// handleOf reports whether what is written at a node is the handle of a map that root has, and no place that holds
+// the map: what a call lends so, a variable that is given that, or a field of a view.
+func (c *checker) handleOf(node int32, root int32) bool {
+	T := &c.info.Types
+	if root == 0 || T.Under(c.info.Objects[root].Type) != types.KindMap {
+		return false
+	}
+	node = c.strip(node)
+	for n := c.tree.Node(node); n.Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallConversion && c.tree.ListLen(n.B) == 1; n = c.tree.Node(node) {
+		node = c.strip(c.tree.ListAt(n.B, 0))
+	}
+	o := c.info.Objects[root]
+	if o.field != 0 {
+		f, ok := c.borrowingField(node)
+		return ok && o.field == node && T.LentBits(f)
+	}
+	return o.Handle && (c.tree.Node(node).Kind == syntax.NodeIdent || c.strip(o.From) == node)
 }
 
 // placeClause returns the fix that lets a function lend its caller the place x, which it
@@ -1413,18 +1448,24 @@ func (c *checker) nothingToLend(fn int32) string {
 	return "where there is nothing to lend, return `none`, and declare the result as an optional: " + one
 }
 
-// windowAsPlace reports a window that is returned where the result is a type parameter: it
-// stands for the place of a whole slice, which the caller may give another value.
+// windowAsPlace reports a window, or the handle of a map, that is returned where the result is a type parameter: it
+// stands for the place of a whole slice, or of a map, which the caller may give another value.
 func (c *checker) windowAsPlace(x operand, value int32, fn int32) {
-	f := c.returnsAs(fn)
+	f, T := c.returnsAs(fn), &c.info.Types
 	name := c.typeName(x.typ)
+	what, why := "a window", "a window is a part of a slice, and no place holds it"
+	help := "declare the result as a slice, `[]" + c.typeName(T.Elem(x.typ)) + "`: such a result is a window"
+	if T.Under(x.typ) == types.KindMap {
+		what, why = "the handle of a map", "the handle leads to the entries, and not to the place that holds the map"
+		help = "declare the result as a map, `map[" + c.typeName(T.Key(x.typ)) + "]" + c.typeName(T.Elem(x.typ)) + "`: such a result is the handle"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
-		Message: "`" + c.text(value) + "` is a window, and " + f.shown() + " returns the place that holds " + c.a(x.typ),
-		Primary: diag.Label{Span: c.span(value), Text: "a window is a part of a slice, and no place holds it"},
+		Message: "`" + c.text(value) + "` is " + what + ", and " + f.shown() + " returns the place that holds " + c.a(x.typ),
+		Primary: diag.Label{Span: c.span(value), Text: why},
 		Related: c.declaredWithFrom(fn, c.nth),
 		Notes:   []string{"the result is declared with a type parameter, so it is the place of " + c.lentOf(f) + " that holds a whole `" + name + "`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value"},
-		Help:    []string{"declare the result as a slice, `[]" + c.typeName(c.info.Types.Elem(x.typ)) + "`: such a result is a window"},
+		Help:    []string{help},
 	})
 }
 

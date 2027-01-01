@@ -1,0 +1,90 @@
+// The body of a loop over a function gives a view of the function around it a variable with a window, or with the handle
+// of a map, to refer to: the view has the address of that variable, which is gone when the turn is over, or is given
+// another window while the view is used.
+package main
+
+import "iter"
+
+type Page struct {
+	rows []int
+	tags map[string]int
+}
+
+func (p Page) Rows() []int from p { return p.rows }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+type Held[T any] view struct{ held T }
+
+func hold[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func byAnInnerLoop(a Page) {
+	h := hold(a.rows)
+	for range turns(1) {
+		rows := a.Rows()
+		for range turns(1) {
+			h = hold(rows)
+		}
+		println(len(rows))
+	}
+	println(len(h.held))
+}
+
+func aMap(a Page) {
+	h := hold(a.tags)
+	for range turns(1) {
+		tags := a.Tags()
+		for range turns(1) {
+			h.held = tags
+		}
+		println(len(tags))
+	}
+	println(len(h.held))
+}
+
+func intoASlice(a Page) {
+	all := []Held[[]int]{hold(a.rows)}
+	for range turns(1) {
+		rows := a.Rows()
+		for range turns(1) {
+			all = append(all, hold(rows))
+		}
+		println(len(rows))
+	}
+	for _, h := range &all {
+		println(len(h.held))
+	}
+}
+
+func throughABorrow(a Page) {
+	rows := a.Rows()
+	h := hold(a.rows)
+	p := &h
+	for range turns(1) {
+		p = hold(rows)
+	}
+	if len(rows) > 0 {
+		b := Page{rows: []int{7, 7}, tags: map[string]int{}}
+		rows = b.Rows()
+		println(len(rows))
+	}
+	println(len(h.held))
+}
+
+func main() {
+	a := Page{rows: []int{1, 2, 3}, tags: map[string]int{"a": 1}}
+	byAnInnerLoop(a)
+	aMap(a)
+	intoASlice(a)
+	throughABorrow(a)
+}

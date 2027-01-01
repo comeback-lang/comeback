@@ -1,0 +1,75 @@
+// A variable that has the handle of a map borrows each map that it is given, and what refers to the variable itself ends
+// with it.
+package main
+
+import "iter"
+
+type Page struct{ tags map[string]int }
+
+type Held[T any] view struct{ held T }
+
+func (p Page) Tags() map[string]int from p { return p.tags }
+
+func itself(m map[string]int) map[string]int from m { return m }
+
+func hold[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func ofBlock(a Page) {
+	best := a.Tags()
+	if len(best) > 1 {
+		b := Page{tags: map[string]int{"b": 2}}
+		best = b.Tags()
+	}
+	println(len(best))
+}
+
+func changed(a Page, b inout Page) {
+	best := a.Tags()
+	if len(best) > 1 {
+		best = b.Tags()
+	}
+	b.tags["new"] = 1
+	println(len(best))
+}
+
+func ofTurn(a Page) {
+	best := a.Tags()
+	for range turns(2) {
+		b := Page{tags: map[string]int{"b": 2}}
+		best = b.Tags()
+	}
+	println(len(best))
+}
+
+func under(a, b Page) {
+	best := a.Tags()
+	h := hold(best)
+	best = b.Tags()
+	println(len(h.held))
+}
+
+func returned(a Page) Held[map[string]int] from a {
+	best := a.Tags()
+	return hold(best)
+}
+
+func unnamed(a Page) Held[map[string]int] from a { return hold(a.Tags()) }
+
+func main() {
+	a, b := Page{tags: map[string]int{"a": 1}}, Page{tags: map[string]int{"b": 2}}
+	ofBlock(a)
+	changed(a, &b)
+	ofTurn(a)
+	under(a, b)
+	println(len(returned(a).held), len(unnamed(a).held))
+}

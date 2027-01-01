@@ -155,7 +155,7 @@ func (c *checker) windowNote(l loan) []string {
 	if isMap {
 		return []string{name + " is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is " + there + " and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries"}
 	}
-	if at := c.f.Locals[l.holder]; at.Ref || c.p.Types.Under(at.Type) == types.KindFunc {
+	if at := c.f.Locals[l.holder]; at.Ref && !c.p.Types.HoldsBorrow(at.Type) || c.p.Types.Under(at.Type) == types.KindFunc {
 		return []string{name + " is a window, with a start and a length of its own. A function value that borrows a slice for writing refers to the place that has the slice: here that is " + there + " and not the elements alone"}
 	}
 	return []string{name + " is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is " + there + " and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements"}
@@ -416,7 +416,12 @@ func (c *checker) returnedElse(ls loans, x clash) {
 	case l.slot && !l.place.Global && c.f.Locals[l.place.Root].Kind == mir.LocalParam:
 		d.Message = fn + " returns a borrow of the window " + what + ", which is gone when the function returns"
 		d.Notes = c.windowNote(l)
-		d.Notes = append(d.Notes, "a slice is passed as a window too: the caller keeps the elements, and the start and the length that "+what+" has are the function's own")
+		if c.p.Types.Under(c.f.Locals[l.place.Root].Type) == types.KindMap {
+			d.Message = fn + " returns a borrow of the handle " + what + ", which is gone when the function returns"
+			d.Notes = append(d.Notes, "a map that is only read is passed by its handle: the caller keeps the entries, and the handle that "+what+" has is the function's own")
+		} else {
+			d.Notes = append(d.Notes, "a slice is passed as a window too: the caller keeps the elements, and the start and the length that "+what+" has are the function's own")
+		}
 		d.Help = []string{"make the view in the function literal that is returned: the literal has " + what + " for itself"}
 	case !l.place.Global && l.place.Root == x.user && !ls.view(x.user):
 		// Another part of a parameter of which the clause names one.

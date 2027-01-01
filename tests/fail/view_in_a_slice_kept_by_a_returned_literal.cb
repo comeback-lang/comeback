@@ -1,0 +1,35 @@
+// A function literal that is returned owns the slice of views that it names, and the views go on referring to what they did:
+// to a variable with a window or with the handle of a map, and to a number.
+package main
+
+type Held[T any] view struct{ held T }
+
+func ofWindow(xs []int) (func() int) from xs {
+	w := xs[1:]
+	all := []Held[[]int]{Held[[]int]{held: w}}
+	return func() int { return len(all[0].held) }
+}
+
+func ofParameter(xs []int) (func() int) from xs {
+	all := []Held[[]int]{Held[[]int]{held: xs}}
+	return func() int { return len(all[0].held) }
+}
+
+func ofMap(m map[string]int) (func() int) from m {
+	k := &m
+	all := [][]Held[map[string]int]{[]Held[map[string]int]{Held[map[string]int]{held: k}}}
+	return func() int { return len(all[0][0].held) }
+}
+
+func ofNumber(xs []int) (func() int) from xs {
+	n := len(xs)
+	all := []Held[int]{Held[int]{held: n}}
+	return func() int { return all[0].held }
+}
+
+func main() {
+	xs := []int{7, 8, 9}
+	m := map[string]int{"a": 1}
+	a, b, c, d := ofWindow(xs), ofParameter(xs), ofMap(m), ofNumber(xs)
+	println(a(), b(), c(), d())
+}

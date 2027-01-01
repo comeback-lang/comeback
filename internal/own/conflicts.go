@@ -1042,6 +1042,9 @@ func (c *checker) breaks(ls loans, x clash) {
 			if l.slot {
 				d.Notes = append(d.Notes, c.windowNote(l)...)
 				d.Help[0] = "lend the place that has the slice, as `rows[0]` is one, and not the window that " + what + " has"
+				if c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindMap {
+					d.Help[0] = "lend the place that has the map, and not the handle that " + what + " has"
+				}
 			}
 			if at := x.acc.place; !at.Global && deferred && c.f.Locals[at.Root].Kind == mir.LocalTemp && c.f.Locals[at.Root].Carried {
 				// A `once func` that borrows, which the deferred call will use up.
@@ -1085,6 +1088,13 @@ func (c *checker) breaks(ls loans, x clash) {
 					d.Related[0].Text = "the " + as + " is gone here, where the turn of the loop ends"
 					d.Notes = []string{"a deferred call runs when the function returns, and what it is lent has to be there until then; the body of a loop over a function is a function of its own, and an interface value that is made for a call in it is there until the turn ends, also where what it shows lives longer"}
 					d.Help = []string{deferCalls}
+				} else if at := x.acc.place; mir.ViewIn(c.p, c.f, at) >= 0 && c.p.Types.Kind(c.f.Locals[at.Root].Type) != types.KindParam {
+					if key := "found " + strconv.Itoa(int(at.Root)) + " " + strconv.Itoa(int(x.user)); c.said[key] {
+						return // the same value, lent twice to one call
+					} else {
+						c.said[key] = true
+					}
+					c.foundGone(&ls, &d, x)
 				}
 			}
 			if as, copied := c.shownBy(x.acc.place.Root); as >= 0 && copied != "" && c.text(l.span) == copied {
@@ -2043,7 +2053,12 @@ func (c *checker) lentByCall(x clash, l loan, what string, deferred bool) []stri
 		if call != "" {
 			makes = "calls `" + call + "` itself"
 		}
-		return []string{"do this before the `defer` statement: the deferred call uses what it was lent when the function returns", "or defer a function literal, `defer func() { ... }()`, which " + makes + " when the function returns"}
+		first := "do this before the `defer` statement: the deferred call uses what it was lent when the function returns"
+		if name, ok := c.variable(l.place); ok && l.slot && x.acc.how == accWrite {
+			// A literal would reach the variable too, which is given no other window until then.
+			return []string{first, "or declare a second variable for the other value, and leave `" + name + "` as it is"}
+		}
+		return []string{first, "or defer a function literal, `defer func() { ... }()`, which " + makes + " when the function returns"}
 	}
 	if t := c.f.Blocks[x.block].Term; call != "" && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.File.Text[t.Span.Start:t.Span.End] == call && x.acc.span != l.span {
 		// `a.At(k).list = append(a.At(k).list, v)`
@@ -2860,7 +2875,11 @@ func (c *checker) heldByDefer(ls loans, x clash, l loan, what string, lent strin
 			d.Message = what + " is given another value while a deferred call reaches it"
 			d.Primary.Text = what + " is given another value here"
 			d.Notes = []string{"a deferred call reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the call, and may be gone when the function returns"}
-			d.Help = []string{"declare a second variable for the other value, and leave " + what + " as it is", "or pass what " + what + " holds now to the deferred function as an argument that is only read"}
+			d.Help = []string{"declare a second variable for the other value, and leave " + what + " as it is"}
+			if !ls.givenBits(l.holder, c.f.Locals[at.Root].Type) {
+				// Otherwise the program does so, beside an argument that refers to another variable.
+				d.Help = append(d.Help, "or pass what "+what+" holds now to the deferred function as an argument that is only read")
+			}
 			if l.literal {
 				d.Message = what + " is given another value while a deferred function literal reaches it"
 				d.Notes = []string{"a deferred function literal reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the literal, and may be gone when the function returns"}

@@ -97,8 +97,9 @@ func (c *staleCheck) lentOfFrame(arg Arg) bool {
 		return false
 	}
 	// A slice and a map are given by their bits, which the call goes on to have when the window or the view
-	// is gone where they were found (see taken).
-	bits := (arg.Pass == PassLend || arg.Pass == PassCopy) && LentByBits(c.p, typ) && !c.p.Types.HoldsBorrow(typ)
+	// is gone where they were found (see taken). Of another value that it is lent the call has the bytes for itself,
+	// as of the two words of an interface value, or of what was found in one. Only a value with a cell stays where it is.
+	bits := !c.p.Types.HoldsBorrow(typ) && (arg.Pass == PassCopy && LentByBits(c.p, typ) || arg.Pass == PassLend && !c.p.Types.HoldsCell(typ))
 	for _, r := range c.st[d].reach {
 		if own(r.place) && !(bits && c.seat(r)) {
 			return true

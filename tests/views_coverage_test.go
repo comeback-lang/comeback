@@ -238,8 +238,9 @@ var viewRules = []bodyRule{
 		accepts: []use{
 			{"views_taken_out_of_a_slice_go_on", "return all[0]"}, {"views_taken_out_of_a_slice_go_on", "last = part[0]"},
 			{"views_taken_out_of_a_slice_go_on", "func (l List) At(i int) Held[[]int] from l { return l.rows[i] }"},
+			{"view_in_a_slice_kept_by_a_returned_literal", "return func(i int) int { return len(all[i].cells) }"},
 		},
-		fails: []string{"view_taken_out_of_a_slice_of_views"},
+		fails: []string{"view_taken_out_of_a_slice_of_views", "view_in_a_slice_kept_by_a_returned_literal"},
 	},
 	{
 		section: viewRows, rule: "A result that is a slice of views belongs to the caller, and its views borrow what the named parameter lends. With `from &rows` it is a window of `rows` itself",

@@ -1,0 +1,65 @@
+// A function value that borrows a map keeps it lent, whether the map was named or lent by a call.
+package main
+
+import "iter"
+
+type Index struct{ names map[string]int }
+
+func (x Index) Names() map[string]int from x { return x.names }
+
+func counter(m map[string]int) (func() int) from m { return func() int { return len(m) } }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func changed(x inout Index) {
+	count := counter(x.Names())
+	x.names["new"] = 1
+	println(count())
+}
+
+func replaced(m sink map[string]int) {
+	lent := counter(m)
+	m = map[string]int{}
+	println(lent())
+}
+
+func given(x sink Index) {
+	count := counter(x.Names())
+	keep(x)
+	println(count())
+}
+
+func keep(x sink Index) { println(len(x.names)) }
+
+type Held[T any] view struct{ held T }
+
+func entries(h Held[map[string]int]) (func() int) from h { return func() int { return len(h.held) } }
+
+func whole(m map[string]int) (func() int) from m { return entries(Held[map[string]int]{held: m}) }
+
+func putOff() {
+	for range turns(2) {
+		x := Index{names: map[string]int{"b": 2}}
+		defer println(counter(x.Names())())
+		defer show(counter(x.Names()))
+	}
+}
+
+func show(count func() int) { println(count()) }
+
+func main() {
+	x := Index{names: map[string]int{"a": 1}}
+	changed(&x)
+	replaced(map[string]int{"a": 1})
+	given(Index{names: map[string]int{"a": 1}})
+	println(whole(x.names)())
+	putOff()
+}

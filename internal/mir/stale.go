@@ -3446,8 +3446,8 @@ func (c *staleCheck) namedBorrow(place Place) bool {
 		return false
 	}
 	if !at.Ref {
-		// A variable that holds a window, as a whole.
-		return len(place.Proj) == 0 && at.Dependent && c.p.Types.Under(at.Type) == types.KindSlice
+		// A variable that holds a window, or the handle of a map, as a whole.
+		return len(place.Proj) == 0 && at.Dependent && LentByBits(c.p, at.Type)
 	}
 	for _, step := range place.Proj {
 		if step.Kind != ProjField {
@@ -3878,22 +3878,33 @@ func (c *staleCheck) result(place Place) {
 // seated adds to what a borrow refers to the local that holds the view it was made of: the
 // borrow leads into that local, and is good while the local is there and holds that view.
 func (c *staleCheck) seated(s Stmt) {
-	view := ViewIn(c.p, c.f, s.Base)
 	d := c.wholeDep(s.Dest)
-	if window := WindowIn(c.p, c.f, s.Base, s.Dest.Root); window >= 0 && d >= 0 {
+	seats := c.seatsOf(s)
+	if d < 0 || len(seats) == 0 {
+		return
+	}
+	for _, one := range c.forPart(s.Dest.Root, seats, s.Part) {
+		c.add(&c.st[d], one)
+	}
+	c.st[d].parts = true
+}
+
+// seatsOf returns the local of a view or of a window that the destination of a statement refers to, or the one of
+// several values there that the statement is about: none, or one.
+func (c *staleCheck) seatsOf(s Stmt) []reach {
+	if window := HasBits(c.p, c.f, s.Base); window >= 0 && c.hasAddress(s.Dest.Root, s.Part, c.f.Locals[window].Type) {
 		// The local that has a window, for what refers to the slice that is there.
-		c.add(&c.st[d], reach{place: LocalPlace(window), slot: true})
-		c.st[d].parts = true
-		return
+		return []reach{{place: LocalPlace(window), slot: true}}
 	}
-	if view < 0 || d < 0 || LeavesView(c.p, c.f, s.Base) {
-		return
+	view := ViewIn(c.p, c.f, s.Base)
+	if view < 0 || LeavesView(c.p, c.f, s.Base) {
+		return []reach{}
 	}
-	// A window has the bits of a slice, and a window of an array leads to the array.
-	if LeadsInto(c.p, c.f, s.Dest.Root) || c.p.Types.Under(PlaceType(c.p, c.f, s.Base)) != types.KindSlice {
-		c.add(&c.st[d], reach{place: LocalPlace(view)})
-		c.st[d].parts = true
+	// Who has the bits of a slice or of a map is no longer led by the view, and a window of an array leads to the array.
+	if from := PlaceType(c.p, c.f, s.Base); LeadsInto(c.p, c.f, s.Dest.Root) || !LentByBits(c.p, from) || c.hasAddress(s.Dest.Root, s.Part, from) {
+		return []reach{{place: LocalPlace(view)}}
 	}
+	return []reach{}
 }
 
 // seat reports whether a reach is of a local that holds a view.
@@ -3904,16 +3915,30 @@ func (c *staleCheck) seat(r reach) bool {
 // taken returns what a local refers to that is made of a place, which was reached through
 // a borrow. A local that takes the bits found there, and not where they are, refers to no
 // view that the place lies in: a window of a slice, and an interface value that is seen as
-// another one. A window of an array leads to the array where it is.
-func (c *staleCheck) taken(local int32, place Place, made []reach, through int32) []reach {
+// another one. A window of an array leads to the array where it is. part is the one of several values of the
+// local that is asked for, or 0.
+func (c *staleCheck) taken(local int32, part int32, place Place, made []reach, through int32) []reach {
 	if through < 0 || !LeadsInto(c.p, c.f, c.deps[through]) {
 		return made
 	}
 	from := PlaceType(c.p, c.f, place)
-	if TakesBits(c.p, c.f, local, from) || c.p.Types.IsDynamic(from) && !LeadsInto(c.p, c.f, local) {
+	bits := LentByBits(c.p, from) && !c.p.Types.HoldsBorrow(from) && !c.hasAddress(local, part, from)
+	if bits || c.p.Types.IsDynamic(from) && !LeadsInto(c.p, c.f, local) {
 		return c.unseated(made)
 	}
 	return made
+}
+
+// hasAddress reports whether a local that the statement the walk is at gives a borrow may have the address of the place
+// with a slice or a map of a type, and not the bits of that alone. Of the calls that the body of a loop puts off the
+// call says so that the statement is about.
+func (c *staleCheck) hasAddress(local int32, part int32, held types.Type) bool {
+	if c.stmt < len(c.f.Blocks[c.block].Stmts) {
+		if call, ahead := c.f.AheadOf(c.block, c.stmt); ahead && call.Dest.Root == local {
+			return c.p.GivesAddress(call, held)
+		}
+	}
+	return LeadsToBits(c.p, c.f, local, part, held)
 }
 
 // unseated leaves the locals that hold views out of a list of places.
@@ -4241,7 +4266,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			at = at.Holding()
 		}
 		more := c.viewsAt(s.Dest.Root, at)
-		c.bind(s.Dest.Root, c.taken(s.Dest.Root, s.Base, made, through), through, ok, s.Flag)
+		c.bind(s.Dest.Root, c.taken(s.Dest.Root, s.Part, s.Base, made, through), through, ok, s.Flag)
 		c.seated(s)
 		c.withViews(s.Dest.Root, more)
 		return
@@ -4257,7 +4282,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		if LentByBits(c.p, PlaceType(c.p, c.f, s.Base)) {
 			// The call was lent the bits of a slice or a map, or returns those: a slice that it returns has
 			// left the window or the view where the borrow of it leads.
-			made = c.taken(s.Dest.Root, s.Base, made, through)
+			made = c.taken(s.Dest.Root, s.Part, s.Base, made, through)
 		}
 		turn := c.turnOf()
 		c.fromBefore(s, made, turn)
@@ -4301,7 +4326,9 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 		if s.Flag && c.view(s.Dest.Root) && (c.f.Locals[s.Dest.Root].Ref || c.beside[c.number[s.Dest.Root]] >= 0) {
 			// The body of a loop gave it to a view that the function was handed itself, or has a borrow or a window of.
-			c.give(s.Dest, c.oneResult(s.Dest.Root, anyPart(made)), through, ok)
+			given := c.oneResult(s.Dest.Root, anyPart(made))
+			given = append(given, c.seatsOf(s)...)
+			c.give(s.Dest, given, through, ok)
 			if len(more) > 0 || !fine {
 				c.give(s.Dest, c.oneResult(s.Dest.Root, anyPart(more)), by, fine)
 			}
@@ -4540,7 +4567,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 			return
 		}
-		made = c.taken(local, s.A.Place, made, through)
+		made = c.taken(local, 0, s.A.Place, made, through)
 		c.itself(local, made)
 		c.bind(local, made, through, ok, s.Flag)
 		c.withViews(local, more)
@@ -4554,7 +4581,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 	case s.Rv == RvWindow:
 		made, through, ok := c.resolve(s.Base, []Proj{})
 		made = c.cutOut(made, s, through)
-		made = c.taken(local, s.Base, made, through)
+		made = c.taken(local, 0, s.Base, made, through)
 		more := c.viewsAt(local, s.Base)
 		c.bind(local, made, through, ok, false)
 		c.withViews(local, more)
@@ -4616,7 +4643,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			if o.Kind == OperandCopy && ((byAddress && i == 0) || !T.IsCopy(o.Type) || T.NeedsDrop(o.Type) && Gathers(c.p, c.f, s.Dest) >= 0) {
 				made, through, ok := c.resolve(o.Place, []Proj{})
 				if s.Rv == RvAs {
-					made = c.taken(local, o.Place, made, through)
+					made = c.taken(local, 0, o.Place, made, through)
 				}
 				for k := 0; k < len(made) && len(lent) > 0; k++ {
 					made[k].writes = true // the function may change what it holds
@@ -4638,7 +4665,7 @@ func (c *staleCheck) sameBits(local int32, place Place, from int32) {
 		r.made = byAny(r, false, from)
 		made = append(made, r)
 	}
-	made = c.taken(local, place, made, from)
+	made = c.taken(local, 0, place, made, from)
 	c.itself(local, made)
 	next := reaches{reach: made, from: withOne(c.st[from].from, from), lost: c.st[from].lost, many: c.st[from].many, parts: c.st[from].parts, none: c.st[from].none, blind: c.st[from].blind}
 	c.rebound(local)

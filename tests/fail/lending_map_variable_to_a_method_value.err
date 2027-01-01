@@ -1,0 +1,63 @@
+error[E0810]: `best` is given another value while `size` holds it as its receiver
+  at fail/lending_map_variable_to_a_method_value.cb:24:9
+   |
+23 |     size := best.Size
+   |             ~~~~ the method value borrows `best` here
+24 |     best = b.Tags()
+   |            ^^^^^^^^ `best` is given another value here
+25 |     println(size(), len(best))
+   |             ~~~~~~ `size` is used here, after that
+   |
+note: a function literal, and a deferred call, reach a variable where it is, and borrow what the variable holds where they are written: what the variable is given later was never lent to them, and may be gone before they run
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `size` for the last time before this
+help: or declare a second variable for the other value, and leave `best` as it is
+
+error[E0810]: `best` is given another value while a deferred call reaches it
+  at fail/lending_map_variable_to_a_method_value.cb:34:10
+   |
+30 |     size := best.Size
+   |             ~~~~ `size` holds `best` as its receiver from here on
+  ...
+34 |         best = b.Tags()
+   |                ^^^^^^^^ `best` is given another value here
+  ...
+37 | }
+   | ~ a deferred call uses `size` here, when the function returns
+   |
+note: a deferred call reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the call, and may be gone when the function returns
+help: declare a second variable for the other value, and leave `best` as it is
+help: or pass what `best` holds now to the deferred function as an argument that is only read
+
+error[E0810]: `best` is given another value while a deferred function literal reaches it
+  at fail/lending_map_variable_to_a_method_value.cb:42:9
+   |
+41 |     defer func() { println(len(best)) }()
+   |                                ~~~~ the deferred function literal uses `best` here, when the function returns
+42 |     best = b.Tags()
+   |            ^^^^^^^^ `best` is given another value here
+43 |     println(len(best))
+44 | }
+   | ~ the deferred function literal runs here
+   |
+note: a deferred function literal reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the literal, and may be gone when the function returns
+help: declare a second variable for the other value, and leave `best` as it is
+help: or pass what `best` holds now to the deferred function as an argument that is only read
+
+error[E0810]: `best` is given another value while the result of `hold(best)` borrows from it
+  at fail/lending_map_variable_to_a_method_value.cb:49:9
+   |
+48 |     defer write(hold(best))
+   |                      ~~~~ the result of `hold(best)` borrows `best` here
+49 |     best = b.Tags()
+   |            ^^^^^^^^ `best` is given another value here
+50 |     println(len(best))
+51 | }
+   | ~ a deferred call uses the result of `hold(best)` here, when the function returns
+   |
+note: `best` is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is `best` itself and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries
+note: the function that is called there returns a view of `best`, and what the view refers to is not known here, so that all of `best` stays lent from the call to the last use of the view
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or declare a second variable for the other value, and leave `best` as it is
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

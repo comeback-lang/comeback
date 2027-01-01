@@ -1,0 +1,77 @@
+// A function value that borrows a map which is only read has the handle of it, as it has the bits of a slice: the map may be one
+// that a call lends, and the variable that had it may be gone.
+package main
+
+import "iter"
+
+type Index struct{ names map[string]int }
+
+type Names view struct{ m map[string]int }
+
+func (x Index) Names() map[string]int from x { return x.names }
+
+func (x Index) Keys() iter.Seq[string] from x { return keys(x.Names()) }
+
+func (n Names) Keys() iter.Seq[string] from n { return keys(n.m) }
+
+func (x Index) Large(least int) iter.Seq[string] from x { return over(least, x.Names()) }
+
+func keys(m map[string]int) iter.Seq[string] from m {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+func over(least int, m map[string]int) iter.Seq[string] from m {
+	return func(yield func(string) bool) {
+		for k, v := range m {
+			if v >= least && !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+func counter(m map[string]int) (func() int) from m { return func() int { return len(m) } }
+
+func named(m map[string]int) (func() int) from m {
+	here := Names{m: m}
+	lent := &here.m
+	return counter(lent)
+}
+
+func several(m, k map[string]int) (func() int) from (m, k) { return func() int { return len(m) * 10 + len(k) } }
+
+func grow(m inout map[string]int) (mutating func(string)) from m { return func(k string) { m[k] = len(m) } }
+
+func sum(each iter.Seq[string]) int {
+	n := 0
+	for k := range each {
+		n += len(k)
+	}
+	return n
+}
+
+func main() {
+	x := Index{names: map[string]int{"a": 1, "bb": 2, "ccc": 3}}
+	println(sum(x.Keys()), sum(x.Large(2)), sum(Names{m: x.names}.Keys()))
+	count := named(x.names)
+	println(count(), count())
+	lent := x.Names()
+	size := counter(lent)
+	lent = x.Names()
+	println(size(), len(lent))
+	other := map[string]int{"z": 26}
+	println(several(x.Names(), other)())
+	{
+		add := grow(&other)
+		for _, k := range []string{"q", "r", "s", "t", "u", "v", "w", "x", "y"} {
+			add(k)
+		}
+	}
+	println(len(other), other["y"] or { 0 })
+}

@@ -187,6 +187,12 @@ func borrows(o check.Object) bool {
 	return o.Borrow || o.Stands
 }
 
+// addresses reports whether a local that stands for a place holds the address of it, as each does but one that
+// is given the handle of a map.
+func addresses(o check.Object) bool {
+	return borrows(o) && !o.Handle
+}
+
 // windows reports whether a local holds the bits of a window, a length of its own over
 // elements that something else owns.
 func windows(o check.Object) bool {
@@ -624,8 +630,9 @@ func (l *lowerer) assignment(node int32) {
 						v := l.slice(l.cut(window, o.Written))
 						v.Type = l.typeOf(inner)
 						values = append(values, v)
-					} else if place, t := l.commit(l.pathFor(rhs, o.Written)); windows(o) {
-						// The window that a call lends: the variable takes its bits.
+					} else if place, t := l.commit(l.pathFor(rhs, o.Written)); windows(o) || o.Handle {
+						// The window that a call lends: the variable takes its bits. So it does of a map
+						// that it has the handle of, which another assignment of the statement may replace.
 						values = append(values, l.bitsOf(place, t, o.Written, l.span(rhs)))
 					} else {
 						values = append(values, mir.Copy(mir.LocalPlace(l.stand(place, t, o.Written, l.span(rhs))), t))
@@ -1081,9 +1088,20 @@ func (l *lowerer) rangeStmt(node int32) {
 		} else {
 			place, _ = l.commit(l.path(n.B))
 		}
-		m := mir.LocalPlace(l.stand(place, over, write, l.span(n.B)))
-		if !lends {
-			l.f.Blocks[l.cur].Stmts[len(l.f.Blocks[l.cur].Stmts)-1].Flag = true
+		m := mir.Place{}
+		from := n.B
+		if inner, amp := l.borrowOf(n.B); amp {
+			from = inner
+		}
+		if obj := l.dependent(from); obj != 0 && l.obj(obj).Handle {
+			// A variable that has the handle of a map may be given another one in the body: the loop has
+			// the handle for itself, as a loop over a window has that.
+			m = l.bitsOf(place, over, false, l.span(n.B)).Place
+		} else {
+			m = mir.LocalPlace(l.stand(place, over, write, l.span(n.B)))
+			if !lends {
+				l.f.Blocks[l.cur].Stmts[len(l.f.Blocks[l.cur].Stmts)-1].Flag = true
+			}
 		}
 		end := l.compute(types.Int, mir.Stmt{Rv: mir.RvMapEnd, Base: m}, span)
 		pos := counter(types.Int)

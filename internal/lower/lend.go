@@ -23,7 +23,8 @@ import (
 func (l *lowerer) lentType(cf check.Func, i int) types.Type {
 	T := &l.info.Types
 	held := l.info.Lent(cf, l.obj(cf.Results[i]).Type)
-	t := T.Borrow(held, l.info.LendsToWrite(cf, i), l.info.LendsWindow(cf, i, held))
+	writes := l.info.LendsToWrite(cf, i)
+	t := T.Borrow(held, writes, T.LendsBits(held, T.Lends(cf.Sig, i), writes))
 	if T.Lends(cf.Sig, i)&types.LendsMaybe != 0 {
 		t = T.Optional(t)
 	}

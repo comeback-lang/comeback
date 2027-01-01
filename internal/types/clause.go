@@ -178,7 +178,7 @@ func (t *Table) Borrowing(x Type, clause Clause) Type {
 		if len(declared) == 1 {
 			how &^= LendsPlace
 		}
-		kept.Lends = append(kept.Lends, t.lendingAs(r, how))
+		kept.Lends = append(kept.Lends, t.lendingAs(r, how, t.writing(x, SourcesOf(sources, i), how)))
 	}
 	if t.aboutAll(kept, declared) {
 		for i := range kept.Sources {
@@ -281,11 +281,12 @@ func (t Table) LendingOf(x Type, several bool, self bool) Lending {
 }
 
 // lendingAs returns how with nothing in it that makes no difference for a result of the type
-// held. LendsWhole tells the place of a slice from a window, the place of an optional
+// held. LendsWhole tells the place of a slice from a window, the place of a map from its handle, the place of an optional
 // from an optional that holds a borrow, and the place of a function value from one that
 // borrows. An instance whose type argument is any other type lends what a function does that
-// is written with that type, and the two have one type.
-func (t Table) lendingAs(held Type, how Lending) Lending {
+// is written with that type, and the two have one type. So it is for a map that is lent to be written
+// through, which writes says: its place is lent in any case (see LendsBits).
+func (t Table) lendingAs(held Type, how Lending, writes bool) Lending {
 	if how&LendsWhole == 0 {
 		return how
 	}
@@ -298,6 +299,10 @@ func (t Table) lendingAs(held Type, how Lending) Lending {
 	switch t.Under(held) {
 	case KindSlice, KindOptional, KindFunc:
 		return how
+	case KindMap:
+		if !writes {
+			return how
+		}
 	}
 	return how &^ LendsWhole
 }
@@ -402,11 +407,16 @@ func (t Table) Lends(x Type, i int) Lending {
 // LendsToWrite reports whether what result i of a function type lends can be written through:
 // each parameter that its clause names is `inout`, and none of them is a view.
 func (t Table) LendsToWrite(x Type, i int) bool {
-	list := t.SourcesAt(x, i)
+	return t.writing(x, t.SourcesAt(x, i), t.Lends(x, i))
+}
+
+// writing reports what LendsToWrite does for a result that borrows from the sources in list, in the way that how
+// says.
+func (t Table) writing(x Type, list []Source, how Lending) bool {
 	for _, s := range list {
 		if s.At < 0 {
 			// A receiver stands in no function type.
-			if t.Lends(x, i)&LendsWrites == 0 {
+			if how&LendsWrites == 0 {
 				return false
 			}
 			continue
@@ -512,7 +522,7 @@ func (t *Table) LentResults(x Type) Type {
 		}
 		some = true
 		how := t.Lends(x, i)
-		lent := t.Borrow(held, t.LendsToWrite(x, i), t.lendsWindow(held, how))
+		lent := t.Borrow(held, t.LendsToWrite(x, i), t.LendsBits(held, how, t.LendsToWrite(x, i)))
 		if how&LendsMaybe != 0 && t.Under(r) == KindOptional {
 			lent = t.Optional(lent)
 		}
@@ -531,10 +541,11 @@ func (t *Table) LentResults(x Type) Type {
 	return t.Tuple(list)
 }
 
-// lendsWindow reports whether a function that lends a place of the type held lends a window of
-// a slice, and not the place of the slice itself.
-func (t Table) lendsWindow(held Type, how Lending) bool {
-	return t.Under(held) == KindSlice && how&LendsWhole == 0
+// LendsBits reports whether a function that lends a place of the type held lends a window of
+// a slice, or the handle of a map that is only read, and not the place where that is. A map that is
+// written through may get another table, which its handle has to say.
+func (t Table) LendsBits(held Type, how Lending, writes bool) bool {
+	return how&LendsWhole == 0 && (t.Under(held) == KindSlice || t.Under(held) == KindMap && !writes)
 }
 
 // LentWhole reports whether a parameter that a `from` clause names is lent where it is,
@@ -543,8 +554,8 @@ func (t Table) lendsWindow(held Type, how Lending) bool {
 // names the variable, result is what the function is declared to return, without the error, and
 // how what its type says of the result.
 //
-// A slice is lent as one is everywhere else, by its bits, since its elements are where they
-// are, but for a function that may return the place of the slice itself. A view is copied:
+// A slice and a map are lent as they are everywhere else, by their bits, since the elements are where they
+// are, but for a function that may return the place of the slice or the map itself. A view is copied:
 // what is returned is a part of what it borrows, and only `from &p` says that it may be a part
 // of the view.
 func (t Table) LentWhole(param Type, self bool, result Type, how Lending) bool {
@@ -556,21 +567,26 @@ func (t Table) LentWhole(param Type, self bool, result Type, how Lending) bool {
 	switch {
 	case !viewed && how&^LendsPlace == 0 && t.Under(result) == KindFunc:
 		// A function value that borrows: it holds the address of what it was lent, by itself
-		// or in a view that it captured, or the bits of a slice or of another function
+		// or in a view that it captured, or the bits of a slice, of a map or of another function
 		// value. Of a view that it was given it holds a copy, but where the clause names
 		// the view.
 		if t.HoldsBorrow(param) {
 			return self && t.Under(param) != KindSlice
 		}
-		return t.Under(param) != KindSlice && t.Under(param) != KindFunc
+		return t.Under(param) != KindSlice && t.Under(param) != KindMap && t.Under(param) != KindFunc
 	case t.HoldsBorrow(param) && !self:
 		return false
-	case t.Under(param) != KindSlice:
+	case t.Under(param) != KindSlice && t.Under(param) != KindMap:
 		return true
 	case viewed:
-		return t.refersTo(result, KindSlice, Invalid, map[Type]bool{})
+		return t.refersTo(result, t.Under(param), Invalid, map[Type]bool{})
 	}
-	return held == param && !t.lendsWindow(held, how)
+	same := held == param
+	if t.Under(param) == KindMap {
+		// A conversion leaves a map where it is: `func as[M ~map[string]int](m map[string]int) M from m`.
+		same = same || t.Underlying(held) == t.Underlying(param) || t.Kind(t.Underlying(held)) == KindParam
+	}
+	return same && !t.LendsBits(held, how, false)
 }
 
 // ParamLentWhole reports what LentWhole does for parameter i of a function type.

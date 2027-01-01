@@ -1,0 +1,125 @@
+error[E0810]: `best` is given another value while a deferred call reaches it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:43:10
+   |
+39 |         defer show(hold(best))
+   |                         ~~~~ `best` is lent to a deferred call here, until the function returns
+  ...
+43 |         best = b.Tags()
+   |                ^^^^^^^^ `best` is given another value here
+  ...
+46 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the call, and may be gone when the function returns
+help: declare a second variable for the other value, and leave `best` as it is
+help: or pass what `best` holds now to the deferred function as an argument that is only read
+
+error[E0810]: `best` is given another value while a deferred call reaches it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:55:3
+   |
+51 |         defer write(hold(best))
+   |                          ~~~~ `best` is lent to a deferred call here, until the function returns
+  ...
+55 |         best = b.Rows()
+   |         ^^^^^^^^^^^^^^^ `best` is given another value here
+  ...
+58 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the call, and may be gone when the function returns
+help: declare a second variable for the other value, and leave `best` as it is
+help: or pass what `best` holds now to the deferred function as an argument that is only read
+
+error[E0813]: `tags` does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:64:42
+   |
+64 |             defer show(Held[map[string]int]{held: tags})
+   |                                                   ^^^^ `tags` is lent to a deferred call here, until the function returns
+65 |         }
+66 |     }
+   |     ~ `tags` ends here, with the block that declares it
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable ends where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `tags` in the outermost block of the function, so that it lives until the function returns
+
+error[E0813]: `rows` does not live until the function returns, where a deferred call uses it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:73:21
+   |
+73 |             defer write(hold(rows))
+   |                              ^^^^ `rows` is lent to a deferred call here, until the function returns
+74 |         }
+75 |     }
+   |     ~ `rows` ends here, with the block that declares it
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable ends where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `rows` in the outermost block of the function, so that it lives until the function returns
+
+error[E0813]: `best` does not live as long as the borrow of it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:82:20
+   |
+82 |             defer show(hold(best))
+   |                             ^^^^ the result of `hold(best)` borrows `best` here
+  ...
+86 |     }
+   |     ~ `best` is freed here, where its scope ends
+87 |     println(len(best))
+88 | }
+   | ~ and a deferred call uses the result of `hold(best)` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: `best` is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is `best` itself and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries
+note: the function that is called there returns a view of `best`, and what the view refers to is not known here, so that all of `best` stays lent from the call to the last use of the view
+help: lend the place that has the map, and not the handle that `best` has
+help: or give the deferred call what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `best` is given another value while `h` borrows from it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:96:9
+   |
+92 |     h := hold(best)
+   |               ~~~~ the result of `hold(best)` borrows `best` here
+  ...
+96 |     best = b.Tags()
+   |            ^^^^^^^^ `best` is given another value here
+97 |     println(len(h.held), len(best))
+   |                 ~~~~~~ `h` is used here, after that
+   |
+note: `best` is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is `best` itself and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries
+note: the function that is called there returns a view of `best`, and what the view refers to is not known here, so that all of `best` stays lent from the call to the last use of the view
+help: use `h` for the last time before this
+help: or declare a second variable for the other value, and leave `best` as it is
+
+error[E0810]: `best` is given another value while `h` borrows from it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:106:2
+    |
+102 |     h := hold(best)
+    |               ~~~~ the result of `hold(best)` borrows `best` here
+   ...
+106 |     best = b.Rows()
+    |     ^^^^^^^^^^^^^^^ `best` is given another value here
+107 |     println(len(h.held), len(best))
+    |                 ~~~~~~ `h` is used here, after that
+    |
+note: `best` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `best` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+note: the function that is called there returns a view of `best`, and what the view refers to is not known here, so that all of `best` stays lent from the call to the last use of the view
+help: use `h` for the last time before this
+help: or declare a second variable for the other value, and leave `best` as it is
+
+error[E0810]: `best` is given another value while a deferred call reaches it
+  at fail/rangefunc_defers_a_view_of_a_variable.cb:119:2
+    |
+117 |         defer both(best, hold(other))
+    |                    ~~~~ `best` is lent to a deferred call here, until the function returns
+118 |     }
+119 |     best = b.Rows()
+    |     ^^^^^^^^^^^^^^^ `best` is given another value here
+120 |     println(len(best))
+121 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred call reaches a variable where it is, and borrows what the variable holds where the `defer` statement stands: what the variable is given later was never lent to the call, and may be gone when the function returns
+help: declare a second variable for the other value, and leave `best` as it is
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

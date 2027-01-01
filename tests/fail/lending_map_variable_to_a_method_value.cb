@@ -1,0 +1,59 @@
+// A method value has the address of a variable that holds the handle of a map, and so has a deferred call that is given a
+// view of it: the variable is given no other map until they have run.
+package main
+
+type Tags map[string]int
+
+func (t Tags) Size() int { return len(t) }
+
+type Page struct{ tags Tags }
+
+func (p Page) Tags() Tags from p { return p.tags }
+
+type Held[T any] view struct{ held T }
+
+func hold[T any](x T) Held[T] from x { return Held[T]{held: x} }
+
+func show(f func() int) { println(f()) }
+
+func write(h Held[Tags]) { println(len(h.held)) }
+
+func called(a Page, b Page) {
+	best := a.Tags()
+	size := best.Size
+	best = b.Tags()
+	println(size(), len(best))
+}
+
+func deferred(a Page) {
+	best := a.Tags()
+	size := best.Size
+	defer show(size)
+	if len(best) == 1 {
+		b := Page{tags: Tags{"b": 2, "c": 3}}
+		best = b.Tags()
+		println(len(best))
+	}
+}
+
+func inALiteral(a Page, b Page) {
+	best := a.Tags()
+	defer func() { println(len(best)) }()
+	best = b.Tags()
+	println(len(best))
+}
+
+func viewed(a Page, b Page) {
+	best := a.Tags()
+	defer write(hold(best))
+	best = b.Tags()
+	println(len(best))
+}
+
+func main() {
+	a, b := Page{tags: Tags{"a": 1}}, Page{tags: Tags{"b": 2}}
+	called(a, b)
+	deferred(a)
+	inALiteral(a, b)
+	viewed(a, b)
+}

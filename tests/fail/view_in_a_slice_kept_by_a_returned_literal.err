@@ -1,0 +1,58 @@
+error[E0813]: `w` does not live as long as the borrow of it
+  at fail/view_in_a_slice_kept_by_a_returned_literal.cb:9:41
+   |
+ 9 |     all := []Held[[]int]{Held[[]int]{held: w}}
+   |                                            ^ `all` borrows `w` here
+10 |     return func() int { return len(all[0].held) }
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `w` is freed here, where its scope ends
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ and `all` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `w` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `w` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `w` has
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E1501]: `ofParameter` returns a function value that borrows the window `xs`, which is gone when the function returns
+  at fail/view_in_a_slice_kept_by_a_returned_literal.cb:15:2
+   |
+13 | func ofParameter(xs []int) (func() int) from xs {
+   |                                         ~~~~~~~ the result borrows from `xs`
+14 |     all := []Held[[]int]{Held[[]int]{held: xs}}
+   |                                            ~~ `xs` is borrowed here
+15 |     return func() int { return len(all[0].held) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `xs`
+   |
+note: `xs` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `xs` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+note: a slice is passed as a window too: the caller keeps the elements, and the start and the length that `xs` has are the function's own
+help: make the view in the function literal that is returned: the literal has `xs` for itself
+
+error[E1501]: `ofMap` returns a function value that borrows the handle `m`, which is gone when the function returns
+  at fail/view_in_a_slice_kept_by_a_returned_literal.cb:21:2
+   |
+18 | func ofMap(m map[string]int) (func() int) from m {
+   |                                           ~~~~~~ the result borrows from `m`
+19 |     k := &m
+   |          ~~ `m` is borrowed here
+20 |     all := [][]Held[map[string]int]{[]Held[map[string]int]{Held[map[string]int]{held: k}}}
+21 |     return func() int { return len(all[0][0].held) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `m`
+   |
+note: `m` is the handle of a map, a small value of its own that leads to the entries. A field that a view declares with a type parameter refers to the place of its value: here that is `m` itself and not the entries alone. A field that is declared as a map, `map[K]V`, refers to the entries
+note: a map that is only read is passed by its handle: the caller keeps the entries, and the handle that `m` has is the function's own
+help: make the view in the function literal that is returned: the literal has `m` for itself
+
+error[E1501]: `ofNumber` returns a function value that borrows `n`, which is gone when the function returns
+  at fail/view_in_a_slice_kept_by_a_returned_literal.cb:27:2
+   |
+24 | func ofNumber(xs []int) (func() int) from xs {
+   |                                      ~~~~~~~ the result borrows from `xs`
+25 |     n := len(xs)
+26 |     all := []Held[int]{Held[int]{held: n}}
+   |                                        ~ `n` is borrowed here
+27 |     return func() int { return all[0].held }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `n`
+   |
+note: what is returned is lent by `xs` and not given: it refers to what the caller has already
+help: to hand out what the function makes, let a function literal own it: capture `n` in the literal that is returned, and make the view of it there
+
+cb: found 4 errors; run `cb explain E0813` to read more about the first

@@ -100,7 +100,7 @@ func (l *lowerer) lendsOut(fi int32, c capture, place mir.Place, readOnly bool) 
 func (l *lowerer) boundTo(obj int32, held mir.Place, span source.Span) {
 	o := l.obj(obj)
 	writes := l.info.Types.Writes(l.f.Locals[held.Root].Type)
-	if borrows(o) {
+	if addresses(o) {
 		l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: l.variable(obj), Base: mir.Lent(held), Mut: writes, Span: span})
 		return
 	}
@@ -121,7 +121,7 @@ func (l *lowerer) takeOut() {
 	for i, c := range l.caps {
 		if c.led != 0 {
 			o := l.obj(c.obj)
-			l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalVar, Name: o.Name, Type: o.Type, Ref: borrows(o), Dependent: !borrows(o), Span: l.span(o.Ident)})
+			l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalVar, Name: o.Name, Type: o.Type, Ref: addresses(o), Dependent: !addresses(o), Span: l.span(o.Ident)})
 			l.received[i] = int32(len(l.f.Locals) - 1)
 			l.locals[c.obj] = l.received[i]
 			l.boundTo(c.obj, mir.LocalPlace(l.f.Params[i]), l.span(c.led))

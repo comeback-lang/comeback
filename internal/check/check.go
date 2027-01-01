@@ -167,6 +167,10 @@ type Object struct {
 	Whole  bool
 	Window bool // a local that holds a window: it covers part of a slice something else owns
 	Borrow bool // a local declared with `&`: it stands for a place something else owns
+	// Handle is set with Borrow for a map that is lent to be read, where the local holds the handle of
+	// the map and not the address of the place that has it: for what a call lends so (see
+	// types.LendsBits), and for a variable that is given such a map anywhere in the function.
+	Handle bool
 	// Stands is set with Window for a local declared with `&` from a place that owns its
 	// slice, which the function never gives a window: it is that place for as long as
 	// it lives. The checker holds it to every rule on windows, and it may be lent as
@@ -1818,6 +1822,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.throughCleanups()
 	c.initOrder()
 	c.spreadWrites()
+	c.spreadHandles()
 	c.ledWrites()
 	c.narrowedWindows()
 	c.sealedBorrows()

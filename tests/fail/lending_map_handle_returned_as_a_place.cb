@@ -1,0 +1,35 @@
+// A function that declares its result with a type parameter lends the place that holds the whole value. What another
+// call lends by the handle, and the field of a view, are no such place.
+package main
+
+type Tags map[string]int
+
+type Page struct{ tags Tags }
+
+func (p Page) Tags() Tags from p { return p.tags }
+
+type Row view struct{ tags Tags }
+
+func lent[M ~map[string]int](p Page) M from p { return M(p.Tags()) }
+
+func named[M ~map[string]int](p Page, own bool) M from p {
+	tags := p.Tags()
+	if own {
+		tags = &p.tags
+	}
+	return M(tags)
+}
+
+func (r Row) As[M ~map[string]int]() M from r { return M(r.tags) }
+
+func borrowed[M ~map[string]int](r Row) M? from r {
+	tags := &r.tags
+	return M(tags)
+}
+
+func place[M ~map[string]int](p Page) M from p { return M(p.tags) }
+
+func main() {
+	p := Page{tags: Tags{"a": 1}}
+	println(len(place[Tags](p)))
+}

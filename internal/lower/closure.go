@@ -148,7 +148,7 @@ func (l *lowerer) effective(cf check.Func, fi int32) []capture {
 			c.typ = T.Optional(c.typ)
 		case c.led != 0:
 			o := l.obj(c.obj)
-			c.typ = T.Borrow(c.typ, c.toWrite, !borrows(o))
+			c.typ = T.Borrow(c.typ, c.toWrite, !addresses(o))
 		}
 		out = append(out, c)
 	}
