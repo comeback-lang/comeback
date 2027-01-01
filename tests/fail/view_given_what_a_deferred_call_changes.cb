@@ -1,0 +1,66 @@
+// A deferred call that is lent a place through a cursor changes it before the caller has a view that is
+// returned: also where the view was given the place only after the call was put off, by its name or
+// through a borrow of it, and the cursor went on to another place.
+
+package main
+
+type Item struct {
+	name string
+	list []int
+}
+
+type Node struct {
+	it   Item
+	kids []Node
+}
+
+type Row view struct {
+	key  []int
+	size int
+}
+
+func item(n int) Item { return Item{name: "item", list: []int{n}} }
+
+func leaf(n int) Node { return Node{it: item(n), kids: []Node{}} }
+
+func tree(n int) Node { return Node{it: item(n), kids: []Node{leaf(n + 1), leaf(n + 2)}} }
+
+func grow(x inout Item) { x.list = append(x.list, 5, 6, 7) }
+
+func byItsName(n inout Node, o inout Node) Row from (n, o) {
+	cur := &n
+	row := Row{key: o.it.list, size: 1}
+	defer grow(&cur.it)
+	row.key = cur.it.list
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return row
+}
+
+func throughABorrow(n inout Node) Row from n {
+	cur := &n
+	row := Row{key: cur.kids[1].it.list, size: 1}
+	to := &row
+	defer grow(&cur.it)
+	to.key = cur.it.list
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return row
+}
+
+func andReturnedByIt(n inout Node) Row from n {
+	cur := &n
+	row := Row{key: cur.kids[1].it.list, size: 1}
+	to := &row
+	defer grow(&cur.it)
+	to.key = cur.it.list
+	cur = &cur.kids[0]
+	println(cur.it.name)
+	return to
+}
+
+func main() {
+	a, b := tree(1), tree(4)
+	println(byItsName(&a, &b).size)
+	println(throughABorrow(&a).size, andReturnedByIt(&a).size)
+}

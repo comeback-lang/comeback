@@ -1,0 +1,43 @@
+error[E0810]: `cur.it` is changed while `row` borrows from it
+  at fail/view_given_what_a_deferred_call_changes.cb:33:13
+   |
+33 |     defer grow(&cur.it)
+   |                ^^^^^^^ `cur.it` is changed here, by a deferred call: it runs after the place to return was found
+34 |     row.key = cur.it.list
+   |               ~~~~~~~~~~~ `row` borrows from `cur.it` here
+  ...
+37 |     return row
+   |     ~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0810]: `cur.it` is changed while `to` borrows from it
+  at fail/view_given_what_a_deferred_call_changes.cb:44:13
+   |
+44 |     defer grow(&cur.it)
+   |                ^^^^^^^ `cur.it` is changed here, by a deferred call: it runs after the place to return was found
+45 |     to.key = cur.it.list
+   |              ~~~~~~~~~~~ `to` borrows from `cur.it` here
+  ...
+48 |     return row
+   |     ~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0810]: `cur.it` is changed while `to` borrows from it
+  at fail/view_given_what_a_deferred_call_changes.cb:55:13
+   |
+55 |     defer grow(&cur.it)
+   |                ^^^^^^^ `cur.it` is changed here, by a deferred call: it runs after the place to return was found
+56 |     to.key = cur.it.list
+   |              ~~~~~~~~~~~ `to` borrows from `cur.it` here
+  ...
+59 |     return to
+   |     ~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first
