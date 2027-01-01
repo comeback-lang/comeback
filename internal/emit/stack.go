@@ -509,15 +509,21 @@ func (e *emitter) asking(text string, asks map[string]bool, leaves map[string]bo
 		}
 		out = append(out, "entry:")
 		i++
-		// The slots stay in the first block, or they would be no part of the frame.
-		first := []string{}
+		// The slots stay in the first block, or they would be no part of the frame. The parameters go into
+		// theirs in front of the check: a debugger stops in a function at its first instruction that has a
+		// line, which is one of the check, and shows the parameters there.
+		first, given := []string{}, []string{}
 		for i++; i < len(lines) && strings.HasPrefix(lines[i], "  "); i++ {
-			if strings.Contains(lines[i], " = alloca ") {
+			switch {
+			case strings.Contains(lines[i], " = alloca "):
 				out = append(out, lines[i])
-				continue
+			case keepsParameter(lines[i]):
+				given = append(given, lines[i])
+			default:
+				first = append(first, lines[i])
 			}
-			first = append(first, lines[i])
 		}
+		out = append(out, given...)
 		out = append(out, e.check(line)...)
 		out = append(out, first...)
 		for ; i < len(lines) && lines[i] != "}"; i++ {
@@ -532,6 +538,20 @@ func (e *emitter) asking(text string, asks map[string]bool, leaves map[string]bo
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// keepsParameter reports whether a line puts a parameter into its slot, or says to a debugger where a
+// variable is.
+func keepsParameter(line string) bool {
+	if strings.HasPrefix(line, "  #dbg_declare(") {
+		return true
+	}
+	what, where, ok := strings.Cut(line, ", ptr %l")
+	if !ok || !strings.HasPrefix(line, "  store ") || strings.Trim(where, "0123456789") != "" {
+		return false
+	}
+	at := strings.LastIndex(what, " %p")
+	return at > 0 && what[at+3:] != "" && strings.Trim(what[at+3:], "0123456789") == ""
 }
 
 // check returns the check that a function makes once its slots are there. define is the line

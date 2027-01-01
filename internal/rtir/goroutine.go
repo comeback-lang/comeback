@@ -15,6 +15,9 @@ import (
 // `runtime`. A test holds the two to each other.
 const ScheduleStorage = 2048
 
+// ScheduleName is the name of that storage.
+const ScheduleName = "cb.go.storage"
+
 // WorkerAway is where in the struct `worker` of the package `runtime` a thread that ends says so, and
 // workerGone is what it writes there, which is `gone` in the package.
 const (
@@ -119,7 +122,7 @@ entry:
 `
 	}
 	number := func(n int64) string { return strconv.FormatInt(n, 10) }
-	g.Text = output + `@cb.go.storage = internal global [` + strconv.Itoa(ScheduleStorage) + ` x i8] zeroinitializer, align 128
+	g.Text = output + `@` + ScheduleName + ` = internal global [` + strconv.Itoa(ScheduleStorage) + ` x i8] zeroinitializer, align 128
 
 ; What the package runtime knows of the goroutines of the program.
 define internal ptr @cb.go.state() {

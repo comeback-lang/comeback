@@ -3,6 +3,7 @@ package build
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -284,10 +285,17 @@ func TestApartIsVerified(t *testing.T) {
 						continue
 					}
 					apart := cold.Apart(program)
+					scopes := map[string][]source.Span{}
+					for _, f := range program.Funcs {
+						scopes[f.Name] = f.Scopes
+					}
 					before := parts[shard] + marked[shard]
 					for _, f := range apart.Funcs {
 						if f.Part != "" {
 							parts[shard]++
+							if !slices.Equal(f.Scopes, scopes[f.Part]) {
+								t.Errorf("%s: %s does not know the blocks of %s, by which a debugger tells variables of one name apart", filepath.Base(path), f.Name, f.Part)
+							}
 						} else if f.Cold {
 							marked[shard]++
 						}

@@ -6,6 +6,7 @@
 package lower
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -630,6 +631,84 @@ func (l *lowerer) blocksAt(span source.Span) []source.Span {
 	return out
 }
 
+// scopesIn returns the parts of a body in which names can be declared: see mir.Func.Scopes. The body of a
+// function literal has parts of its own. Each variable whose part its name does not show learns here which one it is:
+// in `if a := f() { ... } else { ... }` that of `a` is the first block, and that of the error the second.
+func (l *lowerer) scopesIn(body int32) []source.Span {
+	type part struct {
+		node int32
+		rest source.Span // what follows the statement that the node is in, where that declares variables
+		deep int         // how many such parts it is in
+	}
+	out, todo := []source.Span{}, []part{{node: body}}
+	for len(todo) > 0 {
+		next := []part{}
+		for _, at := range todo {
+			n := l.tree.Node(at.node)
+			list := false
+			switch n.Kind {
+			case syntax.NodeFuncLit:
+				continue
+			case syntax.NodeBlock, syntax.NodeCase, syntax.NodeCommCase:
+				if at.node != body { // that is the function
+					out = append(out, n.Span)
+				}
+				list = true
+			case syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch, syntax.NodeSelect:
+				out = append(out, n.Span)
+			case syntax.NodeIdent:
+				if obj := l.info.Ref[at.node]; obj != 0 && at.rest.End > 0 && l.obj(obj).Ident == at.node {
+					if local, ok := l.locals[obj]; ok {
+						l.f.Locals[local].Block = at.rest
+					}
+				}
+			}
+			if obj := l.info.Implicit[at.node]; obj != 0 {
+				own := n.Span
+				if n.Kind == syntax.NodeIf {
+					own = l.span(n.D)
+				}
+				if n.Kind == syntax.NodeOr {
+					own = l.span(n.C)
+					if l.tree.Node(n.C).Kind != syntax.NodeBlock {
+						out = append(out, own) // `or return err`
+					}
+				}
+				if local, ok := l.locals[obj]; ok {
+					l.f.Locals[local].Block = own
+				}
+			}
+			deep := at.deep
+			for _, child := range l.tree.Children(at.node) {
+				c, rest := l.tree.Node(child), at.rest
+				defines := c.Kind == syntax.NodeAssign && c.Op == syntax.Define
+				if list {
+					rest = source.Span{}
+					if deep < nested && (defines || c.Kind == syntax.NodeVarDecl) {
+						deep++
+						rest = source.Span{Start: c.Span.End, End: n.Span.End}
+						out = append(out, rest)
+					}
+				} else if defines && n.Kind == syntax.NodeIf && child == n.B {
+					rest = l.span(n.C)
+				} else if n.Kind == syntax.NodeOr && child == n.B {
+					rest = source.Span{} // the name of the error, whose part is known already
+				}
+				next = append(next, part{node: child, rest: rest, deep: deep})
+			}
+		}
+		todo = next
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].Start < out[j].Start || out[i].Start == out[j].Start && out[i].End > out[j].End
+	})
+	return out
+}
+
+// nested is how many statements that declare variables have a part of their own behind them, in one block and those
+// around it. LLVM and a debugger go through such parts one inside the other.
+const nested = 1000
+
 // signature returns a function with its parameters and results, and no body yet.
 func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func {
 	f := mir.Func{Pkg: cf.Pkg, File: cf.File, Name: name, Span: l.tree.Node(cf.Decl).Span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}}
@@ -953,6 +1032,7 @@ func (l *lowerer) body(fi int32) {
 	l.runDefers(end, true)
 	l.close(end)
 	l.finish(len(l.f.Results) == 0, end)
+	l.f.Scopes = l.scopesIn(body)
 	l.neededLater()
 	l.unwinds()
 	if cf.Loop {

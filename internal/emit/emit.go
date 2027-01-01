@@ -36,6 +36,7 @@ type Options struct {
 	Races    target.Races  // mark functions for ThreadSanitizer, and which
 	Target   target.Target // what the program is built for; the zero Target is the machine cb runs on
 	Lines    bool          // write debug line information: see lines.go
+	Whole    bool          // LLVM is asked to leave the program as it is: see referenceNode
 	// Frames holds the sizes of frames that turned out larger than was counted for them, by
 	// the name of the function: see Larger.
 	Frames map[string]int64
@@ -214,7 +215,7 @@ func Emit(p mir.Program, opts Options) string {
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
 	e.begin(e.mainFile())
 	for _, g := range p.Globals {
-		e.m.Variable(global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
+		e.m.Variable(global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer" + e.globalNode(g))
 	}
 	e.prepare()
 	e.awaits = mir.Awaits(p)
@@ -604,16 +605,17 @@ func (e *emitter) define(d definition) string {
 	// report would not show the function. The first asks for the room of both, and for nothing
 	// more. It owns nothing, so a panic passes it by: it names no personality, which would look
 	// for what to do at its call.
-	out = append(out, "define internal "+back+" "+name+"("+list+") noinline"+passing+e.attributes()+d.says+" {", "entry:")
+	entered, located := e.enteredFirst()
+	out = append(out, "define internal "+back+" "+name+"("+list+") noinline"+passing+e.attributes()+d.says+entered+" {", "entry:")
 	if e.frame >= e.neverEntered() {
-		out = append(out, "  call void "+e.askRoom(d), "  unreachable", "}")
+		out = append(out, "  call void "+e.askRoom(d)+located, "  unreachable", "}")
 		return strings.Join(out, "\n")
 	}
-	out = append(out, "  call void "+e.askRoom(d))
+	out = append(out, "  call void "+e.askRoom(d)+located)
 	if d.back == "" {
-		out = append(out, "  call void "+inner+"("+list+")", "  ret void", "}")
+		out = append(out, "  call void "+inner+"("+list+")"+located, "  ret void"+located, "}")
 	} else {
-		out = append(out, "  %v = call "+back+" "+inner+"("+list+")", "  ret "+back+" %v", "}")
+		out = append(out, "  %v = call "+back+" "+inner+"("+list+")"+located, "  ret "+back+" %v"+located, "}")
 	}
 	out = append(out, "define internal "+back+" "+inner+"("+list+") noinline"+e.mayBeAsked()+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
 	out = append(out, d.lines...)
@@ -902,12 +904,17 @@ func (e *emitter) function(at int32) string {
 			}
 		}
 	}
+	e.variables()
+	begins := "" // where the first statement stands
 	for i, block := range f.Blocks {
 		e.mark("b" + strconv.Itoa(i))
 		e.next, e.block = block.Term, int32(i)
 		for k, s := range block.Stmts {
 			e.span = s.Span
 			e.at(s.Span)
+			if i == 0 && k == 0 {
+				begins = e.located()
+			}
 			// A statement that may ask for memory says where it is first, for the
 			// message when there is none. Whether it may is known once it is
 			// emitted, so its lines are gathered apart and added after the note.
@@ -936,7 +943,9 @@ func (e *emitter) function(at int32) string {
 	}
 	lines := []string{}
 	lines = append(lines, e.head...)
-	lines = append(lines, "  br label %b0")
+	// On arm64, clang without -O makes an instruction of this, and a debugger takes the place of the first
+	// one that has a place for the end of what a function begins with.
+	lines = append(lines, "  br label %b0"+begins)
 	lines = append(lines, e.body...)
 	return e.define(definition{name: global(f.Name), params: params, back: sig.back, lines: lines, needs: needs(written(f)), span: f.Span, says: e.announced()})
 }

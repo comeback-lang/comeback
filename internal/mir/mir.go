@@ -294,6 +294,11 @@ const (
 // move, then only an RvPop with Flag takes something out of it, and what is left there when the loop ends is
 // freed with it. How many elements have gone is known to the emitter, and nothing else names the local.
 //
+// Block is set on a variable whose part of the body, among Func.Scopes, does not show by where its name is declared.
+// For the variable of a type switch, which each case has one of, it is the case, and for the error that the block of an
+// `or` finds it is that block. A variable that a statement declares has what follows the statement: a debugger does not
+// show it before it is there. Only the debug information asks for it.
+//
 // Carried is set on an owner that holds a function value which borrows: the result of
 // a call of a function with From, a function value that owns its environment and
 // borrows a place in it, the parameter that an adapter takes over, and the result of a
@@ -322,6 +327,7 @@ type Local struct {
 	Turn      int32
 	Drain     bool
 	Span      source.Span
+	Block     source.Span
 }
 
 // Given is what a deferred call is given of a variable that it takes over when it runs: the steps that lead to it from
@@ -530,6 +536,12 @@ type Func struct {
 	// function literal, a deferred call and a method value are functions of their own,
 	// and each carries the blocks of the declaration it was written in.
 	UnsafeBlocks []source.Span
+	// Scopes holds the parts of the body in which names can be declared, by where they begin and end: each
+	// pair of braces, each `if`, `for`, `switch` and `select` with what stands in front of its braces, each of
+	// their cases, and what follows a statement that declares variables up to the end of its block. One that holds
+	// another comes before it. The debug information tells by them which variables there are at a place, and nothing
+	// else reads them.
+	Scopes []source.Span
 	// Kept is where the program stores, returns or gives away a function literal that
 	// it first held in a variable, which is what makes the literal own what it
 	// captured. It is empty for a literal that is kept where it is written, and for

@@ -10,16 +10,22 @@ import (
 // everyCallHasAPlace holds the debug information of a run program to what LLVM asks for,
 // which drops all of it, without failing, when one call lacks a location: every
 // function has a subprogram of its own, and every call of it a location in that subprogram.
+// A function that only calls one of C has neither.
 // Without the debug information the module is the one that is written without it.
 func everyCallHasAPlace(t *testing.T, p made) int {
 	define := regexp.MustCompile(`^define .* !dbg (![0-9]+) \{$`)
 	place := regexp.MustCompile(`, !dbg (![0-9]+)$`)
 	call := regexp.MustCompile(`^  (%[^ ]+ = )?(tail )?(call|invoke) `)
 	location := regexp.MustCompile(`^(![0-9]+) = !DILocation\(line: [0-9]+, (?:column: [0-9]+, )?scope: (![0-9]+)\)$`)
-	attached := regexp.MustCompile(`(?m),? !dbg ![0-9]+`)
+	block := regexp.MustCompile(`^(![0-9]+) = distinct !DILexicalBlock\(scope: (![0-9]+), `)
+	declared := regexp.MustCompile(`^  #dbg_declare\(ptr %[^ ]+, ![0-9]+, !DIExpression\((?:DW_OP_deref)?\), (![0-9]+)\)$`)
+	attached := regexp.MustCompile(`(?m),? !dbg ![0-9]+|^  #dbg_declare\(.*\n`)
 	ir := p.placed
-	scopes, subprograms := map[string]string{}, map[string]bool{}
+	scopes, around, subprograms := map[string]string{}, map[string]string{}, map[string]bool{}
 	for _, line := range strings.Split(ir, "\n") {
+		if m := block.FindStringSubmatch(line); m != nil {
+			around[m[1]] = m[2]
+		}
 		if m := location.FindStringSubmatch(line); m != nil {
 			scopes[m[1]] = m[2]
 		}
@@ -27,23 +33,43 @@ func everyCallHasAPlace(t *testing.T, p made) int {
 			subprograms[name] = true
 		}
 	}
+	// within returns the subprogram that a location stands in, through the blocks around it.
+	within := func(at string) string {
+		scope := scopes[at]
+		for around[scope] != "" {
+			scope = around[scope]
+		}
+		return scope
+	}
 	function, scope := "", ""
 	for _, line := range strings.Split(ir, "\n") {
 		if strings.HasPrefix(line, "define ") {
 			m := define.FindStringSubmatch(line)
+			if function, scope = line, ""; strings.Contains(line, " alwaysinline") {
+				continue // what it does is put into each place that calls it, and has the location of that call
+			}
 			if m == nil || !subprograms[m[1]] {
 				t.Errorf("%s: a function without a subprogram of its own: %s", p.path, line)
 				continue
 			}
-			function, scope = line, m[1]
+			scope = m[1]
 			delete(subprograms, scope)
 			continue
 		}
 		m := place.FindStringSubmatch(line)
+		if strings.HasPrefix(line, "  #dbg_") {
+			if m = declared.FindStringSubmatch(line); m == nil {
+				t.Errorf("%s: a variable is declared in another form: %s", p.path, line)
+				continue
+			}
+		}
+		if strings.HasPrefix(line, "@") {
+			continue // a package variable
+		}
 		switch {
-		case m != nil && scopes[m[1]] != scope:
+		case m != nil && within(m[1]) != scope:
 			t.Errorf("%s: `%s` stands in another function than `%s`", p.path, strings.TrimSpace(line), function)
-		case m == nil && call.MatchString(line):
+		case m == nil && scope != "" && call.MatchString(line):
 			t.Errorf("%s: a call without a location in `%s`: %s", p.path, function, line)
 		}
 	}

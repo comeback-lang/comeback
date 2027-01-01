@@ -658,7 +658,7 @@ func Build(opts Options) (string, bool) {
 		// Only cb check marks a library, and nothing builds one: it has no main.
 		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
 	}
-	how := emit.Options{Sanitize: opts.Sanitize, Races: opts.Races, Target: opts.Target, Lines: traced(opts.Target)}
+	how := emit.Options{Sanitize: opts.Sanitize, Races: opts.Races, Target: opts.Target, Lines: traced(opts.Target), Whole: !opts.Optimize}
 	last, problems := finished(program)
 	if len(problems) > 0 {
 		// The plain program has passed the same verifiers, so it is built in place of the other.

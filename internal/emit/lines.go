@@ -6,6 +6,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // Debug line information: what a debugger, a profiler and `addr2line` turn an address of
@@ -33,6 +34,13 @@ type lines struct {
 	places map[string]string // the node of each place of the function being emitted
 	scope  string            // the node of that function, or "" for one without a place
 	here   string            // what the instructions being written end with
+
+	// What describe.go writes.
+	scopes     scopes                // the blocks of that function
+	types      map[types.Type]string // the node of each type
+	references map[types.Type]string // and that of a place of it
+	table      string                // that of a method table
+	globals    []string              // those of the package variables
 }
 
 // The first nodes of every module.
@@ -43,11 +51,11 @@ const (
 
 // begin makes the nodes that every module has.
 func (e *emitter) begin(file string) {
-	e.lines = lines{wanted: e.opts.Lines, nodes: []string{}, files: map[string]string{}, places: map[string]string{}}
+	e.lines = lines{wanted: e.opts.Lines, nodes: []string{}, files: map[string]string{}, places: map[string]string{}, types: map[types.Type]string{}, references: map[types.Type]string{}, globals: []string{}}
 	if !e.lines.wanted {
 		return
 	}
-	e.node("distinct !DICompileUnit(language: DW_LANG_C99, file: !3, producer: \"cb\", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)")
+	e.node("distinct !DICompileUnit(language: DW_LANG_C99, file: !3, producer: \"cb\", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug, splitDebugInlining: false, nameTableKind: None)")
 	e.node("!DISubroutineType(types: !2)")
 	e.node("!{null}")
 	e.fileNode(file)
@@ -80,9 +88,16 @@ func (e *emitter) subprogram(name string, file string, line int, made bool) stri
 	return e.node("distinct !DISubprogram(name: " + llvmir.String(name) + ", scope: " + at + ", file: " + at + ", line: " + number + ", type: " + signatureNode + ", scopeLine: " + number + flags + ", spFlags: DISPFlagLocalToUnit | DISPFlagDefinition, unit: " + unitNode + ")")
 }
 
+// unplaced reports whether the function being emitted belongs to no place of the program. That is so for what cb makes on
+// the way, and for a function of C: the function that only calls it is put where the program calls that, and its
+// instructions then have the place of that call.
+func (e *emitter) unplaced() bool {
+	return !e.lines.wanted || e.hidden || e.f.Extern != ""
+}
+
 // enter starts the function being emitted.
 func (e *emitter) enter() {
-	if !e.lines.wanted {
+	if e.unplaced() {
 		return
 	}
 	_, line, _ := e.p.File.Where(e.f.Span.Start)
@@ -92,20 +107,31 @@ func (e *emitter) enter() {
 	}
 	e.lines.scope = e.subprogram(name, e.fileName(e.f.Span.Start), line, e.f.Made)
 	e.lines.places = map[string]string{}
+	e.lines.scopes = e.scoped()
 	e.at(e.f.Span)
 }
 
 // at has the instructions that follow belong to a place of the program. A statement that
 // the compiler made has none, which line 0 says.
 func (e *emitter) at(span source.Span) {
-	if !e.lines.wanted || e.hidden {
+	if e.unplaced() {
 		return
 	}
-	line, column := 0, 0
+	line, column, scope := 0, 0, e.lines.scope
 	if span.Start >= 0 && span.End > span.Start {
-		_, line, column = e.p.File.Where(span.Start)
+		_, line, column = e.stands(span.Start)
+		scope = e.scopeNode(e.lines.scopes.scopeAt(span.Start))
 	}
-	e.lines.here = e.place(line, column, e.lines.scope)
+	e.lines.here = e.place(line, column, scope)
+}
+
+// stands returns where a position stands: the file, the line, and the column, which is 0 where LLVM has no room for it.
+func (e *emitter) stands(position int) (string, int, int) {
+	file, line, column := e.p.File.Where(position)
+	if column > 1<<16-1 {
+		column = 0
+	}
+	return file, line, column
 }
 
 // place returns what an instruction of a function ends with to stand at a place.
@@ -121,7 +147,7 @@ func (e *emitter) place(line int, column int, scope string) string {
 
 // located returns what the instruction being written ends with.
 func (e *emitter) located() string {
-	if !e.lines.wanted || e.hidden {
+	if e.unplaced() {
 		return ""
 	}
 	return e.lines.here
@@ -130,14 +156,29 @@ func (e *emitter) located() string {
 // entered returns what the definition of the function being emitted has for its
 // subprogram.
 func (e *emitter) entered() string {
-	if !e.lines.wanted || e.hidden {
+	if e.unplaced() {
 		return ""
 	}
 	return " !dbg " + e.lines.scope
 }
 
+// enteredFirst returns what the definition of the part of a function that asks for the room of the other part has for its
+// subprogram, and what its calls end with. It has the line of the function, since a debugger steps into no function
+// without one. Its name ends in asksRoom, by which the plug in of `cb debug` knows it, and goes on into the other part.
+func (e *emitter) enteredFirst() (string, string) {
+	if e.unplaced() {
+		return "", ""
+	}
+	_, line, column := e.stands(e.f.Span.Start)
+	scope := e.subprogram(e.shownName()+asksRoom, e.fileName(e.f.Span.Start), line, true)
+	return " !dbg " + scope, ", !dbg " + e.node("!DILocation(line: "+strconv.Itoa(line)+", column: "+strconv.Itoa(column)+", scope: "+scope+")")
+}
+
+// asksRoom ends the name that debug information has for such a part.
+const asksRoom = "$room"
+
 // locate gives every function of the finished module that has no subprogram one, and its
-// calls a location, and adds the nodes.
+// calls a location, and adds the nodes. One that is put into each place that calls it needs none.
 func (e *emitter) locate(module string) string {
 	if !e.lines.wanted {
 		return module + e.nodes()
@@ -148,17 +189,10 @@ func (e *emitter) locate(module string) string {
 	for _, line := range strings.Split(strings.TrimRight(module, "\n"), "\n") {
 		switch {
 		case strings.HasPrefix(line, "define ") && strings.HasSuffix(line, " {"):
-			inside, here = !strings.Contains(line, " !dbg !"), ""
+			inside, here = !strings.Contains(line, " !dbg !") && !strings.Contains(line, " alwaysinline"), ""
 			if inside {
-				name, file, at := definedName(line), made, 0
-				if (name == e.entryName()[1:] || name == "cb.main") && int(e.p.Main) < len(e.p.Funcs) {
-					// What calls the function main of the program stands beside it: a
-					// debugger shows it as the last frame.
-					file = e.mainFile()
-					_, at, _ = e.p.File.Where(e.p.Funcs[e.p.Main].Span.Start)
-				}
-				scope := e.subprogram(name, file, at, true)
-				here = ", !dbg " + e.node("!DILocation(line: "+strconv.Itoa(at)+", scope: "+scope+")")
+				scope := e.subprogram(definedName(line), made, 0, true)
+				here = ", !dbg " + e.node("!DILocation(line: 0, scope: "+scope+")")
 				line = strings.TrimSuffix(line, " {") + " !dbg " + scope + " {"
 			}
 		case line == "}":
@@ -168,9 +202,34 @@ func (e *emitter) locate(module string) string {
 		}
 		b.WriteString(line + "\n")
 	}
+	e.complete()
 	versions := e.node("!{i32 2, !\"Debug Info Version\", i32 3}")
 	b.WriteString("\n!llvm.dbg.cu = !{" + unitNode + "}\n!llvm.module.flags = !{" + versions + "}\n")
 	return b.String() + e.nodes()
+}
+
+// complete adds to the node of the program the package variables, the types of the values that an interface
+// value may hold, and that of the storage of the scheduler: no variable may have such a type, and a debugger
+// looks it up by its name.
+func (e *emitter) complete() {
+	for _, t := range e.typeList {
+		e.typeNode(t)
+	}
+	kept := []string{}
+	for _, t := range e.typeList {
+		kept = append(kept, e.lines.types[t])
+	}
+	if schedule := e.schedule(); schedule != "" {
+		kept = append(kept, schedule)
+	}
+	more := ""
+	if len(kept) > 0 {
+		more += ", retainedTypes: " + e.node("!{"+strings.Join(kept, ", ")+"}")
+	}
+	if len(e.lines.globals) > 0 {
+		more += ", globals: " + e.node("!{"+strings.Join(e.lines.globals, ", ")+"}")
+	}
+	e.lines.nodes[0] = strings.TrimSuffix(e.lines.nodes[0], ")") + more + ")"
 }
 
 // nodes returns the lines that define the metadata nodes. A module without debug information has one
