@@ -183,7 +183,7 @@ for a mistake in the program.
   `mutating`, each with a program, and with what `cb` says where the word is missing.
 * [Different from Go](doc/differences-from-go.md): every place where comeback is
   different from Go.
-* [Editors](doc/editors.md) and [WebAssembly](doc/webassembly.md).
+* [Debugging](doc/debugging.md), [Editors](doc/editors.md) and [WebAssembly](doc/webassembly.md).
 * [doc/spec/grammar.ebnf](doc/spec/grammar.ebnf): the grammar.
 * `cb explain`: the explanation of every diagnostic code.
 
@@ -194,12 +194,15 @@ for a mistake in the program.
   current directory. `-o` names the executable, `-O` optimizes, `--emit-ll` keeps the LLVM
   IR and `--emit-mir` writes the compiler's middle representation.
   `--target=wasm32-wasip1` builds a WebAssembly module instead (see
-  [WebAssembly](doc/webassembly.md)). On Linux a program has debug line information, so a debugger and a profiler show the
-  lines of the source; `strip` removes it.
+  [WebAssembly](doc/webassembly.md)). On Linux a program has debug information, so a debugger and a profiler show its
+  lines and variables; `strip` removes it.
   `--link=static` builds a program for Linux that holds its C library, musl, and asks for no
   library of the machine; it needs musl (`musl-dev` on Debian). `--c-include` and `--c-lib`
   name further folders with headers and libraries of C.
 * `cb run file.cb [arguments]` compiles a program and runs it; a directory works here too.
+* `cb debug file.cb [arguments]` compiles a program and runs it under LLDB, which shows slices, maps
+  and optionals as comeback writes them, has each goroutine in its list of threads, and stops
+  where a panic is raised. Editors use it too. See [Debugging](doc/debugging.md).
 * `cb check file.cb` runs every check of `cb build` and stops before generating code: it
   writes no file, needs clang only for a program that imports a header of C, and reports
   what `cb build` would, also as JSON with `--diagnostics=json`. A package that is not
@@ -264,13 +267,14 @@ just static       # the programs that must run, built as static programs with mu
 just sqlite DIR   # a program with SQLite, linked with that of the system and built from its source
 just wasi         # the programs that must run, built for WebAssembly and run under Node
 just editors      # the grammars, and comeback in VS Code, Zed and Neovim (see doc/editors.md)
+just debugger     # sessions of `cb debug` under LLDB
 just proof        # the model of the ownership rules in Lean, and its proofs
 just proof-oracle # cb's ownership checker compared with that model, over the test programs
 just              # lists every recipe
 ```
 
 The two `proof` recipes need Lean, through [elan](https://github.com/leanprover/elan), and
-skip with a message without it; nothing else does. See [proof/README.md](proof/README.md).
+skip with a message without it, as `just debugger` does without LLDB; nothing else does. See [proof/README.md](proof/README.md).
 
 How programs are built for WebAssembly is described in [WebAssembly](doc/webassembly.md),
 and the editor support in [Editors](doc/editors.md).

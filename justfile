@@ -95,6 +95,17 @@ golden shard="": build
 golden-update: build
     CB_SHARD="" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestWarnings|TestHints|TestConversations)$' -count=1 -timeout 30m -v -args -update
 
+# `cb debug` as an editor and as a person at a terminal uses it: the sessions in tests/debug, with the
+# values, the goroutines and the stops that LLDB shows of a program. Needs LLDB; skipped with a
+# message where it is missing (CB_DEBUGGER=required fails then).
+# Play the debugger's sessions.
+debugger: build
+    CB_DEBUGGER="${CB_DEBUGGER:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestDebugger' -count=1 -timeout 30m -v
+
+# Write down what the debugger says in its sessions now. Review the diff afterwards.
+debugger-update: build
+    CB_DEBUGGER=required CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestDebugger$' -count=1 -timeout 30m -v -args -update
+
 # Go as the oracle: every run case that is also a Go program must print the same in Go.
 compat:
     CB_COMPAT=1 go test ./tests -run '^TestCompat$' -count=1 -v

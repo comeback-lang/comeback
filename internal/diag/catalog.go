@@ -59,6 +59,7 @@ const (
 	LibraryNotFound       = "E0310"
 	StaticPartMissing     = "E0311"
 	CallNotFound          = "E0312"
+	DebuggerNotFound      = "E0313"
 	MismatchedTypes       = "E0401"
 	WrongType             = "E0402"
 	InvalidOperation      = "E0403"
@@ -1411,6 +1412,24 @@ needs. They are named behind it: //cb:link ssl crypto.
 In a program that is built with --link=static the function may be one that only glibc has.
 Names such as fcntl64 or __memcpy_chk in the message mean that the library was built for
 glibc: build it for musl, or put its source into the folder of a package.
+`},
+	{DebuggerNotFound, "the debugger LLDB was not found", `
+cb debug builds a program and starts LLDB, the debugger of LLVM, with what it needs to show
+the values and the goroutines of comeback. No LLDB was found on this machine, or the part
+of it that the message names is missing.
+
+Install the package that is usually named lldb, of LLVM 20 or a later one. On macOS it
+comes with the command line tools of Xcode:
+
+    xcode-select --install
+
+cb takes the LLDB that lies beside clang, and where there is none a program named lldb on
+the path. To use another one, set the environment variable CB_LLDB to it:
+
+    CB_LLDB=/usr/lib/llvm-22/bin/lldb cb debug hello.cb
+
+An editor speaks with a second program of LLDB, which is called lldb-dap and lies beside
+the first one.
 `},
 	{MismatchedTypes, "an operation on values of two different types", `
 Both sides of an operator must be of one type. comeback, like Go, never converts a value

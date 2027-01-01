@@ -1,0 +1,96 @@
+Steps: over a call, into one, out of it, and through a loop over a function.
+-- main.cb --
+package main
+
+func add(a int, b int) int {
+	sum := a + b
+	return sum
+}
+
+func half(n int) int? {
+	if n%2 != 0 {
+		return none
+	}
+	return n / 2
+}
+
+func count(n int, yield func(int) bool) {
+	for i := range n {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func quarter(n int) int? {
+	h := half(n) or return
+	return half(h)
+}
+
+func main() {
+	x := add(1, 2) // here
+	y := add(x,
+		add(3, 4))
+	for v := range func(yield func(int) bool) { count(2, yield) } {
+		y += v
+	}
+	q := quarter(6) or { -1 }
+	println(x, y, q)
+}
+-- session --
+> break // here
+> launch
+  stopped, breakpoint: main.main, main.cb:29
+> step
+  stopped, step: main.add, main.cb:4
+> next
+  stopped, step: main.add, main.cb:5
+> next
+  stopped, step: main.main, main.cb:29
+# The line is done: the call comes back to what it was written in.
+> next
+  stopped, step: main.main, main.cb:30
+> step
+  stopped, step: main.main, main.cb:31
+> step
+  stopped, step: main.add, main.cb:4
+> out
+  stopped, step: main.main, main.cb:31
+> next
+  stopped, step: main.main, main.cb:30
+> step
+  stopped, step: main.add, main.cb:4
+> step
+  stopped, step: main.add, main.cb:5
+> step
+  stopped, step: main.main, main.cb:30
+> next
+  stopped, step: main.main, main.cb:32
+# The body of a loop over a function is called by that function: a step into it leads there, and one over it past the loop.
+> step
+  stopped, step: main.main.func1, main.cb:32
+> step
+  stopped, step: main.count, main.cb:15
+> step
+  stopped, step: main.count, main.cb:16
+> step
+  stopped, step: main.count, main.cb:17
+> calls
+  main.count, main.cb:17
+  main.main.func1, main.cb:32
+  main.main, main.cb:32
+> out
+  stopped, step: main.main.func1, main.cb:32
+> out
+  stopped, step: main.main, main.cb:32
+> next
+  stopped, step: main.main, main.cb:35
+> next
+  stopped, step: main.main, main.cb:36
+> next
+  stopped, step: main.main, main.cb:37
+# Behind the end of `main` there is nothing of the program, so it runs to its end.
+> next
+  the program ended with status 0
+The program wrote:
+  | 3 11 -1

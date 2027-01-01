@@ -1,0 +1,24 @@
+The stop at the start of `main` stops once, in the part of a large `main` that has its variables.
+-- main.cb --
+package main
+
+func main() {
+	var big [6000]int
+	big[3] = 2
+	println(big[3])
+}
+-- session --
+> launch {"stopOnEntry": true}
+  stopped, entry: main.main, main.cb:3
+> next
+  stopped, step: main.main, main.cb:4
+> next
+  stopped, step: main.main, main.cb:5
+> next
+  stopped, step: main.main, main.cb:6
+> variables
+  big [6000]int = 6000 elements, [0, 0, 0, 2, 0, 0, 0, 0, ...]
+> go
+  the program ended with status 0
+The program wrote:
+  | 2

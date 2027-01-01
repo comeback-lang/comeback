@@ -1,0 +1,111 @@
+Where a panic stops the program, and what is said of it: the words are those of the report.
+-- main.cb --
+package main
+
+import "sync"
+
+type TooLong struct {
+	n int
+}
+
+func (e TooLong) Error() string { return "too long" }
+
+type Box struct {
+	n int
+}
+
+func (b inout Box) cleanup() { println("closes", b.n) }
+
+func fail(i int, zero int) {
+	xs := []int{1, 2}
+	box := Box{n: i}
+	switch i {
+	case 0:
+		println(xs[i+2])
+	case 1:
+		println(len(xs[i:zero]))
+	case 2:
+		println(i / zero)
+	case 3:
+		println(1 << (zero - 1))
+	case 4:
+		println(len(make([]int, zero-5)))
+	case 5:
+		ch := make(chan int)
+		close(ch)
+		close(ch)
+	case 6:
+		panic("a text")
+	case 7:
+		panic(TooLong{n: i})
+	case 8:
+		panic(i)
+	case 9:
+		mu := sync.NewMutex(1)
+		mu.Lock(func(a inout int) { mu.Lock(func(b inout int) { b = 2 }) })
+	}
+	println(box.n)
+}
+
+func try(i int) {
+	defer func() { recover() }()
+	fail(i, 0)
+}
+
+func main() {
+	for i := range 10 {
+		try(i)
+	}
+	println("done")
+}
+-- session --
+> launch
+  stopped, panic: runtime error: index out of range [2] with length 2: main.fail, main.cb:22
+> variables
+  i int = 0
+  zero int = 0
+  xs []int = [1, 2]
+  box Box = {n: 0}
+> calls
+  main.fail, main.cb:22
+  main.try, main.cb:50
+  main.main, main.cb:55
+> go
+  stopped, panic: runtime error: slice bounds out of range [1:0]: main.fail, main.cb:24
+> go
+  stopped, panic: runtime error: integer divide by zero: main.fail, main.cb:26
+> go
+  stopped, panic: runtime error: negative shift amount: main.fail, main.cb:28
+> go
+  stopped, panic: runtime error: make: length -5 out of range: main.fail, main.cb:30
+> go
+  stopped, panic: runtime error: close of closed channel: main.fail, main.cb:34
+> go
+  stopped, panic: a text: main.fail, main.cb:36
+> go
+  stopped, panic: TooLong{n: 7}: main.fail, main.cb:38
+> go
+  stopped, panic: int(8): main.fail, main.cb:40
+> go
+  stopped, panic: runtime error: this goroutine holds the Mutex already: sync.Mutex[int].Lock, cb:sync/sync.cb:47
+> calls
+  sync.Mutex[int].Lock, cb:sync/sync.cb:47
+  main.fail.func1, main.cb:43
+  sync.Mutex[int].Lock, cb:sync/sync.cb:49
+  main.fail, main.cb:43
+  main.try, main.cb:50
+  main.main, main.cb:55
+> go
+  the program ended with status 0
+The program wrote:
+  | closes 0
+  | closes 1
+  | closes 2
+  | closes 3
+  | closes 4
+  | closes 5
+  | closes 6
+  | closes 7
+  | closes 8
+  | closes 9
+  | done

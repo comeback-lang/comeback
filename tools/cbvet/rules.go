@@ -33,14 +33,14 @@ var allowedImports = map[string]bool{
 }
 
 // hostImports are allowed in internal/host only.
-var hostImports = map[string]bool{"os": true, "os/exec": true, "runtime": true, "runtime/debug": true, "syscall": true, "time": true}
+var hostImports = map[string]bool{"os": true, "os/exec": true, "os/signal": true, "runtime": true, "runtime/debug": true, "syscall": true, "time": true}
 
 // embedImport holds the text of files in a program, as the comeback of the standard
-// library will. Only the packages in carried import it, each of which is source in
-// comeback that cb carries.
+// library will. Only the packages in carried import it: each is source in comeback that
+// cb carries, or, in `lldb`, what it gives a debugger.
 const embedImport = "embed"
 
-var carried = map[string]bool{"runtime": true, "iter": true, "arena": true, "c": true, "sync": true, "sync/atomic": true}
+var carried = map[string]bool{"runtime": true, "iter": true, "arena": true, "c": true, "sync": true, "sync/atomic": true, "lldb": true}
 
 // forbiddenImports get a message of their own, because the reason is not the allowlist.
 var forbiddenImports = map[string]string{

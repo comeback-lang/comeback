@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -65,7 +66,7 @@ func ReadInput(wait int) (string, bool) {
 		if wait >= 0 {
 			left = max(time.Until(limit), 0)
 		}
-		has, err := arrived(left)
+		has, _, err := arrived(0, -1, left)
 		if has {
 			break
 		}
@@ -102,6 +103,13 @@ func OS() string {
 // Arch names the processor architecture cb was built for, in Go's spelling (amd64, arm64).
 func Arch() string {
 	return runtime.GOARCH
+}
+
+// StdinIsDevice reports whether the standard input comes from a device, as a terminal is one, and not from a file or
+// another program.
+func StdinIsDevice() bool {
+	info, err := os.Stdin.Stat()
+	return err != nil || info.Mode()&os.ModeCharDevice != 0
 }
 
 // StderrIsTerminal reports whether standard error goes to a terminal that shows colors:
@@ -235,6 +243,11 @@ func regular(info os.FileInfo, most int64) error {
 		return NotRegularError{Kind: "a device"}
 	}
 	return NotRegularError{Kind: "a file of a special kind"}
+}
+
+// MakeDir creates a directory, and those above it that are missing.
+func MakeDir(path string) error {
+	return os.MkdirAll(path, 0o755)
 }
 
 // WriteFile creates or replaces a file with the given contents.
@@ -449,6 +462,92 @@ func RunInherit(program string, args []string) (Output, error) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	code, cause, err := finish(cmd.Run())
+	if err != nil {
+		return Output{}, err
+	}
+	return Output{Code: code, Cause: cause}, nil
+}
+
+// RunSession runs a program as RunInherit does, one that a person speaks with for a while. The signal that the keys
+// Ctrl and C send reaches both, and is meant for that program alone.
+func RunSession(program string, args []string) (Output, error) {
+	cmd := exec.Command(program, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return Output{}, err
+	}
+	// Only now: what is ignored here before is ignored by the program too.
+	signal.Ignore(os.Interrupt, syscall.SIGQUIT)
+	code, cause, err := finish(cmd.Wait())
+	if err != nil {
+		return Output{}, err
+	}
+	return Output{Code: code, Cause: cause}, nil
+}
+
+// RunBetween runs a program to its end that reads and writes through this process. ask is given what has arrived on the
+// standard input, and whether that goes on, and returns what the program is to read, and whether more may follow. say is
+// given what the program has written, and returns what the program is to read for it. The standard error is that of this
+// process. When this process is told to end, it still waits for the program, whose input has ended then as a rule. One
+// that goes on for long after its input has ended is stopped.
+func RunBetween(program string, args []string, ask func(text string, more bool) (string, bool), say func(text string) string) (Output, error) {
+	if !watches {
+		return Output{}, errors.New("cb cannot watch two inputs on this system")
+	}
+	from, to, err := os.Pipe()
+	if err != nil {
+		return Output{}, err
+	}
+	cmd := exec.Command(program, args...)
+	cmd.Stdout = to
+	cmd.Stderr = os.Stderr
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		return Output{}, err
+	}
+	if err := cmd.Start(); err != nil {
+		return Output{}, err
+	}
+	_ = to.Close()
+	signal.Ignore(syscall.SIGTERM)
+	buffer := make([]byte, 64*1024)
+	source, answers, limit := 0, int(from.Fd()), time.Time{}
+	for {
+		if source < 0 && time.Now().After(limit) {
+			_ = cmd.Process.Kill()
+			break
+		}
+		asked, said, err := arrived(source, answers, 500*time.Millisecond)
+		if err != nil && !errors.Is(err, syscall.EINTR) {
+			break
+		}
+		if asked {
+			n, err := os.Stdin.Read(buffer)
+			text, more := ask(string(buffer[:n]), err == nil)
+			if _, err := io.WriteString(input, text); err != nil || !more {
+				_ = input.Close() // it reads no more, so it is about to end
+				source, limit = -1, time.Now().Add(5*time.Second)
+			}
+		}
+		if said {
+			n, err := from.Read(buffer)
+			if text := say(string(buffer[:n])); text != "" {
+				_, _ = io.WriteString(input, text) // one that reads no more is about to end
+			}
+			if err != nil {
+				break
+			}
+		}
+		if !asked && !said && err == nil {
+			// What the program has started may have its output open still.
+			if out, is := over(cmd.Process.Pid); is {
+				return out, nil
+			}
+		}
+	}
+	code, cause, err := finish(cmd.Wait())
 	if err != nil {
 		return Output{}, err
 	}

@@ -1,0 +1,66 @@
+C in the same program: its functions are stepped into, and their variables shown, as C has them.
+-- cb.mod --
+module example.com/c
+cb 0.1
+-- twice.h --
+struct pair { int first; double second; };
+int twice(int n);
+int apart(const struct pair *p);
+-- twice.c --
+#include "twice.h"
+
+int twice(int n) {
+	int out = n * 2;
+	return out; // in C
+}
+
+int apart(const struct pair *p) {
+	struct pair mine = *p;
+	return mine.first; // also in C
+}
+-- main.cb --
+package main
+
+import (
+	"c"
+	twice "twice.h"
+	"unsafe"
+)
+
+func main() {
+	n := 21
+	unsafe {
+		println(twice.twice(c.int(n)))
+		p := twice.struct_pair{first: 4, second: 1.5}
+		println(twice.apart(unsafe.Addr(&p))) // here
+	}
+}
+-- session --
+> break // in C
+> break // also in C
+> break // here
+> launch {"program": "."}
+  stopped, breakpoint: twice, twice.c:5
+> variables
+  n int = 21
+  out int = 42
+> calls
+  twice, twice.c:5
+  main.main, main.cb:12
+> out
+  stopped, step: main.main, main.cb:12
+> go
+  stopped, breakpoint: main.main, main.cb:14
+> variables
+  n int = 21
+  p twice.struct_pair = {first: 4, second: 1.5}
+> go
+  stopped, breakpoint: apart, twice.c:10
+> variables
+  p const pair * = 0xN
+  mine pair = {first: 4, second: 1.5}
+> go
+  the program ended with status 0
+The program wrote:
+  | 42
+  | 4

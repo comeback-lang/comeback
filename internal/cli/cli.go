@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/build"
+	"github.com/comeback-lang/comeback/internal/debug"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/load"
@@ -38,6 +39,7 @@ type command struct {
 var commands = []command{
 	{"build", "compile a program"},
 	{"run", "compile and run a program"},
+	{"debug", "compile a program and run it under a debugger"},
 	{"check", "check a package without building it"},
 	{"test", "run package tests"},
 	{"fmt", "format source files"},
@@ -65,6 +67,8 @@ func Run(args []string) Result {
 		return runBuild(args)
 	case "run":
 		return runRun(args)
+	case "debug":
+		return runDebug(args)
 	case "check":
 		return runCheck(args)
 	case "fix":
@@ -200,6 +204,47 @@ CB_THREADS sets how many more threads there may be, for goroutines that are pinn
 one with runtime.Pin or that keep one for long.
 `
 
+const debugUsage = `usage: cb debug [flags] package [arguments]
+       cb debug --dap [flags]
+
+Compiles a program and runs it under the debugger LLDB. The package is the directory of
+the program's package main, or the files of that package. Everything after it is passed to
+the program. Without a package, cb debugs the program of the current directory.
+
+LLDB is told how comeback lays out its values, so that a slice shows its elements, a map
+its entries and an optional its value or none. Each goroutine is a thread in its lists, and
+a step stays with its goroutine. The program stops where a panic is raised, before anything
+of the function is left; the command "breakpoint disable panic" has it go on there.
+
+    b main.cb:12          stop at a line; "b main.load" stops in a function
+    run                   start the program
+    v                     show the variables; "v page.lines[1]" shows a part of one
+    n, s, finish, c       step over, step into, leave the function, go on
+    bt, thread list       the calls of a goroutine, and all goroutines
+
+Flags:
+
+    --dap                 speak the Debug Adapter Protocol with an editor over the standard
+                          input and output. The editor starts this command by itself
+    -O                    optimize the program, which then has fewer variables to show
+    --stack-size=8MB      give every goroutine a stack of this size instead of 1MB: a
+                          power of two from 256KB to 1GB
+    --link=static         put every library of C into the program, as cb run --link does
+    --c-lib=folder        look for the libraries of C that the program names in this folder
+                          too, before those of the system; it may be given several times
+    --c-include=folder    look for the headers of C in this folder too, before those of the
+                          system; it may be given several times
+    --c-asm               let the C files of the program hold assembly, which can put any
+                          file of this machine into it
+    --sanitize=address    build with AddressSanitizer, and --sanitize=thread with
+                          ThreadSanitizer, as cb run does
+    --diagnostics=json    report errors as JSON, one object a line (default: text)
+
+cb takes the LLDB that lies beside clang, and where there is none a program named lldb on
+the path. An editor needs LLDB of LLVM 20 or a later one. The environment variable CB_LLDB
+names another one.
+`
+
 const checkUsage = `usage: cb check [flags] [package]
 
 Checks a package without building it: cb runs every check that cb build runs and stops
@@ -296,11 +341,12 @@ Prints the explanation of a diagnostic code, such as E0201: the rule, an example
 the mistake and an example of the fix. Without a code it lists every code.
 `
 
-// request is a parsed build, run, check or fix command line.
+// request is a parsed build, run, debug, check or fix command line.
 type request struct {
 	opts build.Options
-	args []string // run only: the arguments for the program
+	args []string // run and debug only: the arguments for the program
 	show bool     // fix only: print the changes, and write nothing
+	dap  bool     // debug only: speak with an editor
 	help bool
 }
 
@@ -311,11 +357,11 @@ func usageError(name string, problem string) Result {
 	}
 }
 
-// parseRequest reads the command line of build, run, check or fix. The string it returns is
+// parseRequest reads the command line of build, run, debug, check or fix. The string it returns is
 // the problem with the command line, empty when there is none.
 func parseRequest(name string, args []string) (request, string) {
 	req := request{}
-	isBuild, isRun := name == "build", name == "run"
+	isBuild, isRun := name == "build", name == "run" || name == "debug"
 	stack, link := int64(0), ""
 	i := 1
 	for i < len(args) {
@@ -348,10 +394,12 @@ func parseRequest(name string, args []string) (request, string) {
 			return request{}, "cb " + name + " gives no hints: they belong to cb check and cb fix"
 		case name == "fix" && arg == "--show":
 			req.show = true
+		case name == "debug" && arg == "--dap" && req.opts.Source == "":
+			req.dap = true
 		case arg == "-O":
 			req.opts.Optimize = true
 		case strings.HasPrefix(arg, "--target") && isRun:
-			return request{}, "cb run runs the program on this machine and takes no --target: build a module with `cb build --target=wasm32-wasip1`, and run it under a WASI runtime, such as wasmtime or Node"
+			return request{}, "cb " + name + " runs the program on this machine and takes no --target: build a module with `cb build --target=wasm32-wasip1`, and run it under a WASI runtime, such as wasmtime or Node"
 		case arg == "--target":
 			return request{}, "the target is part of the flag: write --target=wasm32-wasip1"
 		case strings.HasPrefix(arg, "--target="):
@@ -639,6 +687,37 @@ func runRun(args []string) Result {
 	}
 	code, stderr := build.Run(req.opts, req.args)
 	return Result{Code: code, Stderr: stderr}
+}
+
+// runDebug builds a program and has LLDB run it, in the terminal or for an editor.
+func runDebug(args []string) Result {
+	req, problem := parseRequest("debug", args)
+	if problem != "" {
+		return usageError("debug", problem)
+	}
+	if req.help {
+		return Result{Code: ExitOK, Stdout: debugUsage}
+	}
+	if !req.dap {
+		code, stderr := debug.Terminal(req.opts, req.args)
+		return Result{Code: code, Stderr: stderr}
+	}
+	flags := []string{}
+	for _, arg := range args[1:] {
+		if arg == "--dap" {
+			continue
+		}
+		if !strings.HasPrefix(arg, "-") {
+			return usageError("debug", "--dap takes no package: the editor names the program")
+		}
+		flags = append(flags, arg)
+	}
+	return Result{Code: debug.Serve(flags, func(line []string) (build.Options, string) {
+		whole := []string{"debug"}
+		whole = append(whole, line...)
+		req, problem := parseRequest("debug", whole)
+		return req.opts, problem
+	})}
 }
 
 // runMod maintains the module file. Its one command for now writes a new one.

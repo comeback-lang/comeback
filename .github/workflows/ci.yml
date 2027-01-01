@@ -117,6 +117,13 @@ jobs:
         if: matrix.suite == 'unit'
         run: just compat 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
 
+      # Each version of LLDB writes and answers in its own way. llvm.sh has installed it beside clang.
+      - name: Debugger
+        if: matrix.suite == 'unit'
+        env:
+          CB_DEBUGGER: required
+        run: just debugger 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
+
       - name: Golden suite
         if: matrix.suite == 'golden'
         run: just golden ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"

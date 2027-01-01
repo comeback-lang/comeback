@@ -1,0 +1,90 @@
+Goroutines as threads: what each does, a step that goes with its goroutine, and a program in which none can go on.
+-- main.cb --
+package main
+
+import "sync"
+
+func double(from chan int, to chan int) {
+	for {
+		v := <-from or { break } // begins
+		w := v * 2
+		to <- w
+		println("sent", w)
+	}
+	close(to)
+}
+
+func stuck(ch chan int, wg sync.WaitGroup) {
+	wg.Go(func() { println(<-ch or { 0 }) })
+	wg.Wait()
+}
+
+func main() {
+	from, to := make(chan int), make(chan int)
+	go double(from, to)
+	for i := range 3 {
+		from <- i + 1 // first
+		println(<-to or { 0 })
+	}
+	close(from)
+	println(<-to or { -1 })
+	stuck(make(chan int), sync.WaitGroup{})
+}
+-- session --
+> break // begins
+> launch {"env": {"CB_PROCS": "1"}}
+  stopped, breakpoint: main.double, main.cb:7
+> threads
+  goroutine 1, waits to send
+  goroutine 2, runs
+> next
+  stopped, step: main.double, main.cb:8
+> threads
+  goroutine 1, waits for its turn
+  goroutine 2, runs
+> variables
+  from chan int = no room for values
+  to chan int = no room for values
+  v int = 1
+> next
+  stopped, step: main.double, main.cb:9
+> next
+  stopped, step: main.double, main.cb:10
+# While this one waited another goroutine ran on the same thread of the system.
+> next
+  stopped, step: main.double, main.cb:6
+> next
+  stopped, step: main.double, main.cb:7
+> calls
+  main.double, main.cb:7
+  main.main.go1, main.cb:22
+  cb.go.begin
+> console goroutines
+    thread #N  goroutine 1, waits to send  main.cb:24 in main.main
+  * thread #N  goroutine 2, runs           main.cb:7 in main.double
+> clear
+> console goroutines 1
+
+> go
+  stopped, fatal error: every goroutine is asleep (`goroutines` lists them): runtime.allAsleep, cb:runtime/chan.cb:660
+> threads
+  goroutine 1, waits for a sync.WaitGroup
+  goroutine 3, waits to receive
+> console goroutines
+    thread #N  goroutine 1, waits for a sync.WaitGroup  main.cb:17 in main.stuck
+    thread #N  goroutine 3, waits to receive            main.cb:16 in main.stuck.func1
+> go
+  the program ended with status 2
+The program wrote:
+  | 2
+  | sent 2
+  | 4
+  | sent 4
+  | 6
+  | sent 6
+  | -1
+  | fatal error: every goroutine is asleep
+  |
+  | goroutine 1 waits for a `sync.WaitGroup`, at main.cb:17:2, in main.stuck
+  | goroutine 3 waits to receive, at main.cb:16:25, in main.stuck.func1
+  |   started at main.cb:16:2, in main.stuck

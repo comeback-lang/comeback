@@ -1,0 +1,18 @@
+A folder whose name has marks that mean something in a command of LLDB.
+-- it's "odd" `1`/main.cb --
+package main
+
+func main() {
+	n := 2
+	println(n) // here
+}
+-- session --
+> break // here
+> launch {"program": "it's \"odd\" `1`/main.cb"}
+  stopped, breakpoint: main.main, it's "odd" `1`/main.cb:5
+> variables
+  n int = 2
+> go
+  the program ended with status 0
+The program wrote:
+  | 2

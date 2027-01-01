@@ -1,0 +1,147 @@
+Which variables are there, and when: blocks, shadowed names, loops and closures.
+-- main.cb --
+package main
+
+type Node struct {
+	name string
+	kids []Node
+}
+
+var total = 10
+
+func keep(n sink Node) int { return len(n.name) }
+
+func shadow(n int) int {
+	out := n
+	if out := n * 2; out > 2 {
+		n := "inner"
+		println(n, out) // one
+	}
+	for i := range 2 {
+		out := i + 100
+		println(out) // two
+	}
+	println(out) // three
+	return out
+}
+
+func each(n Node, grown inout []int, yield func(string) bool) {
+	for i, kid := range &n.kids {
+		grown[i] += i
+		if !yield(kid.name) { // four
+			return
+		}
+	}
+}
+
+func largest[T int | float64](xs []T) T {
+	best := xs[0]
+	for _, x := range xs {
+		if x > best {
+			best = x // six
+		}
+	}
+	return best
+}
+
+func (n Node) has(name string) bool {
+	return n.name == name // seven
+}
+
+func main() {
+	println(shadow(3))
+	node := Node{name: "root", kids: []Node{Node{name: "a", kids: []Node{}}, Node{name: "b", kids: []Node{}}}}
+	counts := []int{5, 6}
+	seen := 0
+	each(node, &counts, func(name string) bool {
+		seen += 1
+		return name != "a" // five
+	})
+	println(seen, total, largest([]float64{1, 2.5}), node.has("x"))
+	println(keep(node))
+	later := 4
+	println(later) // eight
+}
+-- session --
+> break // one
+> break // two
+> break // three
+> break // four
+> break // five
+> break // six
+> break // seven
+> break // eight
+> launch
+  stopped, breakpoint: main.shadow, main.cb:16
+> variables
+  n @ main.cb:12 int = 3
+  out @ main.cb:13 int = 3
+  out @ main.cb:14 int = 6
+  n @ main.cb:15 string = "inner"
+> go
+  stopped, breakpoint: main.shadow, main.cb:20
+> variables
+  n int = 3
+  out @ main.cb:13 int = 3
+  i int = 0
+  out @ main.cb:19 int = 100
+> go
+  stopped, breakpoint: main.shadow, main.cb:20
+> go
+  stopped, breakpoint: main.shadow, main.cb:22
+> variables
+  n int = 3
+  out int = 3
+> go
+  stopped, breakpoint: main.each, main.cb:29
+# A borrowed parameter has the value that the caller has.
+> variables
+  n Node = {name: "root", kids: [{name: "a", kids: []}, {name: "b", kids: []}]}
+  grown []int = [5, 6]
+  yield mutating func(string) bool = main.main.func1
+  i int = 0
+  kid &Node = {name: "a", kids: []}
+> calls
+  main.each, main.cb:29
+  main.main, main.cb:54
+> go
+  stopped, breakpoint: main.main.func1, main.cb:56
+# What a function literal captured is known by its name.
+> variables
+  name string = "a"
+  seen int = 1
+> calls
+  main.main.func1, main.cb:56
+  main.each, main.cb:29
+  main.main, main.cb:54
+> console v total
+  (int) main.total = 10
+> go
+  stopped, breakpoint: main.largest[float64], main.cb:39
+> variables
+  xs []float64 = [1, 2.5]
+  best float64 = 1
+  x float64 = 2.5
+> go
+  stopped, breakpoint: main.Node.has, main.cb:46
+> variables
+  n Node = {name: "root", kids: [{name: "a", kids: []}, {name: "b", kids: []}]}
+  name string = "x"
+> go
+  stopped, breakpoint: main.main, main.cb:61
+> variables counts
+  [0] int = 5
+  [1] int = 6
+> console v later
+  (int) later = 4
+> go
+  the program ended with status 0
+The program wrote:
+  | inner 6
+  | 100
+  | 101
+  | 3
+  | 3
+  | 1 10 2.5 false
+  | 4
+  | 4

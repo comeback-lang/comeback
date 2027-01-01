@@ -1,0 +1,264 @@
+What a value of each kind is shown as, in one line and opened.
+-- main.cb --
+package main
+
+type Point struct {
+	x, y int
+}
+
+type Page struct {
+	title string
+	lines []string
+	at    Point
+}
+
+type Color enum {
+	Red
+	Green
+	Blue
+}
+
+type Shape interface {
+	Point | Page
+}
+
+type Meters float64
+
+type Pair[A, B any] struct {
+	first  A
+	second B
+}
+
+type Speaker interface {
+	speak() string
+}
+
+func (p Point) speak() string { return "a point" }
+
+type TooLong struct {
+	n int
+}
+
+func (e TooLong) Error() string { return "too long" }
+
+func check(n int) ! error {
+	if n > 10 {
+		return TooLong{n: n}
+	}
+	return
+}
+
+func half(n int) int ! TooLong {
+	if n > 10 {
+		return TooLong{n: n}
+	}
+	return n / 2
+}
+
+func numbers() {
+	a, b, c := 7, -3, uint8(200)
+	d, e, f := int64(1)<<40, uint64(1)<<63, int8(-1)
+	r, s := 'x', '\n'
+	yes, no := true, false
+	half, third := 0.5, float32(0.25)
+	long := Meters(3.5)
+	println("numbers", a, b, c, d, e, f, r, s, yes, no, half, third, float64(long)) // here
+}
+
+func texts() {
+	empty, short, quoted := "", "hello", "say \"hi\"\n"
+	wide := "grüße"
+	bytes := []byte("GET /\n")
+	raw := []byte{0, 255, 7}
+	println("texts", empty, short, quoted, wide, len(bytes), len(raw)) // here
+}
+
+func lists() {
+	none := []int{}
+	some := []int{1, 2, 3}
+	many := make([]int, 500)
+	grid := [][]int{{1, 2}, {3}}
+	part := &some[1:]
+	fixed := [3]bool{true, false, true}
+	ages := map[string]int{"ann": 31}
+	sizes := map[int]Point{}
+	println("lists", len(none), len(some), len(many), len(grid), len(part), fixed[0], len(ages), len(sizes)) // here
+}
+
+func structs() {
+	p := Point{x: 1, y: 2}
+	page := Page{title: "first", lines: []string{"one", "two"}, at: Point{x: 3, y: 4}}
+	pair := Pair[string, Point]{first: "p", second: p}
+	lent := &page
+	println("structs", p.x, page.title, pair.first, lent.at.y) // here
+}
+
+func choices() {
+	color := Green
+	shape := Shape(Point{x: 5, y: 6})
+	other := Shape(Page{title: "t", lines: []string{}, at: Point{}})
+	talks := Speaker(Point{x: 7, y: 8})
+	anything := any("text")
+	var known, missing int? = 4, none
+	fine, wrong := check(1), check(80)
+	good, bad := half(8), half(80)
+	println("choices", int(color), talks.speak(), known or { 0 }, missing or { 0 }) // here
+	switch s := shape.(type) {
+	case Point:
+		println(s.x)
+	case Page:
+		println(s.title)
+	}
+	switch other.(type) {
+	case Point, Page:
+	}
+	_ = anything == any(1)
+	println(good or { 0 }, bad or { 0 })
+	fine or { println("no") }
+	wrong or { println("wrong") }
+}
+
+func owners() {
+	one := new(Point{x: 1, y: 2})
+	both := shared(Page{title: "s", lines: []string{}, at: Point{}})
+	again := both
+	n := 3
+	add := func(m int) int { return m + n }
+	ch := make(chan int, 4)
+	ch <- 1
+	ch <- 2
+	println("owners", one.x, both.title, again.title, add(1), cap(ch)) // here
+}
+
+func main() {
+	numbers()
+	texts()
+	lists()
+	structs()
+	choices()
+	owners()
+}
+-- session --
+> break // here
+> launch
+  stopped, breakpoint: main.numbers, main.cb:63
+> variables
+  a int = 7
+  b int = -3
+  c uint8 = 200
+  d int64 = 1099511627776
+  e uint64 = 9223372036854775808
+  f int8 = -1
+  r rune = 120 'x'
+  s rune = 10 '\n'
+  yes bool = true
+  no bool = false
+  half float64 = 0.5
+  third float32 = 0.25
+  long Meters = 3.5
+> go
+  stopped, breakpoint: main.texts, main.cb:71
+> variables
+  empty string = ""
+  short string = "hello"
+  quoted string = "say \"hi\"\n"
+  wide string = "grüße"
+  bytes []byte = 6 bytes, "GET /\n"
+  raw []byte = [0, 255, 7]
+> go
+  stopped, breakpoint: main.lists, main.cb:83
+> variables
+  none []int = []
+  some []int = [1, 2, 3]
+  many []int = 500 elements, [0, 0, 0, 0, 0, 0, 0, 0, ...]
+  grid [][]int = [[1, 2], [3]]
+  part []int = [2, 3]
+  fixed [3]bool = [true, false, true]
+  ages map[string]int = {"ann": 31}
+  sizes map[int]Point = {}
+> variables some
+  [0] int = 1
+  [1] int = 2
+  [2] int = 3
+> variables grid.[0]
+  [0] int = 1
+  [1] int = 2
+> variables ages
+  ["ann"] int = 31
+> variables part
+  [0] int = 2
+  [1] int = 3
+> variables fixed
+  [0] bool = true
+  [1] bool = false
+  [2] bool = true
+> go
+  stopped, breakpoint: main.structs, main.cb:91
+> variables
+  p Point = {x: 1, y: 2}
+  page Page = {title: "first", lines: ["one", "two"], at: {x: 3, y: 4}}
+  pair Pair[string, Point] = {first: "p", second: {x: 1, y: 2}}
+  lent &Page = {title: "first", lines: ["one", "two"], at: {x: 3, y: 4}}
+> variables page
+  title string = "first"
+  lines []string = ["one", "two"]
+  at Point = {x: 3, y: 4}
+> variables page.lines
+  [0] string = "one"
+  [1] string = "two"
+> variables lent
+  title string = "first"
+  lines []string = ["one", "two"]
+  at Point = {x: 3, y: 4}
+> go
+  stopped, breakpoint: main.choices, main.cb:103
+> variables
+  color Color = Green
+  shape Shape = Point{x: 5, y: 6}
+  other Shape = Page{title: "t", lines: [], at: {x: 0, y: 0}}
+  talks Speaker = Point{x: 7, y: 8}
+  anything any = string("text")
+  known int? = 4
+  missing int? = none
+  fine ! error = success
+  wrong ! error = error TooLong{n: 80}
+  good int ! TooLong = 4
+  bad int ! TooLong = error TooLong{n: 80}
+> variables shape
+  x int = 5
+  y int = 6
+> variables wrong
+  n int = 80
+> variables known
+> go
+  stopped, breakpoint: main.owners, main.cb:128
+> variables
+  one *Point = 0xN {x: 1, y: 2}
+  both shared Page = 0xN {title: "s", lines: [], at: {x: 0, y: 0}}
+  again shared Page = 0xN {title: "s", lines: [], at: {x: 0, y: 0}}
+  n int = 3
+  add func(int) int = main.owners.func1
+  ch chan int = 2 of 4 waiting
+> variables one
+  x int = 1
+  y int = 2
+> variables both
+  title string = "s"
+  lines []string = []
+  at Point = {x: 0, y: 0}
+> variables ch
+  [0] int = 1
+  [1] int = 2
+> go
+  the program ended with status 0
+The program wrote:
+  | numbers 7 -3 200 1099511627776 9223372036854775808 -1 120 10 true false 0.5 0.25 3.5
+  | texts  hello say "hi"
+  |  grüße 6 3
+  | lists 0 3 500 2 2 true 1 0
+  | structs 1 first p 4
+  | choices 1 a point 4 0
+  | 5
+  | 4 0
+  | wrong
+  | owners 1 s s 4 4

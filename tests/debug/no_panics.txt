@@ -1,0 +1,37 @@
+A person chooses whether the program stops at a panic, in the list of an editor, and may change that while the program stands.
+-- main.cb --
+package main
+
+func first(xs []int) int { return xs[0] }
+
+func try(xs []int) {
+	defer func() {
+		recover()
+	}()
+	println(first(xs))
+}
+
+func main() {
+	try([]int{})
+	try([]int{1}) // here
+	try([]int{})
+	try([]int{2}) // there
+	try([]int{})
+}
+-- session --
+> break // here
+> break // there
+> panics off
+> launch
+  stopped, breakpoint: main.main, main.cb:14
+> panics on
+> go
+  stopped, panic: runtime error: index out of range [0] with length 0: main.first, main.cb:3
+> go
+  stopped, breakpoint: main.main, main.cb:16
+> panics off
+> go
+  the program ended with status 0
+The program wrote:
+  | 1
+  | 2

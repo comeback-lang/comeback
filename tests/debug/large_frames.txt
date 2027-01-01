@@ -1,0 +1,74 @@
+A function with a large frame is made in two parts, and the one that asks for the room is seen nowhere.
+-- main.cb --
+package main
+
+type Box struct{ n int }
+
+func (b Box) fill() int {
+	var big [6000]int
+	for i := range len(big) {
+		big[i] = i * b.n
+	}
+	return big[10] // full
+}
+
+func depth[T any](x T, n int) int {
+	var big [6000]int
+	big[n] = n
+	if n == 0 {
+		return 1 // deepest
+	}
+	return depth(x, n-1) + big[n]
+}
+
+func main() {
+	b := Box{2} // here
+	x := b.fill()
+	y := depth(true, 2)
+	println(x, y)
+}
+-- session --
+> break // here
+> break // full
+> break // deepest
+> launch
+  stopped, breakpoint: main.main, main.cb:23
+> next
+  stopped, step: main.main, main.cb:24
+> step
+  stopped, step: main.Box.fill, main.cb:5
+> calls
+  main.Box.fill, main.cb:5
+  main.main, main.cb:24
+> go
+  stopped, breakpoint: main.Box.fill, main.cb:10
+> next
+  stopped, step: main.main, main.cb:24
+> next
+  stopped, step: main.main, main.cb:25
+> console b main.depth[bool]
+  Breakpoint 10: 2 locations.
+# The name belongs to both parts, and the program stops in the second one alone.
+> go
+  stopped, breakpoint: main.depth[bool], main.cb:13
+> go
+  stopped, breakpoint: main.depth[bool], main.cb:13
+> go
+  stopped, breakpoint: main.depth[bool], main.cb:13
+> go
+  stopped, breakpoint: main.depth[bool], main.cb:17
+> calls
+  main.depth[bool], main.cb:17
+  main.depth[bool], main.cb:19
+  main.depth[bool], main.cb:19
+  main.main, main.cb:25
+> next
+  stopped, step: main.depth[bool], main.cb:19
+> out
+  stopped, step: main.depth[bool], main.cb:19
+> next
+  stopped, step: main.main, main.cb:25
+> go
+  the program ended with status 0
+The program wrote:
+  | 20 4

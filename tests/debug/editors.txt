@@ -1,0 +1,57 @@
+What an editor may set for a program: where it stops first, and where it reads and writes.
+-- alone/one.cb --
+package main
+
+import "c"
+
+extern func getchar() c.int
+
+func next() int {
+	unsafe {
+		return int(getchar())
+	}
+}
+
+func main() {
+	n := 0
+	for {
+		read := next()
+		if read < 0 {
+			break
+		}
+		n++ // read
+	}
+	println(n, "characters")
+	xs := []int{1, 2}
+	println(xs[n])
+}
+-- alone/two.cb --
+package main
+
+func main() { println("another program") }
+-- input --
+ab
+-- session --
+# A file in a folder of programs is a program of its own.
+> launch {"program": "alone/one.cb", "stopOnEntry": true, "console": "integratedTerminal"}
+  in a terminal of the editor
+  stopped, entry: main.main, alone/one.cb:13
+> next
+  stopped, step: main.main, alone/one.cb:14
+> break // read
+> go
+  stopped, breakpoint: main.main, alone/one.cb:20
+> variables
+  n int = 0
+  read int = 97
+> clear
+> go
+  stopped, panic: runtime error: index out of range [3] with length 2: main.main, alone/one.cb:24
+> calls
+  main.main, alone/one.cb:24
+> go
+  the program ended with status 2
+The program wrote:
+  | 3 characters
+  | panic: runtime error: index out of range [3] with length 2
+  |   at one.cb:24:13, in main.main

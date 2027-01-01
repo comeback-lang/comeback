@@ -61,14 +61,16 @@ comeback is built with `just`. Please do not add a Makefile.
 | `runtime/` | the package `runtime`, in comeback: the values and the report of a panic, and the unwinding; cb holds it and compiles it with every program |
 | `internal/target` | the targets cb builds for: this machine, and wasm32 with WASI |
 | `internal/build` | the driver: source file to LLVM IR to executable, through clang |
+| `internal/debug`, `internal/wire` | `cb debug`: a session of LLDB in a terminal, or between an editor and `lldb-dap` |
+| `lldb/` | what LLDB is told of comeback, in Python: how values are shown, goroutines as threads, and the stops at panics; cb holds it |
 | `doc/spec/grammar.ebnf` | the grammar; the tests keep it in step with the lexer and the parser |
-| `doc/milestones/`, `doc/*.md` | the documentation: what each milestone brought, the differences from Go, the editors and WebAssembly; the tests run every program it shows |
+| `doc/milestones/`, `doc/*.md` | the documentation: what each milestone brought, the differences from Go, debugging, the editors and WebAssembly; the tests run every program it shows |
 | `tools/cbvet` | the analyzer that keeps Stage 0 inside Convertible Go |
 | `tools/bench`, `bench/` | small programs and what they need in instructions, memory and size: `just bench` |
 | `tools/cbtokens` | what the compiler reads each token as, for the tests of the grammars |
 | `editors/` | the TextMate and tree-sitter grammars, the extensions for VS Code and Zed, and the setups of other editors |
 | `proof/` | the model of the ownership rules in Lean 4, the proof that its checker is sound, and `cbmodel`, which CI runs beside `cb` |
-| `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`), programs with their expected MIR (`mir/`) and libraries that only `cb check` takes (`check/`) |
+| `tests/` | the golden harness, with programs that must run (`run/`), programs the compiler must reject (`fail/`), programs with their expected MIR (`mir/`), sessions of the debugger (`debug/`) and libraries that only `cb check` takes (`check/`) |
 
 A change that the documentation describes changes the documentation too. Every program
 shown in the README and in `doc/` is followed by what cb does with it, and `just golden`

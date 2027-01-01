@@ -1,0 +1,85 @@
+The value and the error of a call that may fail, each in the branch that has it, and optionals of small types.
+-- main.cb --
+package main
+
+type Odd struct{ n int }
+
+func (o Odd) Error() string { return "odd" }
+
+func half(n int) int ! error {
+	if n%2 == 1 {
+		return Odd{n}
+	}
+	return n / 2
+}
+
+func f(n int) int {
+	err, a := "none", 1.5
+	if a := half(n) {
+		println(a, err) // even
+	} else {
+		println(a, err.Error()) // odd
+	}
+	b := half(n) or e {
+		println(e.Error()) // or
+		0
+	}
+	return b
+}
+
+func small(tiny uint8?, flag bool?, half int16?, letter rune?) int {
+	return int(tiny or { 0 }) + int(half or { 0 }) // small
+}
+
+func main() {
+	println(f(4), f(3))
+	println(small(200, false, -2, 'x'), small(none, none, none, none))
+}
+-- session --
+> break // even
+> break // odd
+> break // or
+> break // small
+> launch
+  stopped, breakpoint: main.f, main.cb:17
+> variables
+  n int = 4
+  err string = "none"
+  a @ main.cb:15 float64 = 1.5
+  a @ main.cb:16 int = 2
+> go
+  stopped, breakpoint: main.f, main.cb:19
+> variables
+  n int = 3
+  err @ main.cb:15 string = "none"
+  a float64 = 1.5
+  err @ main.cb:18 error = Odd{n: 3}
+> go
+  stopped, breakpoint: main.f, main.cb:22
+> variables
+  n int = 3
+  err string = "none"
+  a float64 = 1.5
+  e error = Odd{n: 3}
+> go
+  stopped, breakpoint: main.small, main.cb:29
+> variables
+  tiny uint8? = 200
+  flag bool? = false
+  half int16? = -2
+  letter rune? = 120 'x'
+> go
+  stopped, breakpoint: main.small, main.cb:29
+> variables
+  tiny uint8? = none
+  flag bool? = none
+  half int16? = none
+  letter rune? = none
+> go
+  the program ended with status 0
+The program wrote:
+  | 2 none
+  | 1.5 odd
+  | odd
+  | 2 0
+  | 198 0

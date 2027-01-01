@@ -6,10 +6,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/target"
+	"github.com/comeback-lang/comeback/lldb"
 )
 
 var (
@@ -368,5 +370,49 @@ func TestAllocating(t *testing.T) {
 				t.Errorf("%s calls cb.alloc and is not listed", name)
 			}
 		}
+	}
+}
+
+// TestDebuggerFindsTheRegisters holds what the plug in for LLDB says of the stack of a goroutine that waits, which
+// registers lie there and how large they are together, to what a switch does.
+func TestDebuggerFindsTheRegisters(t *testing.T) {
+	// The plug in writes the list as Python: `"x86_64": (["r15", ...], "rsp", 56)`.
+	row := func(processor string) string {
+		_, rest, is := strings.Cut(lldb.Text(), "SAVED = {\n")
+		part, _, ends := strings.Cut(rest, "\n}\n")
+		_, rest, has := strings.Cut(part, `"`+processor+`": (`)
+		line, _, _ := strings.Cut(rest, "),\n")
+		if !is || !ends || !has {
+			t.Fatalf("the plug in has no registers for %s", processor)
+		}
+		return strings.TrimSuffix(line, "),")
+	}
+	names, pops := []string{}, regexp.MustCompile(`^pop %(\w+)$`)
+	for _, line := range onX86.change {
+		if m := pops.FindStringSubmatch(line); m != nil {
+			names = append(names, `"`+m[1]+`"`)
+		}
+	}
+	names = append(names, `"rip"`) // the address that `ret` goes back to
+	if want, got := "["+strings.Join(names, ", ")+`], "rsp", `+strconv.Itoa(8*len(names)), row("x86_64"); got != want {
+		t.Errorf("on x86-64 the plug in has\n%s\nand a switch leaves\n%s", got, want)
+	}
+	at, loads, size := map[string]string{}, regexp.MustCompile(`^ldp (x\d+), (x\d+), \[sp(?:, #(\d+))?\]$`), ""
+	for _, line := range onArm64.change {
+		if m := loads.FindStringSubmatch(line); m != nil {
+			first, _ := strconv.Atoi("0" + m[3])
+			at[m[1]], at[m[2]] = strconv.Itoa(first/8), strconv.Itoa(first/8+1)
+		}
+		if up, is := strings.CutPrefix(line, "add sp, sp, #"); is {
+			size = up
+		}
+	}
+	for i := range 12 { // x29 is the frame pointer, and x30 holds the address that `ret` goes back to
+		if name := "x" + strconv.Itoa(19+i); at[name] != strconv.Itoa(i) {
+			t.Errorf("on arm64 a switch leaves %s as number %s, and the plug in looks for it as number %d", name, at[name], i)
+		}
+	}
+	if want, got := `["x%d" % i for i in range(19, 29)] + ["fp", "pc"], "sp", `+size, row("arm64"); got != want {
+		t.Errorf("on arm64 the plug in has\n%s\nand expected is\n%s", got, want)
 	}
 }

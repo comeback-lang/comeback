@@ -45,6 +45,8 @@ type Options struct {
 	Turns bool
 	JSON  bool // report diagnostics as JSON, one object a line
 	Color bool // color the text form of diagnostics
+	// Debug keeps what a debugger reads also where a program has none of it as a rule, see traced.
+	Debug bool
 	// Target is what the program is built for; the zero Target is the machine cb runs
 	// on.
 	Target target.Target
@@ -650,15 +652,21 @@ func Check(opts Options) (string, bool) {
 // Build compiles a program. It returns the text for standard error and whether the
 // build succeeded.
 func Build(opts Options) (string, bool) {
+	_, file, diags := built(opts)
+	return Report(file, diags, opts), !diag.Failed(diags)
+}
+
+// built compiles a program, and returns it with what there is to say of it.
+func built(opts Options) (mir.Program, source.File, []diag.Diagnostic) {
 	program, file, warnings := analyze(opts, true)
 	if diag.Failed(warnings) {
-		return Report(file, warnings, opts), false
+		return program, file, warnings
 	}
 	if program.Library {
 		// Only cb check marks a library, and nothing builds one: it has no main.
-		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
+		return program, file, mistake([]string{"a library reached the emitter, which needs a function main"})
 	}
-	how := emit.Options{Sanitize: opts.Sanitize, Races: opts.Races, Target: opts.Target, Lines: traced(opts.Target), Whole: !opts.Optimize}
+	how := emit.Options{Sanitize: opts.Sanitize, Races: opts.Races, Target: opts.Target, Lines: traced(opts.Target) || opts.Debug, Whole: !opts.Optimize}
 	last, problems := finished(program)
 	if len(problems) > 0 {
 		// The plain program has passed the same verifiers, so it is built in place of the other.
@@ -679,17 +687,17 @@ func Build(opts Options) (string, bool) {
 	}
 	if host.IsDirectory(output) {
 		// Caught here because the linker's own message about it reads like a defect in cb.
-		return Report(file, []diag.Diagnostic{{
+		return program, file, []diag.Diagnostic{{
 			Code:      diag.FileError,
 			Message:   "cannot write the executable `" + output + "`",
 			Unlocated: true,
 			Notes:     []string{"a directory with that name is in the way"},
 			Help:      []string{"name another output with the flag -o"},
-		}}, opts), false
+		}}
 	}
 	if opts.EmitMIR {
 		if err := host.WriteFile(output+".mir", mir.Text(program)); err != nil {
-			return Report(file, fileError("cannot write `"+output+".mir`", err), opts), false
+			return program, file, fileError("cannot write `"+output+".mir`", err)
 		}
 	}
 	if opts.Manifest != "" && (len(program.CFiles) > 0 || opts.Target.Static) {
@@ -697,28 +705,28 @@ func Build(opts Options) (string, bool) {
 		if len(program.CFiles) > 0 {
 			why = "the program has C files, as `" + program.CFiles[0].Shown + "`, and clang is run several times for each"
 		}
-		return Report(file, []diag.Diagnostic{{
+		return program, file, []diag.Diagnostic{{
 			Code:      diag.FileError,
 			Message:   "no single command builds this program, so `--manifest` has none to write",
 			Unlocated: true,
 			Notes:     []string{why},
 			Help:      []string{"build it without `--manifest`"},
-		}}, opts), false
+		}}
 	}
 	if opts.Manifest != "" {
 		warnings = append(warnings, manifest(opts, ir, output, program.Libraries)...)
-		return Report(file, warnings, opts), !diag.Failed(warnings)
+		return program, file, warnings
 	}
 	dir, err := host.MakeTempDir("cb-build-")
 	if err != nil {
-		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
+		return program, file, fileError("cannot create a directory for temporary files", err)
 	}
 	file, linked := link(opts, apart, file, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
 	if err := host.RemoveAll(dir); err != nil && !diag.Failed(linked) {
 		linked = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
 	warnings = append(warnings, linked...)
-	return Report(file, warnings, opts), !diag.Failed(warnings)
+	return program, file, warnings
 }
 
 // traced reports whether a program for a target has debug line information. On WebAssembly
@@ -952,6 +960,12 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 			return file, diags
 		}
 		objects = append(objects, temporary+".static.o")
+	}
+	if opts.Debug && !traced(opts.Target) {
+		objects, diags = besides(output, objects)
+		if len(diags) > 0 {
+			return file, diags
+		}
 	}
 	args = joined(both, line(musl, linker, output, objects, libraries))
 	out, err := host.Run(clang.Path, args)

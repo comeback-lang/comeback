@@ -1,0 +1,97 @@
+How a program is started: a package of several files with flags, arguments, a folder and an environment.
+-- cb.mod --
+module example.com/work
+cb 0.1
+-- app/main.cb --
+package main
+
+import "example.com/work/shapes"
+
+func main() {
+	s := shapes.New(3, twice(2))
+	println(s.Area(), shapes.Side) // here
+}
+-- app/more.cb --
+package main
+
+func twice(n int) int { return 2 * n }
+-- shapes/rect.cb --
+package shapes
+
+// Side is how long a side is at least.
+const Side = 1
+
+var made = 7
+
+type Rect struct {
+	w, h int
+}
+
+func New(w int, h int) Rect { return Rect{w: max(w, Side), h: max(h, Side)} }
+
+func (r Rect) Area() int {
+	return r.w * r.h // area
+}
+-- bad/main.cb --
+package main
+
+func main() {
+	println(missing)
+}
+-- session --
+> launch {"program": "bad"}
+  : error[E0201]: undefined name `missing`
+  :   at bad/main.cb:4:10
+  :   |
+  : 4 |     println(missing)
+  :   |             ^^^^^^^ nothing with this name is declared
+  :   |
+  : help: check the spelling, or declare a variable with this name before this line
+  :
+  : cb: found 1 error; run `cb explain E0201` to read more about it
+  no: `bad` was not built: the debug console says why
+> launch {"program": "nowhere"}
+  no: "nowhere" is neither a directory nor a comeback source file: the name of a source file ends in .cb
+> launch {"program": "app", "buildFlags": ["--unknown"]}
+  no: unknown flag --unknown
+> break // here
+> break // area
+> launch {"program": "app"}
+  stopped, breakpoint: main.main, app/main.cb:7
+> variables
+  s shapes.Rect = {w: 3, h: 4}
+> go
+  stopped, breakpoint: example.com/work/shapes.Rect.Area, shapes/rect.cb:15
+> variables
+  r shapes.Rect = {w: 3, h: 4}
+> calls
+  example.com/work/shapes.Rect.Area, shapes/rect.cb:15
+  main.main, app/main.cb:7
+> console v made
+  (int) example.com/work/shapes.made = 7
+> disk app/more.cb "package main\n\nfunc twice(n int) int { return 20 * n }\n"
+> restart
+  stopped, breakpoint: main.main, app/main.cb:7
+> variables
+  s shapes.Rect = {w: 3, h: 40}
+> disk app/more.cb "package main\n\nfunc twice(n int) int { return n }}\n"
+> restart
+  : error[E0101]: expected the end of the line, found `}`
+  :   at app/more.cb:3:35
+  :   |
+  : 3 | func twice(n int) int { return n }}
+  :   |                                   ^ a declaration must end before the next one starts
+  :
+  : cb: found 1 error; run `cb explain E0101` to read more about it
+  no: `app` was not built: the debug console says why
+> console v s
+  (shapes.Rect) s = {w: 3, h: 40} {
+    w = 3
+    h = 40
+  }
+> go
+  stopped, breakpoint: example.com/work/shapes.Rect.Area, shapes/rect.cb:15
+> go
+  the program ended with status 0
+The program wrote:
+  | 120 1

@@ -65,7 +65,10 @@ func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 		// unasked.
 		args = append(args, "-fstack-clash-protection")
 	}
-	if traced(opts.Target) {
+	switch {
+	case opts.Debug:
+		args = append(args, "-g")
+	case traced(opts.Target):
 		args = append(args, "-gline-tables-only")
 	}
 	if !opts.Assembly {
