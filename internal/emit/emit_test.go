@@ -436,7 +436,8 @@ func main() {
 // and still makes sense) must go all the way to LLVM IR: the passes after the checker
 // have no way to report a program they cannot handle, so they must handle every
 // program the checker accepts, and the verifier must find nothing wrong with what
-// they make of it.
+// they make of it. The whole programs of the run and of the fail suite are left out: TestEveryRunProgram
+// and the golden suite build them.
 func TestEveryCutBuilds(t *testing.T) {
 	paths := []string{}
 	for _, pattern := range []string{"../../tests/run/*.cb", "../../tests/fail/*.cb", "../../tests/mir/*.cb", "../syntax/testdata/parse/*/*.cb"} {
@@ -479,6 +480,11 @@ func everyCut(t *testing.T, path string) int {
 	built := 0
 	open := cuts.Open(text)
 	last := cuts.Program{}
+	whole := cuts.Program{} // what is built elsewhere
+	if suite := filepath.Base(filepath.Dir(path)); suite == "run" || suite == "fail" {
+		toks, _ := syntax.Lex(source.New(path, text))
+		whole = cuts.ProgramOf(cuts.Closed, toks)
+	}
 	message := ""
 	main := strings.Index(text, "func main(")
 	for cut := 0; cut <= len(text); cut++ {
@@ -495,7 +501,7 @@ func everyCut(t *testing.T, path string) int {
 		}
 		// A cut inside a comment or a space is the program of the cut before it.
 		tokens := cuts.ProgramOf(cuts.Closed, toks)
-		if tokens == last {
+		if tokens == last || tokens == whole {
 			continue
 		}
 		last = tokens
