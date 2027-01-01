@@ -29,7 +29,7 @@ func TestSchedulerKnowsWhatTheProgramNeeds(t *testing.T) {
 		{"the number that it sets", "package main\n\nimport \"c\"\n\nfunc main() {\n\tgo func() { c.SetErrno(1) }()\n}\n", false, false, false, true},
 	} {
 		t.Run(p.name, func(t *testing.T) {
-			for _, on := range []target.Target{target.Native, {System: "darwin", Processor: "arm64"}} {
+			for _, on := range []target.Target{nativeOf("linux", "amd64"), nativeOf("darwin", "arm64")} {
 				ir := emitText(t, "p.cb", p.text, emit.Options{Target: on})
 				for name, want := range map[string]bool{"cb.go.keepsto": p.pins, "cb.go.waitslong": p.waits, "cb.go.hasc": p.hasC, "cb.go.useserrno": p.errno} {
 					found := regexp.MustCompile(`define internal i8 @` + regexp.QuoteMeta(name) + `\(\)[^{]*\{\nentry:\n  ret i8 ([01])\n`).FindStringSubmatch(ir)

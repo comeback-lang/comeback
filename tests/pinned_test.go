@@ -1020,8 +1020,40 @@ int twice(int n) {
 	return kept * 2;
 }
 `, [][]string{{"--sanitize=thread"}, {"-O", "--sanitize=thread"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4"}}, 0, "49000\n", ``},
-	// The owner of the variable writes first. A race that its owner finds is left out, and the sanitizer then
-	// tells nobody of the same two places in the source again.
+	// The same calls of C come to both places. The first race is none, and the second is found with this option alone.
+	{"a race behind one that is none", `package main
+
+import (
+	"c"
+	"runtime"
+	"sync"
+)
+
+extern func count(n c.int)
+
+func main() {
+	all := shared(sync.WaitGroup{})
+	for range 12 {
+		all.Go(func() {
+			for range 50 {
+				unsafe { count(1) }
+				runtime.Yield()
+			}
+		})
+	}
+	all.Wait()
+	println("not reached")
+}
+`, `static _Thread_local int mine;
+static int everybodys;
+
+static __attribute__((noinline)) void add(int *at, int n) { *at += n; }
+
+void count(int n) {
+	int *both[] = {&mine, &everybodys};
+	for (int i = 0; i < 2; i++) add(both[i], n);
+}
+`, [][]string{{"--sanitize=thread"}, {"-O", "--sanitize=thread"}}, []threading{{"CB_PROCS=1", eachRace}, {"CB_PROCS=4", eachRace}}, 66, "", `=+\nWARNING: ThreadSanitizer: data race (?s:.*everybodys.*)`},
 	{"the variable of another thread", `package main
 
 import (
@@ -1109,6 +1141,9 @@ void fails(int n) { *last() = n; }
 int reason(void) { return *last(); }
 `, [][]string{{}, {"-O", "--sanitize=thread"}, {"-O", "--sanitize=runtime"}, {"-O", "--sanitize=address"}}, []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4"}}, 0, "40\n", ``},
 }
+
+// eachRace has the thread sanitizer look at a race also where it found one between the same calls before.
+const eachRace = "TSAN_OPTIONS=atexit_sleep_ms=100:suppress_equal_stacks=0"
 
 // TestThreadsWithC: what C keeps for a thread belongs to whoever is pinned to it, and a thread that C holds up
 // keeps no other goroutine from running.

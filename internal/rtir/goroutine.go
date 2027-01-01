@@ -394,6 +394,9 @@ done:
 	}
 }
 
+// ThreadLocal is what LLVM has for the address of a variable of this thread.
+const ThreadLocal = "ptr @llvm.threadlocal.address.p0(ptr)"
+
 // goGroup starts goroutines, switches between them, and starts the threads that they run on.
 func goGroup(on target.Target) Group {
 	handle := "i64" // what C calls a pthread_t, as a program declares it that names these functions too
@@ -408,7 +411,7 @@ func goGroup(on target.Target) Group {
 
 		Unwatched: true,
 	}
-	before, after, clean, land, lift, over := "", "", "", "", "", ""
+	before, after, clean, land, lift, over, own := "", "", "", "", "", "", ""
 	// A fault on the thread is reported on a stack of its own (see stackListen).
 	aside := `  %faultsat = getelementptr inbounds i8, ptr %places, i64 8
   %faults = load ptr, ptr %faultsat
@@ -498,9 +501,20 @@ turn:
   %fiber = load ptr, ptr %kept
   call void @__tsan_destroy_fiber(ptr %fiber)
 `
+		if on.System == "darwin" {
+			// Whoever finds a race asks for the block that holds what the thread has for itself (see racesOnMac in
+			// the package emit). The system makes that block at the first use, which is not to come in the middle
+			// of a report: so each thread uses it before it runs a goroutine, and so does whoever starts one.
+			g.Declares = append(g.Declares, ThreadLocal)
+			touch := `  %apart = call ptr @llvm.threadlocal.address.p0(ptr @cb.races.own)
+  store volatile i8 0, ptr %apart
+`
+			clean, aside = touch+clean, touch+aside
+			own = "\n@cb.races.own = internal thread_local global i8 0\n"
+		}
 	}
 	p := switchingOn(on)
-	text := strings.NewReplacer("$before", before, "$after", after, "$clean", clean, "$land", land, "$lift", lift, "$aside", aside, "$inside", back, "$over", over).Replace(goText)
+	text := own + strings.NewReplacer("$before", before, "$after", after, "$clean", clean, "$land", land, "$lift", lift, "$aside", aside, "$inside", back, "$over", over).Replace(goText)
 	text = strings.NewReplacer("$handle", handle, "$system", strconv.Itoa(StackSystem), "$away", strconv.Itoa(WorkerAway), "$gone", strconv.Itoa(workerGone), "$size", strconv.FormatInt(on.Stack, 10), "$frame", strconv.Itoa(p.frame), "$back", strconv.Itoa(p.back), "$call", strconv.Itoa(p.call),
 		"$change", strings.Join(p.change, "\\0A"), "$begin", strings.Join(p.begin, "\\0A")).Replace(text)
 	g.Text = text

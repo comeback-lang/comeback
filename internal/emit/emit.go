@@ -363,7 +363,16 @@ func Emit(p mir.Program, opts Options) string {
 	if e.on.Races != target.NoRaces {
 		// The sanitizer asks for this before the program starts. A program ends at the first report,
 		// as it does with the address sanitizer.
-		e.m.Variable(racesText(e.on))
+		switch {
+		case e.on.System != "darwin":
+			e.m.Variable(racesText(e.on))
+		case !e.on.Threads:
+			e.m.Variable(racesHow("halt_on_error=1:abort_on_error=0"))
+		default:
+			e.m.Declare(rtir.ErrnoFunction(e.on))
+			e.m.Declare(rtir.ThreadLocal)
+			e.m.Variable(racesHow("halt_on_error=1:abort_on_error=0") + racesOnMac)
+		}
 	}
 	text := e.m.Text()
 	if wrong := disagreement(text); wrong != "" {
@@ -372,39 +381,45 @@ func Emit(p mir.Program, opts Options) string {
 	return e.locate(text)
 }
 
-// racesText returns what the thread sanitizer asks a program: how it is to run, and whether a report is one.
+// racesHow returns what the thread sanitizer asks a program first: how it is to run. On macOS it would end the program
+// with a signal otherwise, and not with a status.
+func racesHow(how string) string {
+	return "@cb.races.how = private unnamed_addr constant [" + strconv.Itoa(len(how)+1) + ` x i8] c"` + how + `\00"
+
+define ptr @__tsan_default_options() {
+entry:
+  ret ptr @cb.races.how
+}
+`
+}
+
+// racesText returns what the thread sanitizer asks a program on Linux: how it is to run, and whether a report is one.
 //
 // A race on a variable that C has for each thread (`_Thread_local`) is none where the thread that finds it is the one
 // that the variable belongs to. The goroutines that come to it are on that thread, one after another, and the sanitizer
 // knows them as threads of their own that nothing orders. It asks this function of its own, which is C++ and weak,
 // before it writes a report; the place of such a variable is of the kind `tls`, and the threads of the report have the
 // numbers of the system. Where another thread has the address of the variable, the race is one.
+//
+// The sanitizer keeps the two chains of calls of each race that it finds, and is silent about the next one between the
+// same two, before it asks. So a race that is one can stay hidden behind one that is none, where the same calls of C
+// write both places. Its option suppress_equal_stacks=0 lifts that. It is not set here: each place that is passed over
+// then costs the time of a report, and a library that sets the number of the last error has many.
+//
+// On macOS such a place is of another kind, see racesOnMac.
 func racesText(on target.Target) string {
 	// The number that the system has for the thread that calls it.
 	thread := `  %here = call i64 asm sideeffect "syscall", "={rax},{rax},~{rcx},~{r11},~{memory},~{dirflag},~{fpsr},~{flags}"(i64 186)
 `
-	declares := ""
-	switch {
-	case on.System == "darwin":
-		thread = `  call i32 @pthread_threadid_np(ptr null, ptr %other)
-  %here = load i64, ptr %other
-`
-		declares = "declare i32 @pthread_threadid_np(ptr, ptr)\n"
-	case on.Processor == "arm64":
+	if on.Processor == "arm64" {
 		thread = `  %here = call i64 asm sideeffect "svc #0", "={x0},{x8},~{memory},~{cc}"(i64 178)
 `
 	}
-	return `@cb.races.how = private unnamed_addr constant [16 x i8] c"halt_on_error=1\00"
-
-define ptr @__tsan_default_options() {
-entry:
-  ret ptr @cb.races.how
-}
-
+	return racesHow("halt_on_error=1") + `
 declare i32 @__tsan_get_report_data(ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, i64)
 declare i32 @__tsan_get_report_loc(ptr, i64, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, i64)
 declare i32 @__tsan_get_report_thread(ptr, i64, ptr, ptr, ptr, ptr, ptr, ptr, i64)
-` + declares + `
+
 define zeroext i1 @_ZN6__tsan8OnReportEPKNS_10ReportDescEb(ptr %report, i32 %known) {
 entry:
   %kind = alloca ptr
@@ -454,6 +469,60 @@ as:
 }
 `
 }
+
+// racesOnMac says on macOS whether a report is one, as racesText does on Linux. What C has for each thread lies in
+// two places there. The variables that are written `_Thread_local` are in a block of the heap, one for all that the
+// program was linked from, which the sanitizer shows as any other block: it is the one of this thread where a variable
+// of cb's own (see goGroup) is in it. The number of the last error is in what the system keeps of the thread.
+const racesOnMac = `
+declare i32 @__tsan_get_report_data(ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, i64)
+declare i32 @__tsan_get_report_loc(ptr, i64, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, i64)
+declare i32 @__tsan_get_report_mop(ptr, i64, ptr, ptr, ptr, ptr, ptr, ptr, i64)
+
+define zeroext i1 @_ZN6__tsan8OnReportEPKNS_10ReportDescEb(ptr %report, i32 %known) {
+entry:
+  %kind = alloca ptr
+  %accesses = alloca i32
+  %places = alloca i32
+  %start = alloca i64
+  %size = alloca i64
+  %other = alloca i64
+  %mark = trunc i32 %known to i1
+  call i32 @__tsan_get_report_data(ptr %report, ptr %kind, ptr %other, ptr %other, ptr %accesses, ptr %places, ptr %other, ptr %other, ptr %other, ptr %other, i64 1)
+  %m = load i32, ptr %accesses
+  %used = icmp sgt i32 %m, 0
+  br i1 %used, label %first, label %as
+first:
+  call i32 @__tsan_get_report_mop(ptr %report, i64 0, ptr %other, ptr %start, ptr %other, ptr %other, ptr %other, ptr %other, i64 1)
+  %at = load i64, ptr %start
+  %error = call ptr @__error()
+  %errorat = ptrtoint ptr %error to i64
+  %number = icmp eq i64 %at, %errorat
+  br i1 %number, label %none, label %where
+where:
+  %n = load i32, ptr %places
+  %any = icmp sgt i32 %n, 0
+  br i1 %any, label %look, label %as
+look:
+  call i32 @__tsan_get_report_loc(ptr %report, i64 0, ptr %kind, ptr %other, ptr %start, ptr %size, ptr %other, ptr %other, ptr %other, ptr %other, i64 1)
+  %text = load ptr, ptr %kind
+  %letter = load i8, ptr %text
+  %heap = icmp eq i8 %letter, 104 ; 'h', and no other kind begins with it
+  br i1 %heap, label %whose, label %as
+whose:
+  %own = call ptr @llvm.threadlocal.address.p0(ptr @cb.races.own)
+  %ownat = ptrtoint ptr %own to i64
+  %low = load i64, ptr %start
+  %bytes = load i64, ptr %size
+  %far = sub i64 %ownat, %low
+  %in = icmp ult i64 %far, %bytes
+  br i1 %in, label %none, label %as
+none:
+  ret i1 1
+as:
+  ret i1 %mark
+}
+`
 
 // probed makes a function touch every page of its frame on the way down, so that a
 // frame of any size meets the guard below the stack and can never step over it into

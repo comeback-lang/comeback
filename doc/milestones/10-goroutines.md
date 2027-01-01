@@ -487,6 +487,17 @@ names both sides of the mistake.
 `cb build --sanitize=thread` builds a program with ThreadSanitizer. Safe code needs no such
 check, and code that shares memory in an `unsafe` block, or through C, does.
 
+What C keeps for each thread, as a variable that is written `_Thread_local` or `errno`, is shared by
+the goroutines that come to the thread one after another. That is no race, and none is reported. Two
+limits follow from how the sanitizer works:
+
+* A race may stay unreported where the same calls of C write such a variable first and shared memory
+  after it. With `TSAN_OPTIONS=suppress_equal_stacks=0` in the environment of the program it is
+  found. Every such variable that is passed over then takes time.
+* A library of its own that was compiled with the sanitizer, and is opened by `dlopen` or is a
+  `.dylib` on macOS, has its variables in a place that `cb` does not know. A race that is none can be
+  reported there. `runtime.Pin` keeps a goroutine on its thread and avoids it.
+
 ## Not there yet
 
 * Timers, `time.After` and the network come with the poller. Until then a goroutine that
