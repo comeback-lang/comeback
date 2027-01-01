@@ -1,0 +1,138 @@
+error[E1502]: `cut(line, 1)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:28:10
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+28 |     println(cut(line, 1))
+   |             ^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b := cut(line, 1) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b := cut(line, 1) { ... } else { ... }`
+
+error[E1502]: `cut([]byte("abc"), 2)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:29:7
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+29 |     show(cut([]byte("abc"), 2))
+   |          ^^^^^^^^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b := cut([]byte("abc"), 2) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b := cut([]byte("abc"), 2) { ... } else { ... }`
+
+error[E1502]: `cut(line, 3)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:30:11
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+30 |     whole := cut(line, 3)
+   |              ^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b := cut(line, 3) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b := cut(line, 3) { ... } else { ... }`
+
+error[E1502]: `cut(line, 4)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:31:10
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+31 |     p, n := cut(line, 4)
+   |             ^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b := cut(line, 4) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b := cut(line, 4) { ... } else { ... }`
+
+error[E1502]: `cut(line, 5)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:32:5
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+32 |     go cut(line, 5)
+   |        ^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: start a function literal that says what happens: `go func() { if a, b := cut(line, 5) { ... } else { ... } }()`
+
+error[E1502]: `cut(line, 6)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:33:8
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+33 |     defer cut(line, 6)
+   |           ^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b := cut(line, 6) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b := cut(line, 6) { ... } else { ... }`
+
+error[E1502]: `cut(nothing, 7)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:34:10
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+34 |     println(cut(nothing, 7))
+   |             ^^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b := cut(nothing, 7) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b := cut(nothing, 7) { ... } else { ... }`
+
+error[E0201]: undefined name `nothing`
+  at fail/views_or_an_error_not_unwrapped.cb:34:14
+   |
+34 |     println(cut(nothing, 7))
+   |                 ^^^^^^^ nothing with this name is declared
+   |
+help: a type with a similar name exists
+   |
+34 |     println(cut(string, 7))
+   |                 ~~~
+
+error[E1502]: `cut(8, 9)` returns 2 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:35:10
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |                             ~~~~ `Part` is a view, which borrows from what `cut` is given
+  ...
+35 |     println(cut(8, 9))
+   |             ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b := cut(8, 9) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b := cut(8, 9) { ... } else { ... }`
+
+error[E0402]: `8` is an integer constant, but parameter `b` of `cut` is `[]byte`
+  at fail/views_or_an_error_not_unwrapped.cb:35:14
+   |
+13 | func cut(b []byte, at int) (Part, int) ! Missing {
+   |          ~ parameter `b` of `cut` is declared here
+  ...
+35 |     println(cut(8, 9))
+   |                 ^ expected `[]byte`, found an integer constant
+
+error[E1502]: `parts(line)` returns 3 values with a borrow among them, or an error
+  at fail/views_or_an_error_not_unwrapped.cb:36:10
+   |
+23 | func parts(b []byte) ([]Part, Part?, int) ! Missing { return []Part{Part{b: b, n: 1}}, none, 1 }
+   |                       ~~~~~~ `[]Part` holds views, which borrow from what `parts` is given
+   |                               ~~~~~ `Part?` holds views, which borrow from what `parts` is given
+  ...
+36 |     println(parts(line))
+   |             ^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are
+help: say what happens without them: `a, b, c := parts(line) or { ... }`
+help: or run one block when they are there and another for the error: `if a, b, c := parts(line) { ... } else { ... }`
+
+cb: found 11 errors; run `cb explain E1502` to read more about the first

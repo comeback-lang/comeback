@@ -384,10 +384,34 @@ func (c *checker) oneWithNone(node int32, typ types.Type, names int32) diag.Diag
 	return d
 }
 
+// viewsAmong labels the results that borrow of a function whose signature has no clause for them: views, and what
+// holds views. held is the tuple of what it returns.
+func (c *checker) viewsAmong(fi int32, held types.Type) []diag.Label {
+	labels := []diag.Label{}
+	decl := c.declOf(fi)
+	if decl == 0 {
+		return labels
+	}
+	sig, i := c.tree.Node(c.tree.Node(decl).B), 0
+	for k := 0; k < c.tree.ListLen(sig.B); k++ {
+		group := c.tree.Node(c.tree.ListAt(sig.B, k))
+		if t := c.info.Types.At(held, i); c.info.Types.HoldsBorrow(t) {
+			is := pick(c.info.Types.IsView(t), "is a view, which borrows", "holds views, which borrow")
+			labels = append(labels, diag.Label{Span: c.span(group.B), Text: "`" + c.typeName(t) + "` " + is + " from what " + c.info.Funcs[fi].shown() + " is given"})
+		}
+		i += max(c.tree.ListLen(group.A), 1)
+	}
+	return labels
+}
+
 // notOpened reports a call that lends a place or nothing, where the form around it does not
-// say what happens when there is none.
+// say what happens when there is none. lenders is empty where no clause says what the call lends from, or where the
+// argument was wrong.
 func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders []lender) {
-	fn, kept := lenders[0].fn-1, true
+	fn, kept := c.info.Calls[node].Func, true
+	if len(lenders) > 0 {
+		fn = lenders[0].fn - 1
+	}
 	asked := c.askedHow[node]
 	several := c.info.Types.Kind(held) == types.KindTuple
 	if !several && asked.how == askTwo && c.tree.ListLen(asked.at) == 2 {
@@ -425,6 +449,11 @@ func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders
 				"say what happens without them: `" + names + " := " + text + " or { ... }`",
 				"or run one block when they are there and another for the error: `if " + names + " := " + text + " { ... } else { ... }`",
 			},
+		}
+		if len(lenders) == 0 {
+			d.Message = "`" + text + "` returns " + strconv.Itoa(count) + " values with a borrow among them, or an error"
+			d.Notes = []string{"values that borrow are not stored together: each is given a name here, where the call is, and only a `return` hands all of them on as they are"}
+			d.Related = append(d.Related, c.viewsAmong(fn, held)...)
 		}
 		if asked.how == askGo {
 			d.Help = []string{"start a function literal that says what happens: `go func() { if " + names + " := " + text + " { ... } else { ... } }()`"}

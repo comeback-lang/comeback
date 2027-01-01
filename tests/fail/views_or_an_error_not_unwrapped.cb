@@ -1,0 +1,37 @@
+package main
+
+type Missing struct{ at int }
+
+func (m Missing) Error() string { return "missing" }
+
+type Part view struct {
+	b []byte
+	n int
+}
+
+// No clause says what the view borrows from.
+func cut(b []byte, at int) (Part, int) ! Missing {
+	if at >= len(b) {
+		return Missing{at: at}
+	}
+	return Part{b: b[:at], n: at}, at + 1
+}
+
+func show(p Part, n int) { println(len(p.b), n) }
+
+// What holds views borrows as they do.
+func parts(b []byte) ([]Part, Part?, int) ! Missing { return []Part{Part{b: b, n: 1}}, none, 1 }
+
+// Each of these uses what the call gives without a word about the error.
+func main() {
+	line := []byte("hello world")
+	println(cut(line, 1))
+	show(cut([]byte("abc"), 2))
+	whole := cut(line, 3)
+	p, n := cut(line, 4)
+	go cut(line, 5)
+	defer cut(line, 6)
+	println(cut(nothing, 7))
+	println(cut(8, 9))
+	println(parts(line))
+}

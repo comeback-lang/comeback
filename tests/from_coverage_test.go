@@ -56,7 +56,7 @@ var fromRules = []bodyRule{
 			{"from_several_or_an_error_of_methods", "At(i int) (string, []int) ! Missing from receiver"}, {"from_several_or_an_error_of_methods", "func two[T any](xs []T, i int, j int) (T, T) ! Missing from xs {"},
 			{"from_several_or_an_error_of_methods", "func apply(t Table, f func(t Table, i int) (string, []int) ! Missing from t) {"},
 		},
-		fails: []string{"from_several_or_an_error_borrowed", "from_several_or_an_error_misused"},
+		fails: []string{"from_several_or_an_error_borrowed", "from_several_or_an_error_misused", "views_or_an_error_not_unwrapped"},
 	},
 	{
 		section: lendClause, rule: "Each of several results may have a clause of its own, behind it in the list: `([]byte from a, []byte from b)`. The caller keeps what a clause names lent for as long as it uses that result. A result without a clause is a value that the caller comes to own, so a view always has one, and a result whose type is copied never does. A signature has its clauses in the list or one behind it, and not both",
