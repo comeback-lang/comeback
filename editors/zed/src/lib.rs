@@ -12,7 +12,7 @@ struct Comeback;
 
 const NOT_FOUND: &str = "`cb`, the comeback compiler, is not on the PATH, and Zed can neither check nor debug .cb files. \
     Build it with `just build` in a clone of https://github.com/comeback-lang/comeback and put the folder `_OUT` on the PATH, \
-    or name it in the settings of Zed: { \"lsp\": { \"comeback\": { \"binary\": { \"path\": \"/path/to/cb\" } } } }";
+    or name it in the settings of Zed: { \"lsp\": { \"comeback\": { \"binary\": { \"path\": \"/path/to/cb\", \"arguments\": [\"lsp\"] } } } }";
 
 const NO_ATTACH: &str = "`cb debug` builds the program that it debugs and starts it: it attaches to none that runs already";
 

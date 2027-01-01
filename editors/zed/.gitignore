@@ -1,0 +1,5 @@
+# What Zed writes into the folder that a dev extension is installed from.
+/Cargo.lock
+/extension.wasm
+/grammars/
+/target/

@@ -19,13 +19,18 @@ The compiler, `cb`, on the `PATH`. To build it, clone
 [comeback](https://github.com/comeback-lang/comeback), run `just build`, and put its
 directory `_OUT` on your `PATH`; or name it in the settings of Zed.
 
+Zed compiles an extension itself when it is installed from a folder, with `zed: install dev
+extension`. That needs Rust with the target `wasm32-wasip2`: `rustup target add
+wasm32-wasip2`, or, for a Rust that the system has installed, the system's package for it
+(`rust-wasm` on Arch Linux). Zed writes into that folder what it builds.
+
 ## Settings
 
 ```json
 {
   "lsp": {
     "comeback": {
-      "binary": { "path": "/path/to/cb" },
+      "binary": { "path": "/path/to/cb", "arguments": ["lsp"] },
       "settings": {
         "hints": "own",
         "inlayHints": { "moved": true, "freed": true }
@@ -35,7 +40,10 @@ directory `_OUT` on your `PATH`; or name it in the settings of Zed.
 }
 ```
 
-`cb lsp -h` names what `settings` may hold.
+All of it may be left out. `binary` is for a `cb` that is not on the `PATH`, and needs both
+lines: Zed starts the program that is named there with the arguments that are named there,
+and with no others. The debugger is found by the same `path`. `settings` may hold what
+`cb lsp -h` names; the values above are those that hold without it.
 
 The name of an owner, of a borrow, and of a variable where its value is given away have
 the semantic token modifiers `owner`, `borrow` and `moved`. Zed asks for them, and strikes

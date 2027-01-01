@@ -10,6 +10,22 @@ import (
 	"testing"
 )
 
+// TestZedSettings holds the settings that the extension of Zed names to what Zed does with them: it starts the program
+// at `path` by itself, with what stands in `arguments` and nothing else, so that a path alone starts `cb` and no server.
+func TestZedSettings(t *testing.T) {
+	binary := regexp.MustCompile(`"binary": \{[^}]*\}`)
+	for _, path := range []string{"../editors/zed/README.md", "../editors/zed/src/lib.rs"} {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		named := binary.FindAllString(strings.ReplaceAll(string(text), `\"`, `"`), -1)
+		if len(named) != 1 || named[0] != `"binary": { "path": "/path/to/cb", "arguments": ["lsp"] }` {
+			t.Errorf("%s names %q", path, named)
+		}
+	}
+}
+
 // zedNames are the names of Zed's documentation that a theme may give a color. Zed takes a name that none of them
 // fits by its beginning: `keyword.modifier.ownership` is colored as `keyword`.
 var zedNames = []string{"attribute", "boolean", "comment", "comment.doc", "constant", "constant.builtin", "constructor", "embedded", "emphasis",
