@@ -181,6 +181,7 @@ import (
 	"unsafe"
 )
 
+extern func atoi(text unsafe.Pointer) c.int
 extern func calloc(n c.size_t, size c.size_t) unsafe.Pointer
 extern func puts(text unsafe.Pointer) c.int
 extern func time(at unsafe.Pointer) c.long
@@ -226,15 +227,12 @@ func down(n int) int { return down(n+1)*2 + n }
 
 func index(xs []int, i int) int { return xs[i] }
 
-func touch(at uintptr) int {
-	unsafe { return int(*unsafe.Ptr[int8](unsafe.Pointer(at))) }
-}
-
-// beyond touches the guard of its stack, as a function of C does that takes more than is left.
+// beyond has a function of C touch the guard of its stack, as one does that takes more than is left. Only a
+// stack that C runs on is sure to have a guard.
 func beyond() {
 	x := 1
 	at := uintptr(unsafe.Pointer(unsafe.Addr(&x)))
-	println(touch(at - at%(1<<20) + 65535))
+	unsafe { println(atoi(unsafe.Pointer(at - at%(1<<20) + 65535))) }
 }
 
 func recovers(at unsafe.Ptr[int], n int) {
