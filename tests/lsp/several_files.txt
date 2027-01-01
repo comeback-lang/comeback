@@ -1,0 +1,96 @@
+What one file says of another: packages that import each other, files that are not on the disk, and files for other targets.
+-- cb.mod --
+module example.com/x
+cb 0.1
+-- lib/a.cb --
+package lib
+
+func Size() int { return 1 }
+-- app/main.cb --
+package main
+
+import "example.com/x/lib"
+
+func main() { println(lib.Size(), more()) }
+-- app/more_here.cb --
+//cb:build !wasm
+
+package main
+
+func more() int { return 1 }
+-- app/more_wasip1.cb --
+package main
+
+func more() int { return "1" }
+-- app/main_test.cb --
+package main
+
+func check() int { return more() + missing() }
+-- talk --
+> open app/main.cb
+> open lib/a.cb
+# The change in one package is wrong in the other.
+> change lib/a.cb 3:11-3:29 "() string { return \"s\" }"
+  lib/a.cb (version 2)
+    3:12-3:13 error E0101
+      expected a type, found `)`
+      this cannot start a type
+> change lib/a.cb 3:6-3:10 "Length"
+  lib/a.cb (version 3)
+    3:14-3:15 error E0101
+      expected a type, found `)`
+      this cannot start a type
+> disk lib/b.cb "package lib\n\nfunc Size() int { return 2 }\n"
+> close lib/a.cb
+  lib/a.cb: nothing to say
+  lib/b.cb
+    3:6-3:10 error E0204
+      `Size` is declared twice
+      declared again here
+      note: a name can be declared only once in a package
+      help: remove one of the two declarations, or give one a different name
+      see lib/a.cb 3:6-3:10: first declared here
+# A file for another target, one with tests, and one that is not on the disk.
+> open app/more_wasip1.cb
+  app/more_wasip1.cb (version 1)
+    3:26-3:29 error E0402
+      `"1"` is a string, but the result of `more` is `int`
+      expected `int`, found a string
+      see app/more_wasip1.cb 3:13-3:16: the result of `more` is declared here
+> open app/main_test.cb
+  app/main_test.cb (version 1)
+    3:36-3:43 error E0201
+      undefined name `missing`
+      nothing with this name is declared
+      help: check the spelling, or declare a function with this name
+> open app/new.cb "package main\n\nfunc missing() int { return size }\n"
+  app/new.cb (version 1)
+    3:29-3:33 error E0201
+      undefined name `size`
+      nothing with this name is declared
+      help: check the spelling, or declare a variable with this name before this line
+  app/main_test.cb (version 1): nothing to say
+> close app/new.cb
+  app/new.cb: nothing to say
+  app/main_test.cb (version 1)
+    3:36-3:43 error E0201
+      undefined name `missing`
+      nothing with this name is declared
+      help: check the spelling, or declare a function with this name
+> disk app/more_here.cb
+  app/main.cb (version 1)
+    5:35-5:39 error E0201
+      undefined name `more`
+      nothing with this name is declared
+      note: `more` is declared in `more_wasip1.cb`, which is not built for this machine
+      help: declare it for this target too, in a file for `linux` or in one that is built for every target
+  app/main_test.cb (version 1): nothing to say
+  app/main_test.cb (version 1)
+    3:27-3:31 error E0201
+      undefined name `more`
+      nothing with this name is declared
+      help: a builtin with a similar name exists
+    3:36-3:43 error E0201
+      undefined name `missing`
+      nothing with this name is declared
+      help: check the spelling, or declare a function with this name

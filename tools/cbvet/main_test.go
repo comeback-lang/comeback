@@ -50,6 +50,9 @@ func TestRunReportsFilesItCannotTypeCheck(t *testing.T) {
 		"asm/asm.go":         "package asm\n\nfunc Add(a, b int) int\n",
 		"asm/add.s":          "// placeholder\n",
 		"internal/host/h.go": "package host\n\nimport \"os\"\n\nfunc Args() []string { return os.Args }\n",
+		// What only one package may import is known in a file for another system too.
+		"internal/host/h_plan9.go": "package host\n\nimport \"syscall\"\n\nvar Name = syscall.Getpid\n",
+		"bad/more_plan9.go":        "package bad\n\nimport \"syscall\"\n\nvar Name = syscall.Getpid\n",
 	})
 	var stdout, stderr strings.Builder
 	code := run([]string{"./..."}, &stdout, &stderr)
@@ -60,6 +63,7 @@ func TestRunReportsFilesItCannotTypeCheck(t *testing.T) {
 		`asm/add.s:1:1: CG12: assembly files are not Convertible Go`,
 		`bad/bad.go:3:8: CG01: import "os": only internal/host may use it`,
 		`bad/cgo.go:3:8: CG01: import "C": cgo is not Convertible Go`,
+		`bad/more_plan9.go:3:8: CG01: import "syscall": only internal/host may use it`,
 		`bad/other_plan9.go:3:8: CG01: import "reflect": reflect is not Convertible Go`,
 	}
 	got := strings.Split(strings.TrimSpace(stdout.String()), "\n")

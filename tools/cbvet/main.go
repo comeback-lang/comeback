@@ -18,7 +18,8 @@
 //
 // # Rules
 //
-//	CG01  imports come from the allowlist; os, os/exec and runtime only in internal/host
+//	CG01  imports come from the allowlist; os, os/exec, runtime, syscall and time only in
+//	      internal/host
 //	CG02  no goroutines, channels or select
 //	CG03  no pointer types in struct fields, slices, arrays, maps, package variables or
 //	      type declarations (receivers, parameters and locals may be pointers)
@@ -222,7 +223,7 @@ func importFindings(fset *token.FileSet, lp listedPackage, cfg Config) ([]Findin
 		if err != nil {
 			return nil, err
 		}
-		findings = append(findings, CheckImports(fset, f, cfg)...)
+		findings = append(findings, CheckImports(fset, f, lp.ImportPath, cfg)...)
 	}
 	return findings, nil
 }

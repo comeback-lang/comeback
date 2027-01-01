@@ -33,7 +33,7 @@ var allowedImports = map[string]bool{
 }
 
 // hostImports are allowed in internal/host only.
-var hostImports = map[string]bool{"os": true, "os/exec": true, "runtime": true, "runtime/debug": true}
+var hostImports = map[string]bool{"os": true, "os/exec": true, "runtime": true, "runtime/debug": true, "syscall": true, "time": true}
 
 // embedImport holds the text of files in a program, as the comeback of the standard
 // library will. Only the packages in carried import it, each of which is source in
@@ -55,7 +55,7 @@ var errorType = types.Universe.Lookup("error").Type()
 
 // Analyze checks one type checked package against every rule.
 func Analyze(fset *token.FileSet, files []*ast.File, pkg *types.Package, info *types.Info, cfg Config) []Finding {
-	c := &checker{fset: fset, pkg: pkg, info: info, cfg: cfg, blessed: map[*ast.CallExpr]bool{}}
+	c := &checker{fset: fset, path: pkg.Path(), pkg: pkg, info: info, cfg: cfg, blessed: map[*ast.CallExpr]bool{}}
 	for _, file := range files {
 		c.checkComments(file)
 		c.checkPackageVars(file)
@@ -73,9 +73,10 @@ func Analyze(fset *token.FileSet, files []*ast.File, pkg *types.Package, info *t
 }
 
 // CheckImports applies the import rule alone. It is for files that cannot be type checked
-// here: those that use cgo, and those that build constraints exclude on this platform.
-func CheckImports(fset *token.FileSet, file *ast.File, cfg Config) []Finding {
-	c := &checker{fset: fset, cfg: cfg}
+// here: those that use cgo, and those that build constraints exclude on this platform. The
+// package is known by its import path alone.
+func CheckImports(fset *token.FileSet, file *ast.File, path string, cfg Config) []Finding {
+	c := &checker{fset: fset, path: path, cfg: cfg}
 	for _, spec := range file.Imports {
 		c.checkImport(spec)
 	}
@@ -84,6 +85,7 @@ func CheckImports(fset *token.FileSet, file *ast.File, cfg Config) []Finding {
 
 type checker struct {
 	fset     *token.FileSet
+	path     string // the import path of the package
 	pkg      *types.Package
 	info     *types.Info
 	cfg      Config
@@ -222,7 +224,7 @@ func (c *checker) checkImport(spec *ast.ImportSpec) {
 	if path == c.cfg.ModulePath || strings.HasPrefix(path, c.cfg.ModulePath+"/") {
 		return
 	}
-	if rest, inside := strings.CutPrefix(c.pkg.Path(), c.cfg.ModulePath+"/"); path == embedImport && inside && carried[rest] {
+	if rest, inside := strings.CutPrefix(c.path, c.cfg.ModulePath+"/"); path == embedImport && inside && carried[rest] {
 		return
 	}
 	if hostImports[path] {

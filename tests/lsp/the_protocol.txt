@@ -1,0 +1,54 @@
+Requests that nobody waits for, messages out of their order, and what the server does not know.
+-- main.cb --
+package main
+
+func main() {
+	x := 1
+	println(x)
+}
+-- talk --
+> start {"general":{"positionEncodings":["utf-8","utf-16"]},"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}
+  positions in utf-8
+  client/registerCapability {"registrations":[{"id":"files","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[{"globPattern":"**/*.cb"},{"globPattern":"**/cb.mod"},{"globPattern":"**/*.h"},{"globPattern":"**/*.c"}]}}]}
+> open main.cb
+>> raw {"jsonrpc":"2.0","id":"a","method":"textDocument/hover","params":{"textDocument":{"uri":"file://DIR/main.cb"},"position":{"line":3,"character":1}}}
+> raw {"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"a"}}
+  refused (-32800): the request was cancelled
+>> hover main.cb 4:2
+> change main.cb 4:2-4:3 "y"
+  refused (-32801): the text has changed since
+  main.cb (version 2)
+    4:2-4:3 error E0209
+      variable `y` is declared and never used
+      nothing reads `y`
+      help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+    5:10-5:11 error E0201
+      undefined name `x`
+      nothing with this name is declared
+      help: check the spelling, or declare a variable with this name before this line
+>> inlay main.cb
+> hover main.cb 4:2
+  none
+  4:2-4:3
+    ```comeback
+    var y int
+    ```
+> raw {"jsonrpc":"2.0","id":7,"method":"textDocument/completion","params":{}}
+  refused (-32601): cb lsp does not know the request `textDocument/completion`
+> raw {"jsonrpc":"2.0","method":"$/unknown","params":{}}
+> raw {"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"untitled:1"},"position":{"line":3,"character":1}}}
+  answer null
+> raw {"jsonrpc":"2.0","id":9,"method":"initialize","params":{}}
+  refused (-32600): the server is started already
+> raw nothing
+  refused (-32700): this is no message of the protocol
+> raw []
+  refused (-32600): this is no message of the protocol
+> symbols main.cb
+  function main 3:1-6:2
+> fixes main.cb 5:10
+  none
+> raw {"jsonrpc":"2.0","id":10,"method":"shutdown"}
+  answer null
+> hover main.cb 4:2
+  refused (-32600): the server was told to end

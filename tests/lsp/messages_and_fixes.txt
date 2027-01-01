@@ -1,0 +1,67 @@
+What a file says while it is written: the messages of cb check, the places that belong to them, and the changes that
+they offer.
+-- main.cb --
+package main
+
+type Page struct {
+	xs []int
+}
+
+func use(p sink Page) int {
+	return len(p.xs)
+}
+
+func main() {
+	a := Page{xs: []int{1}}
+	println(use(a))
+}
+-- talk --
+> open main.cb
+> change main.cb 12:1-12:1 "\tprintln(len(a.xs))\n"
+  main.cb (version 2)
+    12:14-12:15 error E0201
+      undefined name `a`
+      nothing with this name is declared
+      help: check the spelling, or declare a variable with this name before this line
+> fixes main.cb 12:1
+  none
+> change main.cb 12:1-13:1 ""
+  main.cb (version 3): nothing to say
+> change main.cb 14:1-14:1 "\tprintln(len(a.xs))\n"
+  main.cb (version 4)
+    14:14-14:18 error E0703
+      `a.xs` is used after `a` was moved
+      `a` holds no value here
+      note: a `Page` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+      help: to keep `a`, move a copy of it: `clone(a)`
+      help: a function that only reads a value borrows it: a parameter without `sink` leaves `a` with its caller
+      see main.cb 13:14-13:15: `a` is moved here
+> fixes main.cb 14:14
+  none
+# Two mistakes at once, and all that can be changed without a choice.
+> change main.cb 14:1-15:1 "\tprintln(prnt)\n\tuse(\n"
+  main.cb (version 5)
+    16:1-16:2 error E0101
+      expected an expression, found `}`
+      this cannot start an expression
+> change main.cb 14:1-16:1 "\tb := 1\n\tcount(3)\n\tprintl(use(Page{}))\n"
+  main.cb (version 6)
+    14:2-14:3 error E0209
+      variable `b` is declared and never used
+      nothing reads `b`
+      help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+    15:2-15:7 error E0201
+      undefined name `count`
+      nothing with this name is declared
+      help: check the spelling, or declare a function with this name
+    16:2-16:8 error E0201
+      undefined name `printl`
+      nothing with this name is declared
+      help: a builtin with a similar name exists
+> fixes main.cb 14:1-17:1
+  quickfix: a builtin with a similar name exists: `print`
+    main.cb (version 6) 16:2-16:8 "print"
+> fixall main.cb
+  none
+> close main.cb
+  main.cb: nothing to say

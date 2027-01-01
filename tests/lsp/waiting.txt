@@ -1,0 +1,57 @@
+What the editor asks for by itself waits until the text has been checked: it is given up when the editor says so, and
+when the text changes. What another file changes is asked for anew.
+
+-- cb.mod --
+module example.com/x
+
+cb 0.1
+-- main.cb --
+package main
+
+import "example.com/x/lib"
+
+func main() {
+	xs := []int{1}
+	println(lib.Of(xs))
+}
+-- lib/lib.cb --
+package lib
+
+func Of(xs []int) int { return len(xs) }
+-- talk --
+> start {"workspace":{"inlayHint":{"refreshSupport":true},"semanticTokens":{"refreshSupport":true}}}
+  positions in utf-16
+> open main.cb
+> inlay main.cb
+  8:2 frees xs
+# The answer waits for the check, and the text changes before it.
+>. change main.cb 7:1-7:1 "\t// a comment\n"
+>. inlay main.cb
+>. change main.cb 7:1-8:1 ""
+  refused (-32801): the text has changed since
+> inlay main.cb
+  8:2 frees xs
+# It is given up by the editor.
+>. change main.cb 7:1-7:1 "\t// a comment\n"
+>. raw {"jsonrpc":"2.0","id":"t","method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file://DIR/main.cb"}}}
+> raw {"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"t"}}
+  refused (-32800): the request was cancelled
+> inlay main.cb
+  9:2 frees xs
+# What is lent is given away once the other file says so. The editor has an answer that is wrong by now.
+> disk lib/lib.cb "package lib\n\nfunc Of(xs sink []int) int { return len(xs) }\n"
+  workspace/inlayHint/refresh null
+  workspace/semanticTokens/refresh null
+> inlay main.cb
+  8:19 moved
+# Settings that say what was so already ask for nothing, and those that change a hint have it asked for anew.
+> settings {"cbPath":"cb","hints":"off","inlayHints":{"moved":true,"freed":true}}
+> settings {"inlayHints":{"moved":false}}
+  workspace/inlayHint/refresh null
+> inlay main.cb
+  none
+# The file is closed while an answer waits.
+>. change main.cb 7:1-8:1 ""
+>. tokens main.cb
+> close main.cb
+  refused (-32801): the text has changed since

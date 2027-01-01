@@ -1,0 +1,81 @@
+The file cb.mod, open in an editor: what is wrong in it is said there, with its fix, and a change of it is a change of the whole module.
+-- cb.mod --
+modul example.com/x
+cb 0.1
+-- lib/a.cb --
+package lib
+
+func Size() int { return 1 }
+-- app/main.cb --
+package main
+
+import "example.com/x/lib"
+
+func main() { println(lib.Size()) }
+-- talk --
+> open app/main.cb
+  cb.mod
+    1:1-1:6 error E0902
+      `cb.mod` has no line that starts with `modul`
+      expected `module` or `cb`
+      note: a `cb.mod` has two lines: `module <path>`, which names the module, and `cb <version>`, which names the version of the language it is written in
+    1:1-1:1 error E0902
+      `cb.mod` does not name its module
+      expected a line `module <path>`
+      note: the module path is the start of the import path of every package of the program: with `module example.com/app`, the directory `store` is the package `"example.com/app/store"`
+      help: add the line, or write the file again with `cb mod init <module path>`
+> open cb.mod
+> change cb.mod 1:1-1:6 "module"
+  cb.mod (version 2): nothing to say
+> fixes cb.mod 1:2
+  none
+> change cb.mod 2:1-2:3 "go"
+  cb.mod (version 3)
+    2:1-2:7 error E0902
+      `cb.mod` has no `go` line
+      this is a line of a `go.mod`
+      note: a `cb.mod` names the version of the comeback language its module is written in, with a line `cb <version>`
+      help: name the version of comeback
+> fixes cb.mod 2:2
+  quickfix: name the version of comeback: `cb 0.1` (preferred)
+    cb.mod (version 3) 2:1-2:7 "cb 0.1"
+> hover cb.mod 1:2
+  answer null
+> symbols cb.mod
+  answer null
+> tokens cb.mod
+  answer null
+> inlay cb.mod
+  answer null
+> change cb.mod 2:1-2:3 "cb"
+  cb.mod (version 4): nothing to say
+> change cb.mod 1:8-1:21 "example.com/y"
+  app/main.cb (version 1)
+    3:8-3:27 error E0199
+      packages of other modules are not supported yet
+      `example.com/x/lib` is not a package of this module
+      note: this is part of the comeback language, but this version of cb does not compile it yet
+      note: a path that does not start with the module path of the program names a package of another module, which cb would have to fetch: that arrives with `require` and `cb get`
+      help: a package of this program is imported as `"example.com/y/..."`
+      see cb.mod 1:8-1:21: this program is the module `example.com/y`
+# What the editor had of it is gone, and the file on the disk counts.
+> close cb.mod
+  app/main.cb (version 1): nothing to say
+  cb.mod
+    1:1-1:6 error E0902
+      `cb.mod` has no line that starts with `modul`
+      expected `module` or `cb`
+      note: a `cb.mod` has two lines: `module <path>`, which names the module, and `cb <version>`, which names the version of the language it is written in
+    1:1-1:1 error E0902
+      `cb.mod` does not name its module
+      expected a line `module <path>`
+      note: the module path is the start of the import path of every package of the program: with `module example.com/app`, the directory `store` is the package `"example.com/app/store"`
+      help: add the line, or write the file again with `cb mod init <module path>`
+> close app/main.cb
+  cb.mod: nothing to say
+# No file of a program is open.
+> open cb.mod
+> change cb.mod 1:1-1:6 "go"
+> fixes cb.mod 1:2
+  none
+> close cb.mod

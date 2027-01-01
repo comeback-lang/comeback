@@ -83,11 +83,11 @@ nets-update:
 # 2/3` runs the second part of three, and the parts of one count run every case exactly
 # once between them. sanitize, panics and wasi take a part in the same way.
 golden shard="": build
-    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestWarnings|TestHints|TestFixes|TestFixCommand|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestLibraries|TestNeverReturnsForALibrary|TestCFiles|TestCalledFunctions|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds|TestStackOverflowIsReported|TestReportNamesTheValues|TestNoteOfARecursion|TestARecursionThatOnlyAddsIsALoop|TestProposedStackIsEnough|TestMergedFramesAreAskedFor|TestLargeFramesInARow|TestHandlerOfCIsKept|TestFaultBelowTheStackIsReported|TestRoomForStacks|TestCThatUsesUpTheStack|TestGuardsOfC|TestGuardsWhereThereIsC)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestWarnings|TestHints|TestFixes|TestFixCommand|TestConversations|TestServerSaysWhatCheckSays|TestServerIsAskedEverything|TestServerProcess|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestLibraries|TestNeverReturnsForALibrary|TestCFiles|TestCalledFunctions|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds|TestStackOverflowIsReported|TestReportNamesTheValues|TestNoteOfARecursion|TestARecursionThatOnlyAddsIsALoop|TestProposedStackIsEnough|TestMergedFramesAreAskedFor|TestLargeFramesInARow|TestHandlerOfCIsKept|TestFaultBelowTheStackIsReported|TestRoomForStacks|TestCThatUsesUpTheStack|TestGuardsOfC|TestGuardsWhereThereIsC)$' -count=1 -timeout 30m -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
-    CB_SHARD="" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestWarnings|TestHints)$' -count=1 -timeout 30m -v -args -update
+    CB_SHARD="" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestWarnings|TestHints|TestConversations)$' -count=1 -timeout 30m -v -args -update
 
 # Go as the oracle: every run case that is also a Go program must print the same in Go.
 compat:

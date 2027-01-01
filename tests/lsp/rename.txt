@@ -1,0 +1,119 @@
+A name is given to a thing in every place at once, or it is said why not.
+-- cb.mod --
+module example.com/x
+cb 0.1
+-- lib/lib.cb --
+package lib
+
+type Row struct {
+	N int
+}
+
+func (r Row) Size() int { return r.N }
+
+func Made(n int) Row { return Row{N: n} }
+-- app/main.cb --
+package main
+
+import "example.com/x/lib"
+
+func main() {
+	r := lib.Made(3)
+	println(r.Size(), r.N)
+}
+-- other/main.cb --
+package main
+
+import "example.com/x/lib"
+
+func main() {
+	println(lib.Made(4).Size())
+}
+-- shapes/main.cb --
+package main
+
+type Shape interface {
+	area() int
+}
+
+type Dot struct{ n int }
+
+func (d Dot) area() int { return d.n }
+
+type Box struct{ n int }
+
+func (b Box) area() int { return b.n }
+
+type Other struct{ n int }
+
+func (o Other) area(by int) int { return o.n * by }
+
+func main() {
+	var s Shape = Dot{n: 1}
+	println(s.area(), Box{n: 2}.area(), Other{n: 3}.area(4))
+	x, y := 1, 2
+	println(x, y)
+	if x := 3; x > y {
+		println(x)
+	}
+}
+-- talk --
+> open lib/lib.cb
+> prepare lib/lib.cb 9:7
+  9:6-9:10 Made
+> rename lib/lib.cb 9:7 New
+  lib/lib.cb (version 1) 9:6-9:10 "New"
+  app/main.cb 6:11-6:15 "New"
+  other/main.cb 6:14-6:18 "New"
+> rename lib/lib.cb 7:15 Len
+  lib/lib.cb (version 1) 7:14-7:18 "Len"
+  app/main.cb 7:12-7:16 "Len"
+  other/main.cb 6:22-6:26 "Len"
+> rename lib/lib.cb 7:15 len
+  refused (-32803): with the name `len` the program would not be right: the method `len` of `lib.Row` is not exported
+> references lib/lib.cb 4:2
+  lib/lib.cb 4:2-4:3
+  lib/lib.cb 7:36-7:37
+  lib/lib.cb 9:35-9:36
+  app/main.cb 7:22-7:23
+> open shapes/main.cb
+> rename shapes/main.cb 9:14 size
+  shapes/main.cb (version 1) 9:14-9:18 "size"
+  shapes/main.cb (version 1) 4:2-4:6 "size"
+  shapes/main.cb (version 1) 21:12-21:16 "size"
+  shapes/main.cb (version 1) 13:14-13:18 "size"
+  shapes/main.cb (version 1) 21:30-21:34 "size"
+> rename shapes/main.cb 17:16 area2
+  shapes/main.cb (version 1) 17:16-17:20 "area2"
+  shapes/main.cb (version 1) 21:50-21:54 "area2"
+> rename shapes/main.cb 22:2 y
+  refused (-32803): with the name `y` the program would not be right: `y` is declared twice
+> rename shapes/main.cb 22:5 x
+  refused (-32803): with the name `x` the program would not be right: `x` is declared twice
+> rename shapes/main.cb 22:2 z
+  shapes/main.cb (version 1) 22:2-22:3 "z"
+  shapes/main.cb (version 1) 23:10-23:11 "z"
+> rename shapes/main.cb 22:2 if
+  refused (-32803): `if` is not a name: a name has letters, digits and `_`, begins with no digit, and is no word of the language
+> rename shapes/main.cb 22:2 _
+  refused (-32803): `_` names nothing: it stands where a value is not used
+> rename shapes/main.cb 22:2 two words
+  refused (-32803): `two words` is not a name: a name has letters, digits and `_`, begins with no digit, and is no word of the language
+> rename shapes/main.cb 23:3 say
+  refused (-32803): `println` is no name of this program
+> rename shapes/main.cb 19:7 start
+  refused (-32803): `main` has its name from the language: a program begins there
+> change shapes/main.cb 22:2-22:3 "q"
+  shapes/main.cb (version 2)
+    22:2-22:3 error E0209
+      variable `q` is declared and never used
+      nothing reads `q`
+      help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+    23:10-23:11 error E0201
+      undefined name `x`
+      nothing with this name is declared
+      help: check the spelling, or declare a variable with this name before this line
+> rename shapes/main.cb 22:2 z
+  refused (-32803): the program has errors, so `cb` cannot tell what a new name would do to it
+> prepare shapes/main.cb 22:2
+  refused (-32803): the program has errors, so `cb` cannot tell what a new name would do to it

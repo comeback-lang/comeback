@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // CollectLess has the garbage of this process collected when its memory has grown to five times
@@ -49,6 +51,43 @@ func Stdout(text string) {
 func Stderr(text string) {
 	_, _ = os.Stderr.WriteString(text)
 }
+
+// ReadInput returns what has arrived on the standard input, once there is something, and whether the input goes on. It
+// waits no longer than some milliseconds and returns nothing then, or, where wait is less than 0, for as long as it
+// takes. A file never makes it wait.
+//
+// The input is asked whether it has something, and is not told to return at once when it has not: that would hold for
+// everybody who has the same socket or terminal, the standard output among them, where a text would get lost.
+func ReadInput(wait int) (string, bool) {
+	limit := time.Now().Add(time.Duration(wait) * time.Millisecond)
+	for {
+		left := time.Duration(-1)
+		if wait >= 0 {
+			left = max(time.Until(limit), 0)
+		}
+		has, err := arrived(left)
+		if has {
+			break
+		}
+		if err == nil {
+			return "", true
+		}
+		// A signal ends the wait early, and nothing is wrong then.
+		if !errors.Is(err, syscall.EINTR) {
+			return "", false
+		}
+	}
+	buffer := make([]byte, 64*1024)
+	n, err := os.Stdin.Read(buffer)
+	return string(buffer[:n]), err == nil
+}
+
+// Milliseconds returns the time that has gone by since cb was started.
+func Milliseconds() int {
+	return int(time.Since(started) / time.Millisecond)
+}
+
+var started = time.Now()
 
 // Getenv reports the value of an environment variable and whether it is set.
 func Getenv(name string) (string, bool) {

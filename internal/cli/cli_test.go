@@ -59,7 +59,7 @@ func TestStubsReportNotImplemented(t *testing.T) {
 	stubs := 0
 	for _, c := range commands {
 		switch c.name {
-		case "version", "build", "run", "check", "fix", "explain", "mod":
+		case "version", "build", "run", "check", "fix", "explain", "mod", "lsp":
 			continue
 		}
 		stubs++

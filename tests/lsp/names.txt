@@ -1,0 +1,219 @@
+What a name stands for: where it is declared, where it is used, and what its value owns.
+-- main.cb --
+package main
+
+// A Page has numbers on it.
+// It is moved, and not copied.
+type Page struct {
+	xs []int
+}
+
+type Shape interface {
+	area() int
+}
+
+type Dot struct {
+	n int
+}
+
+func (d Dot) area() int { return d.n }
+
+const width = 8
+
+// use takes a page.
+func use(p sink Page) int {
+	return len(p.xs)
+}
+
+func grow(p inout Page, by int) {
+	p.xs = append(p.xs, by)
+}
+
+func first(p Page) int ! error {
+	x := p.xs[0]
+	return x
+}
+
+func main() {
+	a := Page{xs: []int{1}}
+	q := &a.xs
+	q[0] = width
+	grow(&a, 2)
+	n := first(a) or { println(err.Error()); return }
+	var s Shape = Dot{n: n}
+	println(use(a), s.area())
+}
+-- talk --
+> open main.cb
+> hover main.cb 5:7
+  5:6-5:10
+    ```comeback
+    type Page struct {
+    	xs []int
+    }
+    ```
+
+    A Page has numbers on it.
+    It is moved, and not copied.
+
+    A value of this type has one owner: it is moved where it is assigned or given away, and freed where its owner ends.
+> hover main.cb 17:15
+  17:14-17:18
+    ```comeback
+    func (d Dot) area() int
+    ```
+> hover main.cb 10:3
+  10:2-10:6
+    ```comeback
+    area() int
+    ```
+> hover main.cb 19:8
+  19:7-19:12
+    ```comeback
+    const width untyped int = 8
+    ```
+> hover main.cb 22:12
+  answer null
+> hover main.cb 23:13
+  23:13-23:14
+    ```comeback
+    p sink Page
+    ```
+
+    use takes a page.
+
+    Given to the function, which owns it from here on.
+> hover main.cb 26:12
+  26:11-26:12
+    ```comeback
+    p inout Page
+    ```
+
+    Lent for writing: what the function writes here is written in the place of the caller.
+> hover main.cb 30:12
+  30:12-30:13
+    ```comeback
+    p Page
+    ```
+
+    Lent for reading: it belongs to the caller, and the function neither changes it nor gives it away.
+> hover main.cb 36:3
+  36:2-36:3
+    ```comeback
+    var a Page
+    ```
+
+    Owns its value, which is freed where `a` ends, unless it is given away before.
+> hover main.cb 37:8
+  37:8-37:9
+    ```comeback
+    var a Page
+    ```
+
+    Owns its value, which is freed where `a` ends, unless it is given away before.
+
+    Lent for writing to `q`, until that is used for the last time in line 38.
+> hover main.cb 38:2
+  38:2-38:3
+    ```comeback
+    var q []int
+    ```
+
+    A part of a slice that something else owns.
+> hover main.cb 39:9
+  39:8-39:9
+    ```comeback
+    var a Page
+    ```
+
+    Owns its value, which is freed where `a` ends, unless it is given away before.
+
+    Lent for writing until the call returns.
+> hover main.cb 40:29
+  40:29-40:32
+    ```comeback
+    err error
+    ```
+> hover main.cb 42:14
+  42:14-42:15
+    ```comeback
+    var a Page
+    ```
+
+    Owns its value, which is freed where `a` ends, unless it is given away before.
+
+    Given away here.
+> hover main.cb 42:3
+  42:2-42:9
+    ```comeback
+    func println
+    ```
+> definition main.cb 42:14
+  main.cb 36:2-36:3
+> definition main.cb 42:20
+  main.cb 10:2-10:6
+> definition main.cb 42:3
+  answer null
+> type main.cb 42:14
+  main.cb 5:6-5:10
+> type main.cb 40:2
+  answer null
+> references main.cb 6:2
+  main.cb 6:2-6:4
+  main.cb 23:15-23:17
+  main.cb 27:4-27:6
+  main.cb 27:18-27:20
+  main.cb 31:9-31:11
+  main.cb 36:12-36:14
+  main.cb 37:10-37:12
+> highlight main.cb 36:2
+  36:2-36:3
+  37:8-37:9
+  39:8-39:9
+  40:13-40:14
+  42:14-42:15
+> inlay main.cb
+  23:18 frees p
+  40:49 frees err, a
+  42:15 moved
+  43:2 frees s
+> tokens main.cb
+  5: 6+4 type.declaration
+  6: 2+2 property.declaration 7+3 type.defaultLibrary
+  9: 6+5 type.declaration
+  10: 2+4 method.declaration 9+3 type.defaultLibrary
+  13: 6+3 type.declaration
+  14: 2+1 property.declaration 4+3 type.defaultLibrary
+  17: 7+1 parameter.declaration 9+3 type 14+4 method.declaration 21+3 type.defaultLibrary 34+1 parameter 36+1 property
+  19: 7+5 variable.declaration.readonly
+  22: 6+3 function.declaration 10+1 parameter.declaration.owner 17+4 type 23+3 type.defaultLibrary
+  23: 9+3 function.defaultLibrary 13+1 parameter.owner 15+2 property
+  26: 6+4 function.declaration 11+1 parameter.declaration.borrow 19+4 type 25+2 parameter.declaration 28+3 type.defaultLibrary
+  27: 2+1 parameter.borrow 4+2 property 9+6 function.defaultLibrary 16+1 parameter.borrow 18+2 property 22+2 parameter
+  30: 6+5 function.declaration 12+1 parameter.declaration.readonly.borrow 14+4 type 20+3 type.defaultLibrary 26+5 type.defaultLibrary
+  31: 2+1 variable.declaration 7+1 parameter.readonly.borrow 9+2 property
+  32: 9+1 variable
+  35: 6+4 function.declaration
+  36: 2+1 variable.declaration.owner 7+4 type 12+2 property 18+3 type.defaultLibrary
+  37: 2+1 variable.declaration.borrow 8+1 variable.owner 10+2 property
+  38: 2+1 variable.borrow 9+5 variable.readonly
+  39: 2+4 function 8+1 variable.owner
+  40: 2+1 variable.declaration 7+5 function 13+1 variable.owner 21+7 function.defaultLibrary
+  41: 6+1 variable.declaration.owner 8+5 type 16+3 type 20+1 property 23+1 variable
+  42: 2+7 function.defaultLibrary 10+3 function 14+1 variable.owner.moved 18+1 variable.owner 20+4 method
+> symbols main.cb
+  struct Page 5:6-5:10 in 5:6-7:2
+    field xs []int 6:2-6:4 in 6:2-6:10
+  interface Shape 9:6-9:11 in 9:6-11:2
+    method area 10:2-10:6 in 10:2-10:12
+  struct Dot 13:6-13:9 in 13:6-15:2
+    field n int 14:2-14:3 in 14:2-14:7
+  method (Dot) area 17:14-17:18 in 17:1-17:39
+  constant width 19:7-19:12 in 19:7-19:16
+  function use 22:6-22:9 in 22:1-24:2
+  function grow 26:6-26:10 in 26:1-28:2
+  function first 30:6-30:11 in 30:1-33:2
+  function main 35:6-35:10 in 35:1-43:2
+> settings {"inlayHints": {"freed": false}}
+> inlay main.cb
+  42:15 moved

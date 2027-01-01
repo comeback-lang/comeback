@@ -9,6 +9,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/load"
+	"github.com/comeback-lang/comeback/internal/lsp"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/version"
@@ -44,6 +45,7 @@ var commands = []command{
 	{"convert", "translate Go source to comeback"},
 	{"get", "add or update a dependency"},
 	{"mod", "maintain the module file"},
+	{"lsp", "speak with an editor, as its language server"},
 	{"explain", "explain a diagnostic code"},
 	{"version", "print the cb version"},
 }
@@ -67,6 +69,8 @@ func Run(args []string) Result {
 		return runCheck(args)
 	case "fix":
 		return runFix(args)
+	case "lsp":
+		return runLSP(args)
 	case "explain":
 		return runExplain(args)
 	case "mod":
@@ -249,6 +253,31 @@ Flags:
                           too, before those of the system; it may be given several times
     --diagnostics=json    report the errors that are left as JSON, one object a line
                           (default: text)
+`
+
+const lspUsage = `usage: cb lsp [flags]
+
+Speaks with an editor over the standard input and output, as the language server of
+comeback. An editor starts this command by itself: there is nothing to read here for a
+person. The protocol is the Language Server Protocol, version 3.17.
+
+The server checks what is open in the editor as cb check does, while it is written, and
+offers the changes that its messages have. It says what a name stands for, where it is
+declared and used, what its value owns or borrows, and gives a name to a thing in every
+place at once. It ends when the editor does.
+
+Settings of the client, in the options that it starts the server with or in the section
+"comeback" of its settings:
+
+    hints                 "off", "own" or "all": the hints of cb check --hints
+    inlayHints.moved      true or false: mark where a value is given away
+    inlayHints.freed      true or false: mark where a value is freed
+
+Flags:
+
+    --c-include=folder    look for the headers of C that a program imports in this folder
+                          too, before those of the system; it may be given several times
+    --stdio               the standard input and output, as without it
 `
 
 const modUsage = `usage: cb mod init <module path>
@@ -576,6 +605,28 @@ func runFix(args []string) Result {
 		return Result{Code: ExitError, Stdout: fixed.Changes, Stderr: fixed.Report}
 	}
 	return Result{Code: ExitOK, Stdout: fixed.Changes, Stderr: fixed.Report}
+}
+
+// runLSP serves an editor until it has had enough.
+func runLSP(args []string) Result {
+	opts := build.Options{}
+	for _, arg := range args[1:] {
+		folder, include := strings.CutPrefix(arg, "--c-include=")
+		switch {
+		case arg == "-h" || arg == "--help":
+			return Result{Code: ExitOK, Stdout: lspUsage}
+		case arg == "--stdio":
+		case include && !host.IsDirectory(folder):
+			return usageError("lsp", "--c-include names a folder that holds headers of C, and "+strconv.Quote(folder)+" is none")
+		case include:
+			opts.Includes = append(opts.Includes, folder)
+		case strings.HasPrefix(arg, "-"):
+			return usageError("lsp", "unknown flag "+arg)
+		default:
+			return usageError("lsp", "takes no package: the editor says which files are open")
+		}
+	}
+	return Result{Code: lsp.Serve(opts, version.Version)}
 }
 
 func runRun(args []string) Result {

@@ -203,9 +203,8 @@ for a mistake in the program.
 * `cb check file.cb` runs every check of `cb build` and stops before generating code: it
   writes no file, needs clang only for a program that imports a header of C, and reports
   what `cb build` would, also as JSON with `--diagnostics=json`. A package that is not
-  `package main` is checked as a library, which `cb build` would refuse as not a program. It
-  is what an editor runs on save. Its last line says how many of the errors `cb fix` can
-  repair.
+  `package main` is checked as a library, which `cb build` would refuse as not a program. Its
+  last line says how many of the errors `cb fix` can repair.
 * `cb fix file.cb` checks a package in the same way and makes the changes that the errors
   offer. A change is made where it is the only help that a message gives; where there are
   several ways, or where the change would discard an error, copy data, vouch for an `unsafe`
@@ -216,6 +215,9 @@ for a mistake in the program.
   declared `mutating func` for no function that it holds. `cb fix --hints` changes the
   signature and the calls. What other packages can call is left alone unless you write
   `--hints=all`.
+* `cb lsp` is the language server: an editor starts it, and shows the same messages while you
+  write, with their fixes, who owns what, and where a value is given away or freed. See
+  [Editors](doc/editors.md).
 * `cb mod init path` writes the `cb.mod` of a new program.
 * `cb explain [code]` explains a diagnostic code, or lists them all.
 * `cb version`
