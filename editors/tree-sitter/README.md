@@ -28,10 +28,8 @@ made by `just tree-sitter-export` in comeback, so changes go to comeback.
 ## Queries
 
 * `queries/highlights.scm`: the standard capture names of tree-sitter and Neovim. Where
-  patterns overlap, the last one wins, as in tree-sitter 0.27 and in Neovim. Helix lets
-  the first one win instead, so a copy for Helix puts the patterns in the reverse order:
-  the ones that say more, such as the borrow `&` or the `!` of a result, before the ones
-  that say less.
+  patterns overlap, the last one wins, as in tree-sitter 0.27, in Neovim, and in Helix
+  since 25.07.
 * `queries/locals.scm`: scopes, definitions and references.
 * `queries/folds.scm` and `queries/indents.scm`: folds, and indentation in the style of
   `cb fmt`, where a `case` stands at the level of its `switch`.

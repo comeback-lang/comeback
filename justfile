@@ -22,6 +22,10 @@ tree_sitter := justfile_directory() / "_OUT/tools/tree-sitter-" + tree_sitter_ve
 # parser is C and is never committed here.
 tree_sitter_dir := justfile_directory() / "_OUT/tree-sitter-comeback"
 tree_sitter_parser := justfile_directory() / "_OUT/tree-sitter/comeback.so"
+# The Neovim that the setup in editors/README.md is tested in, pinned in the same way.
+neovim_version := "0.13.0"
+neovim_sha256 := "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
+neovim_dir := justfile_directory() / "_OUT/tools/neovim-" + neovim_version
 # The VS Code extension as it is packaged: editors/vscode with the TextMate grammar, the
 # license and the packages that it needs when it runs.
 vscode_dir := justfile_directory() / "_OUT/vscode-comeback"
@@ -210,6 +214,24 @@ tree-sitter-cli:
     mv "{{tree_sitter}}.part" "{{tree_sitter}}"
     "{{tree_sitter}}" --version
 
+# Linux x86-64 only too, and checked in the same way.
+# Download the pinned Neovim into _OUT/tools, unless it is there.
+neovim:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -x "{{neovim_dir}}/bin/nvim" ]; then exit 0; fi
+    mkdir -p "$(dirname "{{neovim_dir}}")"
+    part="$(mktemp -d "{{neovim_dir}}.part.XXXXXX")"
+    trap 'rm -rf "$part"' EXIT
+    curl -fsSL -o "$part/nvim.tar.gz" "https://github.com/neovim/neovim/releases/download/v{{neovim_version}}/nvim-linux-x86_64.tar.gz"
+    if ! echo "{{neovim_sha256}}  $part/nvim.tar.gz" | sha256sum -c --quiet -; then
+        echo "the download of Neovim {{neovim_version}} does not have the pinned hash; it was not kept"
+        exit 1
+    fi
+    tar -xzf "$part/nvim.tar.gz" -C "$part"
+    mv "$part/nvim-linux-x86_64" "{{neovim_dir}}"
+    "{{neovim_dir}}/bin/nvim" --version | head -n 1
+
 # The generated parser goes to _OUT/tree-sitter-comeback, the built one to
 # _OUT/tree-sitter.
 # Generate the tree-sitter parser from editors/tree-sitter and build it for the tests.
@@ -241,7 +263,7 @@ tree-sitter-export: tree-sitter
 # a C compiler, node, and the packages of editors/vscode (`npm ci --ignore-scripts`
 # there); a tool that is missing fails the recipe.
 # Run every test of the editor support: the grammars and the VS Code extension.
-editors: build tree-sitter vscode-stage
+editors: build tree-sitter neovim vscode-stage
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -d editors/vscode/node_modules/@vscode/test-electron ]; then
@@ -250,8 +272,8 @@ editors: build tree-sitter vscode-stage
     fi
     cb="{{justfile_directory()}}/{{bin}}"
     (cd "{{tree_sitter_dir}}" && "{{tree_sitter}}" test)
-    CB_EDITORS=required CB_TREE_SITTER="{{tree_sitter}}" CB_TREE_SITTER_PARSER="{{tree_sitter_parser}}" \
-        go test ./tests -run '^(TestTreeSitter|TestTreeSitterCorpusCoversGrammar|TestTextMate)$' -count=1 -v
+    CB_EDITORS=required CB_TREE_SITTER="{{tree_sitter}}" CB_TREE_SITTER_PARSER="{{tree_sitter_parser}}" CB_NEOVIM="{{neovim_dir}}/bin/nvim" CB_BIN="$cb" \
+        go test ./tests -run '^(TestTreeSitter|TestTreeSitterCorpusCoversGrammar|TestTextMate|TestNeovim)$' -count=1 -v
     (cd editors/vscode && CB_EDITORS=required CB_BIN="$cb" npm test)
     (cd editors/vscode && CB_BIN="$cb" node test/e2e/run.js "{{vscode_dir}}")
 

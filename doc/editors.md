@@ -7,6 +7,8 @@ fail until the grammars read the new syntax.
   the language server, `cb lsp`, and shows the explanation of a code. It runs the `cb` on
   the `PATH`, or the one the user setting `comeback.cbPath` names. `just vsix` packages it
   as `_OUT/comeback-0.2.0.vsix`, which `code --install-extension` installs.
+* `editors/README.md`: how Neovim, Vim and Helix are set up to start `cb lsp` and to color
+  comeback. The setup of Neovim is tested as it stands there.
 * `editors/textmate`: the TextMate grammar, which VS Code uses and other editors read.
 * `editors/tree-sitter`: the tree-sitter grammar with its queries, for Neovim, Helix,
   Zed and other editors built on tree-sitter. The parser generated from it is published
@@ -27,8 +29,8 @@ logical not followed by a space (`f(! ok)`), which is colored as the `!` of a re
 
 `just editors` runs these tests and the extension's. It needs a C compiler, Node
 and the packages of the extension, installed with `npm ci --ignore-scripts` in
-`editors/vscode`; it downloads the pinned tree-sitter tool and a VS Code for the test, each
-checked against its hash. On Linux that VS Code opens no window and needs no display,
+`editors/vscode`; it downloads the pinned tree-sitter tool, a Neovim and a VS Code for the
+tests, each checked against its hash. On Linux that VS Code opens no window and needs no display,
 unless `CB_E2E_WINDOW` is set.
 
 The grammars and the extension were built as [step 5c](milestones/05-ownership.md#step-5c-editor-basics).
