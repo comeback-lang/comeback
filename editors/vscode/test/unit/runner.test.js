@@ -34,6 +34,15 @@ test('the cb of this clone has a language server', { skip: process.env.CB_BIN ? 
   assert.deepEqual(await runner.probe(path.resolve(process.env.CB_BIN), { cwd: root }), { kind: 'ready' });
 });
 
+test('the cb of this clone has a debugger', { skip: process.env.CB_BIN ? false : 'CB_BIN names no cb' }, async () => {
+  assert.equal(await runner.debugs(path.resolve(process.env.CB_BIN), { cwd: root }), true);
+});
+
+test('a cb without a debugger says so', async () => {
+  assert.equal(await runner.debugs(fake('stub', "echo 'cb debug: not implemented yet' >&2\nexit 2")), false);
+  assert.equal(await runner.debugs(path.join(root, 'nothing')), false);
+});
+
 test('a cb without lsp is too old', async () => {
   const cb = fake('old', 'if [ "$1" = version ]; then echo "cb version 0.1.0 linux/amd64"; exit 0; fi\necho \'cb: unknown command "lsp"\' >&2\nexit 2');
   assert.deepEqual(await runner.probe(cb), { kind: 'tooOld' });

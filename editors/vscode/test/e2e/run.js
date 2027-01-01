@@ -1,6 +1,7 @@
-// Runs the end to end test of the extension in VS Code: it downloads the pinned VS Code
+// Runs the end to end tests of the extension in VS Code: it downloads the pinned VS Code
 // once into editors/vscode/.vscode-test, makes a folder with programs, which VS Code does
-// not trust, and runs suite.js inside it.
+// not trust, and runs suite.js inside it. Then it runs debug.js, with a folder that is
+// trusted, where cb finds LLDB. With CB_DEBUGGER=required a machine without LLDB fails.
 //
 // Usage: node run.js EXTENSION
 //
@@ -52,26 +53,27 @@ async function main() {
 
     const user = path.join(work, 'user');
     fs.mkdirSync(path.join(user, 'User'), { recursive: true });
-    fs.writeFileSync(
-      path.join(user, 'User', 'settings.json'),
-      JSON.stringify(
-        {
-          'comeback.cbPath': cb,
-          // The folder opens without the question whether to trust it, and is not
-          // trusted.
-          'security.workspace.trust.enabled': true,
-          'security.workspace.trust.startupPrompt': 'never',
-          'security.workspace.trust.untrustedFiles': 'open',
-          'workbench.startupEditor': 'none',
-          'update.mode': 'none',
-          'telemetry.telemetryLevel': 'off',
-          'extensions.autoUpdate': false,
-          'extensions.autoCheckUpdates': false,
-        },
-        null,
-        2,
-      ),
-    );
+    const settings = (trusted) =>
+      fs.writeFileSync(
+        path.join(user, 'User', 'settings.json'),
+        JSON.stringify(
+          {
+            'comeback.cbPath': cb,
+            // The folder opens without the question whether to trust it, and is not
+            // trusted. Without workspace trust every folder is.
+            'security.workspace.trust.enabled': !trusted,
+            'security.workspace.trust.startupPrompt': 'never',
+            'security.workspace.trust.untrustedFiles': 'open',
+            'workbench.startupEditor': 'none',
+            'update.mode': 'none',
+            'telemetry.telemetryLevel': 'off',
+            'extensions.autoUpdate': false,
+            'extensions.autoCheckUpdates': false,
+          },
+          null,
+          2,
+        ),
+      );
 
     // What cb reports on the program, which the test finds in the editor.
     const checked = childProcess.spawnSync(cb, ['check', '--diagnostics=json', '.'], { cwd: path.join(folder, 'wrong'), encoding: 'utf8' });
@@ -82,27 +84,40 @@ async function main() {
     const code = await downloadAndUnzipVSCode({ version, cachePath: path.resolve(__dirname, '../../.vscode-test') });
     // VS Code is started here rather than through runTests, which would turn workspace
     // trust off: the test needs a folder that is not trusted.
-    const status = await launch(
-      code,
-      [
-        folder,
-        '--extensionDevelopmentPath=' + path.resolve(extension),
-        '--extensionTestsPath=' + path.resolve(__dirname, 'suite.js'),
-        '--user-data-dir=' + user,
-        '--extensions-dir=' + path.join(work, 'extensions'),
-        '--disable-extensions',
-        '--no-sandbox',
-        '--disable-gpu-sandbox',
-        '--disable-updates',
-        '--skip-welcome',
-        '--skip-release-notes',
-        '--no-cached-data',
-        ...(process.platform === 'linux' && !process.env.CB_E2E_WINDOW ? ['--ozone-platform=headless', '--disable-gpu'] : []),
-      ],
-      { ...process.env, CB_E2E_FOLDER: folder, CB_E2E_EXPECTED: checked.stderr },
-    );
-    if (status !== 0) {
-      throw new Error('the end to end test failed: VS Code exited with status ' + status);
+    const test = async (suite) => {
+      const status = await launch(
+        code,
+        [
+          folder,
+          '--extensionDevelopmentPath=' + path.resolve(extension),
+          '--extensionTestsPath=' + path.resolve(__dirname, suite),
+          '--user-data-dir=' + user,
+          '--extensions-dir=' + path.join(work, 'extensions'),
+          '--disable-extensions',
+          '--no-sandbox',
+          '--disable-gpu-sandbox',
+          '--disable-updates',
+          '--skip-welcome',
+          '--skip-release-notes',
+          '--no-cached-data',
+          ...(process.platform === 'linux' && !process.env.CB_E2E_WINDOW ? ['--ozone-platform=headless', '--disable-gpu'] : []),
+        ],
+        { ...process.env, CB_E2E_FOLDER: folder, CB_E2E_EXPECTED: checked.stderr },
+      );
+      if (status !== 0) {
+        throw new Error('the end to end test ' + suite + ' failed: VS Code exited with status ' + status);
+      }
+    };
+    settings(false);
+    await test('suite.js');
+    const asked = childProcess.spawnSync(cb, ['debug', '--dap'], { encoding: 'utf8', input: '' });
+    if (!/E0313/.test(asked.stderr)) {
+      settings(true);
+      await test('debug.js');
+    } else if (process.env.CB_DEBUGGER === 'required') {
+      throw new Error('there is no LLDB:\n' + asked.stderr);
+    } else {
+      console.log('end to end: nothing was debugged, for there is no LLDB');
     }
     if (fs.existsSync(path.join(folder, 'evil-ran'))) {
       throw new Error('the extension ran the program the settings of the folder name');

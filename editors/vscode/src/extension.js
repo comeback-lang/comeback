@@ -1,13 +1,14 @@
 // The VS Code extension for comeback. It starts the language server of the compiler,
 // cb lsp, which checks the programs that are open and answers what the editor asks about
-// them, and it shows the long explanation of a code with cb explain. It runs nothing but
-// cb, and only the cb the user's settings name. This file connects the parts to the
-// editor.
+// them, it shows the long explanation of a code with cb explain, and it debugs a program
+// with cb debug. It runs nothing but cb, and only the cb the user's settings name. This
+// file connects the parts to the editor.
 
 'use strict';
 
 const vscode = require('vscode');
 const { LanguageClient } = require('vscode-languageclient/node');
+const { Debugger, type } = require('./debugger');
 const explain = require('./explain');
 const { Server, language, selector } = require('./server');
 
@@ -15,7 +16,11 @@ let server = null;
 
 function activate(context) {
   server = new Server(vscode, (run, options) => new LanguageClient(language, 'comeback', run, options));
+  const debug = new Debugger(vscode);
   context.subscriptions.push(
+    vscode.debug.registerDebugConfigurationProvider(type, debug),
+    vscode.debug.registerDebugAdapterDescriptorFactory(type, debug),
+    vscode.commands.registerCommand('comeback.debug', (uri) => debug.debug(uri)),
     vscode.workspace.registerTextDocumentContentProvider(explain.scheme, new explain.Explanations(vscode)),
     vscode.languages.registerCodeActionsProvider(
       selector,

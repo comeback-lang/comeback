@@ -1,14 +1,20 @@
 //! The extension of Zed for comeback. Zed reads the grammar and the queries by itself; what
-//! is done here is to start the language server of the compiler, `cb lsp`, and to hand it
-//! the settings of the user.
+//! is done here is to start the language server of the compiler, `cb lsp`, to hand it the
+//! settings of the user, and to start its debugger, `cb debug --dap`.
 
-use zed_extension_api::{self as zed, serde_json, settings::LspSettings, LanguageServerId, Result};
+use zed_extension_api::{
+    self as zed, serde_json, settings::LspSettings, DebugAdapterBinary, DebugConfig, DebugRequest,
+    DebugScenario, DebugTaskDefinition, LanguageServerId, Result, StartDebuggingRequestArguments,
+    StartDebuggingRequestArgumentsRequest,
+};
 
 struct Comeback;
 
-const NOT_FOUND: &str = "`cb`, the comeback compiler, is not on the PATH, so .cb files are not checked. \
+const NOT_FOUND: &str = "`cb`, the comeback compiler, is not on the PATH, and Zed can neither check nor debug .cb files. \
     Build it with `just build` in a clone of https://github.com/comeback-lang/comeback and put the folder `_OUT` on the PATH, \
     or name it in the settings of Zed: { \"lsp\": { \"comeback\": { \"binary\": { \"path\": \"/path/to/cb\" } } } }";
+
+const NO_ATTACH: &str = "`cb debug` builds the program that it debugs and starts it: it attaches to none that runs already";
 
 impl zed::Extension for Comeback {
     fn new() -> Self {
@@ -55,6 +61,78 @@ impl zed::Extension for Comeback {
         Ok(settings
             .settings
             .map(|settings| serde_json::json!({ "comeback": settings })))
+    }
+
+    fn get_dap_binary(
+        &mut self,
+        _adapter: String,
+        task: DebugTaskDefinition,
+        named: Option<String>,
+        worktree: &zed::Worktree,
+    ) -> Result<DebugAdapterBinary, String> {
+        // The cb that checks the program debugs it too, unless another one is named for that.
+        let checks = || {
+            LspSettings::for_worktree("comeback", worktree)
+                .ok()
+                .and_then(|settings| settings.binary)
+                .and_then(|binary| binary.path)
+        };
+        Ok(DebugAdapterBinary {
+            command: Some(
+                named
+                    .or_else(checks)
+                    .or_else(|| worktree.which("cb"))
+                    .ok_or_else(|| NOT_FOUND.to_string())?,
+            ),
+            arguments: vec!["debug".to_string(), "--dap".to_string()],
+            // cb looks for LLDB and for clang on the same PATH.
+            envs: worktree.shell_env(),
+            cwd: Some(worktree.root_path()),
+            connection: None,
+            request_args: StartDebuggingRequestArguments {
+                configuration: task.config,
+                request: StartDebuggingRequestArgumentsRequest::Launch,
+            },
+        })
+    }
+
+    fn dap_request_kind(
+        &mut self,
+        _adapter: String,
+        config: serde_json::Value,
+    ) -> Result<StartDebuggingRequestArgumentsRequest, String> {
+        match config.get("request").and_then(|request| request.as_str()) {
+            Some("attach") => Err(NO_ATTACH.to_string()),
+            _ => Ok(StartDebuggingRequestArgumentsRequest::Launch),
+        }
+    }
+
+    fn dap_config_to_scenario(&mut self, config: DebugConfig) -> Result<DebugScenario, String> {
+        let DebugRequest::Launch(launch) = config.request else {
+            return Err(NO_ATTACH.to_string());
+        };
+        let env: serde_json::Map<String, serde_json::Value> = launch
+            .envs
+            .into_iter()
+            .map(|(name, value)| (name, value.into()))
+            .collect();
+        let mut settings = serde_json::json!({
+            "request": "launch",
+            "program": launch.program,
+            "args": launch.args,
+            "env": env,
+            "stopOnEntry": config.stop_on_entry.unwrap_or(false),
+        });
+        if let Some(cwd) = launch.cwd {
+            settings["cwd"] = cwd.into();
+        }
+        Ok(DebugScenario {
+            label: config.label,
+            adapter: config.adapter,
+            build: None,
+            config: settings.to_string(),
+            tcp_connection: None,
+        })
     }
 }
 

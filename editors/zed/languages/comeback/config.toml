@@ -1,6 +1,7 @@
 name = "comeback"
 grammar = "comeback"
 path_suffixes = ["cb"]
+debuggers = ["comeback"]
 line_comments = ["// "]
 block_comment = { start = "/*", prefix = "", end = "*/", tab_size = 1 }
 autoclose_before = ";:.,=}])>"

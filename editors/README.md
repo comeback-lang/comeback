@@ -56,6 +56,28 @@ highlight groups of their own, `@lsp.mod.owner.comeback`, `@lsp.mod.borrow.comeb
 vim.api.nvim_set_hl(0, '@lsp.mod.moved.comeback', { strikethrough = true })
 ```
 
+### Debugging
+
+With the plugin [nvim-dap](https://github.com/mfussenegger/nvim-dap). In `init.lua`:
+
+```lua
+local dap = require('dap')
+dap.adapters.comeback = { type = 'executable', command = 'cb', args = { 'debug', '--dap' } }
+dap.configurations.comeback = {
+  {
+    type = 'comeback',
+    request = 'launch',
+    name = 'Debug the open program',
+    program = '${file}',
+    cwd = '${workspaceFolder}',
+  },
+}
+```
+
+`:DapToggleBreakpoint` sets a breakpoint, `:DapContinue` starts the program and goes on.
+What a session shows, and what else a configuration may hold, stands in
+[doc/debugging.md](https://github.com/comeback-lang/comeback/blob/main/doc/debugging.md).
+
 ## Vim
 
 Vim 9 with the plugin [lsp](https://github.com/yegappan/lsp). In `vimrc`:
@@ -75,6 +97,22 @@ autocmd User LspSetup call LspAddServer([#{
 
 comeback has no syntax file for Vim. Most of the language is colored by the one of Go,
 which the second line asks for; the words that only comeback has stay plain.
+
+For debugging, the plugin [vimspector](https://github.com/puremourning/vimspector), which needs
+a Vim with Python:
+
+```vim
+let g:vimspector_enable_mappings = 'HUMAN'
+let g:vimspector_adapters = #{comeback: #{command: ['cb', 'debug', '--dap']}}
+let g:vimspector_configurations = #{comeback: #{
+      \ adapter: 'comeback',
+      \ filetypes: ['comeback'],
+      \ configuration: #{request: 'launch', program: '${file}', cwd: '${workspaceRoot}'},
+      \ breakpoints: #{exception: #{panic: 'Y'}},
+      \ }}
+```
+
+F9 sets a breakpoint and F5 starts the program.
 
 ## Helix
 
@@ -115,6 +153,25 @@ shown with this in `config.toml`:
 [editor.lsp]
 display-inlay-hints = true
 ```
+
+For debugging, these lines follow the `[[language]]` of above in `languages.toml`:
+
+```toml
+[language.debugger]
+name = "cb debug"
+transport = "stdio"
+command = "cb"
+args = ["debug", "--dap"]
+
+[[language.debugger.templates]]
+name = "program"
+request = "launch"
+completion = [{ name = "program", completion = "filename", default = "." }]
+args = { program = "{0}" }
+```
+
+`Space G b` sets a breakpoint, `Space G l` starts the program, and `Space G v` shows the
+variables. At the first stop Helix has chosen no goroutine yet: `Space G s t` lists them.
 
 ## Other editors
 

@@ -10,6 +10,8 @@ every mistake it finds.
   you write, with its fixes; what a name stands for, and who owns its value; definitions,
   references and renames; and between the words where a value is given away (`moved`) and
   where one is freed (`frees pages`), when inlay hints are on in Zed.
+* Debugs a program with `cb debug`: breakpoints in `.cb` files and in the C files of a
+  package, each value as comeback writes it, and each goroutine with its calls.
 
 ## Requirements
 
@@ -49,6 +51,28 @@ out what is given away, with these settings:
   }
 }
 ```
+
+## Debugging
+
+`cb debug` needs the debugger LLDB, of LLVM 20 or a later one. A session is described in
+`.zed/debug.json`:
+
+```json
+[
+  {
+    "label": "Debug the open program",
+    "adapter": "comeback",
+    "request": "launch",
+    "program": "$ZED_FILE",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]
+```
+
+`program` is the folder of a `package main`, or a file, which stands for the program that it
+belongs to. What else may stand there is offered while you write: `args`, `env`,
+`stopOnEntry`, `console`, and `buildFlags` for the build. The program stops where a panic is
+raised, unless that is switched off among the breakpoints.
 
 ## Where changes go
 

@@ -1,9 +1,9 @@
 id = "comeback"
 name = "comeback"
-version = "0.1.0"
+version = "0.2.0"
 schema_version = 1
 authors = ["The comeback contributors <dev@cblang.dev>"]
-description = "The comeback programming language: highlighting, the outline of a file, and the language server of its compiler."
+description = "The comeback programming language: highlighting, the outline of a file, the language server of its compiler, and a debugger."
 repository = "https://github.com/comeback-lang/zed-comeback"
 
 [grammars.comeback]
@@ -13,3 +13,5 @@ rev = "017e6879823b86b08361919eb4c9d6aa2ac8f4d1"
 [language_servers.comeback]
 name = "cb lsp"
 languages = ["comeback"]
+
+[debug_adapters.comeback]

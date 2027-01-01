@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "request": {
+      "type": "string",
+      "enum": [
+        "launch"
+      ],
+      "description": "cb builds the program and starts it."
+    },
+    "program": {
+      "type": "string",
+      "default": "$ZED_FILE",
+      "description": "The program: the folder of its `package main`, or a file, which stands for the program that it belongs to."
+    },
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The arguments that the program is given."
+    },
+    "cwd": {
+      "type": "string",
+      "default": "$ZED_WORKTREE_ROOT",
+      "description": "The folder that the program runs in."
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Variables of the environment that the program is given beside those of the editor."
+    },
+    "console": {
+      "type": "string",
+      "enum": [
+        "internalConsole",
+        "integratedTerminal",
+        "externalTerminal"
+      ],
+      "default": "internalConsole",
+      "description": "Where the program reads and writes. `internalConsole`: the debug console, which shows what the program writes, and gives it nothing to read. `integratedTerminal`: a terminal of the editor, where the program can read its input too. `externalTerminal`: a terminal beside the editor."
+    },
+    "stopOnEntry": {
+      "type": "boolean",
+      "default": false,
+      "description": "Stop where the function `main` of the program begins."
+    },
+    "buildFlags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Flags for the build, as `cb debug` takes them: `--stack-size=8MB`, `-O`."
+    },
+    "initCommands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Commands that LLDB is given before it loads the program."
+    }
+  },
+  "required": [
+    "request",
+    "program"
+  ]
+}

@@ -21,6 +21,11 @@ function standIn(user, folder) {
         this.kind = kind;
       }
     },
+    DebugAdapterExecutable: class {
+      constructor(command, args, options) {
+        Object.assign(this, { command, args, options });
+      }
+    },
     Uri: { from: (parts) => ({ ...parts, toString: () => parts.scheme + ':' + parts.path }) },
   };
   const shows = (level) => (text, ...buttons) => {
@@ -36,7 +41,9 @@ function standIn(user, folder) {
     showTextDocument: (document, how) => vs.opened.push({ document, how }),
   };
   vs.commands = { executeCommand: (...all) => vs.ran.push(all.join(' ')) };
+  vs.debug = { startDebugging: (given, configuration) => Promise.resolve(vs.ran.push({ folder: given, configuration })) };
   vs.workspace = {
+    getWorkspaceFolder: (uri) => vs.folders && vs.folders.find((f) => uri.fsPath.startsWith(f + '/')),
     openTextDocument: (uri) => Promise.resolve({ uri }),
     getConfiguration: () => ({
       get: (key) => vs.settings[key],

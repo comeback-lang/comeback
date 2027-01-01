@@ -242,6 +242,8 @@ jobs:
 
       - name: Editors
         # A tool that is missing fails the job rather than skip a test.
+        env:
+          CB_DEBUGGER: required
         run: just editors
 
   # The model of the ownership rules in Lean, under proof/, on Linux x86-64 only: what it

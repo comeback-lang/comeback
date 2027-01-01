@@ -106,6 +106,12 @@ async function version(program, options) {
   return result.stdout.trim().split('\n')[0];
 }
 
+// debugs says whether this cb can debug a program.
+async function debugs(program, options) {
+  const result = await run(program, ['debug', '-h'], options);
+  return result.code === 0 && result.stdout.includes('--dap');
+}
+
 // explain returns the long explanation of a diagnostic code, or why there is none.
 async function explain(program, code, options) {
   const result = await run(program, ['explain', code], options);
@@ -118,4 +124,4 @@ async function explain(program, code, options) {
   return { text: result.stdout };
 }
 
-module.exports = { run, probe, version, explain };
+module.exports = { run, probe, version, debugs, explain };

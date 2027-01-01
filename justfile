@@ -26,6 +26,9 @@ tree_sitter_parser := justfile_directory() / "_OUT/tree-sitter/comeback.so"
 neovim_version := "0.13.0"
 neovim_sha256 := "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
 neovim_dir := justfile_directory() / "_OUT/tools/neovim-" + neovim_version
+# The plugin with which Neovim debugs, by the commit of its version 0.10.0.
+nvim_dap_commit := "6a5bba0ddea5d419a783e170c20988046376090d"
+nvim_dap_dir := justfile_directory() / "_OUT/tools/nvim-dap-" + nvim_dap_commit
 # The Zed extension as its repository comeback-lang/zed-comeback holds it.
 zed_dir := justfile_directory() / "_OUT/zed-comeback"
 # The VS Code extension as it is packaged: editors/vscode with the TextMate grammar, the
@@ -245,6 +248,16 @@ neovim:
     mv "$part/nvim-linux-x86_64" "{{neovim_dir}}"
     "{{neovim_dir}}/bin/nvim" --version | head -n 1
 
+# Git holds what it fetches against the name of the commit.
+# Fetch the pinned debugger plugin of Neovim into _OUT/tools, unless it is there.
+nvim-dap:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f "{{nvim_dap_dir}}/lua/dap.lua" ]; then exit 0; fi
+    git init -q "{{nvim_dap_dir}}"
+    git -C "{{nvim_dap_dir}}" fetch -q --depth 1 https://github.com/mfussenegger/nvim-dap "{{nvim_dap_commit}}"
+    git -C "{{nvim_dap_dir}}" checkout -q FETCH_HEAD
+
 # The generated parser goes to _OUT/tree-sitter-comeback, the built one to
 # _OUT/tree-sitter.
 # Generate the tree-sitter parser from editors/tree-sitter and build it for the tests.
@@ -292,7 +305,7 @@ zed-export:
 # a C compiler, node, and the packages of editors/vscode (`npm ci --ignore-scripts`
 # there); a tool that is missing fails the recipe.
 # Run every test of the editor support: the grammars and the VS Code extension.
-editors: build tree-sitter neovim zed-export vscode-stage
+editors: build tree-sitter neovim nvim-dap zed-export vscode-stage
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -d editors/vscode/node_modules/@vscode/test-electron ]; then
@@ -301,8 +314,8 @@ editors: build tree-sitter neovim zed-export vscode-stage
     fi
     cb="{{justfile_directory()}}/{{bin}}"
     (cd "{{tree_sitter_dir}}" && "{{tree_sitter}}" test)
-    CB_EDITORS=required CB_TREE_SITTER="{{tree_sitter}}" CB_TREE_SITTER_PARSER="{{tree_sitter_parser}}" CB_NEOVIM="{{neovim_dir}}/bin/nvim" CB_ZED="{{zed_dir}}" CB_BIN="$cb" \
-        go test ./tests -run '^(TestTreeSitter|TestTreeSitterCorpusCoversGrammar|TestTextMate|TestNeovim|TestZed)$' -count=1 -v
+    CB_EDITORS=required CB_TREE_SITTER="{{tree_sitter}}" CB_TREE_SITTER_PARSER="{{tree_sitter_parser}}" CB_NEOVIM="{{neovim_dir}}/bin/nvim" CB_NVIM_DAP="{{nvim_dap_dir}}" CB_ZED="{{zed_dir}}" CB_BIN="$cb" \
+        go test ./tests -run '^(TestTreeSitter|TestTreeSitterCorpusCoversGrammar|TestTextMate|TestNeovim|TestNeovimDebugs|TestZed)$' -count=1 -v
     (cd editors/vscode && CB_EDITORS=required CB_BIN="$cb" npm test)
     (cd editors/vscode && CB_BIN="$cb" node test/e2e/run.js "{{vscode_dir}}")
 

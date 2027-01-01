@@ -83,6 +83,13 @@ function problem(what) {
         ].join('\n'),
       };
     }
+    case 'noDebugger': {
+      const found = what.version ? ' (' + what.version + ')' : '';
+      return {
+        summary: 'The cb at `' + what.path + '`' + found + ' is too old to debug a program: it has no command `cb debug --dap`. Update cb, or set comeback.cbPath in your user settings to a newer one.',
+        detail: 'the cb at `' + what.path + '`' + found + ' has no command `cb debug --dap`, which the extension runs to debug a program',
+      };
+    }
     case 'abnormal': {
       const lines = firstLines(what.output, 10);
       return {

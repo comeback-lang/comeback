@@ -1,8 +1,8 @@
 {
   "name": "comeback",
   "displayName": "comeback",
-  "description": "The comeback programming language: the compiler's messages with their fixes, hover, definitions, rename, and where each value is moved and freed.",
-  "version": "0.2.0",
+  "description": "The comeback programming language: the compiler's messages with their fixes, hover, definitions, rename, where each value is moved and freed, and a debugger.",
+  "version": "0.3.0",
   "publisher": "comeback-lang",
   "license": "BSD-3-Clause",
   "author": "The comeback contributors",
@@ -20,7 +20,8 @@
   },
   "categories": [
     "Programming Languages",
-    "Linters"
+    "Linters",
+    "Debuggers"
   ],
   "keywords": [
     "comeback",
@@ -29,7 +30,8 @@
   "icon": "icons/comeback.png",
   "main": "./src/extension.js",
   "activationEvents": [
-    "onLanguage:comeback"
+    "onLanguage:comeback",
+    "onDebugResolve:comeback"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -112,7 +114,143 @@
         "description": "A variable at the place where its value is given away."
       }
     ],
+    "breakpoints": [
+      {
+        "language": "comeback"
+      },
+      {
+        "language": "c"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "comeback",
+        "label": "comeback",
+        "languages": [
+          "comeback"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "default": "${file}",
+                "markdownDescription": "The program: the folder of its `package main`, or a file, which stands for the program that it belongs to."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "The arguments that the program is given."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "The folder that the program runs in."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Variables of the environment that the program is given beside those of the editor."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "enumDescriptions": [
+                  "The debug console, which shows what the program writes, and gives it nothing to read.",
+                  "A terminal of the editor, where the program can read its input too.",
+                  "A terminal beside the editor."
+                ],
+                "default": "internalConsole",
+                "description": "Where the program reads and writes."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "Stop where the function `main` of the program begins."
+              },
+              "buildFlags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "markdownDescription": "Flags for the build, as `cb debug` takes them: `--stack-size=8MB`, `-O`."
+              },
+              "initCommands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Commands that LLDB is given before it loads the program."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "comeback",
+            "request": "launch",
+            "name": "Debug the open program",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "comeback: Debug the open program",
+            "description": "Debugs the program that the open file belongs to.",
+            "body": {
+              "type": "comeback",
+              "request": "launch",
+              "name": "Debug the open program",
+              "program": "^\"\\${file}\""
+            }
+          },
+          {
+            "label": "comeback: Debug the program of a folder",
+            "description": "Debugs the program of a folder, whatever file is open.",
+            "body": {
+              "type": "comeback",
+              "request": "launch",
+              "name": "Debug ${1:app}",
+              "program": "^\"\\${workspaceFolder}/${1:app}\""
+            }
+          }
+        ]
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "comeback.debug",
+          "when": "resourceLangId == comeback && resourceScheme == file",
+          "group": "1_run@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "comeback.debug",
+          "when": "editorLangId == comeback && resourceScheme == file"
+        }
+      ]
+    },
     "commands": [
+      {
+        "command": "comeback.debug",
+        "title": "Debug the open program",
+        "category": "comeback",
+        "icon": "$(debug-alt)"
+      },
       {
         "command": "comeback.explain",
         "title": "Explain a compiler message",

@@ -24,10 +24,14 @@ language with Go's syntax, whose compiler explains every mistake it finds.
   every file. A new name that would change what the program means is refused, with the
   reason.
 * Lists the declarations of a file, for the outline and the breadcrumbs.
+* Debugs a program: F5 in an open file, or the button above it, builds the program that the
+  file belongs to and starts it. The variables show their values as comeback writes them, each
+  goroutine is a thread in the list of calls, and the program stops where a panic is raised.
 * Explains a diagnostic code: choose "Explain E0401" among the Quick Fixes, click the
   code in the message, or run the command "comeback: Explain a compiler message".
 
-All of it comes from the compiler: the extension runs `cb lsp`, its language server.
+All of it comes from the compiler: the extension runs `cb lsp`, its language server, and
+`cb debug --dap`, which has the debugger LLDB run a program.
 
 ## Requirements
 
@@ -35,6 +39,32 @@ The compiler, `cb`, in a version that has the command `lsp`. The extension runs 
 your `PATH`, or the program the setting `comeback.cbPath` names. To build `cb`, clone
 [comeback](https://github.com/comeback-lang/comeback), run `just build`, and put its
 directory `_OUT` on your `PATH`.
+
+Debugging needs a `cb` that has the command `debug`, and LLDB, of LLVM 20 or a later one: the
+one beside clang, or a program named `lldb` on the `PATH`, or what the environment variable
+`CB_LLDB` names.
+
+## Debugging
+
+A program needs no `launch.json`. With one, a session can have arguments, an environment and
+flags for the build:
+
+```json
+{
+  "type": "comeback",
+  "request": "launch",
+  "name": "Debug the server",
+  "program": "${workspaceFolder}/server",
+  "args": ["--port", "8080"],
+  "console": "integratedTerminal"
+}
+```
+
+`program` is the folder of a `package main`, or a file, which stands for the program that it
+belongs to. A program that reads its input needs `"console": "integratedTerminal"`. The editor
+offers the other settings while you write, and
+[Debugging](https://github.com/comeback-lang/comeback/blob/main/doc/debugging.md) explains them all.
+The switch "Panics" among the breakpoints says whether the program stops where a panic is raised.
 
 ## Settings
 
@@ -64,6 +94,8 @@ settings can show them apart:
 ## Commands
 
 * "comeback: Explain a compiler message" shows the long explanation of a code.
+* "comeback: Debug the open program" builds the program that the open file belongs to, and starts it
+  under the debugger.
 * "comeback: Start the language server again" ends `cb lsp` and starts it anew, as after
   you have built a newer `cb`.
 
@@ -71,6 +103,7 @@ settings can show them apart:
 
 The extension works in folders VS Code does not trust: checking a program runs none of
 its code, and the only program the extension runs is the `cb` your user settings name.
+Debugging does run the code of the folder, so VS Code asks you to trust the folder first.
 Neither `cb` nor the extension reads anything but regular files of at most 64 MiB, so a
 folder cannot make them wait on a named pipe or read a device without end. The
 extension sends nothing anywhere.
