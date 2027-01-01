@@ -478,6 +478,7 @@ func (l *lowerer) program() mir.Program {
 		names[int32(fi)] = name
 		l.funcAt = append(l.funcAt, int32(len(l.prog.Funcs)))
 		made := l.signature(name, cf, l.lits[int32(fi)])
+		made.Unread = info.LeftOut(int32(fi))
 		if root := info.Root(int32(fi)); cf.Of != 0 && root >= 0 && info.Funcs[root].Of != 0 && (info.Funcs[root].StandIn == 0 || !info.Probe) {
 			// What a message says about the function, or about a literal in it. An
 			// instance for stand in types is the function as it is written, and a
@@ -887,7 +888,8 @@ func (l *lowerer) extern(fi int32) {
 // stub gives a function that the program being lowered has for its signature alone a
 // body that never returns: one block that goes on at itself. The program that is
 // followed for the stand in instances has every other function so. What calls such a
-// function is followed by what the signature says, as every call is.
+// function is followed by what the signature says, as every call is. In the program that is
+// built only a function that nothing reaches has one (see mir.Func.Unread).
 func (l *lowerer) stub(fi int32) {
 	f := l.prog.Funcs[l.funcAt[fi]]
 	f.Blocks = []mir.Block{{Stmts: []mir.Stmt{}, Term: mir.Term{Kind: mir.TermGoto, Then: 0, Span: f.Span}}}

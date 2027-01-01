@@ -384,6 +384,10 @@ type Func struct {
 	// once on stand in types, for every type its parameters admit. What is found in
 	// the instance and was not found there is a mistake of cb.
 	Stood bool
+	// Unread is set for a function of a package that cb holds whose body the checker left out, since nothing that it
+	// read asks for it. Its one block goes on at itself. Reached drops it, and a program that keeps one cannot
+	// be built as it is (see Unread).
+	Unread bool
 	// Captures is how many of the first parameters are what a function literal
 	// captured from the functions around it, or the receiver a method value holds:
 	// each stands for a place. A call of the literal where it is written passes them

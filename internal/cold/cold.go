@@ -543,7 +543,7 @@ func (s *splitter) passed(local int32) (mir.PassKind, bool) {
 // make makes the function of a part and puts a call of it in its place.
 func (s *splitter) make(t part) {
 	out := mir.Func{
-		Pkg: s.f.Pkg, File: s.f.File, Span: s.f.Span, Inst: s.f.Inst, Asked: s.f.Asked, Stood: s.f.Stood,
+		Pkg: s.f.Pkg, File: s.f.File, Span: s.f.Span, Inst: s.f.Inst, Asked: s.f.Asked, Stood: s.f.Stood, Unread: s.f.Unread,
 		Name:   s.f.Name + ".cold" + strconv.Itoa(len(s.parts)+1),
 		Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{},
 		Captures: int32(t.places), NoPreempt: s.f.NoPreempt, Noted: s.f.Noted, Made: s.f.Made, UnsafeBlocks: s.f.UnsafeBlocks, Scopes: s.f.Scopes,

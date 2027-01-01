@@ -1,0 +1,2 @@
+panic: stop
+  at assert_held_types.cb:62:2, in main.main

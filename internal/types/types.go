@@ -267,6 +267,7 @@ type info struct {
 	decl     int32   // Named: the syntax node of the declaration
 	pkg      int32   // Named: the package that declares it, plus one; 0 for a predeclared type
 	methods  int32   // Named: the first method in Table.methods, or -1
+	lacks    bool    // Named: a method was left out of a program as one that nothing calls (see LeftOut)
 	cell     bool    // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
 	room     bool    // Struct: the cell is an `unsafe.Room[T]`, which may hold nothing
 	view     bool    // Struct: it is a `view struct`, which may hold borrows
@@ -3343,7 +3344,8 @@ func (t Table) CleanupFuncs() []int32 {
 // Renumbered returns the table of a program that gave some of its functions up: the
 // function of each method is replaced by at[function], and a method whose function is
 // gone, for which that is -1, is gone as well. A type without it implements less: whoever
-// asks which types have a method to call is not told of one that nothing can call.
+// asks which types have a method to call is not told of one that nothing can call. That the type had
+// more is not forgotten (see LeftOut), and a cleanup method stays, with the function -1.
 func (t Table) Renumbered(at []int32) Table {
 	kept := t
 	kept.types, kept.methods = []info{}, []Method{}
@@ -3354,7 +3356,8 @@ func (t Table) Renumbered(at []int32) Table {
 		for m := first; m >= 0; m = t.methods[m].next {
 			method := t.methods[m]
 			if method.Func >= 0 && int(method.Func) < len(at) {
-				if at[method.Func] < 0 {
+				if at[method.Func] < 0 && method.Name != Cleanup {
+					kept.types[i].lacks = true
 					continue
 				}
 				method.Func = at[method.Func]
@@ -3363,4 +3366,34 @@ func (t Table) Renumbered(at []int32) Table {
 		}
 	}
 	return kept
+}
+
+// LeftOut reports whether a method of a type, or one that it has from an embedded field or through a pointer, was left
+// out by Renumbered as one that nothing calls. No value of the type may then stand in an interface value, which
+// would call it.
+func (t Table) LeftOut(x Type) bool {
+	return t.lacksMethod(x, map[Type]bool{})
+}
+
+// lacksMethod is LeftOut for a type that others lead to: seen has the types that were looked into, since a pointer
+// may lead to a type that embeds it.
+func (t Table) lacksMethod(x Type, seen map[Type]bool) bool {
+	if seen[x] {
+		return false
+	}
+	seen[x] = true
+	if t.types[t.declared(x)].lacks || t.types[x].lacks {
+		return true
+	}
+	switch t.Under(x) {
+	case KindPointer, KindShared:
+		return t.lacksMethod(t.Elem(t.Underlying(x)), seen)
+	case KindStruct:
+		for i := 0; i < t.NumFields(x); i++ {
+			if f := t.Field(x, i); f.Embedded && t.lacksMethod(f.Type, seen) {
+				return true
+			}
+		}
+	}
+	return false
 }

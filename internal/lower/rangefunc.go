@@ -4,6 +4,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -147,7 +148,7 @@ func (l *lowerer) stateIs(state mir.Place, code int64, span source.Span) int32 {
 // rangeFailed ends the current block with the panic of a function that broke a rule
 // of the loops over functions.
 func (l *lowerer) rangeFailed(how int64, span source.Span) {
-	l.invoke(mir.Term{Kind: mir.TermCall, Func: l.runtimeFunc("rangeFailed"), Args: []mir.Arg{{Value: mir.Int(how), Pass: mir.PassCopy}}, Dests: []mir.Place{}, Span: span})
+	l.invoke(mir.Term{Kind: mir.TermCall, Func: l.runtimeFunc(rtir.RangeFailed), Args: []mir.Arg{{Value: mir.Int(how), Pass: mir.PassCopy}}, Dests: []mir.Place{}, Span: span})
 	l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
 	l.dead()
 }

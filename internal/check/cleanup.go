@@ -557,50 +557,6 @@ func (c *checker) names(t types.Type) {
 	c.typeUses = append(c.typeUses, typeUse{from: c.depends, typ: t})
 }
 
-// cleaned adds to found the types with a cleanup method that a value of the type t
-// holds, itself included: the methods that run when such a value dies. What an
-// interface value holds is not known from its type; the declaration that stored it
-// names the type it stored. A raw pointer holds nothing, and what a room holds is never
-// freed by itself; a type declared over either may have a cleanup method of its own. With
-// inCells unset what a cell holds is left out.
-func (c *checker) cleaned(t types.Type, inCells bool, seen map[types.Type]bool, found []types.Type) []types.Type {
-	T := &c.info.Types
-	if t == types.Invalid || seen[t] {
-		return found
-	}
-	seen[t] = true
-	if T.HasCleanup(t) {
-		found = append(found, t)
-	}
-	if T.IsRaw(t) || T.IsRoom(t) || !inCells && T.IsCell(t) {
-		return found
-	}
-	u := T.Underlying(t)
-	switch T.Kind(u) {
-	case types.KindSlice, types.KindArray, types.KindOptional, types.KindPointer, types.KindShared, types.KindChan:
-		found = c.cleaned(T.Elem(u), inCells, seen, found)
-	case types.KindMap:
-		found = c.cleaned(T.Key(u), inCells, seen, found)
-		found = c.cleaned(T.Elem(u), inCells, seen, found)
-	case types.KindResult:
-		found = c.cleaned(T.Elem(u), inCells, seen, found)
-		found = c.cleaned(T.Err(u), inCells, seen, found)
-	case types.KindStruct:
-		for i := 0; i < T.NumFields(u); i++ {
-			found = c.cleaned(T.Field(u, i).Type, inCells, seen, found)
-		}
-	case types.KindTuple:
-		for i := 0; i < T.Count(u); i++ {
-			found = c.cleaned(T.At(u, i), inCells, seen, found)
-		}
-	case types.KindInterface:
-		for i := 0; i < T.NumMembers(u); i++ {
-			found = c.cleaned(T.Member(u, i), inCells, seen, found)
-		}
-	}
-	return found
-}
-
 // neverCleaned reports a package variable of a type whose values are to be cleaned up (ruling of
 // 2026-12-12): no package variable is ever freed. What a cell holds may be taken out while the
 // program runs, so it is not asked for. value is what the variable is declared with, or 0: a
@@ -610,14 +566,14 @@ func (c *checker) neverCleaned(obj int32, value int32) bool {
 	if o.Name == "_" {
 		return false // what is given to the blank name is cleaned up at once
 	}
-	found := c.cleaned(o.Type, false, map[types.Type]bool{}, []types.Type{})
+	found := c.info.Types.Cleaned(o.Type, false, map[types.Type]bool{}, []types.Type{})
 	at := c.span(o.Ident)
 	if T := &c.info.Types; len(found) == 0 && value != 0 && (T.Under(o.Type) == types.KindInterface || T.Kind(T.Underlying(o.Type)) == types.KindOptional && T.Under(T.Elem(T.Underlying(o.Type))) == types.KindInterface) {
 		held := c.strip(value)
 		for c.tree.Node(held).Kind == syntax.NodeCall && c.info.Calls[held].Kind == CallConversion && c.tree.ListLen(c.tree.Node(held).B) == 1 {
 			held = c.strip(c.tree.ListAt(c.tree.Node(held).B, 0))
 		}
-		found = c.cleaned(c.info.TypeOf[held], false, map[types.Type]bool{}, []types.Type{})
+		found = c.info.Types.Cleaned(c.info.TypeOf[held], false, map[types.Type]bool{}, []types.Type{})
 		at = c.span(held)
 	}
 	if len(found) == 0 {
@@ -653,7 +609,7 @@ func (c *checker) neverCleaned(obj int32, value int32) bool {
 func (c *checker) throughCleanups() {
 	T := &c.info.Types
 	for _, use := range c.typeUses {
-		for _, t := range c.cleaned(use.typ, true, map[types.Type]bool{}, []types.Type{}) {
+		for _, t := range c.info.Types.Cleaned(use.typ, true, map[types.Type]bool{}, []types.Type{}) {
 			sel := T.Lookup(t, types.Cleanup)
 			if sel.Kind != types.MethodSel {
 				continue

@@ -1333,6 +1333,7 @@ func (c *checker) stores(v types.Type) {
 		if c.depends != 0 {
 			c.paramStored = append(c.paramStored, typeUse{from: c.depends, typ: v})
 		}
+		c.needsMethods(v)
 		return
 	}
 	if T.IsUnion(v) {
@@ -1352,6 +1353,8 @@ func (c *checker) stores(v types.Type) {
 // looksFor notes that the program asks whether a value of the interface type holder holds a v, or a
 // member of the union v. The question names the table with the methods of a v that the interface lists,
 // so those are made. The value is not stored by that: no call through an interface finds a method of it.
+// The bodies of all its methods are read, since the program keeps every method of a type that it looks
+// for (see mir.Reached).
 func (c *checker) looksFor(holder types.Type, v types.Type) {
 	T := &c.info.Types
 	switch {
@@ -1360,13 +1363,16 @@ func (c *checker) looksFor(holder types.Type, v types.Type) {
 		if c.depends != 0 {
 			c.paramAsks = append(c.paramAsks, memberAsk{from: c.depends, holder: holder, asked: v})
 		}
+		c.needsMethods(v)
 	case T.IsUnion(v):
 		for i := 0; i < T.NumMembers(v); i++ {
 			c.looksFor(holder, T.Member(v, i))
 		}
 	case !T.IsInterface(v) && !c.stored[v]:
+		c.needsMethods(v)
 		for i := 0; i < T.NumIMethods(holder); i++ {
 			if sel := T.MethodOf(v, T.IMethod(holder, i).Name, T.IMethod(holder, i).Pkg); sel.Kind == types.MethodSel {
+				c.needs(sel.Method.Func)
 				c.want(sel)
 			}
 		}
@@ -1636,6 +1642,7 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		found := c.foundAs(xt, t)
 		if T.IsDynamic(t) && c.depends != 0 && (T.Mentions(xt) || T.Mentions(t)) {
 			c.paramAsks = append(c.paramAsks, memberAsk{from: c.depends, holder: xt, asked: t})
+			c.needsMethods(xt) // a member that fits for some type arguments alone is found with them
 		}
 		if found {
 			return !c.seenAsMethods(xt, t, at, value)

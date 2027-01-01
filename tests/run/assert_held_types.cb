@@ -1,0 +1,63 @@
+// A program may look for a value of a type that one of the packages of cb declares, and call no method of it:
+// by a type assertion, in a type switch, and as a member of a union.
+package main
+
+import (
+	"c"
+	"sync"
+	"sync/atomic"
+)
+
+type Mine struct{ n int }
+
+func (m Mine) Error() string { return "mine" }
+
+// Marked has the methods of a type of package c, by embedding it.
+type Marked struct {
+	c.ZeroByte
+	of string
+}
+
+type Either interface{ Mine | c.ZeroByte }
+
+func named(v any) string {
+	switch v.(type) {
+	case c.ZeroByte:
+		return "a zero byte"
+	case Marked:
+		return "a marked one"
+	case shared sync.WaitGroup:
+		return "a group"
+	case shared atomic.Int64:
+		return "a counter"
+	}
+	return "other"
+}
+
+func which(e Either) string {
+	switch e.(type) {
+	case c.ZeroByte:
+		return "a zero byte"
+	case Mine:
+		return "mine"
+	}
+}
+
+func isZero(e error) bool {
+	if z := e.(c.ZeroByte) {
+		return z.At >= 0
+	}
+	return false
+}
+
+func main() {
+	println(named(1), named("a"))
+	println(which(Mine{n: 1}))
+	println(isZero(Mine{n: 2}))
+	defer func() {
+		if r := recover() {
+			println(named(r))
+		}
+	}()
+	panic("stop")
+}

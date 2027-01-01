@@ -5,6 +5,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -262,6 +263,7 @@ func (c *checker) startedCall(node int32) (operand, source.Span, bool) {
 	if c.on.WASI {
 		c.cannotStart(keyword, "this starts a goroutine", "make the call without `go`")
 	}
+	c.needsRuntime(rtir.Start)
 	outer := c.going
 	c.going = going{call: inner, callee: c.strip(c.tree.Node(inner).A), keyword: keyword, back: c.tree.Node(node).Kind == syntax.NodeGoValue, parts: []int32{}}
 	if n := c.tree.Node(c.going.callee); n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeInstance {

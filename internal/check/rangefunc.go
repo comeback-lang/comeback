@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -495,6 +496,7 @@ func (c *checker) loopBody(node int32) operand {
 	if T.Kind(y) != types.KindFunc {
 		return invalid()
 	}
+	c.needsRuntime(rtir.RangeFailed)
 	count := c.tree.ListLen(r.A)
 	fi := int32(len(c.info.Funcs))
 	obj := c.add(Object{Kind: ObjFunc, Func: fi, Type: y, state: resolved})

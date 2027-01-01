@@ -5,6 +5,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -49,7 +50,7 @@ func (l *lowerer) goValue(node int32) mir.Operand {
 // starts lowers a `go`. back is the channel for what the call returns, or nothing.
 func (l *lowerer) starts(node int32, back mir.Operand) {
 	n := l.tree.Node(node)
-	start := l.runtimeFunc("start")
+	start := l.runtimeFunc(rtir.Start)
 	f := l.prog.Funcs[start]
 	task := f.Locals[f.Params[0]].Type
 	call := l.strip(n.A)

@@ -180,7 +180,7 @@ func Cleanups(p Program, found Panics) Crossing {
 			continue
 		}
 		sel := p.Types.Lookup(types.Type(t), types.Cleanup)
-		if sel.Kind == types.MethodSel && found.Crosses[sel.Method.Func] {
+		if sel.Kind == types.MethodSel && sel.Method.Func >= 0 && found.Crosses[sel.Method.Func] {
 			out.crossed[t] = true
 			out.any = true
 		}

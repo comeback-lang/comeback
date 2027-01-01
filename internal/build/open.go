@@ -29,13 +29,13 @@ func Open(opts Options) Opened {
 	targets := []string{opts.Source}
 	targets = append(targets, opts.More...)
 	prog, found := load.LoadFrom(opts.Texts, targets, opts.Target, headerReader{opts: opts})
-	named, file, diags := upToTypes(prog, found, opts.Target, false)
+	named, file, diags := upToTypes(prog, found, opts.Target, false, false)
 	open := Opened{File: file, Diags: diags, Tree: named.tree, Info: named.info, Read: len(named.tree.Nodes) > 0}
 	if !named.right {
 		return open
 	}
-	lowered, warnings := below(prog, named, opts.Target, false, asked{hints: opts.Hints}, false)
-	open.Diags = warnings
+	named, lowered, warnings := belowTypes(prog, found, named, opts.Target, false, asked{hints: opts.Hints}, false)
+	open.Diags, open.Tree, open.Info = warnings, named.tree, named.info
 	if diag.Failed(warnings) {
 		return open
 	}

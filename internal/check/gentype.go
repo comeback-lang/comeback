@@ -896,8 +896,10 @@ func (c *checker) wantMethods(v types.Type, seen map[types.Type]bool) {
 		return
 	}
 	seen[v] = true
-	if origin := T.Origin(v); origin != types.Invalid {
-		for _, m := range T.Methods(v) {
+	origin := T.Origin(v)
+	for _, m := range T.Methods(v) {
+		c.needs(m.Func)
+		if origin != types.Invalid {
 			c.want(types.Selection{Kind: types.MethodSel, Recv: v, Method: m})
 		}
 	}

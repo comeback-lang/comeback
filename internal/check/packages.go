@@ -24,6 +24,9 @@ type Package struct {
 	// Held is set for a package that comes with cb and has files: `runtime`. Nobody who
 	// writes a program can change it.
 	Held bool
+	// OnDemand is set for a package that is Held and whose functions are read where the program reaches
+	// them: see needs.
+	OnDemand bool
 	// Header is the path of a header of C, as the program writes it, whose declarations are the package,
 	// and else empty. Of says what else the header has.
 	Header string
@@ -441,8 +444,8 @@ func (c *checker) unusedImports() {
 	}
 	for obj := int32(1); obj < int32(len(c.info.Objects)); obj++ {
 		o := c.info.Objects[obj]
-		if o.Kind != ObjPackage || o.Used {
-			continue
+		if o.Kind != ObjPackage || o.Used || c.onDemand(o.Pkg) {
+			continue // or the body that uses it was not read
 		}
 		spec := c.importOf[obj]
 		if len(c.tree.DirectivesOf(spec)) > 0 {

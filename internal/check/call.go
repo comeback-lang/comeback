@@ -6,6 +6,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -1720,6 +1721,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			})
 			return operand{mode: modeValue, typ: T.Optional(c.info.Any)}
 		}
+		c.needsRuntime(rtir.Recovered)
 		if c.fn >= 0 && c.info.Funcs[c.fn].Recovers == 0 {
 			f := c.info.Funcs[c.fn]
 			f.Recovers = node

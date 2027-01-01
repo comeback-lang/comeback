@@ -85,6 +85,9 @@ func (e *emitter) typeDesc(t types.Type) string {
 		return name
 	}
 	T := e.p.Types
+	if T.LeftOut(t) {
+		broken("a value of the type " + T.String(t) + " in an interface value, with a method that was left out as one that nothing calls (see mir.Reached)")
+	}
 	number := strconv.Itoa(len(e.typeList) + 1)
 	name := "@cb.type." + number
 	e.typeDescs[t] = name

@@ -131,12 +131,33 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 // shown against. What it returns with the MIR are warnings. whole says that the program keeps also those
 // functions of the package `runtime` that it does not name and the emitter calls.
 func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, ask asked, whole bool) (mir.Program, source.File, []diag.Diagnostic) {
-	named, file, wrong := upToTypes(prog, found, on, asProgram)
+	named, file, wrong := upToTypes(prog, found, on, asProgram, false)
 	if !named.right {
 		return mir.Program{}, file, wrong
 	}
-	lowered, diags := below(prog, named, on, asProgram, ask, whole)
+	_, lowered, diags := belowTypes(prog, found, named, on, asProgram, ask, whole)
 	return lowered, prog.File, diags
+}
+
+// belowTypes is below, and returns what the checker learned of the program that was lowered. The bodies of the packages
+// that come with cb were checked where the program asks for them. If one is missing that the program reaches after all,
+// the program is checked and lowered again with every body, which takes longer and leaves nothing out.
+func belowTypes(prog load.Program, found []diag.Diagnostic, named understood, on target.Target, asProgram bool, ask asked, whole bool) (understood, mir.Program, []diag.Diagnostic) {
+	lowered, diags := below(prog, named, on, asProgram, ask, whole)
+	missed := mir.Unread(lowered)
+	if len(missed) == 0 {
+		return named, lowered, diags
+	}
+	named, _, diags = upToTypes(prog, found, on, asProgram, true)
+	if !named.right {
+		return named, mir.Program{}, diags
+	}
+	named.missed = missed
+	lowered, diags = below(prog, named, on, asProgram, ask, whole)
+	if lacks := mir.Unread(lowered); len(lacks) > 0 {
+		return named, mir.Program{}, mistake(lacks)
+	}
+	return named, lowered, diags
 }
 
 // understood is a program whose names and types were asked about. With a mistake in them its tables have
@@ -146,11 +167,13 @@ type understood struct {
 	info  check.Info
 	decls map[int]own.Declared // the functions with a body
 	right bool                 // nothing was found wrong so far
+	// missed has the functions for which the program had to be read a second time (see belowTypes).
+	missed []string
 }
 
 // upToTypes runs the passes up to the checker, and returns what they learned, with what is wrong and the file
-// that it is shown against.
-func upToTypes(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool) (understood, source.File, []diag.Diagnostic) {
+// that it is shown against. every says that no body is left to be read on demand.
+func upToTypes(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, every bool) (understood, source.File, []diag.Diagnostic) {
 	if len(prog.Packages) == 0 {
 		// Loading stopped before a file of the program was read.
 		return understood{}, prog.Shown, found
@@ -169,7 +192,7 @@ func upToTypes(prog load.Program, found []diag.Diagnostic, on target.Target, asP
 	}
 	packages, imports := []check.Package{}, []check.Import{}
 	for _, p := range prog.Packages {
-		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held, Header: p.Header, Of: p.Of, Beside: int32(p.Beside)})
+		packages = append(packages, check.Package{Path: p.Path, Name: p.Name, Files: p.Files, Builtin: p.Builtin, Held: p.Held, OnDemand: !every && readOnDemand(p), Header: p.Header, Of: p.Of, Beside: int32(p.Beside)})
 		for _, imp := range p.Imports {
 			if imp.Package >= 0 {
 				imports = append(imports, check.Import{At: imp.Span.Start, Package: imp.Package})
@@ -251,7 +274,7 @@ func below(prog load.Program, named understood, on target.Target, asProgram bool
 		roots = emit.Roots(lowered)
 	}
 	for i, p := range prog.Packages {
-		if p.Held && !followsAll {
+		if readOnDemand(p) {
 			lowered = mir.Reached(lowered, int32(i), roots)
 		}
 	}
@@ -414,6 +437,15 @@ func checked(program mir.Program) (mir.Program, []diag.Diagnostic) {
 // followsAll is set by a test: every function of the program is followed, and every function of the
 // packages that cb holds is kept, whether the program uses it or not.
 var followsAll = false
+
+// eachOnDemand is set by a test: the packages that a program imports are read as those that come with cb.
+var eachOnDemand = false
+
+// readOnDemand reports whether the functions of a package are read, and compiled, only where the program reaches
+// them (check.Package.OnDemand).
+func readOnDemand(p load.Package) bool {
+	return (p.Held || eachOnDemand && p.Name != "main") && !followsAll
+}
 
 // noStandIns is set by a test that compares what is compiled with and without the
 // program that is followed for the stand in instances.

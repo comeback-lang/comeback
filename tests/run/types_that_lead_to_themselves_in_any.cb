@@ -1,0 +1,38 @@
+package main
+
+// A type may lead to itself through a pointer or a shared value that it declares. An interface value may hold one, and
+// the compiler looks at each of them once.
+
+type Link *Node
+
+type Node struct {
+	Link
+	n int
+}
+
+type Same = *Other
+
+type Other struct {
+	next Same?
+	n    int
+}
+
+type P *P
+
+type S *shared S
+
+func link(n sink Node) any { return n }
+
+func other(o sink Other) any { return o }
+
+func pointer(p sink P) any { return p }
+
+func shares(s sink S) any { return s }
+
+func main() {
+	v := other(Other{next: new(Other{next: none, n: 2}), n: 1})
+	if o := v.(Other) {
+		println(o.n)
+	}
+	println("built")
+}

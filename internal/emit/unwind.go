@@ -303,14 +303,14 @@ func (e *emitter) runtime(name string) string {
 // spends time on it elsewhere. A function of an imported package counts, whether it is called or not.
 func Roots(p mir.Program) []mir.Root {
 	roots := []mir.Root{}
-	for _, name := range []string{"failed", "uncomparable", "raise", "exhausted", "overflowed", "strayed", "replaced", "again", "unrecovered", "personality", "foreign", "alone", "asks", "answered", "quit", "tooSoon", "cameBack"} {
+	for _, name := range rtir.AskedAlways() {
 		roots = append(roots, mir.Root{Name: "runtime." + name})
 	}
-	for _, name := range []string{"begun", "begin", "returned", "finish", "enter", "outOfGoroutine", "leave", "ready", "answer", "comesFromC", "goesToC", "waitsInC", "backFromC", "shutsGuard", "opensGuard"} {
-		roots = append(roots, mir.Root{Name: "runtime." + name, With: "runtime.start"}) // see StartsGoroutines
+	for _, name := range rtir.AskedByGoroutines() {
+		roots = append(roots, mir.Root{Name: "runtime." + name, With: "runtime." + rtir.Start}) // see StartsGoroutines
 	}
 	if hasChannels(p) {
-		for _, name := range []string{"newChannel", "nextLeft", "freeChannel", "send", "receive", "shut", "choose", "waitIn", "roomOf"} {
+		for _, name := range rtir.AskedByChannels() {
 			roots = append(roots, mir.Root{Name: "runtime." + name})
 		}
 	}
@@ -855,7 +855,7 @@ func (e *emitter) above(o mir.Operand) bool {
 func (e *emitter) texted(t types.Type) bool {
 	T := e.p.Types
 	sel := T.Lookup(t, "Error")
-	if sel.Kind != types.MethodSel || sel.Method.Unsafe || sel.Method.Mode == types.ModeInout || sel.Method.Mode == types.ModeSink || sel.Method.Func < 0 {
+	if sel.Kind != types.MethodSel || sel.Method.Unsafe || sel.Method.Mode == types.ModeInout || sel.Method.Mode == types.ModeSink {
 		return false
 	}
 	sig := sel.Method.Sig

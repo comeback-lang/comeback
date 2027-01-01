@@ -1,0 +1,1027 @@
+-- arena.Arena.All --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	for h, v := range a.All() {
+		println(h == h, v)
+	}
+}
+-- arena.Arena.Get --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	var h arena.Handle[int]
+	println(a.Get(h) or { 0 })
+}
+-- arena.Arena.Len --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	println(a.Len())
+}
+-- arena.Arena.At --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	var h arena.Handle[int]
+	if v := a.At(h) {
+		println(v)
+	}
+}
+-- arena.Arena.Clear --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	a.Clear()
+}
+-- arena.Arena.Each --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	a.Each(func(h arena.Handle[int], v inout int) bool {
+		v++
+		return true
+	})
+}
+-- arena.Arena.Insert --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	println(a.Insert(1) == a.Insert(2))
+}
+-- arena.Arena.Remove --
+package main
+
+import "arena"
+
+func main() {
+	var a arena.Arena[int]
+	var h arena.Handle[int]
+	println(a.Remove(h) or { 0 })
+}
+-- arena.Log.At --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	p := &l.At(arena.RefFrom[int](0))
+	p++
+}
+-- arena.Log.Each --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	l.Each(func(r arena.Ref[int], v inout int) bool {
+		v++
+		return true
+	})
+}
+-- arena.Log.PushAll --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	xs := []int{1}
+	_ = l.PushAll(xs)
+}
+-- arena.Log.Push --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	_ = l.Push(1)
+}
+-- arena.Log.All --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	for r, v := range l.All() {
+		println(r == r, v)
+	}
+}
+-- arena.Log.Get --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var l arena.Log[int]
+	println(l.Get(r))
+}
+
+func main() {}
+-- arena.Log.Items --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	var s arena.Span[int]
+	println(len(l.Items(s)))
+}
+-- arena.Log.Len --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	println(l.Len())
+}
+-- arena.Log.Lookup --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var l arena.Log[int]
+	println(l.Lookup(r) or { 0 })
+}
+
+func main() {}
+-- arena.Log.Refs --
+package main
+
+import "arena"
+
+func main() {
+	var l arena.Log[int]
+	for r := range l.Refs() {
+		println(r == r)
+	}
+}
+-- arena.RefFrom --
+package main
+
+import "arena"
+
+func main() {
+	_ = arena.RefFrom[int](1)
+}
+-- arena.Ref.Index --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	println(r.Index())
+}
+
+func main() {}
+-- arena.Span.Len --
+package main
+
+import "arena"
+
+func main() {
+	var s arena.Span[int]
+	println(s.Len())
+}
+-- arena.Span.Ref --
+package main
+
+import "arena"
+
+func main() {
+	var s arena.Span[int]
+	_ = s.Ref(0)
+}
+-- arena.Span.Refs --
+package main
+
+import "arena"
+
+func main() {
+	var s arena.Span[int]
+	for r := range s.Refs() {
+		println(r == r)
+	}
+}
+-- arena.Table.AtOr --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var t arena.Table[int, string]
+	p := &t.AtOr(r, "a")
+	p += "b"
+}
+
+func main() {}
+-- arena.Table.At --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var t arena.Table[int, string]
+	if v := t.At(r) {
+		println(v)
+	}
+}
+
+func main() {}
+-- arena.Table.Each --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var t arena.Table[int, string]
+	println(r == r)
+	t.Each(func(r arena.Ref[int], v inout string) bool {
+		v += "b"
+		return true
+	})
+}
+
+func main() {}
+-- arena.Table.Remove --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var t arena.Table[int, string]
+	println(t.Remove(r) or { "none" })
+}
+
+func main() {}
+-- arena.Table.Set --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var t arena.Table[int, string]
+	t.Set(r, "a")
+}
+
+func main() {}
+-- arena.Table.All --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var t arena.Table[int, string]
+	println(r == r)
+	for r, v := range t.All() {
+		println(r == r, v)
+	}
+}
+
+func main() {}
+-- arena.Table.Get --
+package main
+
+import "arena"
+
+func use(r arena.Ref[int]) {
+	var t arena.Table[int, string]
+	println(t.Get(r) or { "none" })
+}
+
+func main() {}
+-- arena.CursorOf --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+}
+
+type Node struct {
+	name string
+}
+
+func main() {
+	var g Tree
+	r := arena.RefFrom[Node](0)
+	c := arena.CursorOf(g, r)
+	println(c.name)
+}
+-- arena.Follow --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+}
+
+type Node struct {
+	name string
+}
+
+func main() {
+	var g Tree
+	r := arena.RefFrom[Node](0)
+	c := arena.CursorOf(g, r)
+	println(arena.Follow(c, r).name)
+}
+-- arena.RefOf --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+}
+
+type Node struct {
+	name string
+}
+
+func main() {
+	var g Tree
+	r := arena.RefFrom[Node](0)
+	c := arena.CursorOf(g, r)
+	println(arena.RefOf(c) == r)
+}
+-- arena.Items.Len --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+	links arena.Log[arena.Ref[Node]]
+}
+
+type Node struct {
+	name string
+	next arena.Span[Node]
+	links arena.Span[arena.Ref[Node]]
+}
+
+func use(n arena.Cursor[Tree, Node]) {
+	println(n.next.Len())
+}
+
+func main() {}
+-- arena.Items.Get --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+	links arena.Log[arena.Ref[Node]]
+}
+
+type Node struct {
+	name string
+	next arena.Span[Node]
+	links arena.Span[arena.Ref[Node]]
+}
+
+func use(n arena.Cursor[Tree, Node]) {
+	println(n.next.Get(0).name)
+}
+
+func main() {}
+-- arena.Items.All --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+	links arena.Log[arena.Ref[Node]]
+}
+
+type Node struct {
+	name string
+	next arena.Span[Node]
+	links arena.Span[arena.Ref[Node]]
+}
+
+func use(n arena.Cursor[Tree, Node]) {
+	for i, one := range n.next.All() {
+		println(i, one.name)
+	}
+}
+
+func main() {}
+-- arena.Links.Len --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+	links arena.Log[arena.Ref[Node]]
+}
+
+type Node struct {
+	name string
+	next arena.Span[Node]
+	links arena.Span[arena.Ref[Node]]
+}
+
+func use(n arena.Cursor[Tree, Node]) {
+	println(n.links.Len())
+}
+
+func main() {}
+-- arena.Links.Get --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+	links arena.Log[arena.Ref[Node]]
+}
+
+type Node struct {
+	name string
+	next arena.Span[Node]
+	links arena.Span[arena.Ref[Node]]
+}
+
+func use(n arena.Cursor[Tree, Node]) {
+	println(n.links.Get(0).name)
+}
+
+func main() {}
+-- arena.Links.All --
+package main
+
+import "arena"
+
+type Tree struct {
+	nodes arena.Log[Node]
+	links arena.Log[arena.Ref[Node]]
+}
+
+type Node struct {
+	name string
+	next arena.Span[Node]
+	links arena.Span[arena.Ref[Node]]
+}
+
+func use(n arena.Cursor[Tree, Node]) {
+	for i, one := range n.links.All() {
+		println(i, one.name)
+	}
+}
+
+func main() {}
+-- c.String --
+package main
+
+import "c"
+import "unsafe"
+
+extern func environment() unsafe.Ptr[c.char]
+
+func main() {
+	unsafe {
+		println(c.String(environment()) or { "none" })
+	}
+}
+-- c.ZeroByte.Error --
+package main
+
+import "c"
+
+func main() {
+	if t := c.NewText("a") {
+		_ = t
+	} else {
+		println(err.Error())
+	}
+}
+-- c.NewText --
+package main
+
+import "c"
+
+func main() {
+	_ = c.NewText("a") or { return }
+}
+-- c.SetErrno --
+package main
+
+import "c"
+
+func main() {
+	c.SetErrno(1)
+}
+-- c.Text.Ptr --
+package main
+
+import "c"
+
+func main() {
+	t := c.NewText("a") or { return }
+	_ = t.Ptr()
+}
+-- runtime.Pin --
+package main
+
+import "runtime"
+
+func main() {
+	runtime.Pin()
+}
+-- runtime.Unpin --
+package main
+
+import "runtime"
+
+func main() {
+	runtime.Unpin()
+}
+-- runtime.Yield --
+package main
+
+import "runtime"
+
+func main() {
+	runtime.Yield()
+}
+-- sync.Each --
+package main
+
+import "sync"
+
+func main() {
+	xs := []int{1}
+	sync.Each(&xs, func(i int, x inout int) { x += i })
+}
+-- sync.WaitGroup.Add --
+package main
+
+import "sync"
+
+func main() {
+	var g sync.WaitGroup
+	g.Add(1)
+}
+-- sync.WaitGroup.Done --
+package main
+
+import "sync"
+
+func main() {
+	var g sync.WaitGroup
+	g.Done()
+}
+-- sync.WaitGroup.Go --
+package main
+
+import "sync"
+
+func main() {
+	var g sync.WaitGroup
+	g.Go(func() {})
+}
+-- sync.WaitGroup.Wait --
+package main
+
+import "sync"
+
+func main() {
+	var g sync.WaitGroup
+	g.Wait()
+}
+-- sync.Lazy.Get --
+package main
+
+import "sync"
+
+var numbers = sync.NewLazy(func() int { return 1 })
+
+func main() {
+	println(numbers.Get())
+}
+-- sync.NewLazy --
+package main
+
+import "sync"
+
+func main() {
+	_ = sync.NewLazy(func() int { return 1 })
+}
+-- sync.NewMutex --
+package main
+
+import "sync"
+
+func main() {
+	_ = sync.NewMutex(1)
+}
+-- sync.Mutex.Lock --
+package main
+
+import "sync"
+
+var held sync.Mutex[int]
+
+func main() {
+	held.Lock(func(v inout int) { v++ })
+}
+-- sync.Mutex.LockGet --
+package main
+
+import "sync"
+
+var held sync.Mutex[int]
+
+func main() {
+	println(held.LockGet(func(v inout int) int { return v }))
+}
+-- sync.NewRWMutex --
+package main
+
+import "sync"
+
+func main() {
+	_ = sync.NewRWMutex(1)
+}
+-- sync.RWMutex.Lock --
+package main
+
+import "sync"
+
+var held sync.RWMutex[int]
+
+func main() {
+	held.Lock(func(v inout int) { v++ })
+}
+-- sync.RWMutex.LockGet --
+package main
+
+import "sync"
+
+var held sync.RWMutex[int]
+
+func main() {
+	println(held.LockGet(func(v inout int) int { return v }))
+}
+-- sync.Mutex.TryLock --
+package main
+
+import "sync"
+
+var held sync.Mutex[int]
+
+func main() {
+	println(held.TryLock(func(v inout int) { v++ }))
+}
+-- sync.RWMutex.RLock --
+package main
+
+import "sync"
+
+var held sync.RWMutex[int]
+
+func main() {
+	held.RLock(func(v int) { println(v) })
+}
+-- sync.RWMutex.RLockGet --
+package main
+
+import "sync"
+
+var held sync.RWMutex[int]
+
+func main() {
+	println(held.RLockGet(func(v int) int { return v }))
+}
+-- sync.Once.Do --
+package main
+
+import "sync"
+
+func main() {
+	var o sync.Once
+	o.Do(func() {})
+}
+-- sync/atomic.Bool.Load --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Bool
+	println(n.Load())
+}
+-- sync/atomic.Bool.Store --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Bool
+	n.Store(true)
+}
+-- sync/atomic.Bool.Swap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Bool
+	println(n.Swap(true))
+}
+-- sync/atomic.Bool.CompareAndSwap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Bool
+	println(n.CompareAndSwap(false, true))
+}
+-- sync/atomic.Int32.Load --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int32
+	println(n.Load())
+}
+-- sync/atomic.Int32.Store --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int32
+	n.Store(1)
+}
+-- sync/atomic.Int32.Swap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int32
+	println(n.Swap(1))
+}
+-- sync/atomic.Int32.CompareAndSwap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int32
+	println(n.CompareAndSwap(0, 1))
+}
+-- sync/atomic.Int32.Add --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int32
+	println(n.Add(1))
+}
+-- sync/atomic.Int32.And --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int32
+	println(n.And(1))
+}
+-- sync/atomic.Int32.Or --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int32
+	println(n.Or(1))
+}
+-- sync/atomic.Int64.Load --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int64
+	println(n.Load())
+}
+-- sync/atomic.Int64.Store --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int64
+	n.Store(1)
+}
+-- sync/atomic.Int64.Swap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int64
+	println(n.Swap(1))
+}
+-- sync/atomic.Int64.CompareAndSwap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int64
+	println(n.CompareAndSwap(0, 1))
+}
+-- sync/atomic.Int64.Add --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int64
+	println(n.Add(1))
+}
+-- sync/atomic.Int64.And --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int64
+	println(n.And(1))
+}
+-- sync/atomic.Int64.Or --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Int64
+	println(n.Or(1))
+}
+-- sync/atomic.Uint32.Load --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint32
+	println(n.Load())
+}
+-- sync/atomic.Uint32.Store --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint32
+	n.Store(1)
+}
+-- sync/atomic.Uint32.Swap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint32
+	println(n.Swap(1))
+}
+-- sync/atomic.Uint32.CompareAndSwap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint32
+	println(n.CompareAndSwap(0, 1))
+}
+-- sync/atomic.Uint32.Add --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint32
+	println(n.Add(1))
+}
+-- sync/atomic.Uint32.And --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint32
+	println(n.And(1))
+}
+-- sync/atomic.Uint32.Or --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint32
+	println(n.Or(1))
+}
+-- sync/atomic.Uint64.Load --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint64
+	println(n.Load())
+}
+-- sync/atomic.Uint64.Store --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint64
+	n.Store(1)
+}
+-- sync/atomic.Uint64.Swap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint64
+	println(n.Swap(1))
+}
+-- sync/atomic.Uint64.CompareAndSwap --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint64
+	println(n.CompareAndSwap(0, 1))
+}
+-- sync/atomic.Uint64.Add --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint64
+	println(n.Add(1))
+}
+-- sync/atomic.Uint64.And --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint64
+	println(n.And(1))
+}
+-- sync/atomic.Uint64.Or --
+package main
+
+import "sync/atomic"
+
+func main() {
+	var n atomic.Uint64
+	println(n.Or(1))
+}

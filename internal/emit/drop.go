@@ -277,8 +277,8 @@ func (e *emitter) dropping(t types.Type) string {
 		// The cleanup method runs first, on the value itself, while every part of it
 		// is still there.
 		sel := T.Lookup(t, types.Cleanup)
-		if sel.Kind != types.MethodSel {
-			broken("a cleanup method of " + T.String(t) + " that is no method")
+		if sel.Kind != types.MethodSel || sel.Method.Func < 0 {
+			broken("a cleanup method of " + T.String(t) + " that the program does not have")
 		}
 		if e.p.Funcs[sel.Method.Func].Unsafe {
 			broken("a cleanup method of " + T.String(t) + " that is an `unsafe func`")
@@ -623,8 +623,8 @@ func (e *emitter) around(node types.Type, from int, to int, name string) string 
 	state := e.aside()
 	if from < 0 && T.HasCleanup(node) {
 		sel := T.Lookup(node, types.Cleanup)
-		if sel.Kind != types.MethodSel {
-			broken("a cleanup method of " + T.String(node) + " that is no method")
+		if sel.Kind != types.MethodSel || sel.Method.Func < 0 {
+			broken("a cleanup method of " + T.String(node) + " that the program does not have")
 		}
 		if e.p.Funcs[sel.Method.Func].Unsafe {
 			broken("a cleanup method of " + T.String(node) + " that is an `unsafe func`")

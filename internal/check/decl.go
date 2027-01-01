@@ -2414,58 +2414,51 @@ func (c *checker) arrayLength(node int32) (int64, bool) {
 
 // ---- Function bodies
 
-// bodies checks the body of every function.
-func (c *checker) bodies() {
-	for fi := int32(0); fi < int32(len(c.info.Funcs)); fi++ {
-		f := c.info.Funcs[fi]
-		if f.Abstract || f.Lit || f.Extern || f.Of != 0 || f.dropped || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
-			// An instance has the body of its template, which is checked once.
-			continue
-		}
-		decl := c.tree.Node(f.Decl)
-		c.fn = fi
-		c.leftLocal = map[string]bool{}
-		c.depends = f.Object
-		c.enterFile(f.File)
-		c.current = c.home()
-		template := c.openTypeParams(fi)
-		c.tmpl = 0
-		if template {
-			c.tmpl = fi + 1
-		}
-		c.open()
-		if f.Recv != 0 {
-			c.declare(f.Recv)
-			c.names(c.info.Objects[f.Recv].Type)
-		}
-		for _, p := range f.Params {
-			c.declare(p)
-			c.names(c.info.Objects[p].Type)
-		}
-		for _, r := range f.Results {
-			c.declare(r)
-			c.names(c.info.Objects[r].Type)
-		}
-		c.targets = []target{}
-		c.labels = []label{}
-		c.copyRecv, c.recvWrite, c.recvCall, c.recvFrom, c.recvKept = c.copyReceiver(fi), 0, 0, 0, false
-		c.recvReads, c.recvSpared, c.loopFrom = []int32{}, []int32{}, 0
-		c.collectLabels(decl.C)
-		c.stmtList(c.tree.Node(decl.C).A)
-		c.ends(fi)
-		c.copyChanged(fi)
-		c.copyRecv = 0
-		c.closeScope()
-		if template {
-			c.closeTypeParams()
-		}
-		c.tmpl = 0
+// bodyAt checks the body of one function that is declared with one. An instance has the body of its
+// template, which is checked once.
+func (c *checker) bodyAt(fi int32) {
+	f := c.info.Funcs[fi]
+	if f.Abstract || f.Lit || f.Extern || f.Of != 0 || f.dropped || (f.Sig == types.Invalid && c.info.Objects[f.Object].state != resolved) {
+		return
 	}
-	c.fn = -1
-	c.depends = 0
-	c.checkValueUses()
-	c.enterFile(c.firstFile(c.goal))
-	c.current = c.pkg
+	decl := c.tree.Node(f.Decl)
+	c.fn = fi
+	c.leftLocal = map[string]bool{}
+	c.depends = f.Object
+	c.enterFile(f.File)
+	c.current = c.home()
+	template := c.openTypeParams(fi)
+	c.tmpl = 0
+	if template {
+		c.tmpl = fi + 1
+	}
+	c.open()
+	if f.Recv != 0 {
+		c.declare(f.Recv)
+		c.names(c.info.Objects[f.Recv].Type)
+	}
+	for _, p := range f.Params {
+		c.declare(p)
+		c.names(c.info.Objects[p].Type)
+	}
+	for _, r := range f.Results {
+		c.declare(r)
+		c.names(c.info.Objects[r].Type)
+	}
+	c.targets = []target{}
+	c.labels = []label{}
+	c.copyRecv, c.recvWrite, c.recvCall, c.recvFrom, c.recvKept = c.copyReceiver(fi), 0, 0, 0, false
+	c.recvReads, c.recvSpared, c.loopFrom = []int32{}, []int32{}, 0
+	c.collectLabels(decl.C)
+	c.stmtList(c.tree.Node(decl.C).A)
+	c.ends(fi)
+	c.copyChanged(fi)
+	c.copyRecv = 0
+	c.closeScope()
+	if template {
+		c.closeTypeParams()
+	}
+	c.tmpl = 0
 }
 
 // ends checks the end of the body of a function: a function with results returns on

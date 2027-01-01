@@ -596,6 +596,7 @@ func Received(tree *syntax.Tree, operation int32) int32 {
 
 // selectStmt checks a `select`.
 func (c *checker) selectStmt(node int32, label string) {
+	c.demand.chosen = true
 	n := c.tree.Node(node)
 	if c.on.WASI {
 		c.noGoroutines(source.Span{Start: n.Span.Start, End: n.Span.Start + len("select")}, "`select` statements", "this waits for other goroutines")

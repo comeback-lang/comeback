@@ -146,6 +146,10 @@ func (c *checker) instFunc(gfi int32, targs []types.Type) int32 {
 	if at, ok := c.insts[key]; ok {
 		return at
 	}
+	c.needs(gfi)
+	for _, t := range targs {
+		c.needsMethods(t)
+	}
 	g := c.info.Funcs[gfi]
 	from := c.gdecls[g.generic-1].params
 	index := int32(len(c.info.Funcs))
@@ -305,7 +309,14 @@ func (info Info) Compiled(fi int32) bool {
 // for stand in types, with their function literals, in the one that is followed for
 // them.
 func (info Info) Bodied(fi int32) bool {
-	return !info.Probe || info.Funcs[fi].StandIn == StandInBody
+	return !info.LeftOut(fi) && (!info.Probe || info.Funcs[fi].StandIn == StandInBody)
+}
+
+// LeftOut reports whether the body of a function was not read: see Func.Unread. An instance is left out with
+// the function that it is made of.
+func (info Info) LeftOut(fi int32) bool {
+	f := info.Funcs[fi]
+	return f.Unread || f.Of != 0 && info.Funcs[f.Of-1].Unread
 }
 
 // StandIns reports whether the checker made instances for stand in types.
@@ -510,6 +521,10 @@ func (c *checker) instances() {
 	for gfi := int32(0); gfi < declared; gfi++ {
 		g := c.info.Funcs[gfi]
 		if !g.Template() || g.Lit || g.dropped {
+			continue
+		}
+		if c.onDemand(g.Pkg) {
+			c.info.Funcs[gfi].Stood = true // the tests of cb follow it
 			continue
 		}
 		from := c.gdecls[g.generic-1].params

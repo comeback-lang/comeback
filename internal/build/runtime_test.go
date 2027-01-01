@@ -161,8 +161,8 @@ func main() {
 
 // TestProgramKeepsWhatItReachesOfRuntime holds what a build keeps of the package: nothing
 // for a program that uses nothing of it, and, from one function on, what that function
-// calls and the methods of the types of the package. The program's own functions stay,
-// used or not, and every index that names one still does.
+// calls, and the methods of a type of the package where a value of it is stored in an
+// interface value. The program's own functions stay, used or not, and every index that names one still does.
 func TestProgramKeepsWhatItReachesOfRuntime(t *testing.T) {
 	text := "package main\n\ntype box struct{ n int }\n\nfunc (b box) Get() int { return b.n }\n\nfunc unused() {}\n\nfunc main() {\n\tf := func(n int) int { return box{n: n}.Get() }\n\tdefer println(f(1))\n\tprintln(f(2))\n}\n"
 	program, held := withRuntime(t, text, target.Native)
@@ -184,10 +184,15 @@ func TestProgramKeepsWhatItReachesOfRuntime(t *testing.T) {
 	}
 	some := mir.Reached(program, held, []mir.Root{{Name: "runtime.number"}})
 	got, kept := names(some)
-	if got != before || !strings.Contains(kept, "runtime.digits") || !strings.Contains(kept, "runtime.boundsError.Error") {
+	if got != before || kept != "runtime.number runtime.digits" {
 		t.Errorf("from `number` on, the program has %q and keeps %q of the package", got, kept)
 	}
-	for _, p := range []mir.Program{none, some} {
+	raised := mir.Reached(program, held, []mir.Root{{Name: "runtime.failed"}})
+	got, kept = names(raised)
+	if got != before || !strings.Contains(kept, "runtime.digits") || !strings.Contains(kept, "runtime.boundsError.Error") {
+		t.Errorf("from `failed` on, which raises a boundsError, the program has %q and keeps %q of the package", got, kept)
+	}
+	for _, p := range []mir.Program{none, some, raised} {
 		if problems := mir.Verify(p); len(problems) > 0 {
 			t.Errorf("the verifier found %v", problems)
 		}

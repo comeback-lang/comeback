@@ -5,6 +5,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -106,14 +107,14 @@ func (l *lowerer) recovered(t types.Type, span source.Span) mir.Operand {
 		passed = mir.Copy(mir.LocalPlace(l.f.Params[len(l.f.Params)-1]), passed.Type)
 	}
 	dest := mir.LocalPlace(l.temp(t, span))
-	l.invoke(mir.Term{Kind: mir.TermCall, Func: l.runtimeFunc("recovered"), Args: []mir.Arg{{Value: passed, Pass: mir.PassCopy}}, Dests: []mir.Place{dest}, Span: span})
+	l.invoke(mir.Term{Kind: mir.TermCall, Func: l.runtimeFunc(rtir.Recovered), Args: []mir.Arg{{Value: passed, Pass: mir.PassCopy}}, Dests: []mir.Place{dest}, Span: span})
 	return mir.Copy(dest, t)
 }
 
 // runtimeFunc returns a function of the package `runtime`, which is part of every program.
 func (l *lowerer) runtimeFunc(name string) int32 {
 	for fi, f := range l.info.Funcs {
-		if f.Name == name && !f.Method && l.info.Packages[f.Pkg].Held {
+		if f.Name == name && !f.Method && l.info.Packages[f.Pkg].Held && l.info.Packages[f.Pkg].Path == "runtime" {
 			return l.funcAt[fi]
 		}
 	}
