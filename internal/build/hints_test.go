@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/diag"
-	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/target"
 )
@@ -46,7 +45,7 @@ func TestHintsOfTheCases(t *testing.T) {
 	sideBySide(t, asking, func(t *testing.T, path string) {
 		opts := Options{Source: path, Target: target.Native, Hints: AllHints}
 		prog, found := load.LoadWith([]string{path}, target.Native, headerReader{opts: opts})
-		lowered, file, diags := front(prog, found, target.Native, false, asked{hints: AllHints}, emit.Roots())
+		lowered, file, diags := front(prog, found, target.Native, false, asked{hints: AllHints}, true)
 		if diag.Failed(diags) {
 			t.Fatal(rendered(file, diags))
 		}

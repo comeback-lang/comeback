@@ -552,7 +552,7 @@ func (e *emitter) entryPoint() string {
 		if !may || !e.flight.unwinds {
 			e.line(c.into + "call " + c.text)
 		} else {
-			e.reported(c, held)
+			e.reported(c, "unrecovered", held)
 		}
 		e.lands(c)
 	}
@@ -652,7 +652,7 @@ func (e *emitter) entryPoint() string {
 func (e *emitter) goroutineEntry() string {
 	e.fromNothing()
 	e.line("call void " + e.rt("cb.go.land") + "()")
-	e.reported(calling{text: "void " + e.runtime("enter") + "()"}, func() {})
+	e.reported(calling{text: "void " + e.runtime("enter") + "()"}, "outOfGoroutine", func() {})
 	e.line("call void " + e.rt("cb.go.lift") + "()")
 	e.line("ret void")
 	e.close()
@@ -673,14 +673,15 @@ func (e *emitter) fromNothing() {
 
 // reported emits a call at the start of a stack, which stops every panic that comes out of it.
 // What ran on the stack has been unwound by then, and the package `runtime` reports the panic
-// and ends the program. held frees what the start of the stack itself holds during the call.
-func (e *emitter) reported(c calling, held func()) {
+// and ends the program. report names the function there that does so. held frees what the start of the
+// stack itself holds during the call.
+func (e *emitter) reported(c calling, report string, held func()) {
 	entry := e.record("", "", 0, 0, markEntry|markHidden)
 	e.invoke(c.into, c.text, entry, func(panicked string) {
 		held()
 		// What the panic held dies there, and a cleanup method can meet a fatal
 		// error, whose trace ends at this call as any other does.
-		e.invoke("", "void "+e.runtime("unrecovered")+"(ptr "+panicked+")", entry, func(string) {
+		e.invoke("", "void "+e.runtime(report)+"(ptr "+panicked+")", entry, func(string) {
 			e.mistaken("a panic came out of the report of another one")
 		})
 		e.line("unreachable")

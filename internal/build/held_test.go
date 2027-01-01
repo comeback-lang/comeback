@@ -8,7 +8,6 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/drop"
-	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
@@ -69,7 +68,7 @@ func withAllHeld(t *testing.T, on target.Target, turns bool) mir.Program {
 	followsAll = true
 	defer func() { followsAll = false }()
 	prog, found := load.Single(source.New("p.cb", importsAll), on, load.NoReader{})
-	program, file, diags := front(prog, found, on, true, asked{turns: turns}, emit.Roots())
+	program, file, diags := front(prog, found, on, true, asked{turns: turns}, true)
 	if len(diags) > 0 {
 		t.Fatalf("%s/%s:\n%s", on.System, on.Processor, rendered(file, diags))
 	}
@@ -163,7 +162,7 @@ func TestWhatCbHoldsIsTheSameInEveryProgram(t *testing.T) {
 				continue // clang reads the header of C that it imports, and this test does not ask it
 			}
 			prog, found := load.Load([]string{path}, target.Native)
-			program, file, diags := front(prog, found, target.Native, true, asked{turns: turns}, emit.Roots())
+			program, file, diags := front(prog, found, target.Native, true, asked{turns: turns}, true)
 			if len(diags) > 0 {
 				t.Errorf("%s:\n%s", path, rendered(file, diags))
 				continue
@@ -303,7 +302,7 @@ func TestOnlyWhatCbHoldsIsLeftOut(t *testing.T) {
 // verifier says about the program as a whole does not depend on the functions that a build leaves out.
 func TestPackageVariablesAreFollowedInABuild(t *testing.T) {
 	prog, found := load.Single(source.New("p.cb", "package main\n\nfunc one() int { return 1 }\n\nvar f func() int = one\n\nfunc main() { println(f()) }\n"), target.Native, load.NoReader{})
-	program, file, diags := front(prog, found, target.Native, true, asked{}, emit.Roots())
+	program, file, diags := front(prog, found, target.Native, true, asked{}, true)
 	if len(diags) > 0 {
 		t.Fatal(rendered(file, diags))
 	}

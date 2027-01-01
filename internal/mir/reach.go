@@ -1,15 +1,21 @@
 package mir
 
+// A Root is a function of the package `runtime` that the emitter calls, by its symbol. Where With is not
+// empty, it does so only in a program that reaches the function With of the package.
+type Root struct {
+	Name string
+	With string
+}
+
 // Reached returns a program without the functions of one package that nothing can reach:
 // the package `runtime`, which is compiled with every program, and of which a program
 // keeps what it uses. What the program itself declares is kept whole, used or not, since
 // the passes that follow have something to say about it.
 //
 // roots are the functions of the package that the emitter calls where it writes a check,
-// a panic or the entry of the program, by their symbols. Once a function of the package is
-// reached, so is every method of its types: which of them an interface value will call
-// for is not told apart.
-func Reached(p Program, pkg int32, roots []string) Program {
+// a panic or the entry of the program. Once a function of the package is reached, so is every
+// method of its types: which of them an interface value will call for is not told apart.
+func Reached(p Program, pkg int32, roots []Root) Program {
 	reached := make([]bool, len(p.Funcs))
 	pending := []int32{}
 	reach := func(at int32) {
@@ -18,18 +24,33 @@ func Reached(p Program, pkg int32, roots []string) Program {
 			pending = append(pending, at)
 		}
 	}
+	named := map[string]int32{}
 	for i, f := range p.Funcs {
-		if f.Pkg != pkg {
+		if f.Pkg == pkg {
+			named[f.Name] = int32(i)
+		} else {
 			reach(int32(i))
 		}
-		for _, root := range roots {
-			if f.Name == root {
-				reach(int32(i))
-			}
+	}
+	with := map[int32][]int32{} // the roots that come with a function
+	for _, root := range roots {
+		f, ok := named[root.Name]
+		if !ok {
+			continue // the package has it for other systems alone
+		}
+		if root.With == "" {
+			reach(f)
+		} else if first, ok := named[root.With]; ok {
+			list := with[first]
+			list = append(list, f)
+			with[first] = list
 		}
 	}
 	methods := false
 	for next := 0; next < len(pending); next++ {
+		for _, root := range with[pending[next]] {
+			reach(root)
+		}
 		f := p.Funcs[pending[next]]
 		if f.Pkg == pkg && !methods {
 			methods = true

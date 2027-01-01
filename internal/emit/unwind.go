@@ -297,10 +297,44 @@ func (e *emitter) runtime(name string) string {
 	return e.symbol(at)
 }
 
-// Roots returns the functions of the package `runtime` that the emitter may call, by their
-// symbols: a program keeps them, and the module of a program has those it needs.
-func Roots() []string {
-	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begun", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter", "runtime.leave", "runtime.alone", "runtime.asks", "runtime.answered", "runtime.quit", "runtime.answer", "runtime.ready", "runtime.newChannel", "runtime.nextLeft", "runtime.freeChannel", "runtime.send", "runtime.receive", "runtime.shut", "runtime.choose", "runtime.waitIn", "runtime.roomOf", "runtime.comesFromC", "runtime.tooSoon", "runtime.cameBack", "runtime.goesToC", "runtime.waitsInC", "runtime.backFromC", "runtime.shutsGuard", "runtime.opensGuard", "runtime.foreign"}
+// Roots returns the functions of the package `runtime` that the emitter may call in a program: the program
+// keeps them, and its module has those it needs. What only goroutines ask for is kept where one of its functions
+// has a `go` statement, and what only channels ask for where it has a channel or a `select`, so that no pass
+// spends time on it elsewhere. A function of an imported package counts, whether it is called or not.
+func Roots(p mir.Program) []mir.Root {
+	roots := []mir.Root{}
+	for _, name := range []string{"failed", "uncomparable", "raise", "exhausted", "overflowed", "strayed", "replaced", "again", "unrecovered", "personality", "foreign", "alone", "asks", "answered", "quit", "tooSoon", "cameBack"} {
+		roots = append(roots, mir.Root{Name: "runtime." + name})
+	}
+	for _, name := range []string{"begun", "begin", "returned", "finish", "enter", "outOfGoroutine", "leave", "ready", "answer", "comesFromC", "goesToC", "waitsInC", "backFromC", "shutsGuard", "opensGuard"} {
+		roots = append(roots, mir.Root{Name: "runtime." + name, With: "runtime.start"}) // see StartsGoroutines
+	}
+	if hasChannels(p) {
+		for _, name := range []string{"newChannel", "nextLeft", "freeChannel", "send", "receive", "shut", "choose", "waitIn", "roomOf"} {
+			roots = append(roots, mir.Root{Name: "runtime." + name})
+		}
+	}
+	return roots
+}
+
+// hasChannels reports whether a program has what the package `runtime` does for channels: a type of channels,
+// without which no value is one, or a `select`, which may be one without a case that waits for ever.
+func hasChannels(p mir.Program) bool {
+	for t := 0; t < p.Types.NumTypes(); t++ {
+		if p.Types.Kind(types.Type(t)) == types.KindChan {
+			return true
+		}
+	}
+	for _, f := range p.Funcs {
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Kind == mir.StmtAssign && s.Rv == mir.RvSelect {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // ---- Records

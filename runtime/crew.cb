@@ -84,6 +84,18 @@ func parts(c unsafe.Ptr[crew]) {
 	}
 }
 
+// outOfGoroutine is called with a panic that came to the start of a goroutine that a `go` statement has
+// started. It is given to the crew of the goroutine, and ends the program where there is none.
+func outOfGoroutine(p unsafe.Ptr[panicking]) {
+	unsafe {
+		if c := self().crew; c != unsafe.Null {
+			handsOver(c, p)
+			leave(ended)
+		}
+		unrecovered(p)
+	}
+}
+
 // handsOver gives a panic that came to the start of a goroutine to the crew of that, which goes on with
 // it where Each was called. Nobody begins another part. Of two panics the first one counts.
 func handsOver(c unsafe.Ptr[crew], p unsafe.Ptr[panicking]) {

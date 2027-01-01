@@ -142,18 +142,18 @@ func main() {
 				program.Funcs[i].NoReturn = true // as a header may say of it
 			}
 		}
-		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots())), emit.Options{Target: on})
+		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots(program))), emit.Options{Target: on})
 		defined := map[string]bool{}
 		for _, m := range regexp.MustCompile(`(?m)^define internal [^@\n]*@([\w.]+)\(`).FindAllStringSubmatch(ir, -1) {
 			defined[m[1]] = true
 		}
-		for _, root := range emit.Roots() {
+		for _, root := range emit.Roots(program) {
 			there := false
 			for _, f := range program.Funcs {
-				there = there || f.Name == root
+				there = there || f.Name == root.Name
 			}
-			if there != defined[root] {
-				t.Errorf("%s/%s: `%s` is in the package: %v, and not so in the module", on.System, on.Processor, root, there)
+			if there != defined[root.Name] {
+				t.Errorf("%s/%s: `%s` is in the package: %v, and not so in the module", on.System, on.Processor, root.Name, there)
 			}
 		}
 	}
@@ -178,11 +178,11 @@ func TestProgramKeepsWhatItReachesOfRuntime(t *testing.T) {
 		return strings.Join(own, " "), strings.Join(runtime, " ")
 	}
 	before, _ := names(program)
-	none := mir.Reached(program, held, []string{})
+	none := mir.Reached(program, held, []mir.Root{})
 	if got, kept := names(none); got != before || kept != "" {
 		t.Errorf("without a root the program has %q and keeps %q of the package", got, kept)
 	}
-	some := mir.Reached(program, held, []string{"runtime.number"})
+	some := mir.Reached(program, held, []mir.Root{{Name: "runtime.number"}})
 	got, kept := names(some)
 	if got != before || !strings.Contains(kept, "runtime.digits") || !strings.Contains(kept, "runtime.boundsError.Error") {
 		t.Errorf("from `number` on, the program has %q and keeps %q of the package", got, kept)
@@ -196,6 +196,68 @@ func TestProgramKeepsWhatItReachesOfRuntime(t *testing.T) {
 		}
 		if shown, whole := strings.Count(mir.Text(p), "main.box.Get("), strings.Count(mir.Text(program), "main.box.Get("); shown != whole {
 			t.Errorf("%d places name the method, and %d did", shown, whole)
+		}
+	}
+}
+
+// TestSchedulerComesWithTheFirstGoroutine: a program without a `go` statement does not hold what switches
+// between goroutines and starts threads for them, whatever else it does, and no pass spends time on it. It
+// is more than half of the code of a small program that can panic.
+func TestSchedulerComesWithTheFirstGoroutine(t *testing.T) {
+	of := func(p mir.Program, held int32) map[string]bool {
+		names := map[string]bool{}
+		for _, f := range p.Funcs {
+			if f.Pkg == held {
+				names[strings.TrimPrefix(f.Name, "runtime.")] = true
+			}
+		}
+		return names
+	}
+	for _, c := range []struct {
+		does, text       string
+		starts, channels bool
+	}{
+		{"nothing", "func main() {}\n", false, false},
+		{"a panic that nothing stops", "func main() {\n\txs := []int{1}\n\tprintln(xs[len(xs)])\n}\n", false, false},
+		{"a panic that is stopped", "func main() {\n\tdefer func() { recover() }()\n\tpanic(1)\n}\n", false, false},
+		{"an error of main", "type wrong struct{}\n\nfunc (w wrong) Error() string { return \"wrong\" }\n\nfunc main() ! error { return wrong{} }\n", false, false},
+		{"calls without an end", "func deep(n int) int { return deep(n+1) + 1 }\n\nfunc main() { println(deep(0)) }\n", false, false},
+		{"a cleanup method that panics", "type file struct{ n int }\n\nfunc (f inout file) cleanup() { panic(f.n) }\n\nfunc main() {\n\tf := file{n: 1}\n\tprintln(f.n)\n}\n", false, false},
+		{"a function of C", "import \"c\"\n\nextern blocking func pause() c.int\n\nfunc main() {\n\tunsafe { pause() }\n}\n", false, false},
+		{"a function that C calls", "import \"c\"\n\nextern func atexit(f c.Func[func()]) c.int\n\nextern func bye() { panic(1) }\n\nfunc main() {\n\tunsafe { atexit(bye) }\n}\n", false, false},
+		{"an atomic number", "import \"sync/atomic\"\n\nfunc main() {\n\tvar n atomic.Int64\n\tprintln(n.Add(1))\n}\n", false, false},
+		{"a channel", "func main() {\n\tch := make(chan int, 1)\n\tch <- 1\n\tprintln(<-ch or { 0 })\n}\n", false, true},
+		{"a `select` without a case", "func main() {\n\tprintln(1)\n\tselect {}\n}\n", false, true},
+		{"a `select` that never waits", "func main() {\n\tselect {\n\tdefault:\n\t\tprintln(1)\n\t}\n}\n", false, true},
+		{"a goroutine", "func main() {\n\tgo println(1)\n}\n", true, false},
+		{"a goroutine and a `select` without a case", "func main() {\n\tgo println(1)\n\tselect {}\n}\n", true, true},
+		{"a goroutine and a channel", "func main() {\n\tch := make(chan int)\n\tgo func() { ch <- 1 }()\n\tprintln(<-ch or { 0 })\n}\n", true, true},
+	} {
+		for _, on := range every {
+			if on.WASI {
+				continue // no program has a goroutine beside the first
+			}
+			name := c.does + " on " + on.System + "/" + on.Processor
+			program, held := withRuntime(t, "package main\n\n"+c.text, on)
+			kept := mir.Reached(program, held, emit.Roots(program))
+			keeps := of(kept, held)
+			for _, f := range []string{"enter", "leave", "launch", "work", "outOfGoroutine"} {
+				if !of(program, held)[f] {
+					t.Fatalf("the package has no function `%s`", f)
+				}
+				if keeps[f] != c.starts {
+					t.Errorf("%s: `%s` is kept: %v", name, f, keeps[f])
+				}
+			}
+			if keeps["choose"] != c.channels {
+				t.Errorf("%s: `choose` is kept: %v", name, keeps["choose"])
+			}
+			ir := emit.Emit(drop.Elaborate(kept), emit.Options{Target: on})
+			for _, part := range []string{"@pthread_create(", "@cb.go.switch(", "@runtime.leave("} {
+				if strings.Contains(ir, part) != c.starts {
+					t.Errorf("%s: the module has `%s`: %v", name, part, !c.starts)
+				}
+			}
 		}
 	}
 }

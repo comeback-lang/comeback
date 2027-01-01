@@ -102,7 +102,7 @@ func MiddleFor(file source.File, on target.Target) (mir.Program, []diag.Diagnost
 // checker rejects. A mistake found before lowering is returned as cb build reports it.
 func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
 	prog, found := load.LoadWith(targets, target.Native, headerReader{opts: Options{Target: target.Native}})
-	lowered, _, diags := front(prog, found, target.Native, true, asked{}, []string{})
+	lowered, _, diags := front(prog, found, target.Native, true, asked{}, false)
 	if !diag.Failed(diags) {
 		diags = []diag.Diagnostic{} // the model has no word for a warning
 	}
@@ -112,9 +112,10 @@ func Lowered(targets []string) (mir.Program, []diag.Diagnostic) {
 // middle runs the passes on a program that the loader found, with what the loader
 // reported. It returns the MIR, and the file that the messages are shown against.
 // asProgram says that the package named must be a program, as it must be to build or
-// run it; cb check checks any package. A program without an error may have warnings.
+// run it; cb check checks any package, and keeps nothing for the emitter, which it does
+// not call. A program without an error may have warnings.
 func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, ask asked) (mir.Program, source.File, []diag.Diagnostic) {
-	lowered, file, warnings := front(prog, found, on, asProgram, ask, emit.Roots())
+	lowered, file, warnings := front(prog, found, on, asProgram, ask, asProgram)
 	if diag.Failed(warnings) {
 		return mir.Program{}, file, warnings
 	}
@@ -127,14 +128,14 @@ func middle(prog load.Program, found []diag.Diagnostic, on target.Target, asProg
 
 // front runs the passes up to lowering, as middle does, and returns the MIR that
 // lowering made, or what an earlier pass found, with the file that the messages are
-// shown against. What it returns with the MIR are warnings. roots are the functions of the package
-// `runtime` that the program keeps whether it names them or not: those that the emitter calls.
-func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, ask asked, roots []string) (mir.Program, source.File, []diag.Diagnostic) {
+// shown against. What it returns with the MIR are warnings. whole says that the program keeps also those
+// functions of the package `runtime` that it does not name and the emitter calls.
+func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgram bool, ask asked, whole bool) (mir.Program, source.File, []diag.Diagnostic) {
 	named, file, wrong := upToTypes(prog, found, on, asProgram)
 	if !named.right {
 		return mir.Program{}, file, wrong
 	}
-	lowered, diags := below(prog, named, on, asProgram, ask, roots)
+	lowered, diags := below(prog, named, on, asProgram, ask, whole)
 	return lowered, prog.File, diags
 }
 
@@ -201,7 +202,7 @@ func upToTypes(prog load.Program, found []diag.Diagnostic, on target.Target, asP
 
 // below lowers a program whose names and types are right, and returns its MIR with the warnings, or what is
 // wrong in a function with type parameters.
-func below(prog load.Program, named understood, on target.Target, asProgram bool, ask asked, roots []string) (mir.Program, []diag.Diagnostic) {
+func below(prog load.Program, named understood, on target.Target, asProgram bool, ask asked, whole bool) (mir.Program, []diag.Diagnostic) {
 	tree, info, decls := named.tree, named.info, named.decls
 	// The functions with type parameters are followed first, each once, on stand in
 	// types: in a program of its own, lowered from a copy of the tables, which is
@@ -245,6 +246,10 @@ func below(prog load.Program, named understood, on target.Target, asProgram bool
 	}
 	// Every program is compiled with the package `runtime` and keeps what it reaches of
 	// it.
+	roots := []mir.Root{}
+	if whole {
+		roots = emit.Roots(lowered)
+	}
 	for i, p := range prog.Packages {
 		if p.Held && !followsAll {
 			lowered = mir.Reached(lowered, int32(i), roots)

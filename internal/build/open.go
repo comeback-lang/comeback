@@ -34,7 +34,7 @@ func Open(opts Options) Opened {
 	if !named.right {
 		return open
 	}
-	lowered, warnings := below(prog, named, opts.Target, false, asked{hints: opts.Hints}, []string{})
+	lowered, warnings := below(prog, named, opts.Target, false, asked{hints: opts.Hints}, false)
 	open.Diags = warnings
 	if diag.Failed(warnings) {
 		return open
