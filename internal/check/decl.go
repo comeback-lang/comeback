@@ -1759,7 +1759,8 @@ func (c *checker) signature(fi int32) {
 	for _, t := range resultTypes {
 		c.readAhead(t, seen)
 	}
-	if c.viewResult(resultTypes) >= 0 {
+	if c.viewResult(resultTypes) >= 0 || c.hasClause(sig) {
+		// What a clause may name of a parameter, and how, depends on whether that holds a view.
 		for _, t := range paramTypes {
 			c.readAhead(t, seen)
 		}

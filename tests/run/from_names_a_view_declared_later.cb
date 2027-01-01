@@ -1,0 +1,38 @@
+package main
+
+// What a clause may name of a parameter depends on whether the parameter holds a view: also where the struct that is
+// declared first leads to the interface, and the interface to the view.
+
+type Reader struct {
+	source Source
+	n      int
+}
+
+type Source interface {
+	Step(r inout Row) (mutating func() int) from &r
+}
+
+type Row view struct {
+	cells []string
+	at    int
+}
+
+type By struct{ n int }
+
+func (b By) Step(r inout Row) (mutating func() int) from &r {
+	n := b.n
+	return func() int {
+		r.at += n
+		return r.at
+	}
+}
+
+func main() {
+	cells := []string{"a", "b"}
+	var row = Row{cells: cells, at: 0}
+	r := Reader{source: By{n: 2}, n: 1}
+	step := r.source.Step(&row)
+	step()
+	println(step())
+	println(row.at, row.cells[1], r.n)
+}

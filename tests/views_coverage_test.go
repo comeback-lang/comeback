@@ -163,7 +163,7 @@ var viewRules = []bodyRule{
 		section: viewReturned, rule: "A parameter that is a view lends what the view refers to, so the view may change while the result is used. `from &p` lends the view as well: the result may refer to what the view holds itself, and the view then stays as it is",
 		accepts: []use{
 			{"view_tokenizer", "first := l.next() or { return }"}, {"view_program_parser", "v := p.operand() or return\n\tfor p.lex.Peek().Is(\"+\") {"},
-			{"view_lent_itself", "func (s Scanner) token() []byte from &s { return s.saved[:s.size] }"},
+			{"from_names_a_view_declared_later", "Step(r inout Row) (mutating func() int) from &r"}, {"view_lent_itself", "func (s Scanner) token() []byte from &s { return s.saved[:s.size] }"},
 			{"view_lent_itself", "l := s.left()\n\ts.size = 3"}, {"view_lent_itself_or_none", "func (c Cell[T]) must(i int) int ! TooFar from &c {"}, {"view_lent_itself_or_none", "w := l.taken(3) or { return }"},
 			{"view_without_a_name_lends", "k := key(rowOf(b))"}, {"view_without_a_name_lends", "h := &Seen{e: e}.hits()"}, {"view_without_a_name_lends", "return rowOf(b).rest()"},
 		},

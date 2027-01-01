@@ -125,6 +125,7 @@ var fromRules = []bodyRule{
 			{"from_listed_places", "type Picker interface { Pick(xs []int) int from xs }"}, {"from_listed_function_values", "All() iter.Seq[int] from receiver"},
 			{"from_listed_places", "Find(name string) Entry? from receiver"}, {"from_listed_places", "Seek(name string) Entry ! error from receiver"},
 			{"from_listed_places_of_every_kind", "Map(m map[string]Entry) Entry? from m"}, {"from_listed_places_of_every_kind", "of := p.Whole"},
+			{"from_names_a_view_declared_later", "Step(r inout Row) (mutating func() int) from &r"},
 		},
 		fails: []string{"from_on_interface_method", "clause_of_a_listed_method_names_the_receiver", "clause_names_a_parameter_without_a_name"},
 	},
