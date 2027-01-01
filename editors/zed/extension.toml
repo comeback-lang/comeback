@@ -8,7 +8,7 @@ repository = "https://github.com/comeback-lang/zed-comeback"
 
 [grammars.comeback]
 repository = "https://github.com/comeback-lang/tree-sitter-comeback"
-rev = "dddfd4f053e0f69ff3becc3a92d9f7334fb8bd50"
+rev = "017e6879823b86b08361919eb4c9d6aa2ac8f4d1"
 
 [language_servers.comeback]
 name = "cb lsp"
