@@ -3,8 +3,10 @@ package load
 import (
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/host"
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // Texts has the texts of source files as they are in memory, where they differ from what the
@@ -88,6 +90,39 @@ func fileOf(path string) string {
 		return filepath.Join(absolute(real), filepath.Base(full))
 	}
 	return full
+}
+
+// Together returns what cb is given to check or to run the program that a file belongs to: the folder of its package, or
+// the file alone where the files of the folder are programs of their own. With a file of tests it is every file of the
+// package and that one.
+func Together(texts Texts, path string, on target.Target) []string {
+	dir, name := filepath.Dir(path), filepath.Base(path)
+	entries, err := texts.List(dir)
+	if err != nil || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
+		return []string{path}
+	}
+	files, programs := []string{}, 0
+	for _, e := range entries {
+		if e.Dir || !strings.HasSuffix(e.Name, Extension) || strings.HasPrefix(e.Name, "_") || strings.HasPrefix(e.Name, ".") || strings.HasSuffix(e.Name, "_test"+Extension) {
+			continue
+		}
+		text, err := texts.Read(filepath.Join(dir, e.Name))
+		if err != nil || WhyLeftOut(e.Name, text, on) != "" {
+			continue
+		}
+		files = append(files, filepath.Join(dir, e.Name))
+		if strings.HasPrefix(text, "func main(") || strings.Contains(text, "\nfunc main(") {
+			programs++
+		}
+		if programs > 1 {
+			return []string{path}
+		}
+	}
+	if strings.HasSuffix(name, "_test"+Extension) {
+		files = append(files, path)
+		return files
+	}
+	return []string{dir}
 }
 
 // Paths returns the files that have a text in memory, in the order in which they were given one.

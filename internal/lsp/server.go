@@ -13,6 +13,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/json"
 	"github.com/comeback-lang/comeback/internal/load"
+	"github.com/comeback-lang/comeback/internal/wire"
 )
 
 // How long the text has to rest before it is checked, in milliseconds: after a change, and after a file was opened.
@@ -105,11 +106,11 @@ func Serve(opts build.Options, version string) int {
 func (s *Server) Take(text string) {
 	s.arrived += text
 	for {
-		body, rest, how := cut(s.arrived)
-		if how == partly {
+		body, rest, how := wire.Cut(s.arrived)
+		if how == wire.Partly {
 			return
 		}
-		if how == broken {
+		if how == wire.Broken {
 			// Nothing says where the next message begins.
 			s.arrived, s.done = "", true
 			host.Stderr("cb lsp: what arrives on the standard input is no message of the language server protocol; an editor starts this command by itself\n")
@@ -135,7 +136,7 @@ func (s *Server) Written() string {
 }
 
 func (s *Server) send(message json.Value) {
-	s.out = append(s.out, framed(message))
+	s.out = append(s.out, wire.Framed(message.Write()))
 }
 
 // Step does one piece of work, and returns how long the server can wait for the next message, in milliseconds: 0 where

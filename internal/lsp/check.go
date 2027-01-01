@@ -48,7 +48,6 @@ func (s *Server) planned(path string) unit {
 	texts := s.texts()
 	text, _ := texts.Read(path)
 	u := unit{dir: dir, sources: []string{path}, on: target.Or(s.opts.Target), stale: true}
-	test := strings.HasSuffix(name, "_test"+build.Extension)
 	if load.WhyLeftOut(name, text, u.on) != "" {
 		others := []target.Target{}
 		for _, on := range elsewhere {
@@ -64,37 +63,7 @@ func (s *Server) planned(path string) unit {
 			}
 		}
 	}
-	entries, err := texts.List(dir)
-	hidden := strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")
-	if err != nil || hidden {
-		return u.keyed()
-	}
-	files, programs := []string{}, 0
-	for _, e := range entries {
-		if e.Dir || !strings.HasSuffix(e.Name, build.Extension) || strings.HasPrefix(e.Name, "_") || strings.HasPrefix(e.Name, ".") || strings.HasSuffix(e.Name, "_test"+build.Extension) {
-			continue
-		}
-		text, err := texts.Read(filepath.Join(dir, e.Name))
-		if err != nil || load.WhyLeftOut(e.Name, text, u.on) != "" {
-			continue
-		}
-		files = append(files, filepath.Join(dir, e.Name))
-		if strings.HasPrefix(text, "func main(") || strings.Contains(text, "\nfunc main(") {
-			programs++
-		}
-		if programs > 1 {
-			break
-		}
-	}
-	switch {
-	case programs > 1:
-		return u.keyed() // each file is a program of its own
-	case test:
-		files = append(files, path)
-		u.sources = files
-	default:
-		u.sources = []string{dir}
-	}
+	u.sources = load.Together(texts, path, u.on)
 	return u.keyed()
 }
 

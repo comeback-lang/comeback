@@ -1,63 +1,6 @@
 package lsp
 
-import (
-	"strconv"
-	"strings"
-
-	"github.com/comeback-lang/comeback/internal/json"
-)
-
-// largest is the most bytes that a message may have. A client that announces more is not one of this protocol.
-const largest = 1 << 30
-
-// arrival says what stands at the start of the bytes that have arrived.
-type arrival uint8
-
-const (
-	partly arrival = iota // the beginning of a message
-	whole                 // a message
-	broken                // what is no message
-)
-
-// cut takes the next message off the bytes that have arrived. It returns the text of the message and what is behind it.
-// A message is a few lines that say how long it is, an empty line, and that many bytes.
-func cut(arrived string) (string, string, arrival) {
-	end := strings.Index(arrived, "\r\n\r\n")
-	if end < 0 {
-		if len(arrived) > 1<<16 {
-			return "", arrived, broken
-		}
-		return "", arrived, partly
-	}
-	size := -1
-	for _, line := range strings.Split(arrived[:end], "\r\n") {
-		name, value, is := strings.Cut(line, ":")
-		if !is {
-			return "", arrived, broken
-		}
-		if strings.EqualFold(strings.TrimSpace(name), "Content-Length") {
-			n, err := strconv.Atoi(strings.TrimSpace(value))
-			if err != nil || n < 0 || n > largest {
-				return "", arrived, broken
-			}
-			size = n
-		}
-	}
-	body := arrived[end+4:]
-	switch {
-	case size < 0:
-		return "", arrived, broken
-	case len(body) < size:
-		return "", arrived, partly
-	}
-	return body[:size], body[size:], whole
-}
-
-// framed returns a message as it goes over the wire.
-func framed(message json.Value) string {
-	text := message.Write()
-	return "Content-Length: " + strconv.Itoa(len(text)) + "\r\n\r\n" + text
-}
+import "github.com/comeback-lang/comeback/internal/json"
 
 // The numbers of the errors that the protocol knows.
 const (
