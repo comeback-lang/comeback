@@ -175,6 +175,28 @@ func TestPanicFilter(t *testing.T) {
 	same(t, "with another mark for commands", told(t, &a, ask(`"filters":["panic"]`)), ask(`"filters":[]`), strings.Replace(command("7", "breakpoint enable panic"), "`", "", 1))
 }
 
+// TestNotLetIn: where macOS keeps the debugger out of a program in a terminal, the editor is told that, and what to do.
+func TestNotLetIn(t *testing.T) {
+	m, err := json.Parse(`{"body":{"error":{"format":"Failed to attach to the target process. Timed out trying to get messages from the runInTerminal launcher","id":3,"showUser":true}},"command":"launch","request_seq":2,"seq":0,"success":false,"type":"response"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := notLetIn(m)
+	for _, text := range []string{got.Get("message").Text, got.At("body", "error", "format").Text} {
+		if !strings.Contains(text, "macOS did not let the debugger into the program") || !strings.Contains(text, `"console": "internalConsole"`) || strings.Contains(text, "Timed out") {
+			t.Errorf("the editor shows %q", text)
+		}
+	}
+	for _, other := range []string{
+		`{"command":"launch","request_seq":2,"seq":0,"success":true,"type":"response"}`,
+		`{"body":{"error":{"format":"there is no such file","id":3,"showUser":true}},"command":"launch","request_seq":2,"seq":0,"success":false,"type":"response"}`,
+	} {
+		if m, err := json.Parse(other); err != nil || notLetIn(m).Write() != other {
+			t.Errorf("an answer that says something else is changed: %v %s", err, notLetIn(m).Write())
+		}
+	}
+}
+
 // TestWithoutDebugging: no breakpoint reaches lldb-dap then.
 func TestWithoutDebugging(t *testing.T) {
 	a := adapter{asked: json.New().With("noDebug", json.Flag(true))}

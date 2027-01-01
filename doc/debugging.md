@@ -208,6 +208,9 @@ What an editor can set for a session has the same names everywhere:
 | `buildFlags` | flags for the build, as `cb debug` takes them: `["--stack-size=8MB"]` |
 | `initCommands` | commands that LLDB is given before it loads the program |
 
+On macOS the debugger asks for leave at the screen before it looks into a program in a terminal. In a
+session without a screen, as over SSH, only `internalConsole` works.
+
 When a session is started again, the program is built anew from what the files hold by then. Where
 it has a mistake, its messages are shown, and the session goes on with the program as it was.
 

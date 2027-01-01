@@ -389,7 +389,7 @@ func (a *adapter) said(text string) string {
 // Nearly every message goes on as it is, and is not even read.
 func (a *adapter) shown(body string) string {
 	read := a.own > 0 && strings.Contains(body, `"evaluate"`)
-	for _, word := range []string{`"stopped"`, `"exceptionBreakpointFilters"`, `"subtle"`, `"threads"`} {
+	for _, word := range []string{`"stopped"`, `"exceptionBreakpointFilters"`, `"subtle"`, `"threads"`, notAttached} {
 		read = read || strings.Contains(body, word)
 	}
 	if !read {
@@ -405,6 +405,8 @@ func (a *adapter) shown(body string) string {
 			With("description", json.Str("Stop where a panic is raised, or a fatal error, before anything of the function is left"))
 		can := replaced(m.Get("body"), "exceptionBreakpointFilters", json.List([]json.Value{filter}))
 		return replaced(m, "body", replaced(can, "supportsExceptionInfoRequest", json.Flag(true))).Write()
+	case m.Get("command").Text == "launch" && host.OS() == "darwin":
+		return notLetIn(m).Write()
 	case m.Get("type").Text == "response" && m.Get("command").Text == "stackTrace":
 		return replaced(m, "body", behind(m.Get("body"))).Write()
 	case m.Get("type").Text == "response":
@@ -426,6 +428,21 @@ func (a *adapter) shown(body string) string {
 		return ""
 	}
 	return body
+}
+
+// notAttached is what lldb-dap says where it could not take over the program that the editor has started in a terminal.
+const notAttached = "Failed to attach to the target process"
+
+// notLetIn words the answer to a launch for macOS, where lldb-dap says of a program in a terminal that its time has run
+// out, and not why.
+func notLetIn(m json.Value) json.Value {
+	if m.Get("success").True || !strings.Contains(m.Write(), notAttached) {
+		return m
+	}
+	why := "macOS did not let the debugger into the program in the terminal. It asks for that at the screen, so it refuses in a session without one, as over SSH. " +
+		"With `\"console\": \"internalConsole\"` the program runs without a terminal, and the debugger starts it by itself"
+	wrong := json.New().With("id", json.Int(1)).With("format", json.Str(why)).With("showUser", json.Flag(true))
+	return replaced(replaced(m, "message", json.Str(why)), "body", json.New().With("error", wrong))
 }
 
 // goroutinesFirst returns the list of the threads with the goroutines in front of the threads that run none.

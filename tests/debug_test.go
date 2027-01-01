@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -47,6 +48,9 @@ func TestDebugger(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if strings.Contains(string(text), `"console": "integratedTerminal"`) && !letIn() {
+				t.Skip("macOS lets a debugger into a program in a terminal only where somebody is at the screen, and this is a session without one")
+			}
 			got := debugged(t, string(text))
 			if *update && got != string(text) {
 				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
@@ -59,6 +63,16 @@ func TestDebugger(t *testing.T) {
 			}
 		})
 	}
+}
+
+// letIn reports whether the system lets a debugger into a program that an editor has started in its terminal. macOS asks
+// at the screen for that, and a session over SSH has none.
+func letIn() bool {
+	if runtime.GOOS != "darwin" {
+		return true
+	}
+	manager, err := exec.Command("launchctl", "managername").Output()
+	return err == nil && strings.TrimSpace(string(manager)) == "Aqua"
 }
 
 // debuggerOn skips a test where the debugger's tests are not asked for, or where there is no LLDB. With
@@ -199,8 +213,12 @@ func debugged(t *testing.T, text string) string {
 		e.beside.Wait() // its status is that of the program
 		e.wrote.WriteString(e.terminal.String())
 	}
-	if left, _ := os.ReadDir(own); len(left) != 0 {
-		t.Errorf("the folder of the session is still there: %v", left)
+	left, _ := os.ReadDir(own)
+	for _, one := range left {
+		if one.Name() != "lldb" { // which the LLDB of macOS makes for itself, and leaves
+			t.Errorf("the folder of the session is still there: %v", left)
+			break
+		}
 	}
 	if e.wrote.Len() != 0 {
 		e.out.WriteString("The program wrote:\n")
@@ -452,8 +470,8 @@ func (e *debugging) say(word string, rest string) {
 		e.stop()
 	case "calls":
 		for _, f := range e.frames() {
-			// Where the system begins a program is no frame on each processor.
-			if f["presentationHint"] != "subtle" && f["name"] != "_start" {
+			// Where the system begins a program is no frame on each processor, and has another name on macOS.
+			if f["presentationHint"] != "subtle" && f["name"] != "_start" && f["name"] != "start" {
 				e.line(standsAt(f))
 			}
 		}
