@@ -1,0 +1,42 @@
+// A view that is made of the variable of a type switch may refer to that variable, where it is an interface value: the message names
+// it, and not the clause or the condition that declares it.
+package main
+
+type Celled interface{ Cells() []int32 from receiver }
+
+type Wide struct{ cells [2]int32 }
+
+func (w Wide) Cells() []int32 from w { return w.cells[:] }
+
+type Row view struct{ cells []int32 }
+
+func row(c Celled) Row from c { return Row{cells: c.Cells()} }
+
+func switched(x any) Row from x {
+	switch r := &x.(type) {
+	case Celled:
+		return row(r)
+	}
+	panic("none")
+}
+
+func tested(x any) Row from x {
+	if r := &x.(Celled) {
+		return row(r)
+	}
+	panic("none")
+}
+
+type Held[T any] view struct{ held T }
+
+func kept(x any) (func() int) from x {
+	s := &x.(Celled) or { return func() int { return 0 } }
+	all := []Held[Celled]{Held[Celled]{held: s}}
+	return func() int { return len(all[0].held.Cells()) }
+}
+
+func main() {
+	x := any(Wide{})
+	f := kept(x)
+	println(len(switched(Wide{}).cells), len(tested(Wide{}).cells), f())
+}

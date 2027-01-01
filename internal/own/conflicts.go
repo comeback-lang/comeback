@@ -621,10 +621,30 @@ func (c *checker) quoted(place mir.Place, span source.Span) string {
 	if name, ok := c.variable(place); ok {
 		return "`" + name + "`"
 	}
+	if name := c.foundAs(place); name != "" {
+		return "`" + name + "`"
+	}
 	if text := c.text(span); text != "" {
 		return "`" + text + "`"
 	}
 	return "this value"
+}
+
+// foundAs returns the variable that stands for an interface value which a type assertion or a type switch
+// found, as `r` does in `switch r := &x.(type)` and in `if r := &x.(Shape)`, where a place is that value, and
+// nothing for any other place.
+func (c *checker) foundAs(place mir.Place) string {
+	if place.Global || len(place.Proj) > 0 || !madeFor(c.p, c.f, place) {
+		return ""
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtBorrow && !s.Dest.Global && !s.Base.Global && s.Base.Root == place.Root && len(s.Base.Proj) == 0 {
+				return c.f.Locals[s.Dest.Root].Name
+			}
+		}
+	}
+	return ""
 }
 
 // oneCall reports whether one call of the function holds two spans: both are among

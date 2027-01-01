@@ -231,7 +231,7 @@ var viewRules = []bodyRule{
 		accepts: []use{
 			{"view_among_results_that_may_fail", "a, _ := two(xs, ys, false) or {"}, {"view_among_results_that_may_fail", "a, b := two(c.m, c.m, i == 1) or { return n }"},
 		},
-		fails: []string{"view_among_results_that_may_fail"},
+		fails: []string{"view_among_results_that_may_fail", "view_of_the_variable_of_a_case"},
 	},
 	{
 		section: viewRows, rule: "A view that is taken out of a slice of views goes on when the slice is gone, and borrows what it did: a variable that had a window or the handle of a map is among that, where a field of a type parameter refers to it",
