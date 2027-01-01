@@ -22,8 +22,8 @@ tree_sitter := justfile_directory() / "_OUT/tools/tree-sitter-" + tree_sitter_ve
 # parser is C and is never committed here.
 tree_sitter_dir := justfile_directory() / "_OUT/tree-sitter-comeback"
 tree_sitter_parser := justfile_directory() / "_OUT/tree-sitter/comeback.so"
-# The VS Code extension as it is packaged: editors/vscode with the TextMate grammar and
-# the license.
+# The VS Code extension as it is packaged: editors/vscode with the TextMate grammar, the
+# license and the packages that it needs when it runs.
 vscode_dir := justfile_directory() / "_OUT/vscode-comeback"
 
 # List available recipes.
@@ -238,9 +238,8 @@ tree-sitter-export: tree-sitter
 
 # The tree-sitter grammar's own tests, the gates of both grammars over the compiler's
 # cases, and the VS Code extension's unit tests and its end to end test in VS Code. Needs
-# a C compiler, node, the development packages of editors/vscode (`npm ci
-# --ignore-scripts` there) and a display for VS Code (`xvfb-run -a just editors` where
-# there is none); a tool that is missing fails the recipe.
+# a C compiler, node, and the packages of editors/vscode (`npm ci --ignore-scripts`
+# there); a tool that is missing fails the recipe.
 # Run every test of the editor support: the grammars and the VS Code extension.
 editors: build tree-sitter vscode-stage
     #!/usr/bin/env bash
@@ -256,20 +255,19 @@ editors: build tree-sitter vscode-stage
     (cd editors/vscode && CB_EDITORS=required CB_BIN="$cb" npm test)
     (cd editors/vscode && CB_BIN="$cb" node test/e2e/run.js "{{vscode_dir}}")
 
-# Built from the layout of vscode-stage; publishing it is a step of its own.
+# Built from the layout of vscode-stage; publishing it is a step of its own. The extension
+# has a version of its own, in editors/vscode/package.json: it changes at other times than cb.
 # Package the VS Code extension as _OUT/comeback-<version>.vsix.
 vsix: vscode-stage
     #!/usr/bin/env bash
     set -euo pipefail
-    if ! grep -q '"version": "{{ver}}"' "{{vscode_dir}}/package.json"; then
-        echo "the version in editors/vscode/package.json is not {{ver}}, the version of cb"
-        exit 1
-    fi
     cd "{{vscode_dir}}"
-    "{{justfile_directory()}}/editors/vscode/node_modules/.bin/vsce" package --no-dependencies --out "{{justfile_directory()}}/_OUT/comeback-{{ver}}.vsix"
+    version="$(node -p 'require("./package.json").version')"
+    "{{justfile_directory()}}/editors/vscode/node_modules/.bin/vsce" package --out "{{justfile_directory()}}/_OUT/comeback-$version.vsix"
 
-# The files of editors/vscode, the TextMate grammar from editors/textmate, and the
-# license.
+# The files of editors/vscode, the TextMate grammar from editors/textmate, the license,
+# and the packages that the extension needs when it runs, each with its license: what of
+# them is for other uses (types, source maps, the browser) stays behind.
 # Lay out the VS Code extension as it is packaged, in _OUT/vscode-comeback.
 vscode-stage:
     #!/usr/bin/env bash
@@ -280,6 +278,20 @@ vscode-stage:
     (cd editors/vscode && cp -R package.json README.md language-configuration.json .vscodeignore src icons "$out/")
     cp editors/textmate/comeback.tmLanguage.json "$out/syntaxes/"
     cp LICENSE "$out/LICENSE"
+    if [ ! -d editors/vscode/node_modules/vscode-languageclient ]; then
+        echo "the packages of editors/vscode are not installed: run 'npm ci --ignore-scripts' in editors/vscode"
+        exit 1
+    fi
+    cd editors/vscode
+    root="$(pwd)"
+    packages="$(npm ls --omit=dev --all --parseable | tail -n +2)"
+    for package in $packages; do
+        find "${package#"$root"/}" -name node_modules -prune -o -name browser -prune -o -type f \
+            \( -name '*.js' -o -name package.json -o -iname 'licen*' -o -iname 'thirdparty*' \) -print
+    done | while read -r file; do
+        mkdir -p "$out/$(dirname "$file")"
+        cp "$file" "$out/$file"
+    done
 
 # Static checks: go vet, then the Convertible Go analyzer over the Stage 0 source.
 vet:

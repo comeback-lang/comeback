@@ -3,12 +3,10 @@
 The editor support lives in `editors/`, and a change of syntax changes it too: its tests
 fail until the grammars read the new syntax.
 
-* `editors/vscode`: the extension for Visual Studio Code. It highlights comeback, checks
-  the package of a file with `cb check` when the file is opened and saved, and shows every
-  diagnostic with its related places, its notes and its help, the compiler's fixes as
-  Quick Fixes, and the explanation of a code. It runs the `cb` on the `PATH`, or the one
-  the user setting `comeback.cbPath` names. `just vsix` packages it as
-  `_OUT/comeback-0.1.0.vsix`, which `code --install-extension` installs.
+* `editors/vscode`: the extension for Visual Studio Code. It highlights comeback, starts
+  the language server, `cb lsp`, and shows the explanation of a code. It runs the `cb` on
+  the `PATH`, or the one the user setting `comeback.cbPath` names. `just vsix` packages it
+  as `_OUT/comeback-0.2.0.vsix`, which `code --install-extension` installs.
 * `editors/textmate`: the TextMate grammar, which VS Code uses and other editors read.
 * `editors/tree-sitter`: the tree-sitter grammar with its queries, for Neovim, Helix,
   Zed and other editors built on tree-sitter. The parser generated from it is published
@@ -27,10 +25,10 @@ never writes are colored by a guess: a general comment between an operand and th
 after it, or between a name and its mode (`a /* m */ & b`, `b /* c */ inout Buf`), and a
 logical not followed by a space (`f(! ok)`), which is colored as the `!` of a result.
 
-`just editors` runs these tests and the extension's. It needs a C compiler, Node,
-the development packages of the extension, installed with `npm ci --ignore-scripts` in
-`editors/vscode`, and a display for VS Code (`xvfb-run -a just editors` where there is
-none); it downloads the pinned tree-sitter tool and a VS Code for the test, each checked
-against its hash.
+`just editors` runs these tests and the extension's. It needs a C compiler, Node
+and the packages of the extension, installed with `npm ci --ignore-scripts` in
+`editors/vscode`; it downloads the pinned tree-sitter tool and a VS Code for the test, each
+checked against its hash. On Linux that VS Code opens no window and needs no display,
+unless `CB_E2E_WINDOW` is set.
 
 The grammars and the extension were built as [step 5c](milestones/05-ownership.md#step-5c-editor-basics).

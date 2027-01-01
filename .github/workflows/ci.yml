@@ -228,14 +228,14 @@ jobs:
           node --version
           npm --version
 
-      - name: Install the development packages of the extension
+      - name: Install the packages of the extension
         working-directory: editors/vscode
         # The exact versions of the lockfile, and no install script runs.
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Editors
         # A tool that is missing fails the job rather than skip a test.
-        run: xvfb-run -a just editors
+        run: just editors
 
   # The model of the ownership rules in Lean, under proof/, on Linux x86-64 only: what it
   # proves does not depend on the target. The proofs need neither clang nor Go. The oracle

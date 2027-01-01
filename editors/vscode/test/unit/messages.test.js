@@ -14,14 +14,14 @@ test('every problem has a summary for the notification and a detail with help', 
     { kind: 'relative', path: './cb' },
     { kind: 'cannotRun', path: '/opt/cb', reason: 'spawn EACCES', code: 'EACCES' },
     { kind: 'tooOld', path: '/opt/cb', version: 'cb version 0.1.0' },
-    { kind: 'timedOut', path: '/opt/cb', dir: '/w/app', seconds: 120, output: '' },
-    { kind: 'abnormal', path: '/opt/cb', dir: '/w/app', how: 'it exited with status 3', output: 'panic: x' },
+    { kind: 'abnormal', path: '/opt/cb', how: 'it ended with status 3', output: 'panic: x' },
+    { kind: 'crashed', path: '/opt/cb', times: 5, minutes: 3 },
     { kind: 'ignoredSetting' },
   ];
   for (const what of kinds) {
     const text = problem(what);
     assert.match(text.summary, /^comeback: /, what.kind);
-    assert.match(text.detail, /\nhelp: |\nthis is a defect/, what.kind);
+    assert.match(text.detail, /\nhelp: /, what.kind);
   }
 });
 
@@ -49,9 +49,10 @@ test('a program that cannot be started says why, by what the system said', () =>
   assert.match(problem({ kind: 'cannotRun', path: '/opt/cb', reason: 'x', code: 'EACCES' }).summary, /could not be started, so .cb files are not checked/);
 });
 
-test('a check that took too long is not called a defect, and one that crashed is', () => {
-  const slow = problem({ kind: 'timedOut', path: '/opt/cb', dir: '/w/app', seconds: 120, output: '' });
-  assert.doesNotMatch(slow.summary + slow.detail, /defect/);
-  const crashed = problem({ kind: 'abnormal', path: '/opt/cb', dir: '/w/app', how: 'it exited with status 3', output: '' });
-  assert.match(crashed.summary, /defect of cb/);
+test('a server that crashed is a defect of cb, and never of the program', () => {
+  const crashed = problem({ kind: 'crashed', path: '/opt/cb', times: 5, minutes: 3 });
+  assert.match(crashed.summary, /ended by itself 5 times within 3 minutes, and is not started again. This is a defect of cb/);
+  assert.match(crashed.detail, /never of the program/);
+  const silent = problem({ kind: 'abnormal', path: '/opt/cb', how: 'it ended with status 3', output: '' });
+  assert.match(silent.detail, /\nit wrote nothing\n/);
 });

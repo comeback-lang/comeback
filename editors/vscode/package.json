@@ -1,8 +1,8 @@
 {
   "name": "comeback",
   "displayName": "comeback",
-  "description": "The comeback programming language: highlighting, and the compiler's messages with their fixes.",
-  "version": "0.1.0",
+  "description": "The comeback programming language: the compiler's messages with their fixes, hover, definitions, rename, and where each value is moved and freed.",
+  "version": "0.2.0",
   "publisher": "comeback-lang",
   "license": "BSD-3-Clause",
   "author": "The comeback contributors",
@@ -16,7 +16,7 @@
     "url": "https://github.com/comeback-lang/comeback/issues"
   },
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
@@ -34,7 +34,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": true,
-      "description": "Checking a program runs none of its code, so the extension checks programs in a folder that is not trusted too. The path of cb is a setting only the user can set, never a folder."
+      "description": "Checking a program runs none of its code, so the extension works in a folder that is not trusted too. The path of cb is a setting only the user can set, never a folder."
     },
     "virtualWorkspaces": false
   },
@@ -70,9 +70,48 @@
           "default": "cb",
           "scope": "machine",
           "markdownDescription": "The path of the comeback compiler, `cb`. The default finds `cb` on the `PATH`. Only your user settings can set it, never the settings of a folder, so that a folder cannot choose the program the extension runs."
+        },
+        "comeback.inlayHints.moved": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show `moved` behind a value that is given away, where its variable is not to be read any more."
+        },
+        "comeback.inlayHints.freed": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show what is freed at the end of a block and at a return."
+        },
+        "comeback.hints": {
+          "type": "string",
+          "enum": [
+            "off",
+            "own",
+            "all"
+          ],
+          "enumDescriptions": [
+            "No hints.",
+            "Hints for what no other package can call.",
+            "Hints for exported functions too, whose callers outside of the program would have to change as well."
+          ],
+          "default": "off",
+          "description": "Show a hint where a signature asks for more than its function needs, as `inout` where nothing is written."
         }
       }
     },
+    "semanticTokenModifiers": [
+      {
+        "id": "owner",
+        "description": "A variable that owns something, which is freed with it."
+      },
+      {
+        "id": "borrow",
+        "description": "A name for a value that something else owns."
+      },
+      {
+        "id": "moved",
+        "description": "A variable at the place where its value is given away."
+      }
+    ],
     "commands": [
       {
         "command": "comeback.explain",
@@ -80,14 +119,24 @@
         "category": "comeback"
       },
       {
-        "command": "comeback.checkPackage",
-        "title": "Check the package of this file",
+        "command": "comeback.restartServer",
+        "title": "Start the language server again",
         "category": "comeback"
       }
     ]
   },
   "scripts": {
     "test": "node --test test/unit/*.test.js"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "overrides": {
+    "vscode-languageclient": {
+      "minimatch": "11.0.27",
+      "@isaacs/nonrecursive-glob-match": "1.1.13",
+      "brace-expansion": "5.1.6"
+    }
   },
   "devDependencies": {
     "@vscode/test-electron": "3.1.0",

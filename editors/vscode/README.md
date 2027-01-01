@@ -10,43 +10,29 @@ language with Go's syntax, whose compiler explains every mistake it finds.
   optional type, the `!` of a result type) in classes of their own, so that a theme can show
   them apart.
 * Comments, brackets, closing pairs and indentation as in Go.
-* Checks the package of a `.cb` file when you open it and when you save it, with
-  `cb check`, the compiler's own checks: every diagnostic of `cb build`, the ownership
-  checks included, without building.
-* Shows each diagnostic with everything the compiler says: the place, the other places
-  it names (as related information), its notes and its help.
-* Offers the compiler's fixes as Quick Fixes. The compiler checks every fix it offers by
-  compiling the result, and the extension offers a fix only while the file still holds
-  the text it was made for.
-* Checks again when files change outside the editor, as after a `git checkout`, and
-  checks every package again when `cb.mod` changes.
+* Checks a program while you write it, with all that `cb build` finds, the ownership checks
+  included: what counts is the text in the editor, saved or not. The programs that import
+  the package are checked with it, when one of their files is open.
+* Shows each message with everything the compiler says: the place, the other places it
+  names (as related information), its notes and its help.
+* Offers the compiler's fixes as Quick Fixes, each of which the compiler has tried. "Fix
+  All" makes every change that `cb fix` makes.
+* Says what a name stands for when you hover over it: its declaration, and who owns its
+  value.
+* Shows where a value is given away (`moved`) and where one is freed (`frees pages`).
+* Goes to the definition of a name or of its type, finds its references, and renames it in
+  every file. A new name that would change what the program means is refused, with the
+  reason.
+* Lists the declarations of a file, for the outline and the breadcrumbs.
 * Explains a diagnostic code: choose "Explain E0401" among the Quick Fixes, click the
   code in the message, or run the command "comeback: Explain a compiler message".
 
-## How diagnostics follow your edits
-
-`cb check` reads the files as they are saved, so the diagnostics are those of the saved
-files. While a file has changes that are not saved, it keeps the diagnostics it had,
-which move with your edits; saving it checks it again.
-
-`cb check` gives, for each file it names, the size and the SHA-256 of the bytes it read,
-and the extension compares them with the file it reads. When a file changed in between,
-as when a tool writes it during a check, the check runs again; if the file keeps
-changing, a diagnostic is not shown at a place in it but names the place in its text, and
-no fix is offered there.
-
-A package's check also reports on the files of the packages it imports. Once the
-package of a file has been checked itself, the diagnostics of that file are those of its
-own check.
-
-A fix is not offered in a file whose lines end in more than one way, or in a carriage
-return alone: VS Code makes every line end the same way when it opens such a file, so
-the text in the editor is never the text the fix was made for.
+All of it comes from the compiler: the extension runs `cb lsp`, its language server.
 
 ## Requirements
 
-The compiler, `cb`. The extension runs `cb` from your `PATH`, or the program the setting
-`comeback.cbPath` names. To build `cb`, clone
+The compiler, `cb`, in a version that has the command `lsp`. The extension runs `cb` from
+your `PATH`, or the program the setting `comeback.cbPath` names. To build `cb`, clone
 [comeback](https://github.com/comeback-lang/comeback), run `just build`, and put its
 directory `_OUT` on your `PATH`.
 
@@ -56,11 +42,30 @@ directory `_OUT` on your `PATH`.
   your user settings can set it, never the settings of a folder, so that a folder you
   open cannot choose the program the extension runs. A relative path is refused for the
   same reason.
+* `comeback.inlayHints.moved` and `comeback.inlayHints.freed`: whether `moved` and `frees`
+  are shown between the words of a program. Both are on.
+* `comeback.hints`: whether a hint is shown where a signature asks for more than its
+  function needs, as `inout` where nothing is written: `off`, `own` for what no other
+  package can call, or `all`.
+
+A variable that owns something, a borrow, and a variable whose value is given away at a
+place carry the semantic token modifiers `owner`, `borrow` and `moved`, so that your
+settings can show them apart:
+
+```json
+"editor.semanticTokenColorCustomizations": {
+  "rules": {
+    "*.borrow:comeback": { "italic": true },
+    "*.moved:comeback": { "strikethrough": true }
+  }
+}
+```
 
 ## Commands
 
 * "comeback: Explain a compiler message" shows the long explanation of a code.
-* "comeback: Check the package of this file" checks it now.
+* "comeback: Start the language server again" ends `cb lsp` and starts it anew, as after
+  you have built a newer `cb`.
 
 ## Trust
 

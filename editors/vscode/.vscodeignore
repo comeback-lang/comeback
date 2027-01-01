@@ -1,6 +1,5 @@
-# What the package leaves out: it holds the extension and nothing it is built or
-# tested with.
-node_modules/**
+# What the package leaves out: it holds the extension with the packages that it needs when
+# it runs, and nothing that it is built or tested with.
 test/**
 .vscode-test/**
 package-lock.json

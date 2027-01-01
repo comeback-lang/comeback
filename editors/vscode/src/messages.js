@@ -8,7 +8,7 @@ const issues = 'https://github.com/comeback-lang/comeback/issues';
 const build = 'build cb with `just build` in a clone of comeback and put its directory `_OUT` on the PATH';
 
 // problem returns the message for a cb that cannot be run, or that did not do what it
-// should. what is the problem as program.resolve or runner.check gives it.
+// should. what is the problem as program.resolve or runner.probe gives it.
 function problem(what) {
   switch (what.kind) {
     case 'notOnPath': {
@@ -21,7 +21,7 @@ function problem(what) {
       if (what.skipped && what.skipped.length > 0) {
         lines.push(
           'directories not searched, being relative: ' + what.skipped.join(', '),
-          'note: a relative directory of the PATH would be looked for in the folder of each package, and a folder from anyone could put a program there',
+          'note: a relative directory of the PATH would be looked for in whatever folder is open, and a folder from anyone could put a program there',
         );
       }
       lines.push('help: set comeback.cbPath in your user settings to the absolute path of cb', 'help: or ' + build);
@@ -52,7 +52,7 @@ function problem(what) {
         summary: 'comeback: comeback.cbPath is the relative path `' + what.path + '`, which the extension does not run. Give the absolute path of cb.',
         detail: [
           'the setting comeback.cbPath is `' + what.path + '`, a relative path, and the extension does not run it',
-          'a relative path would be looked for from the folder of each package, and a folder from anyone could put a program there',
+          'a relative path would be looked for from whatever folder is open, and a folder from anyone could put a program there',
           'help: give the full path of cb, as /usr/local/bin/cb or C:\\tools\\cb.exe, or a name without a directory to look it up on the PATH',
         ].join('\n'),
       };
@@ -75,39 +75,38 @@ function problem(what) {
     case 'tooOld': {
       const found = what.version ? ' (' + what.version + ')' : '';
       return {
-        summary: 'comeback: the cb at `' + what.path + '`' + found + ' is too old to check files: it has no command `check`. Update cb.',
+        summary: 'comeback: the cb at `' + what.path + '`' + found + ' is too old for this extension: it has no command `lsp`, so .cb files are not checked. Update cb.',
         detail: [
-          'the cb at `' + what.path + '`' + found + ' has no command `check`, which the extension runs to check files',
-          'cb check came in a later build of comeback 0.1.0 than this one',
+          'the cb at `' + what.path + '`' + found + ' has no command `lsp`, the language server that the extension runs, so .cb files are not checked',
+          'cb lsp came in a later build of comeback 0.1.0 than this one',
           'help: update cb: ' + build + '; or set comeback.cbPath in your user settings to a newer cb',
-        ].join('\n'),
-      };
-    }
-    case 'timedOut': {
-      const lines = firstLines(what.output, 10);
-      return {
-        summary: 'comeback: cb check did not finish in ' + what.seconds + ' seconds on the package in `' + what.dir + '`, and was stopped.',
-        detail: [
-          'cb check did not finish in ' + what.seconds + ' seconds on the package in `' + what.dir + '`, and was stopped, so its diagnostics are not shown',
-          'cb at `' + what.path + '`',
-          lines === '' ? 'it wrote nothing' : 'it wrote:\n' + indent(lines),
-          'note: a package takes a fraction of a second to check, so a check this long most likely means the machine was very busy, or cb is stuck',
-          'help: save a file of the package to check it again; if it stops again on a package that is not very large, please report it at ' + issues,
         ].join('\n'),
       };
     }
     case 'abnormal': {
       const lines = firstLines(what.output, 10);
       return {
-        summary: 'comeback: cb check stopped abnormally on the package in `' + what.dir + '`: ' + what.how + '. This is a defect of cb; please report it.',
+        summary: 'comeback: the language server of cb did not start: ' + what.how + '. This is a defect of cb; please report it.',
         detail: [
-          'cb check stopped abnormally on the package in `' + what.dir + '`: ' + what.how,
+          'cb lsp, the language server, did not start, so .cb files are not checked: ' + what.how,
           'cb at `' + what.path + '`',
           lines === '' ? 'it wrote nothing' : 'it wrote:\n' + indent(lines),
-          'this is a defect of cb, never of the program: please report it at ' + issues + ', with the files of the package if you can share them',
+          'this is a defect of cb: please report it at ' + issues,
+          'help: to try again, run the command "comeback: Start the language server again"',
         ].join('\n'),
       };
     }
+    case 'crashed':
+      return {
+        summary: 'comeback: the language server of cb ended by itself ' + what.times + ' times within ' + what.minutes + ' minutes, and is not started again. This is a defect of cb; please report it.',
+        detail: [
+          'cb lsp, the language server, ended by itself ' + what.times + ' times within ' + what.minutes + ' minutes, and is not started again, so .cb files are not checked',
+          'cb at `' + what.path + '`',
+          'what it wrote before it ended stands above',
+          'this is a defect of cb, never of the program: please report it at ' + issues + ', with the files that were open if you can share them',
+          'help: to start it again, run the command "comeback: Start the language server again"',
+        ].join('\n'),
+      };
     case 'ignoredSetting':
       return {
         summary: 'comeback: the settings of this folder set comeback.cbPath, and the extension ignores them. Only your user settings choose cb.',

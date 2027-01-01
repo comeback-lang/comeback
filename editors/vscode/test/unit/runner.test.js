@@ -1,5 +1,5 @@
-// Tests of running cb, with scripts that stand for it and do what a cb might: check a
-// package, be too old to have check, crash, or never finish.
+// Tests of running cb, with scripts that stand for it and do what a cb might: have a
+// language server, be too old to have one, crash, or never finish.
 
 'use strict';
 
@@ -9,8 +9,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const runner = require('../../src/runner');
-
-const diagnostic = JSON.stringify({ severity: 'error', code: 'E0401', message: 'mixes two types', related: [], notes: [], help: [], fixes: [] });
 
 let root;
 test.before(() => {
@@ -25,102 +23,56 @@ function fake(name, body, mode) {
   return file;
 }
 
-test('cb is run as cb check --diagnostics=json . in the directory of the package', async () => {
+test('the language server is asked for as cb lsp, with nothing to read', async () => {
   const seen = path.join(root, 'seen.txt');
-  const cb = fake('args', 'echo "$*" > ' + JSON.stringify(seen) + '\npwd >> ' + JSON.stringify(seen) + '\nexit 0');
-  const dir = fs.mkdtempSync(path.join(root, 'pkg-'));
-  const result = await runner.check(cb, dir);
-  assert.deepEqual(result, { kind: 'diagnostics', records: [] });
-  assert.equal(fs.readFileSync(seen, 'utf8'), 'check --diagnostics=json .\n' + fs.realpathSync(dir) + '\n');
+  const cb = fake('args', 'echo "$*" > ' + JSON.stringify(seen) + '\npwd >> ' + JSON.stringify(seen) + '\ncat >> ' + JSON.stringify(seen) + '\nexit 1');
+  assert.deepEqual(await runner.probe(cb, { cwd: root }), { kind: 'ready' });
+  assert.equal(fs.readFileSync(seen, 'utf8'), 'lsp\n' + fs.realpathSync(root) + '\n');
 });
 
-test('the diagnostics cb reports', async () => {
-  const cb = fake('found', "printf '%s\\n' '" + diagnostic + "' '" + diagnostic + "' >&2\nexit 1");
-  const result = await runner.check(cb, root);
-  assert.equal(result.kind, 'diagnostics');
-  assert.equal(result.records.length, 2);
-  assert.equal(result.records[0].code, 'E0401');
+test('the cb of this clone has a language server', { skip: process.env.CB_BIN ? false : 'CB_BIN names no cb' }, async () => {
+  assert.deepEqual(await runner.probe(path.resolve(process.env.CB_BIN), { cwd: root }), { kind: 'ready' });
 });
 
-test('a cb without check is too old', async () => {
-  const cb = fake('old', 'if [ "$1" = version ]; then echo "cb version 0.1.0 linux/amd64"; exit 0; fi\necho \'cb: unknown command "check"\' >&2\nexit 2');
-  assert.deepEqual(await runner.check(cb, root), { kind: 'tooOld' });
-  assert.equal(await runner.version(cb, { cwd: root }), 'cb version 0.1.0 linux/amd64');
+test('a cb without lsp is too old', async () => {
+  const cb = fake('old', 'if [ "$1" = version ]; then echo "cb version 0.1.0 linux/amd64"; exit 0; fi\necho \'cb: unknown command "lsp"\' >&2\nexit 2');
+  assert.deepEqual(await runner.probe(cb), { kind: 'tooOld' });
+  assert.equal(await runner.version(cb), 'cb version 0.1.0 linux/amd64');
 });
 
-test('a cb that crashes stopped abnormally, with what it wrote', async () => {
-  const cb = fake('panics', 'echo "panic: runtime error: index out of range" >&2\necho "goroutine 1 [running]:" >&2\nexit 2');
-  const result = await runner.check(cb, root);
-  assert.equal(result.kind, 'abnormal');
-  assert.equal(result.how, 'it exited with status 2');
-  assert.match(result.output, /^panic: runtime error/);
+test('a cb that does something else is told of with what it wrote', async () => {
+  const panics = await runner.probe(fake('panics', 'echo "panic: runtime error: index out of range" >&2\nexit 2'));
+  assert.equal(panics.kind, 'abnormal');
+  assert.equal(panics.how, 'it ended with status 2');
+  assert.match(panics.output, /^panic: runtime error/);
+  const another = await runner.probe(fake('another', 'echo "usage: cb [file]"\nexit 1'));
+  assert.equal(another.kind, 'abnormal', 'a program that is not cb at all');
+  assert.match(another.output, /^usage/);
+  const killed = await runner.probe(fake('killed', 'kill -SEGV $$'));
+  assert.equal(killed.how, 'it was ended by the signal SIGSEGV');
 });
 
-test('a cb ended by a signal stopped abnormally', async () => {
-  const cb = fake('killed', 'kill -SEGV $$');
-  const result = await runner.check(cb, root);
-  assert.equal(result.kind, 'abnormal');
-  assert.equal(result.how, 'it was ended by the signal SIGSEGV');
+test('a cb that never ends is stopped, and so is one that never stops writing', async () => {
+  const slow = await runner.probe(fake('slow', 'sleep 60 &\nwait'), { timeLimit: 200 });
+  assert.equal(slow.kind, 'abnormal');
+  assert.match(slow.how, /did not end in 0.2 seconds/);
+  const loud = await runner.probe(fake('loud', 'while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done'));
+  assert.match(loud.how, /wrote more than 4 MiB/);
 });
 
-test('text that is not a diagnostic is abnormal', async () => {
-  const cb = fake('garbage', "printf '%s\\n' '" + diagnostic + "' 'error[E0401]: text, not JSON' >&2\nexit 1");
-  const result = await runner.check(cb, root);
-  assert.equal(result.kind, 'abnormal');
-  assert.equal(result.how, 'it wrote text that is not a diagnostic in JSON');
+test('a program that is gone, and one that cannot be started', async () => {
+  assert.deepEqual(await runner.probe(path.join(root, 'nothing')), { kind: 'notFound' });
+  const plain = await runner.probe(fake('plain', 'exit 0', 0o644));
+  assert.equal(plain.kind, 'cannotRun');
+  assert.equal(plain.error.code, 'EACCES');
+  const script = path.join(root, 'script');
+  fs.writeFileSync(script, '#!/no/such/interpreter\n', { mode: 0o755 });
+  assert.equal((await runner.probe(script)).kind, 'cannotRun', 'the interpreter is not there, and the script is');
 });
 
-test('a failure without a diagnostic is abnormal', async () => {
-  const cb = fake('silent', 'exit 1');
-  const result = await runner.check(cb, root);
-  assert.equal(result.kind, 'abnormal');
-  assert.equal(result.how, 'it exited with status 1 but reported no diagnostic');
-});
-
-test('another exit status is abnormal', async () => {
-  const result = await runner.check(fake('three', 'exit 3'), root);
-  assert.deepEqual([result.kind, result.how], ['abnormal', 'it exited with status 3']);
-});
-
-test('a program that is gone is not found, one that cannot be run says why', async () => {
-  assert.deepEqual(await runner.check(path.join(root, 'nothing'), root), { kind: 'notFound' });
-  const result = await runner.check(fake('plain', 'exit 0', 0o644), root);
-  assert.equal(result.kind, 'cannotRun');
-  assert.equal(result.error.code, 'EACCES');
-});
-
-test('a newer run cancels an older one', async () => {
-  const cb = fake('slow', 'sleep 5\nexit 0');
-  const controller = new AbortController();
-  const started = Date.now();
-  const pending = runner.check(cb, root, { signal: controller.signal });
-  setTimeout(() => controller.abort(), 100);
-  assert.deepEqual(await pending, { kind: 'cancelled' });
-  assert.ok(Date.now() - started < 4000, 'the run was stopped, not waited for');
-});
-
-test('a run that never finishes is stopped', async () => {
-  const cb = fake('stuck', 'sleep 5\nexit 0');
-  const result = await runner.check(cb, root, { timeLimit: 200 });
-  assert.deepEqual([result.kind, result.seconds], ['timedOut', 0.2]);
-});
-
-test('a directory that is gone is not a program that is gone', async () => {
-  const cb = fake('fine', 'exit 0');
-  assert.deepEqual(await runner.check(cb, path.join(root, 'no-such-dir')), { kind: 'dirGone' });
-});
-
-test('a script whose interpreter is gone cannot be run, and is not gone itself', async () => {
-  const file = path.join(root, 'orphan');
-  fs.writeFileSync(file, '#!/no/such/interpreter\n', { mode: 0o755 });
-  const result = await runner.check(file, root);
-  assert.equal(result.kind, 'cannotRun');
-  assert.equal(result.error.code, 'ENOENT');
-});
-
-test('cb explain', async () => {
-  const cb = fake('explains', 'if [ "$2" = E0401 ]; then echo "E0401: two types"; exit 0; fi\necho "cb explain: there is no diagnostic code \\"$2\\"" >&2\nexit 2');
-  assert.deepEqual(await runner.explain(cb, 'E0401', { cwd: root }), { text: 'E0401: two types\n' });
-  assert.deepEqual(await runner.explain(cb, 'E9999', { cwd: root }), { error: 'refused', detail: 'cb explain: there is no diagnostic code "E9999"' });
-  assert.equal((await runner.explain(path.join(root, 'nothing'), 'E0401', { cwd: root })).error, 'notFound');
+test('an explanation is what cb explain prints', async () => {
+  const cb = fake('explains', 'if [ "$2" = E0401 ]; then echo "E0401: mixed types"; exit 0; fi\necho "cb: no diagnostic has the code $2" >&2\nexit 2');
+  assert.deepEqual(await runner.explain(cb, 'E0401'), { text: 'E0401: mixed types\n' });
+  assert.deepEqual(await runner.explain(cb, 'E9999'), { problem: 'cb: no diagnostic has the code E9999' });
+  assert.match((await runner.explain(path.join(root, 'nothing'), 'E0401')).problem, /ENOENT/);
 });
