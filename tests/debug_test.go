@@ -205,6 +205,10 @@ func debugged(t *testing.T, text string) string {
 		e.out.WriteString(line + "\n")
 		word, rest, _ := strings.Cut(say, " ")
 		e.say(word, rest)
+		if strings.Contains(e.out.String(), notLetIn) { // no program runs, so there is nothing more to ask
+			e.beside.Process.Kill()
+			break
+		}
 	}
 	e.ask("disconnect", map[string]any{"terminateDebuggee": true})
 	in.Close()
