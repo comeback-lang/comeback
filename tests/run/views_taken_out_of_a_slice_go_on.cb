@@ -1,0 +1,106 @@
+// Views that are taken out of a slice of views go on when the slice is gone, where what they were made of stays.
+package main
+
+import "iter"
+
+type Row view struct{ cells []int }
+
+type Held[T any] view struct{ held T }
+
+type List view struct{ rows sink []Held[[]int] }
+
+type Named interface{ Name() string }
+
+type Page struct{ name string }
+
+func (p Page) Name() string { return p.name }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func element(xs []int) Held[[]int] from xs {
+	all := []Held[[]int]{Held[[]int]{held: xs}}
+	return all[0]
+}
+
+func (l List) At(i int) Held[[]int] from l { return l.rows[i] }
+
+func (l inout List) Next() Held[[]int] from l {
+	last := l.rows[len(l.rows)-1]
+	l.rows = l.rows[:len(l.rows)-1]
+	return last
+}
+
+func longest(rows []Row) Row from rows {
+	best := rows[0]
+	for _, r := range rows {
+		if len(r.cells) > len(best.cells) {
+			best = r
+		}
+	}
+	return best
+}
+
+func ofTurn(xs []int, ys []int) {
+	last := Held[[]int]{held: xs}
+	for i := range turns(2) {
+		all := []Held[[]int]{Held[[]int]{held: xs}, Held[[]int]{held: ys}}
+		part := all[i:]
+		last = part[0]
+		defer show(part[0])
+	}
+	show(last)
+}
+
+func names(pages []Page) {
+	last := Held[Page]{held: pages[0]}
+	for i := range turns(2) {
+		all := []Held[Page]{Held[Page]{held: pages[i]}}
+		for _, h := range all {
+			last = h
+		}
+	}
+	println(last.held.name)
+}
+
+// A Quad is as small as an interface value's own word, and has an array: a window of that leads to the value and to nothing in
+// what was found.
+type Quad struct{ v [4]int16 }
+
+func (q Quad) Name() string { return "quad" }
+
+type Part view struct{ cells []int16 }
+
+func ofAnArray(x any) Part from x {
+	s := &x.(Named) or { panic("no name") }
+	q := &s.(Quad) or { panic("no quad") }
+	all := []Part{Part{cells: q.v[1:]}}
+	return all[0]
+}
+
+func show(h Held[[]int]) { println(len(h.held), h.held[0]) }
+
+func main() {
+	xs, ys := []int{7, 8, 9}, []int{1}
+	show(element(xs))
+	list := List{rows: []Held[[]int]{Held[[]int]{held: xs}, Held[[]int]{held: ys}}}
+	show(list.At(1))
+	rest := list.Next()
+	show(list.Next())
+	show(rest)
+	println(len(list.rows))
+	println(len(longest([]Row{Row{cells: ys}, Row{cells: xs}}).cells))
+	ofTurn(xs, ys)
+	var quad any = Quad{v: [4]int16{5, 6, 7, 8}}
+	part := ofAnArray(quad)
+	ofTurn(ys, xs)
+	println(len(part.cells), int(part.cells[0]), int(part.cells[2]))
+	names([]Page{Page{name: "first"}, Page{name: "second"}})
+}

@@ -1,0 +1,68 @@
+// A view that a function returns beside others, where it may fail, is not kept past the variable that it refers to: here the one that
+// has a window, or the handle of a map.
+package main
+
+import "iter"
+
+type Row view struct{ cells []int }
+
+type Counts view struct{ m map[string]int }
+
+type Held[T any] view struct{ held T }
+
+type Empty struct{}
+
+func (e Empty) Error() string { return "empty" }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func two[T any](x T, bad bool) (Held[T], Held[T]) ! error from x {
+	if bad {
+		return Empty{}
+	}
+	return Held[T]{held: x}, Held[T]{held: x}
+}
+
+func returned(xs []int) Held[[]int] from xs {
+	r := Row{cells: xs}
+	a, _ := two(r.cells, false) or { return Held[[]int]{held: xs} }
+	return a
+}
+
+func ofMap(m map[string]int) Held[map[string]int] from m {
+	c := Counts{m: m}
+	if _, b := two(c.m, false) {
+		return b
+	} else {
+		println(err.Error())
+	}
+	return Held[map[string]int]{held: m}
+}
+
+func ofTurn(xs []int) {
+	last := Held[[]int]{held: xs}
+	for i := range turns(2) {
+		r := Row{cells: xs}
+		a, b := two(r.cells, i == 1) or { continue }
+		last = a
+		defer show(b)
+	}
+	show(last)
+}
+
+func show(h Held[[]int]) { println(len(h.held)) }
+
+func main() {
+	xs := []int{7, 8, 9}
+	show(returned(xs))
+	println(len(ofMap(map[string]int{"a": 1}).held))
+	ofTurn(xs)
+}

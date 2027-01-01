@@ -1486,6 +1486,9 @@ func LeadsInto(p Program, f Func, local int32) bool {
 // LeavesView reports whether the steps of a place lead out of the value that its local
 // refers to: to an element of a slice, to an entry of a map, or to what a pointer or a shared
 // value leads to. These stay where they are when a view which held that value holds another one.
+// To an element that may hold an address itself, as a view does, no step leads out: it refers to what
+// it was made of, which may be the local that held a window or an interface value, wherever the slice
+// of the views is. A view that holds windows alone refers to no such local: see TakesBits.
 func LeavesView(p Program, f Func, place Place) bool {
 	t := f.Locals[place.Root].Type
 	window := !LeadsInto(p, f, place.Root)
@@ -1499,7 +1502,7 @@ func LeavesView(p Program, f Func, place Place) bool {
 			t, window, first = p.Types.Elem(b), p.Types.HoldsBits(b), true
 			continue
 		}
-		element := step.Kind == ProjIndex && p.Types.Under(t) != types.KindArray
+		element := step.Kind == ProjIndex && p.Types.Under(t) != types.KindArray && !(p.Types.HoldsBorrow(t) && p.Types.HoldsAddress(t))
 		if step.Kind == ProjDeref || step.Kind == ProjShared || element && !(first && window) {
 			// The elements of a window are what the local refers to: they may be those of
 			// an array that lies in the view.

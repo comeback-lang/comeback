@@ -2399,26 +2399,35 @@ func (t Table) IsFloat(x Type) bool {
 // refersTo reports whether a view may refer to the place of a value of a kind of type, and
 // not only to what the value has elsewhere: a field that borrows holds the address of such a
 // place. The field of a slice holds a window, and refers to the elements. With a type in place
-// of Invalid the place has that one, or one declared over the same.
-func (t Table) refersTo(x Type, kind Kind, place Type, depth int) bool {
-	if depth > 64 {
-		return true
-	}
+// of Invalid the place has that one, or one declared over the same. seen has the types that were
+// looked into.
+func (t Table) refersTo(x Type, kind Kind, place Type, seen map[Type]bool) bool {
 	fits := func(to Type) bool {
 		return t.Under(to) == kind && (place == Invalid || t.Kind(t.Underlying(to)) == KindParam || t.Kind(t.Underlying(place)) == KindParam || t.Underlying(to) == t.Underlying(place))
 	}
 	u := t.Underlying(x)
+	if seen[u] {
+		return false // a view that holds a slice of its own kind refers to no more than its other fields do
+	}
+	seen[u] = true
 	switch t.Kind(u) {
 	case KindOptional, KindArray, KindSlice:
-		return t.refersTo(t.Elem(u), kind, place, depth+1)
+		return t.refersTo(t.Elem(u), kind, place, seen)
 	case KindResult:
-		return t.refersTo(t.Value(u), kind, place, depth+1)
+		return t.refersTo(t.Value(u), kind, place, seen)
+	case KindTuple:
+		// The results of a function that may fail stand together in its result.
+		for i := 0; i < t.Count(u); i++ {
+			if t.refersTo(t.At(u, i), kind, place, seen) {
+				return true
+			}
+		}
 	case KindBorrow:
 		return !t.types[u].bits && fits(t.Elem(u))
 	case KindStruct:
 		for i := 0; t.IsView(u) && i < t.NumFields(u); i++ {
 			f := t.Field(u, i)
-			if t.Lent(f) && !t.LentBits(f) && fits(f.Type) || !t.Lent(f) && t.refersTo(f.Type, kind, place, depth+1) {
+			if t.Lent(f) && !t.LentBits(f) && fits(f.Type) || !t.Lent(f) && t.refersTo(f.Type, kind, place, seen) {
 				return true
 			}
 		}
@@ -2430,7 +2439,47 @@ func (t Table) refersTo(x Type, kind Kind, place Type, depth int) bool {
 // slice or a map of another type, as the field `x T` of a view does where `T` is that slice, and not
 // only windows.
 func (t Table) RefersToBits(x Type, held Type) bool {
-	return t.refersTo(x, t.Under(held), held, 0)
+	return t.refersTo(x, t.Under(held), held, map[Type]bool{})
+}
+
+// HoldsAddress reports whether a value of x may hold the address of a place, and not only the bits of a slice or
+// of a map, which lead to elements and entries that are somewhere else. It is asked of a type that may hold a
+// borrow (see HoldsBorrow).
+func (t Table) HoldsAddress(x Type) bool {
+	return t.holdsAddress(x, map[Type]bool{})
+}
+
+// holdsAddress is HoldsAddress for a type that others hold: seen has the types that were looked into.
+func (t Table) holdsAddress(x Type, seen map[Type]bool) bool {
+	u := t.Underlying(x)
+	if seen[u] {
+		return false
+	}
+	seen[u] = true
+	n := t.types[u]
+	switch n.kind {
+	case KindBorrow:
+		return !n.bits || t.holdsAddress(n.elem, seen)
+	case KindOptional, KindArray, KindSlice:
+		return t.holdsAddress(n.elem, seen)
+	case KindResult:
+		return t.holdsAddress(n.elem, seen) || t.holdsAddress(n.key, seen)
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.holdsAddress(t.elems[int(n.first)+i], seen) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; n.view && i < t.NumFields(u); i++ {
+			if f := t.Field(u, i); t.Lent(f) && !t.LentBits(f) || t.holdsAddress(f.Type, seen) {
+				return true
+			}
+		}
+	case KindParam, KindFunc, KindInterface:
+		return true // a value that says nothing of what it holds
+	}
+	return false
 }
 
 // IsNumeric reports whether x is an integer or floating point type.

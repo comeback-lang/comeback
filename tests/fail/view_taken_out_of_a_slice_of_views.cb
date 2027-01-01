@@ -1,0 +1,97 @@
+// A view that is taken out of a slice of views goes on referring to what it was made of: here to a variable that had a
+// window or the handle of a map, and is gone.
+package main
+
+import "iter"
+
+type Row view struct{ cells []int }
+
+type Counts view struct{ m map[string]int }
+
+type Held[T any] view struct{ held T }
+
+type List view struct{ rows sink []Held[[]int] }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func element(xs []int) Held[[]int] from xs {
+	r := Row{cells: xs}
+	all := []Held[[]int]{Held[[]int]{held: r.cells}}
+	return all[0]
+}
+
+func ofMap(m map[string]int) Held[map[string]int] from m {
+	c := Counts{m: m}
+	all := []Held[map[string]int]{Held[map[string]int]{held: c.m}}
+	return all[0]
+}
+
+func ranged(xs []int) Held[[]int] from xs {
+	r := Row{cells: xs}
+	all := []Held[[]int]{Held[[]int]{held: r.cells}}
+	for _, h := range all {
+		return h
+	}
+	return Held[[]int]{held: xs}
+}
+
+func byBorrow(xs []int) Held[[]int] from xs {
+	r := Row{cells: xs}
+	all := []Held[[]int]{Held[[]int]{held: r.cells}}
+	first := &all[0]
+	return first
+}
+
+func ofView(xs []int) Held[[]int] from xs {
+	r := Row{cells: xs}
+	list := List{rows: []Held[[]int]{Held[[]int]{held: r.cells}}}
+	return list.rows[0]
+}
+
+func ofBlock(xs []int) {
+	last := Held[[]int]{held: xs}
+	{
+		r := Row{cells: xs}
+		all := []Held[[]int]{Held[[]int]{held: r.cells}}
+		last = all[0]
+	}
+	println(len(last.held))
+}
+
+func ofTurn(xs []int) {
+	last := Held[[]int]{held: xs}
+	for range turns(2) {
+		r := Row{cells: xs}
+		all := append([]Held[[]int]{}, Held[[]int]{held: r.cells})
+		last = all[0]
+	}
+	println(len(last.held))
+}
+
+func show(h Held[[]int]) { println(len(h.held)) }
+
+func putOff(xs []int) {
+	for range turns(2) {
+		r := Row{cells: xs}
+		all := []Held[[]int]{Held[[]int]{held: r.cells}}
+		defer show(all[0])
+	}
+}
+
+func main() {
+	xs := []int{7, 8, 9}
+	println(len(element(xs).held), len(ranged(xs).held), len(byBorrow(xs).held), len(ofView(xs).held))
+	m := map[string]int{"a": 1}
+	println(len(ofMap(m).held))
+	ofBlock(xs)
+	ofTurn(xs)
+	putOff(xs)
+}

@@ -1121,6 +1121,14 @@ func (c *checker) breaks(ls loans, x clash) {
 				if what != "window" {
 					d.Help[0] = "give the map a name in " + block + ", and lend it by that name, so that it lives as long"
 				}
+				if (maker == "" || x.use == x.acc.span) && !deferred && !(x.user >= 0 && c.isDeferHolder(x.user)) {
+					// What borrows it has no name either, as in `return held(r.cells)`, or it leaves the function with
+					// what is returned: no block has the window for long enough.
+					d.Help[0] = "lend the place that has the slice, as `rows[0]` is one, and not the window " + lent
+					if what != "window" {
+						d.Help[0] = "lend the place that has the map, and not the handle " + lent
+					}
+				}
 			}
 			if elem := c.gathered(x.acc.place); elem != types.Invalid {
 				c.gatheredGone(&d, &used, x, elem, maker, deferred || x.user >= 0 && c.isDeferHolder(x.user))

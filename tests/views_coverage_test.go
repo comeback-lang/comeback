@@ -227,6 +227,21 @@ var viewRules = []bodyRule{
 		fails: []string{"view_copied_out_of_a_window", "view_rows_where_an_owner_is_asked"},
 	},
 	{
+		section: viewReturned, rule: "Each view among several results refers to what it was made of, also where the function can fail: to a variable that had a window or the handle of a map, where a field of a type parameter does, or to an interface value",
+		accepts: []use{
+			{"view_among_results_that_may_fail", "a, _ := two(xs, ys, false) or {"}, {"view_among_results_that_may_fail", "a, b := two(c.m, c.m, i == 1) or { return n }"},
+		},
+		fails: []string{"view_among_results_that_may_fail"},
+	},
+	{
+		section: viewRows, rule: "A view that is taken out of a slice of views goes on when the slice is gone, and borrows what it did: a variable that had a window or the handle of a map is among that, where a field of a type parameter refers to it",
+		accepts: []use{
+			{"views_taken_out_of_a_slice_go_on", "return all[0]"}, {"views_taken_out_of_a_slice_go_on", "last = part[0]"},
+			{"views_taken_out_of_a_slice_go_on", "func (l List) At(i int) Held[[]int] from l { return l.rows[i] }"},
+		},
+		fails: []string{"view_taken_out_of_a_slice_of_views"},
+	},
+	{
 		section: viewRows, rule: "A result that is a slice of views belongs to the caller, and its views borrow what the named parameter lends. With `from &rows` it is a window of `rows` itself",
 		accepts: []use{
 			{"view_slices_and_arrays", "func odd(rows []Row) []Row from rows {"}, {"view_slices_and_arrays", "func most(rows []Row, n int) []Row from &rows { return rows[:n] }"},

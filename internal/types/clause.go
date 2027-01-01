@@ -568,7 +568,7 @@ func (t Table) LentWhole(param Type, self bool, result Type, how Lending) bool {
 	case t.Under(param) != KindSlice:
 		return true
 	case viewed:
-		return t.refersTo(result, KindSlice, Invalid, 0)
+		return t.refersTo(result, KindSlice, Invalid, map[Type]bool{})
 	}
 	return held == param && !t.lendsWindow(held, how)
 }

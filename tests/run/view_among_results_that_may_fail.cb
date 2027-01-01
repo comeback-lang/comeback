@@ -1,0 +1,67 @@
+// The views that a function returns beside others, where it may fail, refer to what each of them was made of.
+package main
+
+import "iter"
+
+type Row view struct{ cells []int }
+
+type Counts view struct{ m map[string]int }
+
+type Held[T any] view struct{ held T }
+
+type Empty struct{}
+
+func (e Empty) Error() string { return "empty" }
+
+func turns(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func two[T any](x T, y T, bad bool) (Held[T], Held[T]) ! error from (x, y) {
+	if bad {
+		return Empty{}
+	}
+	return Held[T]{held: x}, Held[T]{held: y}
+}
+
+func first(xs, ys []int) Held[[]int] from (xs, ys) {
+	a, _ := two(xs, ys, false) or { Held[[]int]{held: ys}, Held[[]int]{held: xs} }
+	return a
+}
+
+func second(m, k map[string]int) Held[map[string]int] from (m, k) {
+	if _, b := two(m, k, false) {
+		return b
+	} else {
+		println(err.Error())
+	}
+	return Held[map[string]int]{held: m}
+}
+
+func here(xs []int) int {
+	r := Row{cells: xs}
+	a, b := two(r.cells, r.cells, false) or { return 0 }
+	return len(a.held) + b.held[0]
+}
+
+func inTurns(m map[string]int) int {
+	c, n := Counts{m: m}, 0
+	for i := range turns(2) {
+		a, b := two(c.m, c.m, i == 1) or { return n }
+		n += len(a.held) + len(b.held)
+	}
+	return n
+}
+
+func main() {
+	xs, ys := []int{7, 8, 9}, []int{1}
+	println(len(first(xs, ys).held), here(xs))
+	m, k := map[string]int{"a": 1}, map[string]int{"b": 2, "c": 3}
+	println(len(second(m, k).held), inTurns(k))
+}
