@@ -1,0 +1,40 @@
+package main
+
+// A package variable that a method reads has its value before the method is reached through a struct that embeds
+// an interface: by a call, by a call in a function with type parameters, by one there on a member of
+// a union, and by one through an interface value.
+
+var (
+	called  = Wrapped{Counter: Based{}}.Count()
+	generic = counted(Wrapped{Counter: Based{}})
+	member  = counted(Either(Wrapped{Counter: Based{}}))
+	dynamic = reached(Wrapped{Counter: Wrapped{Counter: Based{}}})
+	base    = made()
+)
+
+type Wrapped struct{ Counter }
+
+type Counter interface{ Count() int }
+
+type Based struct{}
+
+func (b Based) Count() int { return base + 1 }
+
+type Plain struct{}
+
+func (p Plain) Count() int { return 0 }
+
+type Either interface {
+	Wrapped | Plain
+	Count() int
+}
+
+func counted[T Counter](c T) int { return c.Count() }
+
+func reached(c Counter) int { return c.Count() }
+
+func made() int { return 41 }
+
+func main() {
+	println(called, generic, member, dynamic)
+}

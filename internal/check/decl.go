@@ -2316,16 +2316,6 @@ func (c *checker) structType(node int32) types.Type {
 			valid = false
 			continue
 		}
-		if embedded && t != types.Invalid {
-			// Asked for an embedded field alone: the type of another one need not be
-			// known yet.
-			if is, _ := c.isInterface(t); is {
-				name := bare(c.tree.Name(idents[0]))
-				c.notYet(f.Span, "structs that embed an interface", []string{"give the field a name, as in `" + strings.ToLower(name[:1]) + name[1:] + " " + c.text(f.B) + "`, and call the methods through it"})
-				valid = false
-				continue
-			}
-		}
 		for k := 0; k < c.tree.ListLen(f.A); k++ {
 			idents = append(idents, c.tree.ListAt(f.A, k))
 		}

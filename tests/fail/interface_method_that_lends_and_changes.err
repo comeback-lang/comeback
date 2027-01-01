@@ -1,0 +1,53 @@
+error[E0606]: `Sheet` does not implement `Reader`: it gets the method `Row` from its embedded field `Grid`, whose type lists it as `inout`, and the interface only lets `Row` read the value
+  at fail/interface_method_that_lends_and_changes.cb:12:45
+   |
+ 6 | type Grid interface{ inout Row(n int) []int from receiver }
+   |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Grid` lists `inout Row(int) []int from receiver`
+ 7 |
+ 8 | type Reader interface{ Row(n int) []int from receiver }
+   |                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Row(int) []int from receiver`
+  ...
+12 | func embedded(s sink Sheet) Reader { return s }
+   |                             ~~~~~~ the result of `embedded` is declared here
+   |                                             ^ this is of type `Sheet`, and the result of `embedded` is a `Reader`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it. The method of the field may do what the type of the field grants, whatever the field holds
+help: list the method as `inout Row(int) []int from receiver` in `Reader`
+help: a method that the type declares itself hides the promoted one: declare it on `Sheet`: `func (x Sheet) Row(int) []int from x { ... }`
+
+error[E0606]: `Grid` does not implement `Reader`: it asks for `inout Row(int) []int from receiver`, which may change the value, and `Reader` only lets `Row` read it
+  at fail/interface_method_that_lends_and_changes.cb:14:42
+   |
+ 6 | type Grid interface{ inout Row(n int) []int from receiver }
+   |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Grid` lists the method as `inout`
+ 7 |
+ 8 | type Reader interface{ Row(n int) []int from receiver }
+   |                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Row(int) []int from receiver`
+  ...
+14 | func stored(g sink Grid) Reader { return g }
+   |                          ~~~~~~ the result of `stored` is declared here
+   |                                          ^ this is of type `Grid`, and the result of `stored` is a `Reader`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants
+help: list the method as `inout Row(int) []int from receiver` in `Reader`
+
+error[E1403]: `T` does not satisfy `Reader`: it asks for `inout Row(int) []int from receiver`, which may change the value, and `Reader` only lets `Row` read it
+  at fail/interface_method_that_lends_and_changes.cb:18:50
+   |
+ 6 | type Grid interface{ inout Row(n int) []int from receiver }
+   |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Grid` lists the method as `inout`
+ 7 |
+ 8 | type Reader interface{ Row(n int) []int from receiver }
+   |                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Row(int) []int from receiver`
+  ...
+16 | func read[T Reader](x T) int { return x.Row(0)[0] }
+   |           ~ `T` is declared here, with the constraint `Reader`
+17 |
+18 | func passed[T Grid](x inout T) int { return read(x) }
+   |                                                  ^ the type argument for `T`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a value fits when its methods ask for no more than the interface grants
+note: in this call, the `T` of `read` is the `T` of the function that makes the call: cb worked it out from this argument
+help: list the method as `inout Row(int) []int from receiver` in `Reader`
+
+cb: found 3 errors; run `cb explain E0606` to read more about the first

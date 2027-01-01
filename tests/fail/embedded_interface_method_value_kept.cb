@@ -1,0 +1,85 @@
+package main
+
+// A method that an embedded interface lists, kept as a value, owns the interface value. It is not moved out of a value
+// whose type has a cleanup method.
+type Conn interface {
+	Name() string
+	Both() (int, string)
+	inout Add(more int) int
+	Say()
+}
+
+type Plain struct{ xs []int }
+
+func (p Plain) Name() string { return "plain" }
+
+func (p Plain) Both() (int, string) { return len(p.xs), "plain" }
+
+func (p inout Plain) Add(more int) int {
+	p.xs = append(p.xs, more)
+	return len(p.xs)
+}
+
+func (p Plain) Say() { println("plain") }
+
+type File struct {
+	Conn
+	size int
+}
+
+func (f inout File) cleanup() { println("closed", f.size) }
+
+// An Entry has the methods by way of the File.
+type Entry struct {
+	File
+	tags []string
+}
+
+type Shower struct{ show func() string }
+
+func open(n int) File { return File{Conn: Plain{xs: []int{n}}, size: n} }
+
+func returned() func() string {
+	a := open(1)
+	return a.Name
+}
+
+func stored(b sink File) Shower { return Shower{show: b.Name} }
+
+func listed() []func() {
+	e := Entry{File: open(2), tags: []string{"t"}}
+	return []func(){e.Say}
+}
+
+func two() (func() (int, string)) {
+	e := Entry{File: open(3), tags: []string{"t"}}
+	return e.File.Both
+}
+
+func later() func() string {
+	d := open(4)
+	show := d.Name
+	println(show())
+	return show
+}
+
+func with() mutating func(int) int {
+	f := open(5)
+	return f.Add
+}
+
+func temporary() func() string { return open(6).Name }
+
+func lent(f File) func() string { return f.Name }
+
+type Shown struct{ Conn }
+
+var shown = Shown{Conn: Plain{xs: []int{8}}}
+
+func ofPackageVariable() func() string { return shown.Name }
+
+func main() {
+	f := open(7)
+	show := f.Name // it borrows the field, for as long as it is only called
+	println(show())
+}

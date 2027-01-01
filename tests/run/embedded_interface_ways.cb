@@ -1,0 +1,127 @@
+package main
+
+// A promoted method is called on every kind of place and of value, and each value is freed once.
+
+type Namer interface {
+	Name() string
+	inout Set(s string)
+}
+
+type Named interface{ Name() string }
+
+type Box struct{ s []string }
+
+func (b Box) Name() string       { return b.s[0] }
+func (b inout Box) Set(s string) { b.s[0] = s }
+func (b inout Box) cleanup()     { println("freed", b.s[0]) }
+
+type Held struct {
+	Namer
+	n int
+}
+
+type Fail struct{}
+
+func (f Fail) Error() string { return "fail" }
+
+func held(s string) Held { return Held{Namer: Box{s: []string{s}}, n: 1} }
+
+func maybe(ok bool) Held? {
+	if ok {
+		return held("there")
+	}
+	return none
+}
+
+func try(ok bool) Held ! error {
+	if ok {
+		return held("right")
+	}
+	return Fail{}
+}
+
+type Link struct {
+	to   *Held
+	next *Link?
+}
+
+type Series interface {
+	All(yield func(n int) bool)
+	Pairs() func(yield func(k int, v string) bool)
+}
+
+type List struct{ xs []int }
+
+func (l List) All(yield func(n int) bool) {
+	for _, x := range l.xs {
+		if !yield(x) {
+			return
+		}
+	}
+}
+
+func (l List) Pairs() func(yield func(k int, v string) bool) {
+	return func(yield func(k int, v string) bool) { yield(1, "one") }
+}
+
+type Walked struct {
+	Series
+	tag string
+}
+
+func main() {
+	println(held("call").Name())
+	println(Held{Namer: Box{s: []string{"literal"}}, n: 1}.Name())
+	println((maybe(true) or { held("other") }).Name())
+	println((maybe(false) or { held("other") }).Name())
+	if h := try(true) {
+		println(h.Name())
+	} else {
+		println(err.Error())
+	}
+	kept := maybe(true)
+	if h := &kept {
+		println(h.Name(), h.n)
+	}
+
+	hs := []Held{held("first"), held("second")}
+	println(hs[1].Name())
+	for _, h := range &hs {
+		println(h.Name())
+	}
+	m := map[string]Held{"key": held("of the map")}
+	if h := &m["key"] {
+		println(h.Name())
+	}
+
+	var p = new(held("pointer"))
+	p.Set("changed")
+	println(p.Name())
+	link := Link{to: p, next: none}
+	println(link.to.Name(), link.to.n)
+
+	s := shared(held("shared"))
+	t := s
+	var n Named = t
+	println(s.Name(), n.Name())
+
+	var w = held("bound")
+	func() {
+		defer w.Set("last")
+		set := w.Set
+		set("first")
+		println(w.Name())
+	}()
+	println(w.Name())
+
+	walked := Walked{Series: List{xs: []int{4, 5, 6}}, tag: "t"}
+	for n := range walked.All {
+		if n == 6 {
+			break
+		}
+		println(n)
+	}
+	for k, v := range walked.Pairs() {
+		println(k, v)
+	}
+}

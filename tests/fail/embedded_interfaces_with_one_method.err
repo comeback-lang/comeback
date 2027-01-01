@@ -1,0 +1,43 @@
+error[E0220]: `p.Name` is ambiguous: more than one embedded field of `Pipe` has `Name`
+  at fail/embedded_interfaces_with_one_method.cb:22:31
+   |
+22 | func show(p Pipe) { println(p.Name()) }
+   |                               ^^^^ which `Name` is meant?
+   |
+note: a name is promoted from an embedded field only when no other embedded field at the same depth has it
+help: name the embedded field: `p.Reader.Name` or `p.Writer.Name`
+
+error[E0606]: `Pipe` does not implement `Named`: it gets `Name` from more than one embedded field, so it has no `Name` of its own
+  at fail/embedded_interfaces_with_one_method.cb:24:39
+   |
+14 |     Name() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Name() string`
+  ...
+24 | func keep(p sink Pipe) Named { return p }
+   |                        ~~~~~ the result of `keep` is declared here
+   |                                       ^ this is of type `Pipe`, and the result of `keep` is a `Named`
+   |
+help: declare the method on `Pipe`: `func (x Pipe) Name() string { ... }`
+
+error[E0220]: `b.Name` is ambiguous: more than one embedded field of `Both` has `Name`
+  at fail/embedded_interfaces_with_one_method.cb:38:31
+   |
+38 | func both(b Both) { println(b.Name()) }
+   |                               ^^^^ which `Name` is meant?
+   |
+note: a name is promoted from an embedded field only when no other embedded field at the same depth has it
+help: name the embedded field: `b.Left.Name` or `b.Right.Name`
+
+error[E0606]: `Both` does not implement `Named`: it gets `Name` from more than one embedded field, so it has no `Name` of its own
+  at fail/embedded_interfaces_with_one_method.cb:40:39
+   |
+14 |     Name() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Name() string`
+  ...
+40 | func kept(b sink Both) Named { return b }
+   |                        ~~~~~ the result of `kept` is declared here
+   |                                       ^ this is of type `Both`, and the result of `kept` is a `Named`
+   |
+help: declare the method on `Both`: `func (x Both) Name() string { ... }`
+
+cb: found 4 errors; run `cb explain E0220` to read more about the first

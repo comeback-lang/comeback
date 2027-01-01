@@ -164,7 +164,7 @@ func TestRejectsInterfaces(t *testing.T) {
 		{"a member without the method of its union", iface("type Tok interface {\n\tNumber | Word\n\tText() string\n}\nfunc (n Number) Text() string { return \"n\" }\nfunc main() {}"), "E0606@47:11"},
 		{"a method declared on an interface", iface("func (s Shape) Double() float64 { return 2 }\nfunc main() {}"), "E0222@46:9"},
 		{"a method declared on a union", iface("func (t Token) Text() string { return \"\" }\nfunc main() {}"), "E0222@46:9"},
-		{"a struct that embeds an interface", iface("type T struct {\n\tShape\n\tn int\n}\nfunc main() {}"), "E0199@47:2"},
+		{"a struct that embeds an interface, and its method with another signature", iface("type T struct {\n\tShape\n\tn int\n}\ntype Sized interface { Area() int }\nfunc f(t sink T) Sized { return t }\nfunc main() {}"), "E0606@51:33"},
 		{"any or error", iface("func f() any ! error { return 1 }\nfunc main() { _ = f() }"), "E0509@46:10"},
 		{"any or error in a method of an interface", iface("type T interface {\n\tGet() any ! error\n}\nfunc main() {}"), "E0509@47:8"},
 		{"an interface and one that embeds it", iface("type Fancy interface {\n\terror\n\tCode() int\n}\nfunc f() Fancy ! error { panic(\"no\") }\nfunc main() { _ = f() }"), "E0509@50:10"},

@@ -1,0 +1,45 @@
+package main
+
+// The types of the union are copied ones, so what their method returns owns what it needs, and the union lists the
+// method without a clause. It stands for one that an interface lists with `from receiver`, also by way of a struct
+// that embeds the union.
+
+type Fixed struct{ n int }
+
+type Word struct{ s string }
+
+func (f Fixed) Next() (func() int) { return func() int { return f.n } }
+
+func (w Word) Next() (func() int) { return func() int { return len(w.s) } }
+
+type Source interface {
+	Fixed | Word
+	Next() (func() int)
+}
+
+type Counted struct {
+	Source
+	k int
+}
+
+type Stream interface{ Next() (func() int) from receiver }
+
+func first(s Stream) int {
+	next := s.Next()
+	return next()
+}
+
+func firstOf[T Stream](s T) int {
+	next := s.Next()
+	return next()
+}
+
+func main() {
+	c := Counted{Source: Fixed{n: 3}, k: 1}
+	println(first(c), firstOf(c), c.Next()())
+	var a any = Counted{Source: Word{s: "four"}, k: 2}
+	if s := &a.(Stream) {
+		next := s.Next()
+		println(next(), first(s))
+	}
+}

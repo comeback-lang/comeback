@@ -1,0 +1,54 @@
+package main
+
+// A union may list a method with `inout var`, which its members have with `inout` or with that. A struct that embeds
+// the union has the method, in an interface value and in a function with type parameters.
+
+type Evens []int
+
+type Odds []int
+
+type Held struct{ xs []int }
+
+func (e inout var Evens) Add(n int) { e = append(e, 2*n) }
+
+func (o inout var Odds) Add(n int) { o = append(o, 2*n+1) }
+
+func (h inout Held) Add(n int) { h.xs = append(h.xs, n) }
+
+func (e Evens) Last() int { return e[len(e)-1] }
+
+func (o Odds) Last() int { return o[len(o)-1] }
+
+func (h Held) Last() int { return h.xs[len(h.xs)-1] }
+
+type Numbers interface {
+	Evens | Odds | Held
+	inout var Add(n int)
+	Last() int
+}
+
+type Counted struct {
+	Numbers
+	n int
+}
+
+type Adder interface {
+	inout var Add(n int)
+	Last() int
+}
+
+func add[T Adder](a inout T, n int) int {
+	a.Add(n)
+	return a.Last()
+}
+
+func main() {
+	var a Adder = Counted{Numbers: Odds{1}, n: 0}
+	a.Add(3)
+	println(a.Last())
+	var b = Counted{Numbers: Evens{2}, n: 0}
+	println(add(&b, 5), b.Last())
+	var c = Counted{Numbers: Held{}, n: 0}
+	c.Add(1)
+	println(add(&c, 8), c.Last())
+}

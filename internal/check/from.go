@@ -2202,7 +2202,7 @@ func (c *checker) temporaryHeld(node int32, from lender) {
 				then = "call the method on that"
 			}
 		}
-		d.Help = []string{"give the value a name first, and " + then + ": `items := " + c.text(from.arg) + "`"}
+		d.Help = []string{"give the value a name first, and " + then + ": `items := " + c.text(c.beforeUnnamed(from.arg)) + "`"}
 	}
 	c.report(d)
 }

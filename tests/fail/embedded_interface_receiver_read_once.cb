@@ -1,0 +1,20 @@
+package main
+
+// The value in front of a promoted method is read once, so what is wrong inside it is told once.
+
+type Named interface{ Name() string }
+
+type Given struct{ f func() string }
+
+func (g Given) Name() string { return g.f() }
+
+type Held struct{ Named }
+
+func held(f sink func() string) Held { return Held{Named: Given{f: f}} }
+
+func main() {
+	println(held(func() string {
+		n := 1
+		return "x"
+	}).Name())
+}

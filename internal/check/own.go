@@ -3442,6 +3442,26 @@ func (c *checker) clonedText(node int32, place string) string {
 	return c.tree.File.Text[all.Start:inner.Start] + "clone(" + place + ")" + c.tree.File.Text[inner.End:all.End]
 }
 
+// callInstead is the help for a method of an embedded interface whose field the program does not name, where a
+// goroutine or a method value would take that field out of x: what owns the whole value can make the call. declared
+// declares a variable for a value that has none.
+func (c *checker) callInstead(x operand, how string, declared string) string {
+	literal := pick(how == toGoroutine, "start a function literal that makes the call", "write a function literal that calls the method")
+	o := c.info.Objects[x.root]
+	switch {
+	case x.root == 0 && declared == "":
+		return literal
+	case x.root == 0:
+		return "keep the whole in a variable, `" + declared + "`, and " + literal + ": it takes the variable over"
+	case o.Func == -1:
+		return literal + ", on `" + o.Name + "`"
+	case o.Borrow || o.call != 0 || o.field != 0 || o.Param && o.Loop:
+		// A goroutine holds no borrow, and nor does what is kept.
+		return "call the method here, where `" + o.Name + "` is lent, and " + pick(how == toGoroutine, "give the goroutine what it returns", "keep what it returns")
+	}
+	return literal + ": it takes `" + o.Name + "` over as a whole"
+}
+
 // cannotMove reports a value of a move type taken out of a place that cannot be left
 // empty, with the three choices of the place table.
 func (c *checker) cannotMove(x operand, how string, from string) {
@@ -3636,6 +3656,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	case lent && o.Mode == types.ModeDefault && (x.reach == reachField || x.reach == reachPointee):
 		// A field of a `sink` parameter can be given away, and so can what it points at.
 		help = append(help, "to take the caller's value over, declare the "+c.what(x.root)+" `sink`")
+	case !lent && c.unnamedField(c.bare(x.node)) && (how == toGoroutine && strings.Contains(from, "`, whose type `") || c.unnamedHidden(c.bare(x.node)) || x.root != 0 && o.Func == -1 && !c.starting()):
+		// The program calls a method of an embedded interface, and does not name the field or cannot, or the field
+		// is one of a package variable, which gives nothing away.
+		help = append(help, c.callInstead(x, how, declared))
 	case how == unwrapping && once && x.root != 0 && o.Func != -1 && !c.sealed(x.root, x.node):
 		// A borrow would leave it in place, and could not call it.
 		help = append(help, "to take the function out and leave none behind, "+first+"unwrap `take(&"+at+")`")

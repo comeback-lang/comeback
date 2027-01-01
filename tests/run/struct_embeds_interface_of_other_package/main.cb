@@ -1,0 +1,24 @@
+package main
+
+import "example.com/app/shapes"
+
+// A struct that embeds an interface of another package has its methods, and the field is named after the interface
+// alone. A method that is not exported is one of that package: it is no method of the struct here, and the struct
+// still implements the interface with it.
+
+type Drawing struct {
+	shapes.Shape
+	Title string
+}
+
+func (d Drawing) size() int { return 7 }
+
+type Sized interface{ size() int }
+
+func main() {
+	d := Drawing{Shape: shapes.Of(3), Title: "three"}
+	println(d.Area(), d.Shape.Area(), d.Title, d.size())
+	println(shapes.Whole(d))
+	var s Sized = d
+	println(s.size())
+}

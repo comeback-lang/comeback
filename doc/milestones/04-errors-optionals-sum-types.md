@@ -18,6 +18,10 @@ What it brought:
 * Go's two value forms yield an optional instead: `m[k]`, `delete(m, k)` and `x.(T)`.
 * Interfaces with methods and embedding, `error` and `any`, type assertions and type
   switches. An interface value always holds a value.
+* A struct may embed an interface, and has its methods: `type Counted struct { Conn; n int }`
+  declares only the methods that do something else, and those that `Conn` lists with `sink`.
+  The field is named after the interface and always holds a value, so there is no panic for
+  one that was forgotten.
 * Closed unions: an interface that lists types with `|` is a value that holds exactly one
   of them, and a type switch over it names every member or carries a `default`. One that
   names every member ends its function when each of its cases does, so no `return` is

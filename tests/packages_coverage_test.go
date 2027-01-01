@@ -107,7 +107,7 @@ var packageRules = []packageRule{
 	{
 		rule:  "A name that is not exported belongs to its package: the same spelling in two packages is two names, in selectors, in the methods a type has and in the methods an interface asks for",
 		runs:  []held{{"names_not_exported_in_two_packages", "main.cb", "println(d.run())"}, {"names_not_exported_in_two_packages", "main.cb", "println(b.name, b.Name())"}, {"names_not_exported_in_two_packages", "main.cb", "println(lib.Run(o), o.run())"}, {"names_not_exported_in_two_packages", "main.cb", "println(lib.Run(t), other.Run(t), t.Name())"}},
-		fails: []string{"interface_lists_method_of_two_packages_under_one_spelling", "method_of_embedded_type_of_other_package_for_interface_of_this_one", "unnamed_types_written_alike_in_two_packages", "conversion_between_types_written_alike_in_two_packages"},
+		fails: []string{"interface_lists_method_of_two_packages_under_one_spelling", "method_of_embedded_type_of_other_package_for_interface_of_this_one", "method_of_embedded_interface_of_other_package", "unnamed_types_written_alike_in_two_packages", "conversion_between_types_written_alike_in_two_packages"},
 	},
 	{
 		rule:  "A package named `internal` is for the packages of the tree around it",

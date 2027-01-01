@@ -1,0 +1,97 @@
+package main
+
+// Types that the program only looks for: no value of most of them is ever in an `any`, and nobody asks for an interface.
+// What the program knows of such a type has all its methods in any case, those of an embedded interface too.
+type Tag struct{ text string }
+
+func (t Tag) First() string { return t.text }
+
+func (t Tag) Second() string { return t.text }
+
+func (t Tag) Third() string { return t.text }
+
+func (t Tag) Fourth() string { return t.text }
+
+func (t Tag) Fifth() string { return t.text }
+
+func (t Tag) Sixth() string { return t.text }
+
+type Firster interface{ First() string }
+
+type Inner struct{ Firster }
+
+// A Deep has the method by way of two structs.
+type Deep struct {
+	Inner
+	k int
+}
+
+type Seconder interface{ Second() string }
+
+type Kept struct{ Seconder }
+
+type Thirder interface{ Third() string }
+
+type One struct {
+	Thirder
+	x int
+}
+
+type Two struct {
+	Thirder
+	y int
+}
+
+// Each member of a union has the method from what it embeds.
+type Either interface {
+	One | Two
+	Third() string
+}
+
+type Fourther interface{ Fourth() string }
+
+type Left struct{ Fourther }
+
+type Right struct{ Fourther }
+
+type Side interface {
+	Left | Right
+	Fourth() string
+}
+
+// The union itself is embedded, and its members embed the interface.
+type Whole struct {
+	Side
+	z int
+}
+
+type Fifther interface{ Fifth() string }
+
+type Listed struct{ Fifther }
+
+type Sixther interface{ Sixth() string }
+
+type Given struct{ Sixther }
+
+func what(v any) string {
+	switch v.(type) {
+	case Deep:
+		return "deep"
+	case shared Kept:
+		return "kept"
+	case Whole:
+		return "whole"
+	case Listed:
+		return "listed"
+	case Given:
+		return "given"
+	}
+	if _ := v.(Either) {
+		return "either"
+	}
+	return "other"
+}
+
+func main() {
+	println(what(Tag{text: "a"}), what(Listed{Fifther: Tag{text: "f"}}), what(1))
+}

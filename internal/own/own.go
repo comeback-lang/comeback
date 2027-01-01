@@ -387,6 +387,15 @@ func (c *checker) lentBefore(pr problem, move source.Span) bool {
 	return false
 }
 
+// movedByName is how the program names a place where it is moved: as gone says, or the struct alone where the place is
+// an interface that the struct embeds and a method is called on it. The program may not see that field.
+func (c *checker) movedByName(gone string, at source.Span) string {
+	if written := c.p.File.Slice(at); strings.HasPrefix(gone, written+".") && strings.HasPrefix(c.p.File.Text[at.End:], ".") {
+		return written
+	}
+	return gone
+}
+
 // noValue reports one use of a place that may hold no value.
 func (c *checker) noValue(facts Facts, pr problem) {
 	T := c.p.Types
@@ -652,11 +661,12 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		}
 	case started || ships:
 		d.Help = c.forGoroutine(goneName, t, as, changes, c.isParam(pr.place))
-		use := "use `" + goneName + "` before the goroutine is started"
+		named := "`" + c.movedByName(goneName, move.span) + "`"
+		use := "use " + named + " before the goroutine is started"
 		if ships {
-			use = "use `" + goneName + "` before the function literal is made"
+			use = "use " + named + " before the function literal is made"
 		} else if c.p.File.LineOf(pr.span.Start) == c.p.File.LineOf(move.span.Start) {
-			use = "use `" + goneName + "` in a statement of its own, before the one that starts the goroutine"
+			use = "use " + named + " in a statement of its own, before the one that starts the goroutine"
 		}
 		if len(d.Help) > 0 {
 			use = "or " + use
@@ -707,7 +717,11 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			// `return out, f(&out)`: what follows the result in the statement changes it.
 			d.Help = append(d.Help, computeFirst("`"+goneName+"`"))
 		} else {
-			d.Help = append(d.Help, "use `"+goneName+"` before it is moved, or read the value afterwards from where it went")
+			before := "`" + goneName + "` before it"
+			if named := c.movedByName(goneName, move.span); named != goneName {
+				before = "`" + named + "` before `" + goneName + "`"
+			}
+			d.Help = append(d.Help, "use "+before+" is moved, or read the value afterwards from where it went")
 		}
 		if p := T.StandInFor(t); p != types.Invalid && !T.Cloneable(t) {
 			// A type parameter whose constraint could say more.

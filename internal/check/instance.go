@@ -1026,14 +1026,18 @@ func (c *checker) callsOn(from int32, t types.Type, name string, pkg int32, boun
 		c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: from, iface: t, name: name, pkg: pkg, bound: bound})
 		return
 	}
-	if sel := T.MethodOf(t, name, pkg); sel.Kind == types.MethodSel {
+	if sel := T.MethodOf(t, name, pkg); sel.Promoted() {
+		c.throughPromoted(from, sel, bound)
+	} else if sel.Kind == types.MethodSel {
 		c.uses[from] = added(c.uses[from], c.info.Funcs[sel.Method.Func].Object)
 		c.want(sel)
 	}
 	// A union that lists the method: the call goes to the method of the member the value holds, so
 	// the instance depends on each of them.
 	for i := 0; i < T.NumMembers(t); i++ {
-		if own := T.LookupFrom(T.Member(t, i), name, pkg); own.Kind == types.MethodSel {
+		if own := T.LookupFrom(T.Member(t, i), name, pkg); own.Promoted() {
+			c.throughPromoted(from, own, bound)
+		} else if own.Kind == types.MethodSel {
 			c.uses[from] = added(c.uses[from], c.info.Funcs[own.Method.Func].Object)
 			c.want(own)
 		}

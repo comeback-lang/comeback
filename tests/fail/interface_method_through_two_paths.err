@@ -7,5 +7,7 @@ error[E0606]: `Both` does not implement `Namer`: it gets `Name` from more than o
 21 |     var n Namer = Both{}
    |           ~~~~~ variable `n` is declared here
    |                   ^^^^^^ this is of type `Both`, and variable `n` is a `Namer`
+   |
+help: declare the method on `Both`: `func (x Both) Name() string { ... }`
 
 cb: found 1 error; run `cb explain E0606` to read more about it

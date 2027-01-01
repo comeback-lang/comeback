@@ -1,0 +1,77 @@
+error[E0221]: `Close` consumes its receiver, so it cannot be called through `l`
+  at fail/embedded_interface_sink_method_stays.cb:31:30
+   |
+ 7 |     sink Close()
+   |     ~~~~~~~~~~~~ `Conn` lists `sink Close()`
+  ...
+31 | func stop(l sink Logged) { l.Close() }
+   |                              ^^^^^ `Close` is a method of the embedded field `Conn`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted
+help: `Logged` has a cleanup method, which must find every field in place, so the field `Conn` is not given away; a field of an optional type can be emptied with `take`, and the cleanup method then finds `none` in it
+
+error[E0221]: `Close` consumes its receiver, so it cannot be called through `o`
+  at fail/embedded_interface_sink_method_stays.cb:33:34
+   |
+ 7 |     sink Close()
+   |     ~~~~~~~~~~~~ `Conn` lists `sink Close()`
+  ...
+33 | func stopOuter(o sink Outer) { o.Close() }
+   |                                  ^^^^^ `Close` is a method of the embedded field `Logged.Conn`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted
+help: `Logged` has a cleanup method, which must find every field in place, so the field `Conn` is not given away; a field of an optional type can be emptied with `take`, and the cleanup method then finds `none` in it
+
+error[E0221]: `Close` consumes its receiver, so it cannot be called through `c`
+  at fail/embedded_interface_sink_method_stays.cb:35:38
+   |
+ 7 |     sink Close()
+   |     ~~~~~~~~~~~~ `Conn` lists `sink Close()`
+  ...
+35 | func stopShared(c shared Client) { c.Close() }
+   |                                      ^^^^^ `Close` is a method of the embedded field `Conn`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted
+help: the other owners of a shared value read the same field, so no owner gives it away
+
+error[E0221]: `Close` consumes its receiver, so it cannot be called through `p.first`
+  at fail/embedded_interface_sink_method_stays.cb:37:34
+   |
+ 7 |     sink Close()
+   |     ~~~~~~~~~~~~ `Conn` lists `sink Close()`
+  ...
+37 | func stopFirst(p Pool) { p.first.Close() }
+   |                                  ^^^^^ `Close` is a method of the embedded field `Conn`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted
+help: the other owners of a shared value read the same field, so no owner gives it away
+
+error[E0221]: `Close` consumes its receiver, so it cannot be called through `j.client`
+  at fail/embedded_interface_sink_method_stays.cb:39:42
+   |
+ 7 |     sink Close()
+   |     ~~~~~~~~~~~~ `Conn` lists `sink Close()`
+  ...
+39 | func stopInside(j shared Job) { j.client.Close() }
+   |                                          ^^^^^ `Close` is a method of the embedded field `Conn`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted
+help: the other owners of a shared value read the same field, so no owner gives it away
+
+error[E0606]: `Logged` does not implement `Closer`: it gets `Close` from its embedded field `Conn`, whose type lists the method as `sink`, and such a method is not promoted
+  at fail/embedded_interface_sink_method_stays.cb:41:42
+   |
+ 7 |     sink Close()
+   |     ~~~~~~~~~~~~ `Conn` lists `sink Close()`
+  ...
+25 | type Closer interface{ sink Close() }
+   |                        ~~~~~~~~~~~~ the interface asks for `sink Close()`
+  ...
+41 | func keep(l sink Logged) Closer { return l }
+   |                          ~~~~~~ the result of `keep` is declared here
+   |                                          ^ this is of type `Logged`, and the result of `keep` is a `Closer`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `Logged` has no `Close` of its own
+help: `Logged` has a cleanup method, which must find every field in place, so the field `Conn` is not given away; a field of an optional type can be emptied with `take`, and the cleanup method then finds `none` in it
+
+cb: found 6 errors; run `cb explain E0221` to read more about the first

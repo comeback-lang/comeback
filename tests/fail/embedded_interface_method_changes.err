@@ -1,0 +1,18 @@
+error[E0606]: `Client` does not implement `Writer`: it gets the method `Write` from its embedded field `Conn`, whose type lists it as `inout`, and the interface only lets `Write` read the value
+  at fail/embedded_interface_method_changes.cb:16:42
+   |
+ 4 |     inout Write(p []byte) int
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~ `Conn` lists `inout Write([]byte) int`
+  ...
+ 8 |     Write(p []byte) int
+   |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `Write([]byte) int`
+  ...
+16 | func keep(c sink Client) Writer { return c }
+   |                          ~~~~~~ the result of `keep` is declared here
+   |                                          ^ this is of type `Client`, and the result of `keep` is a `Writer`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it. The method of the field may do what the type of the field grants, whatever the field holds
+help: list the method as `inout Write([]byte) int` in `Writer`
+help: a method that the type declares itself hides the promoted one: declare it on `Client`: `func (x Client) Write([]byte) int { ... }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

@@ -1,0 +1,14 @@
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Client struct {
+	Named
+	tries int
+}
+
+func keep(c sink *Client) Named { return c }
+
+func main() {}

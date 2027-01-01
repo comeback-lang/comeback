@@ -1,0 +1,20 @@
+error[E0606]: `Seen` does not implement `Lister`: it has the method `Items` with a `from` clause, and the interface lists `Items` without one
+  at fail/embedded_interface_method_lends.cb:16:40
+   |
+ 4 |     Items() []string from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Store` lists `Items() []string from receiver`
+  ...
+ 8 |     Items() []string
+   |     ~~~~~~~~~~~~~~~~ the interface asks for `Items() []string`
+  ...
+16 | func keep(s sink Seen) Lister { return s }
+   |                        ~~~~~~ the result of `keep` is declared here
+   |                                        ^ this is of type `Seen`, and the result of `keep` is a `Lister`
+   |
+note: what `Items` returns borrows from the value that it is called on, which stays lent for as long as the result is used: who calls the method through the interface goes by what the interface lists, and would not know of it
+help: to let the callers know, list the clause in the interface
+   |
+ 8 |     Items() []string from receiver
+   |                      +++++++++++++
+
+cb: found 1 error; run `cb explain E0606` to read more about it

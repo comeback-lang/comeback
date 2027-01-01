@@ -1,0 +1,17 @@
+package main
+
+// A goroutine owns the value that the method is called on, which is the embedded field. A struct with a cleanup method
+// gives no field away.
+
+type Named interface{ Name() string }
+
+type Client struct{ Named }
+
+func (c inout Client) cleanup() {}
+
+func start(c sink Client) {
+	name := go c.Name()
+	println(<-name or { "" })
+}
+
+func main() {}

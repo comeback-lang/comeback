@@ -1,0 +1,15 @@
+package main
+
+type Conn interface {
+	Name() string
+}
+
+type Client struct {
+	Conn
+	tries int
+}
+
+func main() {
+	c := Client{tries: 1}
+	println(c.tries)
+}

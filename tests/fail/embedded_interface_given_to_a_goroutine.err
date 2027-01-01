@@ -1,0 +1,15 @@
+error[E0701]: `c.Named` cannot be given to a goroutine: that would move it out of `c`, whose type `Client` has a cleanup method
+  at fail/embedded_interface_given_to_a_goroutine.cb:13:13
+   |
+12 | func start(c sink Client) {
+   |            ~ `c` is declared here
+13 |     name := go c.Name()
+   |             ~~ the goroutine may run on when this function has returned
+   |                ^ a `Named` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Named` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: start a function literal that makes the call: it takes `c` over as a whole
+
+cb: found 1 error; run `cb explain E0701` to read more about it

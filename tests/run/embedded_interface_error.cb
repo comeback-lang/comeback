@@ -1,0 +1,32 @@
+package main
+
+// A struct that embeds `error` is an error, with more to say where somebody asks for the struct.
+
+type At struct {
+	error
+	line int
+}
+
+type Broken struct{ what string }
+
+func (b Broken) Error() string { return b.what + " is broken" }
+
+func read(n int) int ! error {
+	if n > 2 {
+		return At{error: Broken{what: "the page"}, line: n}
+	}
+	return n
+}
+
+func main() {
+	println(read(1) or { 0 })
+	if v := read(5) {
+		println(v)
+	} else {
+		println(err.Error())
+		if at := &err.(At) {
+			println("line", at.line, at.Error(), at.error.Error())
+		}
+	}
+	panic(At{error: Broken{what: "the end"}, line: 9})
+}

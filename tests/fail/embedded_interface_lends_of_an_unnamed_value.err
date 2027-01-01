@@ -1,0 +1,13 @@
+error[E0813]: `open().All()` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/embedded_interface_lends_of_an_unnamed_value.cb:14:11
+   |
+ 5 | type Lines interface{ All() []string from receiver }
+   |                                      ~~~~~~~~~~~~~ what `All` returns borrows from the value that it is called on
+  ...
+14 |     lines := open().All()
+   |              ^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the method on that: `value := open()`
+
+cb: found 1 error; run `cb explain E0813` to read more about it

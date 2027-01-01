@@ -1,0 +1,16 @@
+error[E0606]: `Named` does not implement `Writer`: it gets the method `Write` from its embedded field `Client.Conn`, with another signature
+  at fail/embedded_interface_method_differs.cb:21:41
+   |
+ 4 |     Write(p []byte) int
+   |     ~~~~~~~~~~~~~~~~~~~ `Conn` lists `Write([]byte) int`
+  ...
+ 8 |     Write(p []byte) int ! error
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Write([]byte) int ! error`
+  ...
+21 | func keep(c sink Named) Writer { return c }
+   |                         ~~~~~~ the result of `keep` is declared here
+   |                                         ^ this is of type `Named`, and the result of `keep` is a `Writer`
+   |
+help: a method that the type declares itself hides the promoted one: declare it on `Named`: `func (x Named) Write([]byte) int ! error { ... }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

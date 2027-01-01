@@ -142,14 +142,16 @@ func (t *Table) Implements(x Type, iface Type) Flaw {
 			return Flaw{Kind: MethodOfOtherPackage, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(other), Asked: have, Pkg: have.Pkg}}
 		case at >= 0:
 			have := t.IMethod(x, at)
+			// The mode is asked first, here and below: a clause that names the receiver lends for writing where the
+			// mode is `inout`, so the signatures differ then as well.
+			if have.Mode > asked.Mode || (have.Whole && !asked.Whole && asked.Mode != ModeSink) {
+				// The value it holds may have the method with that receiver.
+				return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(at), Asked: have}}
+			}
 			if have.Sig != asked.Sig && !t.WidensWhole(have.Sig, asked.Sig) {
 				// Every type behind the value has the method as this one lists it,
 				// or with fewer of its parameters taken as the caller's variable.
 				return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
-			}
-			if have.Mode > asked.Mode || (have.Whole && !asked.Whole && asked.Mode != ModeSink) {
-				// The value it holds may have the method with that receiver.
-				return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: int32(at), Asked: have}}
 			}
 		case t.IsUnion(x):
 			for m := 0; m < t.NumMembers(x); m++ {
@@ -177,15 +179,15 @@ func (t *Table) has(x Type, asked IMethod) Flaw {
 	sel := t.MethodOf(x, asked.Name, asked.Pkg)
 	if t.IsShared(x) {
 		switch {
-		case sel.Kind == InterfaceSel, t.IsUnion(t.Elem(t.Underlying(x))):
+		case sel.Kind == InterfaceSel && !sel.Promoted(), t.IsUnion(t.Elem(t.Underlying(x))):
 			return Flaw{Kind: SharedDynamic, Asked: asked}
-		case (sel.Kind == MethodSel || sel.Kind == SinkNotPromoted) && sel.Method.Mode != ModeDefault:
+		case (sel.Kind == MethodSel || sel.Kind == SinkNotPromoted || sel.Promoted()) && sel.Method.Mode != ModeDefault:
 			return Flaw{Kind: MethodNotShared, Asked: asked, Found: sel}
 		}
 	}
 	switch sel.Kind {
 	case NotFound:
-		if other := t.MethodOf(x, asked.Name, bySpelling); other.Kind == MethodSel {
+		if other := t.MethodOf(x, asked.Name, bySpelling); other.Kind == MethodSel || other.Promoted() {
 			// A method of that spelling, which is the name of another package.
 			return Flaw{Kind: MethodOfOtherPackage, Asked: asked, Found: other}
 		}
@@ -198,13 +200,21 @@ func (t *Table) has(x Type, asked IMethod) Flaw {
 		return Flaw{Kind: MethodChanges, Asked: asked, Found: sel}
 	case InterfaceSel:
 		// A type parameter has the methods its constraint lists, each as the
-		// constraint lists it.
+		// constraint lists it, and a struct those of an interface that it embeds.
 		have := sel.Asked
+		found := Selection{}
+		if sel.Promoted() {
+			found = sel
+		}
 		switch {
-		case have.Sig != asked.Sig && have.Sig != Invalid && !t.WidensWhole(have.Sig, asked.Sig):
-			return Flaw{Kind: MethodDiffers, Asked: asked, Have: have.Sig}
 		case have.Mode > asked.Mode, have.Whole && !asked.Whole && asked.Mode != ModeSink:
-			return Flaw{Kind: MethodChanges, Asked: asked, Found: Selection{Kind: InterfaceSel, Index: sel.Index, Asked: have}}
+			if !sel.Promoted() {
+				found = Selection{Kind: InterfaceSel, Index: sel.Index, Asked: have}
+			}
+			return Flaw{Kind: MethodChanges, Asked: asked, Found: found}
+		case have.Sig != asked.Sig && have.Sig != Invalid && !t.WidensWhole(have.Sig, asked.Sig) && !(sel.Promoted() && t.StandsUnborrowed(sel.Recv, have.Sig, asked.Sig)):
+			// The types behind a union that is embedded may all be copied ones.
+			return Flaw{Kind: MethodDiffers, Asked: asked, Found: found, Have: have.Sig}
 		}
 		return Flaw{}
 	}

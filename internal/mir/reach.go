@@ -33,7 +33,7 @@ func Reached(p Program, pkg int32, roots []Root) Program {
 	for i, f := range p.Funcs {
 		if f.Pkg == pkg {
 			named[f.Name] = int32(i)
-		} else {
+		} else if !f.Forwards {
 			reach(int32(i))
 		}
 	}
@@ -185,9 +185,12 @@ func (l unnamed) inValue(p Program, t types.Type, found []int32) []int32 {
 		found = l.inValue(p, T.Elem(t), found)
 	case types.KindStruct:
 		for i := 0; i < T.NumFields(t) && !T.IsCell(t); i++ {
-			if f := T.Field(t, i); f.Embedded {
-				found = l.inValue(p, f.Type, found)
+			f := T.Field(t, i)
+			if !f.Embedded {
+				continue
 			}
+			found = append(found, T.Forwards(f.Type)...)
+			found = l.inValue(p, f.Type, found)
 		}
 	}
 	return found

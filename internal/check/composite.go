@@ -171,46 +171,17 @@ func (c *checker) selector(node int32) operand {
 			c.crossing(node, n.A, crossMethod)
 		}
 	}
+	if sel.Kind == types.InterfaceSel && sel.Promoted() {
+		n.A = c.namedField(n.A, n.B, x, sel.Path)
+		return c.rewritten(node, n, was)
+	}
 	if c.selectsFor(node) {
 		c.going.recv, c.going.sel = x, sel
 	}
 	switch sel.Kind {
 	case types.FieldSel:
-		c.info.Selections = append(c.info.Selections, sel)
-		c.info.Sel[node] = int32(len(c.info.Selections) - 1)
 		c.info.TypeOf[n.B] = sel.Type
-		if sel.Type == types.Invalid {
-			return invalid()
-		}
-		if y, ok := c.fieldRead(node, x, sel); ok {
-			return y
-		}
-		if x.mode == modeVar {
-			y := operand{mode: modeVar, typ: sel.Type, root: x.root}
-			if x.reach == reachWhole || x.reach == reachField {
-				y.reach = reachField
-			}
-			return y
-		}
-		if x.place {
-			// A field of a value that a conversion shows under another type: it is
-			// still a part of the place the value lives in.
-			y := operand{mode: modeValue, typ: sel.Type, place: true, root: x.root}
-			if x.reach == reachWhole || x.reach == reachField {
-				y.reach = reachField
-			}
-			return y
-		}
-		// A field of a value that no variable holds can be taken out of it, unless the
-		// value is cleaned up as a whole: then the field stays in it, as in a variable.
-		// A conversion only shows the value under another type, so what counts is also
-		// the type that the value was made with.
-		stays := false
-		if !T.IsCopy(sel.Type) {
-			_, made := c.cleanedAsMade(n.A)
-			stays = made != types.Invalid || c.staysTogether(x.typ, sel)
-		}
-		return operand{mode: modeValue, typ: sel.Type, place: stays}
+		return c.fieldOf(node, x, sel)
 	case types.MethodSel:
 		if name == types.Cleanup {
 			c.cleanupUsed(node, x, sel)
@@ -290,7 +261,9 @@ func (c *checker) selector(node int32) operand {
 			c.stores(x.typ)
 		}
 		for i := 0; i < T.NumMembers(x.typ); i++ {
-			if own := T.LookupFrom(T.Member(x.typ, i), name, sel.Pkg); own.Kind == types.MethodSel {
+			if own := T.LookupFrom(T.Member(x.typ, i), name, sel.Pkg); own.Promoted() {
+				c.throughPromoted(c.depends, own, false)
+			} else if own.Kind == types.MethodSel {
 				f := c.info.Funcs[own.Method.Func]
 				c.resolve(f.Object)
 				c.use(f.Object)
@@ -323,24 +296,149 @@ func (c *checker) selector(node int32) operand {
 		c.ambiguousName(node, x.typ, name)
 	case types.SinkNotPromoted:
 		// Spell out the path to the field that has the method.
-		path, t := "", x.typ
-		for _, step := range sel.Path {
-			f := T.Field(t, int(step))
-			path += f.Name + "."
-			t = f.Type
+		path := c.wayTo(x.typ, sel)
+		related := c.listsPromoted(sel, types.IMethod{})
+		if !sel.Promoted() {
+			related = []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"}}
 		}
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.SinkNotPromoted,
 			Message: "`" + name + "` consumes its receiver, so it cannot be called through `" + c.text(n.A) + "`",
-			Primary: diag.Label{Span: c.span(n.B), Text: "`" + name + "` is a method of the embedded field `" + path[:len(path)-1] + "`"},
-			Related: []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"}},
+			Primary: diag.Label{Span: c.span(n.B), Text: "`" + name + "` is a method of the embedded field `" + path + "`"},
+			Related: related,
 			Notes:   []string{"a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted"},
-			Fixes:   []diag.Fix{{Span: c.span(n.B), Replacement: path + name, Text: "name the field that is consumed"}},
-		})
+			Help:    c.staysOnWay(x.typ, sel),
+		}
+		switch {
+		case len(d.Help) > 0:
+		case c.sharedOn(n.A) != 0 || c.info.Types.IsShared(c.info.TypeOf[c.strip(n.A)]):
+			d.Help = []string{"the other owners of a shared value read the same field, so no owner gives it away"}
+		default:
+			d.Fixes = []diag.Fix{{Span: c.span(n.B), Replacement: path + "." + name, Text: "name the field that is consumed"}}
+		}
+		c.report(d)
 	default:
 		c.noSuchName(node, x.typ, name, "")
 	}
 	return invalid()
+}
+
+// fieldOf checks a selector that selects a field of the value x in front of its dot.
+func (c *checker) fieldOf(node int32, x operand, sel types.Selection) operand {
+	T := &c.info.Types
+	c.info.Selections = append(c.info.Selections, sel)
+	c.info.Sel[node] = int32(len(c.info.Selections) - 1)
+	if sel.Type == types.Invalid {
+		return invalid()
+	}
+	if y, ok := c.fieldRead(node, x, sel); ok {
+		return y
+	}
+	if x.mode == modeVar {
+		y := operand{mode: modeVar, typ: sel.Type, root: x.root}
+		if x.reach == reachWhole || x.reach == reachField {
+			y.reach = reachField
+		}
+		return y
+	}
+	if x.place {
+		// A field of a value that a conversion shows under another type: it is
+		// still a part of the place the value lives in.
+		y := operand{mode: modeValue, typ: sel.Type, place: true, root: x.root}
+		if x.reach == reachWhole || x.reach == reachField {
+			y.reach = reachField
+		}
+		return y
+	}
+	// A field of a value that no variable holds can be taken out of it, unless the
+	// value is cleaned up as a whole: then the field stays in it, as in a variable.
+	// A conversion only shows the value under another type, so what counts is also
+	// the type that the value was made with.
+	stays := false
+	if !T.IsCopy(sel.Type) {
+		_, made := c.cleanedAsMade(c.tree.Node(node).A)
+		stays = made != types.Invalid || c.staysTogether(x.typ, sel)
+	}
+	return operand{mode: modeValue, typ: sel.Type, place: stays}
+}
+
+// namedField writes the selectors that a program leaves out where it reaches a method through an interface
+// that a struct embeds: `c.Conn` in `c.Read(p)`, which is `c.Conn.Read(p)`. So the call lends, changes and
+// keeps the field and nothing else of the struct, by the rules for a field that is named, and nothing
+// that follows has to know of such a call. on is the value in front of the dot, which is x, and name is
+// what stands behind it. The field need not be one that the package could name.
+func (c *checker) namedField(on int32, name int32, x operand, path []int32) int32 {
+	T := &c.info.Types
+	text, start := c.text(on), c.span(name).Start
+	for _, step := range path {
+		f := T.Field(x.typ, int(step))
+		text += "." + f.Name
+		ident := c.addNode(syntax.Node{Kind: syntax.NodeIdent, Span: source.Span{Start: start, End: start}, Name: c.tree.Names.Intern(f.Name)})
+		made := c.addNode(syntax.Node{Kind: syntax.NodeSelector, Span: c.span(on), A: on, B: ident})
+		c.spelled[made] = text
+		x = c.fieldOf(made, x, types.Selection{Kind: types.FieldSel, Path: []int32{step}, Type: f.Type, Pkg: f.Pkg})
+		x.node = made
+		c.info.TypeOf[ident], c.info.TypeOf[made] = f.Type, f.Type
+		on = made
+	}
+	return c.already(on, x)
+}
+
+// unnamedField reports whether node is a field that the program does not name, which namedField has written.
+func (c *checker) unnamedField(node int32) bool {
+	n := c.tree.Node(node)
+	return n.Kind == syntax.NodeSelector && c.span(n.B).Start == c.span(n.B).End
+}
+
+// beforeUnnamed is the part of node that the program names: node itself, or what stands in front of the fields
+// that namedField has written there.
+func (c *checker) beforeUnnamed(node int32) int32 {
+	for c.unnamedField(node) {
+		node = c.tree.Node(node).A
+	}
+	return node
+}
+
+// staysOnWay says why the field that a type has the method of a selection from is not given away here: another
+// package alone can name it, or it stays in its struct. It says nothing where naming the field is enough.
+func (c *checker) staysOnWay(t types.Type, sel types.Selection) []string {
+	T := &c.info.Types
+	if who := c.hiddenOnWay(t, sel); len(who) > 0 {
+		return who
+	}
+	for _, step := range sel.Path {
+		f := T.Field(T.Underlying(t), int(step))
+		if T.HasCleanup(t) {
+			return []string{"`" + c.typeName(t) + "` has a cleanup method, which must find every field in place, so the field `" + f.Name + "` is not given away; a field of an optional type can be emptied with `take`, and the cleanup method then finds `none` in it"}
+		}
+		t = f.Type
+	}
+	return []string{}
+}
+
+// hiddenOnWay says who can name the field that a type has the method of a selection from, where this package
+// cannot, and nothing otherwise.
+func (c *checker) hiddenOnWay(t types.Type, sel types.Selection) []string {
+	T := &c.info.Types
+	for _, step := range sel.Path {
+		f := T.Field(T.Underlying(t), int(step))
+		if c.hidden(f.Name, f.Pkg) {
+			return []string{"only package `" + c.info.Packages[f.Pkg].Name + "` can name the field `" + f.Name + "` of `" + c.typeName(t) + "`, so a `" + sel.Method.Name + "` that gives it away has to be declared there"}
+		}
+		t = f.Type
+	}
+	return []string{}
+}
+
+// unnamedHidden reports whether this package cannot name the field that namedField has written at node, or one on the
+// way to it.
+func (c *checker) unnamedHidden(node int32) bool {
+	for ; c.unnamedField(node); node = c.tree.Node(node).A {
+		if at := c.info.Sel[node]; c.hidden(c.tree.Name(c.tree.Node(node).B), c.info.Selections[at].Pkg) {
+			return true
+		}
+	}
+	return false
 }
 
 // choice joins alternatives: "a or b", "a, b or c".

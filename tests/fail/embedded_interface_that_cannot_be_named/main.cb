@@ -1,0 +1,68 @@
+package main
+
+import "example.com/app/lib"
+
+// The struct embeds an interface whose name is not exported: no message offers to write that name here.
+
+type Closer interface{ sink Close() }
+
+type Mine struct{ lib.Client }
+
+func closes(c sink lib.Client) { c.Close() }
+
+func stored(c sink lib.Client) Closer { return c }
+
+func mine(m sink Mine) Closer { return m }
+
+func rows() {
+	x := lib.Dial().Rows()
+	println(x[0])
+}
+
+func lent(cs []lib.Client) func() string { return cs[0].Name }
+
+func kept(cs sink []lib.Client) func() string { return cs[0].Name }
+
+func started(s sink lib.Shape) {
+	r := go s.Name()
+	println(<-r or { "" })
+}
+
+var client = lib.Dial()
+
+func startedOnBorrowed(o lib.Client?) {
+	if c := &o {
+		r := go c.Name()
+		println(<-r or { "" })
+	}
+}
+
+func startedInLoop(cs []lib.Client) {
+	for _, c := range &cs {
+		r := go c.Name()
+		println(<-r or { "" })
+	}
+}
+
+func startedOnPackageVariable() {
+	r := go client.Name()
+	println(<-r or { "" })
+}
+
+func startedOnUnnamed() {
+	r := go lib.Draw().Name()
+	println(<-r or { "" })
+}
+
+func keptOnBorrowed(cs []lib.Client) {
+	c := &cs[0]
+	names := []func() string{c.Name}
+	println(names[0]())
+}
+
+func next() {
+	x := lib.Dial().Next()
+	println(x())
+}
+
+func main() {}

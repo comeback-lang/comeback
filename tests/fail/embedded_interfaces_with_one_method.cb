@@ -1,0 +1,42 @@
+package main
+
+type Reader interface {
+	Read(p inout []byte) int
+	Name() string
+}
+
+type Writer interface {
+	Write(p []byte) int
+	Name() string
+}
+
+type Named interface {
+	Name() string
+}
+
+type Pipe struct {
+	Reader
+	Writer
+}
+
+func show(p Pipe) { println(p.Name()) }
+
+func keep(p sink Pipe) Named { return p }
+
+// One interface that is reached by two paths of the same length is two fields as well.
+type Inner struct{ Reader }
+
+type Left struct{ Inner }
+
+type Right struct{ Inner }
+
+type Both struct {
+	Left
+	Right
+}
+
+func both(b Both) { println(b.Name()) }
+
+func kept(b sink Both) Named { return b }
+
+func main() {}

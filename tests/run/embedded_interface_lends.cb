@@ -1,0 +1,53 @@
+package main
+
+// What a promoted method lends is lent from the field: the other fields stay free, and the clause of a function
+// that hands it on may name the field or the whole value.
+
+type Store interface {
+	Items() []string from receiver
+	inout Slot(i int) string from receiver
+	inout Add(s string)
+}
+
+type Mem struct{ s []string }
+
+func (m Mem) Items() []string from m         { return m.s }
+func (m inout Mem) Slot(i int) string from m { return m.s[i] }
+func (m inout Mem) Add(s string)             { m.s = append(m.s, s) }
+func (m inout Mem) cleanup()                 { println("freed", len(m.s)) }
+
+type Seen struct {
+	Store
+	n int
+}
+
+func all(s Seen) []string from s         { return s.Items() }
+func field(s Seen) []string from s.Store { return s.Items() }
+func items[T Store](s T) []string from s { return s.Items() }
+
+type Shelf struct{ seen Seen }
+
+func (s Shelf) Items() []string from s { return s.seen.Items() }
+
+func main() {
+	var s = Seen{Store: Mem{}, n: 0}
+	s.Add("a")
+	s.Add("b")
+	for i, item := range s.Items() {
+		s.n += i + 1
+		println(item)
+	}
+	kept := s.Items()
+	s.n++
+	println(len(kept), s.n)
+	slot := &s.Slot(1)
+	slot = "changed"
+	println(all(s)[1], field(s)[0], len(items(s)))
+
+	var store Store = s
+	store.Slot(0) = "first"
+	println(store.Items()[0], items(Seen{Store: store, n: 1})[1] + "!")
+
+	shelf := Shelf{seen: Seen{Store: Mem{s: []string{"on the shelf"}}, n: 2}}
+	println(shelf.Items()[0])
+}

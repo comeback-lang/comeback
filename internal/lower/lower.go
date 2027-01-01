@@ -432,13 +432,22 @@ func (l *lowerer) program() mir.Program {
 			instNames[name] = true
 		}
 		of, one := "", false
-		if cf.Method && cf.Of == 0 {
+		if cf.Forwards != types.Invalid {
+			// The type stands in parentheses, as no other function has it: a declaration in a function may have the
+			// name of a type of the package. Two interface types may be written alike as well.
+			name = l.prefix(cf.Pkg) + ".(" + strings.ReplaceAll(info.Types.String(cf.Forwards), ", ", ",") + ")." + cf.Name
+			first := name
+			for n := 2; instNames[name]; n++ {
+				name = first + "$" + strconv.Itoa(n)
+			}
+			instNames[name] = true
+		} else if cf.Method && cf.Of == 0 {
 			name = l.prefix(cf.Pkg) + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
 			if of, one = l.ofOne(cf); one {
 				name = l.prefix(cf.Pkg) + "." + of + "." + cf.Name
 			}
 		}
-		if cf.Method && cf.Of == 0 && (cf.StandIn != 0 || one) {
+		if cf.Method && cf.Of == 0 && cf.Forwards == types.Invalid && (cf.StandIn != 0 || one) {
 			// A method of a stand in type: the stand ins of one type parameter share
 			// its name. Two types that are written out may be shown alike as well.
 			first := name
@@ -472,12 +481,15 @@ func (l *lowerer) program() mir.Program {
 				passed = append(passed, info.Objects[p].Type)
 			}
 			name += l.behindDots(passed, cf.Dots)
-		} else if len(l.prog.Funcs) != fi && cf.Of == 0 && cf.StandIn == 0 {
+		} else if len(l.prog.Funcs) != fi && cf.Of == 0 && cf.StandIn == 0 && cf.Forwards == types.Invalid {
 			broken("a function the file declares after a signature without a body")
 		}
 		names[int32(fi)] = name
 		l.funcAt = append(l.funcAt, int32(len(l.prog.Funcs)))
 		made := l.signature(name, cf, l.lits[int32(fi)])
+		if cf.Forwards != types.Invalid {
+			made.Made, made.Forwards, made.Span = true, true, l.span(info.Funcs[info.Types.IMethod(cf.Forwards, int(cf.Slot)).Func].Decl)
+		}
 		made.Unread = info.LeftOut(int32(fi))
 		if root := info.Root(int32(fi)); cf.Of != 0 && root >= 0 && info.Funcs[root].Of != 0 && (info.Funcs[root].StandIn == 0 || !info.Probe) {
 			// What a message says about the function, or about a literal in it. An
@@ -539,6 +551,8 @@ func (l *lowerer) program() mir.Program {
 		switch {
 		case cf.Extern:
 			l.extern(int32(fi))
+		case cf.Forwards != types.Invalid && info.Bodied(int32(fi)):
+			l.forwarder(int32(fi))
 		case !cf.Lit && info.Compiled(int32(fi)) && info.Bodied(int32(fi)):
 			l.function(int32(fi))
 		case !cf.Lit && info.Compiled(int32(fi)):
@@ -617,7 +631,13 @@ func (l *lowerer) bound() types.Table {
 		// a program of their own. This one holds no value of them.
 		T.ForgetStandIns()
 	}
-	return T.Backend()
+	table := T.Backend()
+	for fi, cf := range l.info.Funcs {
+		if cf.Forwards != types.Invalid {
+			table.SetForward(cf.Forwards, int(cf.Slot), l.funcAt[fi])
+		}
+	}
+	return table
 }
 
 // blocksAt returns the `unsafe` blocks that a function has to do with: those written

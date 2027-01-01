@@ -1,0 +1,14 @@
+error[E0606]: `*Client` does not implement `Named`: it has no method `Name`
+  at fail/embedded_interface_pointer.cb:12:42
+   |
+ 4 |     Name() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Name() string`
+  ...
+12 | func keep(c sink *Client) Named { return c }
+   |                           ~~~~~ the result of `keep` is declared here
+   |                                          ^ this is of type `*Client`, and the result of `keep` is a `Named`
+   |
+note: a pointer has no methods of its own: the methods of `Client` are called through it, and it is what the pointer owns that implements an interface
+help: pass what the pointer owns: write `*` before the value
+
+cb: found 1 error; run `cb explain E0606` to read more about it

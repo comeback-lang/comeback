@@ -1,0 +1,9 @@
+error[E0209]: variable `n` is declared and never used
+  at fail/embedded_interface_receiver_read_once.cb:17:3
+   |
+17 |         n := 1
+   |         ^ nothing reads `n`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 1 error; run `cb explain E0209` to read more about it

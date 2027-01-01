@@ -297,9 +297,41 @@ var rules = []rule{
 		fails: []string{"range_copies_interface_values", "range_copies_elements_of_unwrapped_call", "map_entry_read_move_type", "map_entry_part_written"},
 	},
 	{
-		section: limits, rule: "Not in this milestone: a struct that embeds an interface, a type that holds itself through an optional",
-		fails:     []string{"struct_embeds_interface", "gentype_interface_embedded_in_struct", "optional_contains_itself"},
-		onlyFails: "the forms are rejected until a later milestone",
+		section: limits, rule: "Not in this milestone: a type that holds itself through an optional",
+		fails:     []string{"optional_contains_itself"},
+		onlyFails: "the form is rejected until a later milestone",
+	},
+
+	// ---- A struct that embeds an interface.
+	{
+		section: interfaces, rule: "A struct that embeds an interface has the methods that the interface lists, and a method of its own hides one of them. `c.Write(p)` is `c.Conn.Write(p)`: as a call, as a value, put off, in a goroutine and as what a loop walks",
+		runs:  []use{{"embedded_interface", "c.Write([]byte(\"hello \"))"}, {"embedded_interface", "n := c.Conn.Read(&p)"}, {"embedded_interface", "called(c.Name)"}, {"embedded_interface", "defer c.Write("}, {"embedded_interface", "mine.Write([]byte(\"sent\"))"}, {"embedded_interface_ways", "for n := range walked.All {"}, {"embedded_interface_ways", "set := w.Set"}, {"embedded_interface_ways", "p.Set(\"changed\")"}},
+		fails: []string{"embedded_interface_misspelled", "embedded_interface_left_out", "embedded_interface_moved", "embedded_interface_receiver_read_once"},
+	},
+	{
+		section: interfaces, rule: "The shallowest method of a name wins, and one that two embedded fields of the same depth have is named with its field",
+		runs:  []use{{"embedded_interface_deep", "func (o Outer) Size() int"}, {"embedded_interface_deep", "println(twice.Name(), twice.Size(), twice.Both.Size(), twice.Middle.Inner.Size())"}},
+		fails: []string{"embedded_interfaces_with_one_method"},
+	},
+	{
+		section: interfaces, rule: "The struct implements an interface with the promoted methods: in an interface value, for an assertion, a type switch and a type parameter, and where it is an error",
+		runs:  []use{{"embedded_interface", "var conn Conn = c"}, {"embedded_interface_stored", "func kept(k shared Kept) any { return k }"}, {"embedded_interface_stored", "if f := &all[0].(Fifther) {"}, {"embedded_interface_unasked", "if _ := v.(Either) {"}, {"embedded_interface_deep", "case Namer:"}, {"embedded_interface_generic", "rename(&d, \"z\")"}, {"embedded_interface_error", "return At{error: Broken{what: \"the page\"}, line: n}"}, {"embedded_interface_error", "panic(At{"}, {"struct_embeds_interface_of_other_package", "println(shapes.Whole(d))"}, {"embedded_interface_initialized", "dynamic = reached("}, {"embedded_interface_initialized", "member  = counted(Either("}, {"embedded_interface_of_two_functions", "var g Getter = Held{Getter: Two{s: \"two\"}}"}, {"embedded_interface_generic", "v := x.More() or err {"}, {"embedded_interface_lends_functions", "for s := range w.All() {"}, {"embedded_union_grows", "println(add(&b, 5), b.Last())"}},
+		fails: []string{"embedded_interface_method_differs", "embedded_interface_method_changes", "embedded_interface_method_may_grow", "embedded_interface_method_lends", "embedded_interface_pointer", "embedded_interface_of_a_shared_value", "interface_method_that_lends_and_changes"},
+	},
+	{
+		section: interfaces, rule: "A method that the interface lists as `sink` is not promoted",
+		runs:  []use{{"embedded_interface_lends", "s.Add(\"a\")"}},
+		fails: []string{"embedded_interface_sink_method", "embedded_interface_sink_method_asked_for", "embedded_interface_sink_method_stays", "embedded_interface_that_cannot_be_named"},
+	},
+	{
+		section: interfaces, rule: "What a promoted method lends is lent from the field that embeds the interface, and the other fields stay free",
+		runs:  []use{{"embedded_interface_lends", "s.n += i + 1"}, {"embedded_interface_lends", "slot := &s.Slot(1)"}, {"embedded_interface_lends", "func field(s Seen) []string from s.Store"}},
+		fails: []string{"embedded_interface_changed_while_lent"},
+	},
+	{
+		section: interfaces, rule: "A union is embedded as an interface of methods is, with the methods that it lists, and an instance of a generic interface with those of the instance",
+		runs:     []use{{"embedded_interface_union", "println(grown(&t))"}, {"embedded_interface_union", "var g Growing = t"}, {"embedded_interface_generic", "return s.Source.Next()"}, {"gentype_interface_embedded_in_struct", "var from Source[int] = Named[int]{"}},
+		onlyRuns: "a wrong use of such a method is one of the other rules",
 	},
 }
 

@@ -1,0 +1,177 @@
+package main
+
+import "iter"
+
+// A promoted method may return a function value that borrows from the field, or lend a place of it: called directly,
+// through an interface value, in a function with type parameters, two levels deep, and on the members of a union.
+type Walk interface {
+	All() (func(yield func(s string) bool)) from receiver
+	inout Muts() (mutating func() int) from receiver
+	Pick(a []string, b []string) []string from a
+	Both(a []string) ([]string from receiver, []string from a)
+	inout Slot(i int) string? from receiver
+}
+type L struct {
+	xs []string
+	n  int
+}
+
+func (l L) All() (func(yield func(s string) bool)) from l {
+	return func(yield func(s string) bool) {
+		for _, x := range l.xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+func (l inout L) Muts() (mutating func() int) from l {
+	return func() int {
+		l.n++
+		return l.n
+	}
+}
+func (l L) Pick(a []string, b []string) []string from a { return a[len(b):] }
+func (l L) Both(a []string) ([]string from l, []string from a) { return l.xs, a }
+func (l inout L) Slot(i int) string? from l {
+	if i >= len(l.xs) {
+		return none
+	}
+	return l.xs[i]
+}
+func (l inout L) cleanup() { println("freed", l.xs[0], l.n) }
+
+type W struct {
+	k int
+	Walk
+}
+type U interface {
+	L | M
+	All() (func(yield func(s string) bool)) from receiver
+	Both(a []string) ([]string from receiver, []string from a)
+}
+type M struct{ L }
+type WU struct {
+	U
+	k int
+}
+
+func each[T Walk](w inout T) {
+	for s := range w.All() {
+		println("gen", s)
+	}
+	f := w.Muts()
+	f()
+	println(f())
+	if s := &w.Slot(1) {
+		s = "slot"
+	}
+	xs := []string{"a", "b", "c"}
+	x, y := w.Both(xs)
+	println(x[1], y[0], w.Pick(xs, x)[0])
+}
+func dyn(w inout Walk) {
+	for s := range w.All() {
+		println("dyn", s)
+	}
+	f := w.Muts()
+	f()
+	println(f())
+	if s := &w.Slot(1) {
+		s = "slotd"
+	}
+	xs := []string{"a", "b", "c"}
+	x, y := w.Both(xs)
+	println(x[1], y[0], w.Pick(xs, x)[0])
+}
+
+type UAll interface {
+	All() (func(yield func(s string) bool)) from receiver
+	Both(a []string) ([]string from receiver, []string from a)
+}
+
+func ugen[T UAll](u T) {
+	for s := range u.All() {
+		println("u", s)
+	}
+	xs := []string{"a", "b", "c"}
+	x, y := u.Both(xs)
+	println(x[1], y[0])
+}
+func udyn(u UAll) {
+	for s := range u.All() {
+		println("ud", s)
+	}
+	xs := []string{"a", "b", "c"}
+	x, y := u.Both(xs)
+	println(x[1], y[0])
+}
+
+// As a library has it: a container behind an interface, with a sequence of its items.
+type Store interface {
+	inout Put(s string)
+	Items() iter.Seq[string] from receiver
+	Joined(more []string) (func() int) from (receiver, more)
+}
+
+type Mem struct{ xs []string }
+
+func (m inout Mem) Put(s string) { m.xs = append(m.xs, s) }
+
+func (m Mem) Items() iter.Seq[string] from m {
+	return func(yield func(s string) bool) {
+		for _, x := range m.xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func (m Mem) Joined(more []string) (func() int) from (m, more) {
+	return func() int { return len(m.xs) + len(more) }
+}
+
+type Logged struct {
+	Store
+	puts int
+}
+
+func (l inout Logged) Put(s string) {
+	l.puts++
+	l.Store.Put(s)
+}
+
+func fill(s inout Store) {
+	s.Put("first")
+	s.Put("second")
+	for x := range s.Items() {
+		println(x)
+	}
+	println(s.Joined([]string{"x"})())
+}
+
+func main() {
+	var l = Logged{Store: Mem{}}
+	fill(&l)
+	println(l.puts)
+	var w = W{k: 1, Walk: L{xs: []string{"1", "2"}, n: 0}}
+	each(&w)
+	dyn(&w)
+	for s := range w.All() {
+		w.k++
+		println(s, w.k)
+	}
+	var x Walk = W{k: 1, Walk: w}
+	each(&x)
+	dyn(&x)
+	u := WU{U: M{L{xs: []string{"m", "n"}, n: 0}}, k: 1}
+	ugen(u)
+	udyn(u)
+	u2 := WU{U: L{xs: []string{"o", "p"}, n: 0}, k: 1}
+	ugen(u2)
+	udyn(u2)
+	for s := range u2.All() {
+		println(s)
+	}
+}

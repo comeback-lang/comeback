@@ -1,0 +1,20 @@
+package main
+
+type Store interface {
+	Items() []string from receiver
+	inout Add(s string)
+}
+
+type Seen struct {
+	Store
+	n int
+}
+
+func copied(s inout Seen) {
+	for _, item := range s.Items() {
+		s.n++
+		s.Add(item)
+	}
+}
+
+func main() {}

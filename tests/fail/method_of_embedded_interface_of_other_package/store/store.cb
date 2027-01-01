@@ -1,0 +1,11 @@
+package store
+
+type Work interface {
+	run() int
+}
+
+type base struct{ n int }
+
+func (b base) run() int { return b.n }
+
+func New(n int) Work { return base{n: n} }

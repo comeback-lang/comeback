@@ -896,6 +896,7 @@ func (c *checker) wantMethods(v types.Type, seen map[types.Type]bool) {
 		return
 	}
 	seen[v] = true
+	c.promotesIn(v)
 	origin := T.Origin(v)
 	for _, m := range T.Methods(v) {
 		c.needs(m.Func)

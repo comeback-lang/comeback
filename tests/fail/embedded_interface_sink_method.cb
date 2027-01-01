@@ -1,0 +1,18 @@
+package main
+
+type Conn interface {
+	sink Close()
+	Name() string
+}
+
+type Client struct {
+	Conn
+	tries int
+}
+
+func stop(c sink Client) {
+	println(c.Name())
+	c.Close()
+}
+
+func main() {}

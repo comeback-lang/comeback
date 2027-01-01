@@ -1,0 +1,41 @@
+error[E1403]: `Counted` does not satisfy `Adder`: it gets the method `Add` from its embedded field `List`, whose type lists it as `inout var`, and the interface lists it as `inout`, which lends a window
+  at fail/embedded_interface_method_may_grow.cb:19:6
+   |
+ 4 |     inout var Add(n int)
+   |     ~~~~~~~~~~~~~~~~~~~~ `List` lists `inout var Add(int)`
+  ...
+ 8 |     inout Add(n int)
+   |     ~~~~~~~~~~~~~~~~ the interface asks for `inout Add(int)`
+  ...
+16 | func add[T Adder](to inout T) { to.Add(1) }
+   |          ~ `T` is declared here, with the constraint `Adder`
+  ...
+19 |     add(&c)
+   |         ^^ the type argument for `T`
+   |
+note: a method with an `inout var` receiver may grow the slice it is called on, so it needs the variable that owns the slice; a method listed as `inout M()` gets the value as a window, which may be a part of a slice and cannot grow. A method listed as `inout var M()` gets the variable
+note: `T` is `Counted` in this call: cb worked it out from this argument
+help: list the method as `inout var Add(int)` in `Adder`
+help: a method that the type declares itself hides the promoted one: declare it on `Counted`: `func (x inout Counted) Add(int) { ... }`
+
+error[E1403]: `Counted` does not satisfy `Adder`: it gets the method `Add` from its embedded field `List`, whose type lists it as `inout var`, and the interface lists it as `inout`, which lends a window
+  at fail/embedded_interface_method_may_grow.cb:20:6
+   |
+ 4 |     inout var Add(n int)
+   |     ~~~~~~~~~~~~~~~~~~~~ `List` lists `inout var Add(int)`
+  ...
+ 8 |     inout Add(n int)
+   |     ~~~~~~~~~~~~~~~~ the interface asks for `inout Add(int)`
+  ...
+16 | func add[T Adder](to inout T) { to.Add(1) }
+   |          ~ `T` is declared here, with the constraint `Adder`
+  ...
+20 |     add(&c)
+   |         ^^ the type argument for `T`
+   |
+note: a method with an `inout var` receiver may grow the slice it is called on, so it needs the variable that owns the slice; a method listed as `inout M()` gets the value as a window, which may be a part of a slice and cannot grow. A method listed as `inout var M()` gets the variable
+note: `T` is `Counted` in this call: cb worked it out from this argument
+help: list the method as `inout var Add(int)` in `Adder`
+help: a method that the type declares itself hides the promoted one: declare it on `Counted`: `func (x inout Counted) Add(int) { ... }`
+
+cb: found 2 errors; run `cb explain E1403` to read more about the first

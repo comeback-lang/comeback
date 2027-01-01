@@ -1,0 +1,100 @@
+The methods that a struct has from an interface it embeds: a name leads to where the interface lists it, and a new name reaches every place that says it.
+-- main.cb --
+package main
+
+// A Conn is one end of a connection.
+type Conn interface {
+	// Name says who is at the other end.
+	Name() string
+	inout Send(n int) int
+}
+
+type Plain struct {
+	sent []int
+}
+
+func (p Plain) Name() string { return "plain" }
+
+func (p inout Plain) Send(n int) int {
+	p.sent = append(p.sent, n)
+	return len(p.sent)
+}
+
+// Counted counts what is sent.
+type Counted struct {
+	Conn
+	n int
+}
+
+func (c inout Counted) Send(n int) int {
+	c.n++
+	return c.Conn.Send(n)
+}
+
+func main() {
+	c := Counted{Conn: Plain{}}
+	println(c.Name(), c.Send(3))
+	name := c.Name
+	println(name(), c.Conn.Name(), c.n)
+}
+-- talk --
+> open main.cb
+> hover main.cb 34:12
+  34:12-34:16
+    ```comeback
+    Name() string
+    ```
+
+    Name says who is at the other end.
+> hover main.cb 34:22
+  34:22-34:26
+    ```comeback
+    func (c inout Counted) Send(n int) int
+    ```
+> hover main.cb 35:12
+  35:12-35:16
+    ```comeback
+    Name() string
+    ```
+
+    Name says who is at the other end.
+> hover main.cb 29:12
+  29:11-29:15
+    ```comeback
+    type Conn interface {
+    	// Name says who is at the other end.
+    	Name() string
+    	inout Send(n int) int
+    }
+    ```
+
+    A Conn is one end of a connection.
+
+    A value of this type has one owner: it is moved where it is assigned or given away, and freed where its owner ends.
+> definition main.cb 34:12
+  main.cb 6:2-6:6
+> definition main.cb 35:12
+  main.cb 6:2-6:6
+> references main.cb 34:12
+  main.cb 6:2-6:6
+  main.cb 34:12-34:16
+  main.cb 35:12-35:16
+  main.cb 36:25-36:29
+> references main.cb 29:12
+  main.cb 4:6-4:10
+  main.cb 23:2-23:6
+  main.cb 29:11-29:15
+  main.cb 33:15-33:19
+  main.cb 36:20-36:24
+> rename main.cb 34:12 Title
+  main.cb (version 1) 6:2-6:6 "Title"
+  main.cb (version 1) 34:12-34:16 "Title"
+  main.cb (version 1) 35:12-35:16 "Title"
+  main.cb (version 1) 36:25-36:29 "Title"
+  main.cb (version 1) 14:16-14:20 "Title"
+> rename main.cb 23:3 Link
+  main.cb (version 1) 4:6-4:10 "Link"
+  main.cb (version 1) 23:2-23:6 "Link"
+  main.cb (version 1) 29:11-29:15 "Link"
+  main.cb (version 1) 33:15-33:19 "Link"
+  main.cb (version 1) 36:20-36:24 "Link"

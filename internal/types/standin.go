@@ -121,6 +121,10 @@ func (t Table) Clone() Table {
 	for key, x := range t.interned {
 		c.interned[key] = x
 	}
+	c.forwards = map[forwarded]int32{}
+	for of, fn := range t.forwards {
+		c.forwards[of] = fn
+	}
 	c.asking = map[int]bool{}
 	// What was found of a type is found again: the types that the two tables add from
 	// here on have the same numbers.

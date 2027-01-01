@@ -1,0 +1,23 @@
+package main
+
+type Conn interface {
+	Write(p []byte) int
+}
+
+type Writer interface {
+	Write(p []byte) int ! error
+}
+
+type Client struct {
+	Conn
+	tries int
+}
+
+type Named struct {
+	Client
+	name string
+}
+
+func keep(c sink Named) Writer { return c }
+
+func main() {}

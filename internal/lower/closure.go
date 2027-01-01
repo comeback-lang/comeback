@@ -1218,7 +1218,6 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 // captured: lead says how many they are. The last of them is what a clause of sig that names
 // the receiver is about.
 func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, lead int32, sig types.Type, body func(params []int32, results []int32)) int32 {
-	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.beside, l.taking, l.mates, l.telling}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	f.From = []types.Source{}
 	for _, s := range l.info.Types.Sources(sig) {
@@ -1244,6 +1243,16 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 			}
 		}
 	}
+	f = l.composed(f, span, body)
+	index := int32(len(l.prog.Funcs))
+	l.prog.Funcs = append(l.prog.Funcs, f)
+	return index
+}
+
+// composed returns a function of the compiler's own with its body, which the caller builds of the parameters
+// and the results that f has.
+func (l *lowerer) composed(f mir.Func, span source.Span, body func(params []int32, results []int32)) mir.Func {
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.beside, l.taking, l.mates, l.telling}
 	l.fn, l.f = -2, f
 	l.locals, l.jumps, l.through = map[int32]int32{}, map[int32]jump{}, -1
 	l.scopes, l.falls, l.gone = []scope{}, 0, map[int32]bool{}
@@ -1262,8 +1271,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.close(span)
 	l.finish(true, span)
 	l.unwinds()
-	index := int32(len(l.prog.Funcs))
-	l.prog.Funcs = append(l.prog.Funcs, l.f)
+	made := l.f
 	l.fn, l.f, l.cur, l.locals, l.jumps, l.through = saved.fn, saved.f, saved.cur, saved.locals, saved.jumps, saved.through
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
@@ -1272,7 +1280,46 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.beside = saved.beside
 	l.taking, l.mates, l.telling = saved.taking, saved.mates, saved.telling
 	l.carriers, l.literals, l.leads, l.parts = carriers, literals, leads, parts
-	return index
+	return made
+}
+
+// forwarder writes the body of a function that calls a method of an interface type on its receiver: through the method
+// table of an interface value, and on the member that a union holds (see check.Func.Forwards).
+func (l *lowerer) forwarder(fi int32) {
+	l.enter(fi)
+	T := &l.info.Types
+	cf := l.info.Funcs[fi]
+	asked := T.IMethod(cf.Forwards, int(cf.Slot))
+	passes := []mir.PassKind{}
+	for _, obj := range cf.Params {
+		passes = append(passes, l.passTo(cf, obj))
+	}
+	f := l.prog.Funcs[l.funcAt[fi]]
+	span := f.Span
+	l.prog.Funcs[l.funcAt[fi]] = l.composed(f, span, func(ps []int32, rs []int32) {
+		rest := func() []mir.Arg {
+			out := []mir.Arg{}
+			for i, pass := range passes {
+				out = append(out, l.forwarded(ps, i+1, pass, span))
+			}
+			return out
+		}
+		dests := []mir.Place{}
+		for _, r := range rs {
+			dests = append(dests, mir.LocalPlace(r))
+		}
+		if T.IsUnion(cf.Forwards) {
+			l.dispatch(ps[0], cf.Forwards, asked.Name, asked.Pkg, false, rest, dests, span)
+			return
+		}
+		pass := mir.PassLend
+		if asked.Mode == types.ModeInout {
+			pass = mir.PassInout
+		}
+		args := []mir.Arg{l.forwarded(ps, 0, pass, span)}
+		args = append(args, rest()...)
+		l.handsOn(mir.Term{Kind: mir.TermCallMethod, Slot: cf.Slot, Args: args, Dests: dests, Span: span})
+	})
 }
 
 // ---- Deferred calls

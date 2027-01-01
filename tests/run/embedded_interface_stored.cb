@@ -1,0 +1,112 @@
+package main
+
+// Each kind of value that has a method from an interface it embeds, put into an `any`, where nothing says which
+// method is looked for later: each has an interface of its own, so none finds the method because of another.
+type Tag struct{ text string }
+
+func (t Tag) First() string { return t.text }
+
+func (t Tag) Second() string { return t.text }
+
+func (t Tag) Third() string { return t.text }
+
+func (t Tag) Fourth() string { return t.text }
+
+func (t Tag) Fifth() string { return t.text }
+
+func (t Tag) Sixth() string { return t.text }
+
+type Firster interface{ First() string }
+
+type Inner struct{ Firster }
+
+// A Deep has the method by way of two structs.
+type Deep struct {
+	Inner
+	k int
+}
+
+func deep(d sink Deep) any { return d }
+
+type Seconder interface{ Second() string }
+
+type Kept struct{ Seconder }
+
+func kept(k shared Kept) any { return k }
+
+type Thirder interface{ Third() string }
+
+type One struct {
+	Thirder
+	x int
+}
+
+type Two struct {
+	Thirder
+	y int
+}
+
+// Each member of a union has the method from what it embeds.
+type Either interface {
+	One | Two
+	Third() string
+}
+
+func either(e sink Either) any { return e }
+
+type Fourther interface{ Fourth() string }
+
+type Left struct{ Fourther }
+
+type Right struct{ Fourther }
+
+type Side interface {
+	Left | Right
+	Fourth() string
+}
+
+// The union itself is embedded, and its members embed the interface.
+type Whole struct {
+	Side
+	z int
+}
+
+func whole(w sink Whole) any { return w }
+
+type Fifther interface{ Fifth() string }
+
+type Listed struct{ Fifther }
+
+func listed(all sink []any) string {
+	if f := &all[0].(Fifther) {
+		return f.Fifth()
+	}
+	return "none"
+}
+
+type Sixther interface{ Sixth() string }
+
+type Given struct{ Sixther }
+
+func given[T any](v sink T) any { return v }
+
+func main() {
+	if f := deep(Deep{Inner: Inner{Firster: Tag{text: "a"}}, k: 1}).(Firster) {
+		println(f.First())
+	}
+	if s := kept(shared(Kept{Seconder: Tag{text: "b"}})).(Seconder) {
+		println(s.Second())
+	}
+	for _, v := range []any{either(One{Thirder: Tag{text: "c"}, x: 1}), either(Two{Thirder: Tag{text: "d"}, y: 1})} {
+		if t := v.(Thirder) {
+			println(t.Third())
+		}
+	}
+	if f := whole(Whole{Side: Right{Fourther: Tag{text: "e"}}, z: 3}).(Fourther) {
+		println(f.Fourth())
+	}
+	println(listed([]any{Listed{Fifther: Tag{text: "f"}}}))
+	if s := given(Given{Sixther: Tag{text: "g"}}).(Sixther) {
+		println(s.Sixth())
+	}
+}

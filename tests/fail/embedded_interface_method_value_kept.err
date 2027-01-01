@@ -1,0 +1,111 @@
+error[E0701]: `a.Name` cannot be kept: that would move `a.Conn` out of `a`, whose type `File` has a cleanup method
+  at fail/embedded_interface_method_value_kept.cb:44:9
+   |
+44 |     return a.Name
+   |            ^^^^^^ `Name` is a method of the embedded field `a.Conn`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `a` over as a whole
+   |
+44 |     return func() string { return a.Name() }
+   |            ++++++++++++++++++++++       ++++
+
+error[E0701]: `b.Name` cannot be kept: that would move `b.Conn` out of `b`, whose type `File` has a cleanup method
+  at fail/embedded_interface_method_value_kept.cb:47:55
+   |
+47 | func stored(b sink File) Shower { return Shower{show: b.Name} }
+   |                                                       ^^^^^^ `Name` is a method of the embedded field `b.Conn`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `b` over as a whole
+   |
+47 | func stored(b sink File) Shower { return Shower{show: func() string { return b.Name() }} }
+   |                                                       ++++++++++++++++++++++       ++++
+
+error[E0701]: `e.Say` cannot be kept: that would move `e.File.Conn` out of `e.File`, whose type `File` has a cleanup method
+  at fail/embedded_interface_method_value_kept.cb:51:18
+   |
+51 |     return []func(){e.Say}
+   |                     ^^^^^ `Say` is a method of the embedded field `e.File.Conn`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `e` over as a whole
+   |
+51 |     return []func(){func() { e.Say() }}
+   |                     ++++++++      ++++
+
+error[E0701]: `e.File.Both` cannot be kept: that would move `e.File.Conn` out of `e.File`, whose type `File` has a cleanup method
+  at fail/embedded_interface_method_value_kept.cb:56:9
+   |
+56 |     return e.File.Both
+   |            ^^^^^^^^^^^ `Both` is a method of the embedded field `e.File.Conn`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `e.File` over as a whole
+   |
+56 |     return func() (int, string) { return e.File.Both() }
+   |            +++++++++++++++++++++++++++++            ++++
+
+error[E0701]: `d.Name` cannot be kept: that would move `d.Conn` out of `d`, whose type `File` has a cleanup method
+  at fail/embedded_interface_method_value_kept.cb:61:10
+   |
+61 |     show := d.Name
+   |             ^^^^^^ `Name` is a method of the embedded field `d.Conn`, and the method value would own it
+62 |     println(show())
+63 |     return show
+   |            ~~~~ it is stored, returned or given away here
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `d` over as a whole
+   |
+61 |     show := func() string { return d.Name() }
+   |             ++++++++++++++++++++++       ++++
+
+error[E0701]: `f.Add` cannot be kept: that would move `f.Conn` out of `f`, whose type `File` has a cleanup method
+  at fail/embedded_interface_method_value_kept.cb:68:9
+   |
+68 |     return f.Add
+   |            ^^^^^ `Add` is a method of the embedded field `f.Conn`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `f` over as a whole
+
+error[E0701]: `open(6).Name` cannot be kept: that would move `open(6).Conn` out of `open(6)`, whose type `File` has a cleanup method
+  at fail/embedded_interface_method_value_kept.cb:71:41
+   |
+71 | func temporary() func() string { return open(6).Name }
+   |                                         ^^^^^^^^^^^^ `Name` is a method of the embedded field `open(6).Conn`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: hold the value in a variable first, and write a function literal that calls the method on it
+
+error[E0701]: `f.Conn` cannot be captured by the method value `f.Name`: that would move it out of the parameter `f`, which the caller lent
+  at fail/embedded_interface_method_value_kept.cb:73:42
+   |
+73 | func lent(f File) func() string { return f.Name }
+   |           ~ `f` is declared in the default mode, which borrows it from the caller
+   |                                          ^ a `Conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `shown.Conn` cannot be captured by the method value `shown.Name`: that would move it out of the package variable `shown`
+  at fail/embedded_interface_method_value_kept.cb:79:49
+   |
+77 | var shown = Shown{Conn: Plain{xs: []int{8}}}
+   |     ~~~~~ `shown` is declared here
+78 |
+79 | func ofPackageVariable() func() string { return shown.Name }
+   |                                                 ^^^^^ a `Conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `Conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: write a function literal that calls the method, on `shown`
+
+cb: found 9 errors; run `cb explain E0701` to read more about the first

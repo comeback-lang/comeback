@@ -1,0 +1,139 @@
+package main
+
+// A struct that embeds an interface is a type argument as any other type with the methods, and an instance of a
+// generic interface is embedded with the methods of the instance.
+
+type Namer interface {
+	Name() string
+	inout Rename(s string)
+}
+
+type Box struct{ s []string }
+
+func (b Box) Name() string          { return b.s[0] }
+func (b inout Box) Rename(s string) { b.s[0] = s }
+func (b inout Box) cleanup()        { println("freed", b.s[0]) }
+
+type Held struct {
+	n int
+	Namer
+}
+
+type Deeper struct {
+	k int
+	Held
+}
+
+func names[T Namer](xs ...T) {
+	for _, x := range &xs {
+		println(x.Name())
+	}
+}
+
+func rename[T Namer](x inout T, s string) {
+	x.Rename(s)
+	name := x.Name
+	println(name())
+	defer x.Rename(s + "!")
+	println(x.Name())
+}
+
+type Source[T any] interface{ inout Next() T? }
+
+type Count struct {
+	n  int
+	to int
+}
+
+func (c inout Count) Next() int? {
+	if c.n == c.to {
+		return none
+	}
+	c.n++
+	return c.n
+}
+
+// Every second value of a source.
+type Second[T any] struct {
+	Source[T]
+	passed int
+}
+
+func (s inout Second[T]) Next() T? {
+	s.Source.Next() or return
+	s.passed++
+	return s.Source.Next()
+}
+
+// What is taken from a source goes on to it untouched.
+type Kept[T any] struct {
+	Source[T]
+	tag string
+}
+
+func all[T any](s inout Source[T], f func(v T)) {
+	for {
+		v := s.Next() or { return }
+		f(v)
+	}
+}
+
+func count[T any, S Source[T]](s inout S) int {
+	var n = 0
+	for {
+		s.Next() or { return n }
+		n++
+	}
+}
+
+// A method that may fail is one in the struct too, and a function with type parameters handles its error.
+type Empty struct{}
+
+func (e Empty) Error() string { return "empty" }
+
+type Feed interface{ inout More() int ! error }
+
+type Few struct{ left int }
+
+func (f inout Few) More() int ! error {
+	if f.left == 0 {
+		return Empty{}
+	}
+	f.left--
+	return f.left + 10
+}
+
+type Fed struct {
+	Feed
+	label string
+}
+
+func drain[T Feed](x inout T) int {
+	var sum = 0
+	for {
+		v := x.More() or err {
+			println(err.Error())
+			return sum
+		}
+		sum += v
+	}
+}
+
+func main() {
+	var h = Held{n: 1, Namer: Box{s: []string{"x"}}}
+	rename(&h, "y")
+	names(h)
+	var d = Deeper{k: 1, Held: Held{n: 2, Namer: Box{s: []string{"d"}}}}
+	rename(&d, "z")
+	d.Rename("q")
+	println(d.Name(), d.Namer.Name(), d.Held.Name())
+	names(d)
+
+	var s Source[int] = Kept[int]{Source: Second[int]{Source: Count{n: 0, to: 7}, passed: 0}, tag: "t"}
+	all(&s, func(n int) { println(n) })
+	var k = Kept[int]{Source: Count{n: 0, to: 5}, tag: "k"}
+	println(k.Next() or { 0 }, count[int](&k), k.tag)
+
+	var fed = Fed{Feed: Few{left: 3}, label: "fed"}
+	println(drain(&fed), fed.label)
+}

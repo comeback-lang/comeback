@@ -1,0 +1,16 @@
+package shapes
+
+type Shape interface {
+	Area() int
+	size() int
+}
+
+type square struct{ side int }
+
+func (s square) Area() int { return s.side * s.side }
+func (s square) size() int { return s.side }
+
+func Of(side int) Shape { return square{side: side} }
+
+// Whole calls both methods of a shape, also of one that a struct of another package embeds.
+func Whole(s Shape) int { return s.Area()*100 + s.size() }

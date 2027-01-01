@@ -1,0 +1,15 @@
+error[E0810]: `s.Store` is lent for writing while the result of `s.Items()` borrows from it
+  at fail/embedded_interface_changed_while_lent.cb:16:3
+   |
+14 |     for _, item := range s.Items() {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the loop walks the result of `s.Items()`, and needs it until its last turn
+   |                          ~ the result of `s.Items()` borrows `s.Store` here
+15 |         s.n++
+16 |         s.Add(item)
+   |         ^ `s.Store` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `s.Store`, and which place is not known here, so that all of `s.Store` stays lent from the call to the last use of what is returned
+help: gather in a variable of its own what is to be changed, and change `s.Store` after the loop
+
+cb: found 1 error; run `cb explain E0810` to read more about it

@@ -1864,7 +1864,7 @@ func (c *checker) lentByTemporary(value int32, root int32) {
 	switch {
 	case from != 0 && c.listedOn(f):
 		d.Primary = diag.Label{Span: c.span(from), Text: "this value has no name: it is dropped when the statement ends"}
-		d.Help = []string{"give the value a name first, and call the method on that: `value := " + c.text(from) + "`"}
+		d.Help = []string{"give the value a name first, and call the method on that: `value := " + c.text(c.beforeUnnamed(from)) + "`"}
 	case from == 0 && T.Variadic(f.Sig) && c.info.Names(f, f.Params[len(f.Params)-1]):
 		at := call
 		if list := c.tree.Node(call).B; c.tree.ListLen(list) >= len(f.Params) {

@@ -705,6 +705,9 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 	}
 	own := func() []diag.Label {
 		// Where the type declares the method it has.
+		if f.Found.Promoted() {
+			return c.listsPromoted(f.Found, f.Asked)
+		}
 		if f.Found.Kind != types.MethodSel && f.Found.Kind != types.SinkNotPromoted {
 			return []diag.Label{}
 		}
@@ -764,7 +767,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			l.help = append(l.help, "declare the method on "+c.declaredOn(v)+": `"+c.methodLine(v, asked)+" { ... }`")
 		case T.Under(v) == types.KindPointer:
 			l.notes = append(l.notes, "a pointer has no methods of its own: the methods of `"+c.typeName(T.Elem(v))+"` are called through it, and it is what the pointer owns that implements an interface")
-			if T.LookupFrom(T.Elem(v), name, f.Asked.Pkg).Kind == types.MethodSel {
+			if sel := T.LookupFrom(T.Elem(v), name, f.Asked.Pkg); sel.Kind == types.MethodSel || sel.Kind == types.InterfaceSel {
 				l.help = append(l.help, "pass what the pointer owns: write `*` before the value")
 			}
 		case T.IsParam(v):
@@ -777,6 +780,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		l.reason = "has a field `" + name + "`, where the interface asks for a method"
 	case types.MethodAmbiguous:
 		l.reason = "gets `" + name + "` from more than one embedded field, so it has no `" + name + "` of its own"
+		c.ownMethod(&l, v, f.Asked, "declare the method on ")
 	case types.MethodOfOtherPackage:
 		asks := c.info.Packages[f.Asked.Pkg]
 		l.reason = "has a method `" + name + "` of its own package, which is not the `" + name + "` that package `" + asks.Name + "` asks for"
@@ -798,12 +802,17 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			break
 		}
 		l.reason = "has the method `" + name + "` with another signature"
+		declared := f.Found.Kind == types.MethodSel && !f.Found.Promoted() // and not listed by an interface type that v embeds
+		if f.Found.Promoted() {
+			l.reason = "gets the method `" + name + "` from its embedded field `" + c.wayTo(v, f.Found) + "`, with another signature"
+			c.ownMethod(&l, v, f.Asked, hidesPromoted)
+		}
 		related := own()
 		related = append(related, l.related...)
 		l.related = related
 		if T.IsInterface(v) {
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+T.Listed(name, f.Have)+"`")
-		} else if f.Found.Kind == types.MethodSel && f.Found.Method.Func >= 0 {
+		} else if declared && f.Found.Method.Func >= 0 {
 			if !c.namedShared(&l.notes, c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).B) {
 				c.sharedListed(&l.notes, f.Have, f.Asked.Sig)
 				c.onceListed(&l, f.Asked.Name, f.Have, f.Asked.Sig)
@@ -816,7 +825,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			if words := []string{"its first parameter", "its second parameter", "its third parameter", "its fourth parameter"}; at < len(words) {
 				param = words[at]
 			}
-			if f.Found.Kind == types.MethodSel {
+			if declared {
 				if ps := c.info.Funcs[f.Found.Method.Func].Params; at < len(ps) && c.info.Objects[ps[at]].Name != "" && c.info.Objects[ps[at]].Name != "_" {
 					param = "`" + c.info.Objects[ps[at]].Name + "`"
 				}
@@ -831,7 +840,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			}
 			l.notes = append(l.notes, "`"+name+"` takes "+param+" by `inout var`, as the caller's variable, and the interface lists it by `inout`: who calls the method through the interface may lend "+may+", and a method that takes `inout var` could "+could)
 			l.notes = append(l.notes, "the other way round is accepted: a method that takes a parameter by `inout` implements one that is listed with `inout var`, since the caller then lends more than the method needs")
-			if f.Found.Kind == types.MethodSel {
+			if declared {
 				// The word may be written in the method, or come from a type
 				// parameter of its type that stands for a slice, an interface type or a
 				// function type.
@@ -846,7 +855,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 				}
 			}
 		}
-		if f.Found.Kind == types.MethodSel {
+		if declared {
 			if sig := c.methodSig(f.Found); sig != f.Asked.Sig && c.typeName(sig) == c.typeName(f.Asked.Sig) && (T.HoldsReading(sig) || T.HoldsReading(f.Asked.Sig)) {
 				l.notes = append(l.notes,
 					"the two signatures are written alike, and they are two types: in one of them a function type has a parameter that the function only reads and never calls, and in the other the function may call it",
@@ -870,7 +879,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		l.notes = append(l.notes, "only an `unsafe` block may call an `unsafe func`, and a call through an interface value does not know which method it reaches: no block would answer for it")
 		l.help = append(l.help, "if every call of `"+name+"` is safe, declare it without the word `unsafe` and keep what it does through raw pointers in `unsafe` blocks inside it", "otherwise have the interface ask for another method, one that `"+c.typeName(v)+"` declares without `unsafe`: it checks what it is given and then makes the call in a block")
 	case types.MethodChanges:
-		if f.Found.Kind != types.InterfaceSel {
+		if f.Found.Kind != types.InterfaceSel || f.Found.Promoted() {
 			return c.lackChanges(l, v, iface, f)
 		}
 		if f.Found.Asked.Mode <= f.Asked.Mode {
@@ -974,7 +983,11 @@ func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Fl
 	}
 	// The method that the type declares, or the one that an interface type or the constraint
 	// of a type parameter lists.
-	declared := f.Found.Kind == types.MethodSel
+	declared := f.Found.Kind == types.MethodSel && !f.Found.Promoted()
+	lister := v
+	if f.Found.Promoted() {
+		lister = f.Found.Recv
+	}
 	fi := f.Found.Method.Func
 	if !declared {
 		fi = f.Found.Asked.Func
@@ -995,7 +1008,7 @@ func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Fl
 	decl := c.info.Funcs[fi].Decl
 	if decl != 0 {
 		n := c.tree.Node(decl)
-		text, recv := c.typeName(v), types.Invalid
+		text, recv := c.typeName(lister), types.Invalid
 		if declared {
 			text, recv = c.typeName(f.Found.Recv), f.Found.Recv
 		}
@@ -1099,7 +1112,7 @@ func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Fl
 		}
 		if function && !declared && T.OfReceiver(asked) && !T.SelfNamed(asked) {
 			// A type that is copied has the method without a clause: see StandsUnborrowed.
-			l.notes = append(l.notes, "a type that is copied implements "+name+" without the clause, since what the method returns can refer to nothing in a copy. The type behind `"+c.typeName(v)+"` may be one that is moved")
+			l.notes = append(l.notes, "a type that is copied implements "+name+" without the clause, since what the method returns can refer to nothing in a copy. The type behind `"+c.typeName(lister)+"` may be one that is moved")
 			if decl != 0 && c.ownFunc(fi) {
 				l.fixes = append(l.fixes, c.clauseAdded(decl, receiverName, "to accept both kinds of types, list the clause here too"))
 			}
@@ -1199,20 +1212,25 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 	if f.Found.Kind == types.SinkNotPromoted {
 		// The method is one of an embedded field, and it takes its receiver over:
 		// the type itself has no such method, whatever the interface grants.
-		path, t := "", v
-		for _, step := range f.Found.Path {
-			field := T.Field(T.Underlying(t), int(step))
-			path += "." + field.Name
-			t = field.Type
+		path := c.wayTo(v, f.Found)
+		l.reason = "gets `" + name + "` from its embedded field `" + path + "`, where the method has a `sink` receiver, and such a method is not promoted"
+		related := []diag.Label{}
+		if f.Found.Promoted() {
+			l.reason = "gets `" + name + "` from its embedded field `" + path + "`, whose type lists the method as `sink`, and such a method is not promoted"
+			related = c.listsPromoted(f.Found, f.Asked)
+		} else {
+			recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
+			related = append(related, diag.Label{Span: recv.Span, Text: "`" + name + "` takes its receiver by `sink`"})
 		}
-		l.reason = "gets `" + name + "` from its embedded field `" + strings.TrimPrefix(path, ".") + "`, where the method has a `sink` receiver, and such a method is not promoted"
-		recv := c.tree.Node(c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).D)
-		related := []diag.Label{{Span: recv.Span, Text: "`" + name + "` takes its receiver by `sink`"}}
 		related = append(related, l.related...)
 		l.related = related
-		call := "x" + path + "." + name + pick(T.Count(f.Asked.Sig) == 0, "()", "(...)")
+		call := pick(T.Count(T.Results(f.Asked.Sig)) == 0, "", "return ") + "x." + path + "." + name + pick(T.Count(f.Asked.Sig) == 0, "()", "(...)")
 		l.notes = append(l.notes, "a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `"+c.typeName(v)+"` has no `"+name+"` of its own")
-		if f.Asked.Mode == types.ModeSink && T.Kind(v) == types.KindNamed && T.Decl(v) != 0 {
+		if why := c.staysOnWay(v, f.Found); len(why) > 0 {
+			l.help = append(l.help, why[0])
+		} else if T.Kind(v) == types.KindNamed && T.Decl(v) != 0 && c.declaredElsewhere(v) {
+			l.notes = append(l.notes, "`"+c.typeName(v)+"` is a type of another package, and its methods are declared there")
+		} else if f.Asked.Mode == types.ModeSink && T.Kind(v) == types.KindNamed && T.Decl(v) != 0 {
 			l.help = append(l.help, "declare the method on "+c.declaredOn(v)+", which gives the field away by name: `"+c.methodLine(v, f.Asked)+" { "+call+" }`")
 		} else if T.Kind(v) == types.KindNamed && T.Decl(v) != 0 {
 			want := f.Asked
@@ -1231,6 +1249,21 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 		}
 		want := f.Asked
 		want.Mode, want.Whole = f.Found.Method.Mode, f.Found.Method.Whole
+		if f.Found.Promoted() {
+			grants := "only lets `" + name + "` read the value"
+			note := "an interface grants each method what it may do to the value: a method listed as `inout M()` may change it, and one listed without a mode only reads it. The method of the field may do what the type of the field grants, whatever the field holds"
+			if f.Asked.Mode == types.ModeInout {
+				grants, note = "lists it as `inout`, which lends a window", wholeNote
+			}
+			l.reason = "gets the method `" + name + "` from its embedded field `" + c.wayTo(v, f.Found) + "`, whose type lists it as `" + mode + "`, and the interface " + grants
+			related := c.listsPromoted(f.Found, f.Asked)
+			related = append(related, l.related...)
+			l.related = related
+			l.notes = append(l.notes, note)
+			l.help = append(l.help, "list the method as `"+c.asked(want)+"` in `"+c.typeName(iface)+"`")
+			c.ownMethod(&l, v, f.Asked, hidesPromoted)
+			return l
+		}
 		if have := c.methodSig(f.Found); have != types.Invalid && c.onlyClause(have, want.Sig) {
 			want.Sig = have
 		}
@@ -1277,6 +1310,43 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 		l.help = append(l.help, "or declare the receiver of `"+name+"` without `inout`, when the method changes nothing")
 	}
 	return l
+}
+
+// hidesPromoted begins the way out of a promoted method that is not what an interface asks for.
+const hidesPromoted = "a method that the type declares itself hides the promoted one: declare it on "
+
+// ownMethod offers, for a type of the package that is checked, the declaration of the method that an interface asks for.
+func (c *checker) ownMethod(l *lack, v types.Type, asked types.IMethod, how string) {
+	T := &c.info.Types
+	if T.Kind(v) != types.KindNamed || T.Decl(v) == 0 || c.declaredElsewhere(v) {
+		return
+	}
+	if m, says := c.whereDeclared(v, asked); says {
+		l.help = append(l.help, how+c.declaredOn(v)+": `"+c.methodLine(v, m)+" { ... }`")
+	}
+}
+
+// wayTo names the field that a method comes from which a type has by what it embeds: `Conn`, or `Inner.Conn`.
+func (c *checker) wayTo(v types.Type, sel types.Selection) string {
+	T := &c.info.Types
+	path := []string{}
+	for _, step := range sel.Path {
+		f := T.Field(T.Underlying(v), int(step))
+		path = append(path, f.Name)
+		v = f.Type
+	}
+	return strings.Join(path, ".")
+}
+
+// listsPromoted shows where an interface type lists a method that a struct has because it embeds the type. The
+// predeclared `error` is declared nowhere, and where the interface that asks for the method is the same one, as
+// asked says, that is shown already.
+func (c *checker) listsPromoted(sel types.Selection, asked types.IMethod) []diag.Label {
+	decl := c.info.Funcs[sel.Asked.Func].Decl
+	if decl == 0 || asked.Name != "" && c.info.Funcs[asked.Func].Decl == decl {
+		return []diag.Label{}
+	}
+	return []diag.Label{{Span: c.span(decl), Text: "`" + c.typeName(sel.Recv) + "` lists `" + c.asked(sel.Asked) + "`"}}
 }
 
 // doesNotImplement reports a value stored where an interface is expected, of a type
@@ -1370,6 +1440,7 @@ func (c *checker) looksFor(holder types.Type, v types.Type) {
 		}
 	case !T.IsInterface(v) && !c.stored[v]:
 		c.needsMethods(v)
+		c.promotesIn(v)
 		for i := 0; i < T.NumIMethods(holder); i++ {
 			if sel := T.MethodOf(v, T.IMethod(holder, i).Name, T.IMethod(holder, i).Pkg); sel.Kind == types.MethodSel {
 				c.needs(sel.Method.Func)
@@ -1386,34 +1457,63 @@ func (c *checker) looksFor(holder types.Type, v types.Type) {
 // must have its value before a call that may reach the method runs.
 func (c *checker) throughInterfaces() {
 	T := &c.info.Types
-	for _, call := range c.dynamicCalls {
+	asked := map[dynamicCall]bool{}
+	for next := 0; next < len(c.dynamicCalls); next++ {
+		call := c.dynamicCalls[next]
 		for _, v := range c.storedList {
 			if c.flaw(v, call.iface).Kind != types.NoFlaw {
 				continue
 			}
 			sel := T.MethodOf(v, call.name, call.pkg)
-			if sel.Kind != types.MethodSel {
-				continue
-			}
-			obj := c.info.Funcs[sel.Method.Func].Object
-			known := false
-			for _, have := range c.uses[call.from] {
-				known = known || have == obj
-			}
-			if known {
-				continue
-			}
-			list := c.uses[call.from]
-			list = append(list, obj)
-			c.uses[call.from] = list
-			if call.bound {
-				c.boundUse[edge{from: call.from, to: obj}] = true
-			} else {
-				c.indirectUse[edge{from: call.from, to: obj}] = true
+			if sel.Promoted() {
+				// The call goes on to what the field holds.
+				c.leadsOnTo(call, sel.Recv, asked)
+			} else if sel.Kind == types.MethodSel {
+				c.mayReach(call, sel.Method.Func)
 			}
 		}
 	}
 	c.dynamicCalls = []dynamicCall{}
+}
+
+// mayReach notes that a call through an interface may reach a function.
+func (c *checker) mayReach(call dynamicCall, fi int32) {
+	obj := c.info.Funcs[fi].Object
+	for _, have := range c.uses[call.from] {
+		if have == obj {
+			return
+		}
+	}
+	list := c.uses[call.from]
+	list = append(list, obj)
+	c.uses[call.from] = list
+	if call.bound {
+		c.boundUse[edge{from: call.from, to: obj}] = true
+	} else {
+		c.indirectUse[edge{from: call.from, to: obj}] = true
+	}
+}
+
+// leadsOnTo notes that a call through an interface reaches a struct that has the method from another interface
+// type, which it embeds: the call reaches what one on a value of that type does.
+func (c *checker) leadsOnTo(call dynamicCall, iface types.Type, asked map[dynamicCall]bool) {
+	T := &c.info.Types
+	call.iface = iface
+	if asked[call] {
+		return
+	}
+	asked[call] = true
+	if T.IsDynamic(iface) {
+		c.dynamicCalls = append(c.dynamicCalls, call)
+		return
+	}
+	for i := 0; i < T.NumMembers(iface); i++ {
+		if own := T.LookupFrom(T.Member(iface, i), call.name, call.pkg); own.Promoted() {
+			c.leadsOnTo(call, own.Recv, asked)
+		} else if own.Kind == types.MethodSel {
+			c.mayReach(call, own.Method.Func)
+		}
+	}
 }
 
 // isA reports whether a value of the type m is found where a type assertion or a case

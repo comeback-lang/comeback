@@ -1,0 +1,2 @@
+panic: the end is broken
+  at embedded_interface_error.cb:31:2, in main.main

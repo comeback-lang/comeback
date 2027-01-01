@@ -14,7 +14,10 @@ const (
 	// value would move a field out of it with nothing at the call to show it.
 	SinkNotPromoted
 	// InterfaceSel is a method that an interface asks for: Index is its position among
-	// the methods of the interface, and Asked the method.
+	// the methods of the interface, and Asked the method. With a Path it is a method of a struct that
+	// embeds the interface. The checker reads a call of one as a call on the field, and for what calls
+	// it where no field is written, as a method table does, it gives the method a function (see
+	// SetForward): from then on it is found as a MethodSel, with the same Path.
 	InterfaceSel
 )
 
@@ -28,15 +31,22 @@ type Selection struct {
 	Type Type // FieldSel: the type of the field
 	// Recv is the named type that declares the method, for MethodSel and
 	// SinkNotPromoted. For an InterfaceSel it is the type parameter whose constraint
-	// lists the method, or Invalid for a method called on a value of an interface type.
+	// lists the method, or Invalid for a method called on a value of an interface type. For a method that
+	// a struct has from an interface that it embeds, it is the interface type.
 	Recv   Type
-	Method Method // MethodSel and SinkNotPromoted
+	Method Method // MethodSel, SinkNotPromoted, and a method that a struct has from an interface
 	Index  int32  // InterfaceSel
 	Asked  IMethod
 	// Pkg is the package that declares what was found: the field, the type of the
 	// method, or the interface. A name that is not exported is used in that package
 	// only.
 	Pkg int32
+}
+
+// Promoted reports whether the selection is a method that a struct has from an interface type that
+// it embeds, itself or in a struct that it embeds.
+func (s Selection) Promoted() bool {
+	return len(s.Path) > 0 && s.Asked.Name != ""
 }
 
 // method returns the method of a named type with the given name.
@@ -155,10 +165,20 @@ func (t *Table) lookup(x Type, name string, pkg int32) Selection {
 				}
 				continue
 			}
-			if len(c.path) == 0 && t.Under(c.typ) == KindInterface {
-				if at := t.imethodIndex(c.typ, name, pkg); at >= 0 {
+			if t.Under(c.typ) == KindInterface {
+				at := t.imethodIndex(c.typ, name, pkg)
+				if at >= 0 && len(c.path) == 0 {
 					return Selection{Kind: InterfaceSel, Path: c.path, Index: int32(at), Asked: t.IMethod(c.typ, at), Pkg: t.IMethod(c.typ, at).Pkg}
 				}
+				if at >= 0 {
+					if sel := t.promoted(c.typ, at, c.path); sel.Kind != NotFound {
+						found = append(found, sel)
+						if twice {
+							found = append(found, sel)
+						}
+					}
+				}
+				continue
 			}
 			if t.Under(c.typ) != KindStruct || t.IsCell(c.typ) {
 				// A cell has one field, which no name selects.
@@ -189,7 +209,7 @@ func (t *Table) lookup(x Type, name string, pkg int32) Selection {
 			return Selection{Kind: Ambiguous}
 		case len(found) == 1:
 			sel := found[0]
-			if sel.Kind == MethodSel && len(sel.Path) > 0 && sel.Method.Mode == ModeSink {
+			if (sel.Kind == MethodSel || sel.Kind == InterfaceSel) && len(sel.Path) > 0 && sel.Method.Mode == ModeSink {
 				sel.Kind = SinkNotPromoted
 			}
 			return sel
@@ -197,6 +217,58 @@ func (t *Table) lookup(x Type, name string, pkg int32) Selection {
 		level = next
 	}
 	return Selection{Kind: NotFound}
+}
+
+// promoted returns method i of an interface type as a struct has it that the path leads from to a field
+// which embeds the interface. In the passes after the checker a method that no function was made for is none:
+// nothing stores a value of the struct in an interface value, or gives its type to a function.
+func (t *Table) promoted(iface Type, i int, path []int32) Selection {
+	asked := t.IMethod(iface, i)
+	m := Method{Name: asked.Name, Sig: asked.Sig, Func: asked.Func, Mode: asked.Mode, Whole: asked.Whole, Pkg: asked.Pkg}
+	sel := Selection{Kind: InterfaceSel, Path: path, Recv: iface, Method: m, Index: int32(i), Asked: asked, Pkg: asked.Pkg}
+	if asked.Mode == ModeSink {
+		return sel
+	}
+	if fn, ok := t.forwards[forwarded{iface: iface, at: int32(i)}]; ok {
+		sel.Kind, sel.Method.Func = MethodSel, fn
+	} else if t.backend {
+		sel.Kind = NotFound
+	}
+	return sel
+}
+
+// forwarded names a method of an interface type that a struct embeds, by its position.
+type forwarded struct {
+	iface Type
+	at    int32
+}
+
+// SetForward says which function calls method i of an interface type on the value of that type that it is
+// given: a struct that embeds the interface has the method by that function wherever no call names the field.
+func (t *Table) SetForward(iface Type, i int, fn int32) {
+	t.forwards[forwarded{iface: iface, at: int32(i)}] = fn
+}
+
+// Forwards returns the functions that SetForward gave the methods of an interface type, in their order.
+func (t Table) Forwards(iface Type) []int32 {
+	funcs := []int32{}
+	for i := 0; i < t.NumIMethods(iface); i++ {
+		if fn, ok := t.forwards[forwarded{iface: iface, at: int32(i)}]; ok {
+			funcs = append(funcs, fn)
+		}
+	}
+	return funcs
+}
+
+// lacksForward reports whether a method that a struct which embeds the interface type has from it is called by
+// no function: such a struct stands in no interface value.
+func (t Table) lacksForward(iface Type) bool {
+	for i := 0; i < t.NumIMethods(iface); i++ {
+		if _, ok := t.forwards[forwarded{iface: iface, at: int32(i)}]; !ok && t.IMethod(iface, i).Mode != ModeSink {
+			return true
+		}
+	}
+	return false
 }
 
 // Names returns the names that `x.name` could select when it is written in a package:

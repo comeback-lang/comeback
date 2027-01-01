@@ -1,0 +1,31 @@
+package main
+
+type Conn interface {
+	Name() string
+}
+
+type Client struct {
+	Conn
+	tries int
+}
+
+func serve(c sink Conn) { println(c.Name()) }
+
+func stop(c sink Client) {
+	serve(c.Conn)
+	println(c.tries)
+	println(c.Name())
+}
+
+func started(c sink Client) {
+	name := go c.Name()
+	println(<-name or { "" })
+	println(c.Name())
+}
+
+func kept(c sink Client) {
+	names := []func() string{c.Name}
+	println(names[0](), c.Name())
+}
+
+func main() {}

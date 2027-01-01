@@ -1,0 +1,156 @@
+error[E0221]: `Close` consumes its receiver, so it cannot be called through `c`
+  at fail/embedded_interface_that_cannot_be_named/main.cb:11:36
+   |
+11 | func closes(c sink lib.Client) { c.Close() }
+   |                                    ^^^^^ `Close` is a method of the embedded field `conn`
+  at fail/embedded_interface_that_cannot_be_named/lib/lib.cb:4:2
+   |
+ 4 |     sink Close()
+   |     ~~~~~~~~~~~~ `lib.conn` lists `sink Close()`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; called through the outer value it would take a field out of it with nothing at the call to show it, so such a method is not promoted
+help: only package `lib` can name the field `conn` of `lib.Client`, so a `Close` that gives it away has to be declared there
+
+error[E0606]: `lib.Client` does not implement `Closer`: it gets `Close` from its embedded field `conn`, whose type lists the method as `sink`, and such a method is not promoted
+  at fail/embedded_interface_that_cannot_be_named/main.cb:13:48
+   |
+ 7 | type Closer interface{ sink Close() }
+   |                        ~~~~~~~~~~~~ the interface asks for `sink Close()`
+  ...
+13 | func stored(c sink lib.Client) Closer { return c }
+   |                                ~~~~~~ the result of `stored` is declared here
+   |                                                ^ this is of type `lib.Client`, and the result of `stored` is a `Closer`
+  at fail/embedded_interface_that_cannot_be_named/lib/lib.cb:4:2
+   |
+ 4 |     sink Close()
+   |     ~~~~~~~~~~~~ `lib.conn` lists `sink Close()`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `lib.Client` has no `Close` of its own
+help: only package `lib` can name the field `conn` of `lib.Client`, so a `Close` that gives it away has to be declared there
+
+error[E0606]: `Mine` does not implement `Closer`: it gets `Close` from its embedded field `Client.conn`, whose type lists the method as `sink`, and such a method is not promoted
+  at fail/embedded_interface_that_cannot_be_named/main.cb:15:40
+   |
+ 7 | type Closer interface{ sink Close() }
+   |                        ~~~~~~~~~~~~ the interface asks for `sink Close()`
+  ...
+15 | func mine(m sink Mine) Closer { return m }
+   |                        ~~~~~~ the result of `mine` is declared here
+   |                                        ^ this is of type `Mine`, and the result of `mine` is a `Closer`
+  at fail/embedded_interface_that_cannot_be_named/lib/lib.cb:4:2
+   |
+ 4 |     sink Close()
+   |     ~~~~~~~~~~~~ `lib.conn` lists `sink Close()`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `Mine` has no `Close` of its own
+help: only package `lib` can name the field `conn` of `lib.Client`, so a `Close` that gives it away has to be declared there
+
+error[E0813]: `lib.Dial().Rows()` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/embedded_interface_that_cannot_be_named/main.cb:18:7
+   |
+18 |     x := lib.Dial().Rows()
+   |          ^^^^^^^^^^ this value has no name: it is dropped when the statement ends
+  at fail/embedded_interface_that_cannot_be_named/lib/lib.cb:6:15
+   |
+ 6 |     Rows() []int from receiver
+   |                  ~~~~~~~~~~~~~ what `Rows` returns borrows from the value that it is called on
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the method on that: `value := lib.Dial()`
+
+error[E0701]: `cs[0].conn` cannot be captured by the method value `cs[0].Name`: that would move it out of the parameter `cs`, which the caller lent
+  at fail/embedded_interface_that_cannot_be_named/main.cb:22:51
+   |
+22 | func lent(cs []lib.Client) func() string { return cs[0].Name }
+   |           ~~ `cs` is declared in the default mode, which borrows it from the caller
+   |                                                   ^^^^^ a `lib.conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `lib.conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+
+error[E0701]: `cs[0].conn` cannot be captured by the method value `cs[0].Name`: that would move it out of the slice `cs`
+  at fail/embedded_interface_that_cannot_be_named/main.cb:24:56
+   |
+24 | func kept(cs sink []lib.Client) func() string { return cs[0].Name }
+   |           ~~ `cs` is declared here
+   |                                                        ^^^^^ a `lib.conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `lib.conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: write a function literal that calls the method: it takes `cs` over as a whole
+
+error[E0701]: `s.conn` cannot be given to a goroutine: that would move it out of `s`, whose type `lib.Shape` has a cleanup method
+  at fail/embedded_interface_that_cannot_be_named/main.cb:27:10
+   |
+26 | func started(s sink lib.Shape) {
+   |              ~ `s` is declared here
+27 |     r := go s.Name()
+   |          ~~ the goroutine may run on when this function has returned
+   |             ^ a `lib.conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `lib.conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: start a function literal that makes the call: it takes `s` over as a whole
+
+error[E0701]: `c.conn` cannot be given to a goroutine: that would move it out of `o`, which `c` only borrows
+  at fail/embedded_interface_that_cannot_be_named/main.cb:35:11
+   |
+34 |     if c := &o {
+   |        ~ `c` is declared here
+35 |         r := go c.Name()
+   |              ~~ the goroutine may run on when this function has returned
+   |                 ^ a `lib.conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `lib.conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: call the method here, where `c` is lent, and give the goroutine what it returns
+
+error[E0701]: `c.conn` cannot be given to a goroutine: that would move it out of the place that `c` only borrows
+  at fail/embedded_interface_that_cannot_be_named/main.cb:42:11
+   |
+41 |     for _, c := range &cs {
+   |            ~ `c` is declared here
+42 |         r := go c.Name()
+   |              ~~ the goroutine may run on when this function has returned
+   |                 ^ a `lib.conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `lib.conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: call the method here, where `c` is lent, and give the goroutine what it returns
+
+error[E0701]: `lib.Draw().conn` cannot be given to a goroutine: that would move it out of `lib.Draw()`, whose type `lib.Shape` has a cleanup method
+  at fail/embedded_interface_that_cannot_be_named/main.cb:53:10
+   |
+53 |     r := go lib.Draw().Name()
+   |          ~~ the goroutine may run on when this function has returned
+   |             ^^^^^^^^^^ a `lib.conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `lib.conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: keep the whole in a variable, `whole := lib.Draw()`, and start a function literal that makes the call: it takes the variable over
+
+error[E0701]: `c.conn` cannot be captured by the method value `c.Name`: that would move it out of `cs[0]`, which `c` only borrows
+  at fail/embedded_interface_that_cannot_be_named/main.cb:59:27
+   |
+58 |     c := &cs[0]
+   |     ~ `c` is declared here
+59 |     names := []func() string{c.Name}
+   |                              ^ a `lib.conn` is moved, not copied
+   |
+note: an interface value owns what it holds, so `lib.conn` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: call the method here, where `c` is lent, and keep what it returns
+
+error[E0813]: `lib.Dial().Next()` borrows from a value that no variable holds, and cannot be held in a variable
+  at fail/embedded_interface_that_cannot_be_named/main.cb:64:7
+   |
+64 |     x := lib.Dial().Next()
+   |          ^^^^^^^^^^ this value has no name: it is dropped when the statement ends
+  at fail/embedded_interface_that_cannot_be_named/lib/lib.cb:7:22
+   |
+ 7 |     Next() (func() int) from receiver
+   |                         ~~~~~~~~~~~~~ what `Next` returns borrows from the value that it is called on
+   |
+note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
+help: give the value a name first, and call the method on that: `items := lib.Dial()`
+
+cb: found 12 errors; run `cb explain E0221` to read more about the first

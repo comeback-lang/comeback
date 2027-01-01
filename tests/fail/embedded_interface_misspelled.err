@@ -1,0 +1,27 @@
+error[E0606]: `Client` does not implement `Writer`: it has no method `Wrte`
+  at fail/embedded_interface_misspelled.cb:16:42
+   |
+ 8 |     inout Wrte(p []byte) int
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `inout Wrte([]byte) int`
+  ...
+16 | func keep(c sink Client) Writer { return c }
+   |                          ~~~~~~ the result of `keep` is declared here
+   |                                          ^ this is of type `Client`, and the result of `keep` is a `Writer`
+   |
+help: `Client` has `Write`; a method implements another only under exactly the same name, capital letters included
+
+error[E0219]: `Client` has no field or method `Writ`
+  at fail/embedded_interface_misspelled.cb:18:31
+   |
+11 | type Client struct {
+   |      ~~~~~~ `Client` is declared here
+  ...
+18 | func send(c inout Client) { c.Writ([]byte("x")) }
+   |                               ^^^^ nothing in `Client` has this name
+   |
+help: a field or method with a similar name exists
+   |
+18 | func send(c inout Client) { c.Write([]byte("x")) }
+   |                                   +
+
+cb: found 2 errors; run `cb explain E0606` to read more about the first

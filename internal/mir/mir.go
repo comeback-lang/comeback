@@ -388,6 +388,10 @@ type Func struct {
 	// read asks for it. Its one block goes on at itself. Reached drops it, and a program that keeps one cannot
 	// be built as it is (see Unread).
 	Unread bool
+	// Forwards is set for a function that the compiler wrote to call a method of an interface type on its first
+	// parameter, for the structs that embed the interface. A program from which Reached has taken what nothing
+	// reaches has it only where something does.
+	Forwards bool
 	// Captures is how many of the first parameters are what a function literal
 	// captured from the functions around it, or the receiver a method value holds:
 	// each stands for a place. A call of the literal where it is written passes them

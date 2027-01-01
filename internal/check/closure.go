@@ -219,6 +219,9 @@ func (c *checker) through(sel types.Selection, on types.Type) types.Selection {
 	}
 	if fi := c.methodFor(sel.Asked); fi != sel.Asked.Func {
 		sel.Asked.Func = fi
+		if sel.Promoted() {
+			on = sel.Recv // the interface type that on embeds
+		}
 		c.adopt(on)
 	}
 	return sel
@@ -1446,7 +1449,7 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		y.node = n.A
 		if c.sharedHeld(node) != 0 && !c.info.Types.IsCopy(x.typ) {
 			c.info.Aux[node] = ValueShares
-		} else if !c.consume(&y, methodHeld+c.text(node)+"`") || !c.fieldKept(node, x.typ, sig, node) {
+		} else if !c.interfaceKept(node, y, sig, node) || !c.consume(&y, methodHeld+c.text(node)+"`") || !c.fieldKept(node, x.typ, sig, node) {
 			return invalid()
 		}
 	}
@@ -1528,6 +1531,45 @@ func (c *checker) fieldKept(node int32, t types.Type, sig types.Type, at int32) 
 	if of == types.Invalid {
 		return true
 	}
+	more := []string{}
+	if named && c.cloneable(part) {
+		if text, before := c.text(node), c.text(n.A)+"."; strings.HasPrefix(text, before) {
+			name = text[len(before):] // with its type arguments
+		}
+		more = append(more, "to keep a copy of the field alone, write `clone("+field+")."+name+"`")
+	}
+	c.notKept(node, n.A, field, owner, of, sig, at, more)
+	return false
+}
+
+// interfaceKept is fieldKept for a method that a struct has from an interface it embeds: the method value owns the
+// embedded interface value, x, which the checker has named in front of the dot (see namedField).
+func (c *checker) interfaceKept(node int32, x operand, sig types.Type, at int32) bool {
+	field, on := c.tree.Node(node).A, c.tree.Node(node).A
+	owner, of := "", types.Invalid
+	for c.unnamedField(on) {
+		on = c.tree.Node(on).A
+		if t := c.info.TypeOf[on]; owner == "" && t != types.Invalid && c.info.Types.HasCleanup(t) {
+			owner, of = c.text(on), t
+		}
+	}
+	if owner == "" {
+		return true
+	}
+	x.node = field
+	if _, why := c.movable(x); why != "`"+owner+"`, "+hasCleanup(c.typeName(of)) {
+		return true // it stays for another reason, or is moved
+	}
+	c.notKept(node, on, c.text(field), owner, of, sig, at, []string{})
+	return false
+}
+
+// notKept reports the method value written at node, of the type sig, which would own the embedded field of the value
+// written at on. owner is the value, of the type of, that the field cannot be moved out of, at is where the method value is
+// kept, and more are further ways out.
+func (c *checker) notKept(node int32, on int32, field string, owner string, of types.Type, sig types.Type, at int32, more []string) {
+	T := &c.info.Types
+	name := c.tree.Name(c.tree.Node(node).B)
 	d := diag.Diagnostic{
 		Code:    diag.MovedOutOfPlace,
 		Message: "`" + c.text(node) + "` cannot be kept: that would move `" + field + "` out of `" + owner + "`, " + hasCleanup(c.typeName(of)),
@@ -1541,23 +1583,17 @@ func (c *checker) fieldKept(node int32, t types.Type, sig types.Type, at int32) 
 		}
 		d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: how})
 	}
-	whole := "write a function literal that calls the method: it takes `" + c.text(n.A) + "` over as a whole"
+	whole := "write a function literal that calls the method: it takes `" + c.text(on) + "` over as a whole"
 	switch {
-	case !c.writtenPlace(n.A):
+	case !c.writtenPlace(on):
 		d.Help = []string{"hold the value in a variable first, and write a function literal that calls the method on it"}
 	case T.Kind(sig) == types.KindFunc && T.Count(sig) == 0:
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.callingLiteral(node, sig), Text: whole}}
 	default:
 		d.Help = []string{whole}
 	}
-	if named && c.cloneable(part) {
-		if text, before := c.text(node), c.text(n.A)+"."; strings.HasPrefix(text, before) {
-			name = text[len(before):] // with its type arguments
-		}
-		d.Help = append(d.Help, "to keep a copy of the field alone, write `clone("+field+")."+name+"`")
-	}
+	d.Help = append(d.Help, more...)
 	c.report(d)
-	return false
 }
 
 // callingLiteral returns the function literal that calls the method value written at node, whose type
@@ -1655,7 +1691,7 @@ func (c *checker) unbind(obj int32, at int32) {
 	}
 	fn := c.fn
 	c.fn = o.Func // the receiver is taken where the method value is written
-	if c.consume(&y, methodHeld+c.text(node)+"`") {
+	if c.interfaceKept(node, y, c.info.TypeOf[node], at) && c.consume(&y, methodHeld+c.text(node)+"`") {
 		c.fieldKept(node, y.typ, c.info.TypeOf[node], at)
 	}
 	c.fn = fn

@@ -1,0 +1,18 @@
+package main
+
+type Store interface {
+	Items() []string from receiver
+}
+
+type Lister interface {
+	Items() []string
+}
+
+type Seen struct {
+	Store
+	n int
+}
+
+func keep(s sink Seen) Lister { return s }
+
+func main() {}

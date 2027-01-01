@@ -55,6 +55,11 @@ The features themselves are described, with programs, in the pages of the
   value: `run := pop(&jobs) or { return }`, then `run()`. In front of `func` the word
   belongs to the type: the parameter of `func f(once func())` has no name, so a parameter
   that is called `once` in Go is given another one where it takes a function.
+* A struct that embeds another struct or an interface has its methods, but for those that take their
+  receiver over: with `sink Close() ! error` listed in `Conn`, a struct that embeds a `Conn` has no
+  `Close` by itself, since a call of it would take the field out of the struct with nothing to
+  show it. The struct declares its own: `func (c sink Counted) Close() ! error { return
+  c.Conn.Close() }`. An embedded interface holds a value from the start, so a literal names it.
 * There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
   map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
   and while it is, what it borrows from cannot be changed, moved or freed. `&` lends a

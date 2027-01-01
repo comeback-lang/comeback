@@ -1,0 +1,85 @@
+package main
+
+// A struct that embeds an interface has the methods that the interface lists. This is how a wrapper of a
+// connection is written: what it does not declare itself goes on to the field.
+
+type Conn interface {
+	inout Read(p inout []byte) int
+	inout Write(p []byte) int
+	Name() string
+}
+
+type Mem struct {
+	data []byte
+	at   int
+}
+
+func (m inout Mem) Read(p inout []byte) int {
+	n := copy(p, m.data[m.at:])
+	m.at += n
+	return n
+}
+
+func (m inout Mem) Write(p []byte) int {
+	m.data = append(m.data, p...)
+	return len(p)
+}
+
+func (m Mem) Name() string { return "mem" }
+
+func (m inout Mem) cleanup() { println("freed", len(m.data), "bytes") }
+
+type Counted struct {
+	Conn
+	read int
+}
+
+// Read hides the promoted method, and calls it.
+func (c inout Counted) Read(p inout []byte) int {
+	n := c.Conn.Read(&p)
+	c.read += n
+	return n
+}
+
+func drain(c inout Conn) {
+	buf := make([]byte, 3)
+	for n := c.Read(&buf); n > 0; n = c.Read(&buf) {
+		println(c.Name(), string(buf[:n]))
+	}
+}
+
+func called(f func() string) { println("called", f()) }
+
+func deferred(c inout Counted) {
+	defer c.Write([]byte("??"))
+	println(c.Write([]byte("!")), c.read)
+}
+
+func main() {
+	var c = Counted{Conn: Mem{}}
+	println(c.Write([]byte("hello ")), c.Write([]byte("world")), c.Name())
+
+	// As a value, in a literal, and put off.
+	name := c.Name
+	println(name())
+	called(c.Name)
+	func() { c.Write([]byte(" again")) }()
+	deferred(&c)
+
+	// In an interface value, whose methods are those of the struct.
+	var conn Conn = c
+	drain(&conn)
+	if c := &conn.(Counted) {
+		println("read", c.read, c.Name())
+	}
+
+	// In another goroutine.
+	done := make(chan Counted)
+	go func() {
+		var mine = Counted{Conn: Mem{}, read: 0}
+		mine.Write([]byte("sent"))
+		done <- mine
+	}()
+	mine := <-done or { return }
+	println(mine.Name(), mine.read)
+}

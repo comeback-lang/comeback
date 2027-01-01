@@ -1,0 +1,23 @@
+package main
+
+type List interface {
+	inout var Add(n int)
+}
+
+type Adder interface {
+	inout Add(n int)
+}
+
+type Counted struct {
+	List
+	n int
+}
+
+func add[T Adder](to inout T) { to.Add(1) }
+
+func twice(c inout Counted) {
+	add(&c)
+	add(&c)
+}
+
+func main() {}

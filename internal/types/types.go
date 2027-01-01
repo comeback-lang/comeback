@@ -420,6 +420,9 @@ type Table struct {
 	// backend is set for the table of the passes after the checker, in which an
 	// instance has the methods that were written into it (see BindMethod).
 	backend bool
+	// forwards has the functions that call the methods of interface types which structs embed (see
+	// SetForward).
+	forwards map[forwarded]int32
 	// shownFor and shownAs give some type parameters another name in what String
 	// writes: those of a type, under the names that the receiver of the method
 	// being checked gives them (see ShowAs).
@@ -588,7 +591,7 @@ func (t Table) declaring(x Type) int32 {
 
 // New returns a table that holds the predeclared types.
 func New() Table {
-	t := Table{interned: map[string]Type{}, asking: map[int]bool{}, written: map[Type]writtenAs{}, mentioned: map[Type]bool{}, extents: map[laid]measured{}, waits: map[Type][]Type{}, over: map[Type][]Type{}, asks: map[Type][]Type{}, met: map[int]bool{}, steps: map[Type][]Step{}, reached: map[Type]bool{}, endless: map[Type]bool{}, led: map[ledBy]int{}, noted: map[Type]bool{}, most: MaxInstances, through: map[int]bool{}, circles: map[int]bool{}, readers: 1, circling: 1}
+	t := Table{interned: map[string]Type{}, forwards: map[forwarded]int32{}, asking: map[int]bool{}, written: map[Type]writtenAs{}, mentioned: map[Type]bool{}, extents: map[laid]measured{}, waits: map[Type][]Type{}, over: map[Type][]Type{}, asks: map[Type][]Type{}, met: map[int]bool{}, steps: map[Type][]Step{}, reached: map[Type]bool{}, endless: map[Type]bool{}, led: map[ledBy]int{}, noted: map[Type]bool{}, most: MaxInstances, through: map[int]bool{}, circles: map[int]bool{}, readers: 1, circling: 1}
 	for k := KindInvalid; k < kindBasicEnd; k++ {
 		t.types = append(t.types, info{kind: k, methods: -1})
 	}
@@ -3218,7 +3221,7 @@ func (t Table) convertible(v Type, target Type, step bool) bool {
 // function type that lends a place.
 func (t Table) Backend() Table {
 	kept := t
-	kept.backend = true
+	kept.backend, kept.forwards = true, map[forwarded]int32{}
 	kept.types, kept.methods = []info{}, []Method{}
 	for i, n := range t.types {
 		first := n.methods
@@ -3365,6 +3368,12 @@ func (t Table) Renumbered(at []int32) Table {
 			kept.AddMethod(Type(i), method)
 		}
 	}
+	kept.forwards = map[forwarded]int32{}
+	for of, fn := range t.forwards {
+		if fn >= 0 && int(fn) < len(at) && at[fn] >= 0 {
+			kept.forwards[of] = at[fn]
+		}
+	}
 	return kept
 }
 
@@ -3390,7 +3399,11 @@ func (t Table) lacksMethod(x Type, seen map[Type]bool) bool {
 		return t.lacksMethod(t.Elem(t.Underlying(x)), seen)
 	case KindStruct:
 		for i := 0; i < t.NumFields(x); i++ {
-			if f := t.Field(x, i); f.Embedded && t.lacksMethod(f.Type, seen) {
+			f := t.Field(x, i)
+			if !f.Embedded {
+				continue
+			}
+			if t.Under(f.Type) == KindInterface && t.lacksForward(f.Type) || t.lacksMethod(f.Type, seen) {
 				return true
 			}
 		}

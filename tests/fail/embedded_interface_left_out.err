@@ -1,0 +1,10 @@
+error[E0511]: field `Conn` of `Client` needs a value: `Conn` has no zero value
+  at fail/embedded_interface_left_out.cb:13:7
+   |
+13 |     c := Client{tries: 1}
+   |          ^^^^^^^^^^^^^^^^ this literal leaves `Conn` out
+   |
+note: an interface value holds a value of some type that implements it, and none can be chosen for the program
+help: give it a value in the literal: `Conn: ...`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

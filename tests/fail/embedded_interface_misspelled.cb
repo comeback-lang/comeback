@@ -1,0 +1,20 @@
+package main
+
+type Conn interface {
+	inout Write(p []byte) int
+}
+
+type Writer interface {
+	inout Wrte(p []byte) int
+}
+
+type Client struct {
+	Conn
+	tries int
+}
+
+func keep(c sink Client) Writer { return c }
+
+func send(c inout Client) { c.Writ([]byte("x")) }
+
+func main() {}

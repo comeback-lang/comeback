@@ -1,0 +1,29 @@
+package main
+
+// An instance of a generic interface is embedded in a struct, of which the type argument is known, or is one of
+// the struct.
+
+type Source[T any] interface{ Next() T? }
+
+type Counted struct {
+	Source[int]
+	n int
+}
+
+type Named[T any] struct {
+	name string
+	Source[T]
+}
+
+type Same[T cloneable] struct{ v T }
+
+func (s Same[T]) Next() T? { return clone(s.v) }
+
+func main() {
+	c := Counted{Source: Same[int]{v: 4}, n: 1}
+	println(c.Next() or { 0 }, c.n)
+	s := Named[string]{name: "s", Source: Same[string]{v: "text"}}
+	println(s.Next() or { "" }, s.name)
+	var from Source[int] = Named[int]{name: "n", Source: c}
+	println(from.Next() or { 0 })
+}

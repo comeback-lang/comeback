@@ -148,10 +148,11 @@ var fromRules = []bodyRule{
 		fails: []string{"from_each_result_in_other_types"},
 	},
 	{
-		section: fromListed, rule: "A type that is copied has nothing to lend from its receiver. It implements a method that is listed with `from receiver`, and whose result is a function value, by one that returns a function value of its own. An interface or a constraint that lists the method without the clause does not, since the type behind it may be moved, nor does a type that is moved",
+		section: fromListed, rule: "A type that is copied has nothing to lend from its receiver. It implements a method that is listed with `from receiver`, and whose result is a function value, by one that returns a function value of its own. So does a struct that embeds a union of copied types. An interface or a constraint that lists the method without the clause does not, since the type behind it may be moved, nor does a type that is moved",
 		accepts: []use{
 			{"from_listed_by_copied_types", "func (d Named) All() iter.Seq[string] {"}, {"from_listed_by_copied_types", "join(Pair[string]{a: \"1\", b: \"2\"})"},
 			{"from_listed_by_copied_types", "through(shared(Named"}, {"from_listed_by_copied_types", "either(d)"}, {"from_listed_by_copied_types", "if l := a.(Lister) {"},
+			{"embedded_union_of_copied_types", "println(first(c), firstOf(c), c.Next()())"}, {"embedded_union_of_copied_types", "if s := &a.(Stream) {"},
 		},
 		fails: []string{"from_listed_by_an_interface"},
 	},
@@ -166,7 +167,7 @@ var fromRules = []bodyRule{
 	{
 		section: fromListed, rule: "The place is written where the method is listed as `inout`, and only read otherwise. A slice is lent as a window, whose elements are written and which cannot grow. Nothing is moved out of the place or returned beyond the function that has the interface value, and an interface value without a name lends for one statement",
 		accepts: []use{{"from_listed_places", "s.Ref() ="}, {"from_listed_places", "println(first(t).name, first(t).list[0])"}},
-		fails:   []string{"from_listed_place_only_read", "from_listed_window_replaced", "from_listed_place_given_away", "from_listed_of_value_without_name"},
+		fails:   []string{"from_listed_place_only_read", "from_listed_window_replaced", "from_listed_place_given_away", "from_listed_of_value_without_name", "embedded_interface_lends_of_an_unnamed_value"},
 	},
 	{
 		section: fromInside, rule: "A function literal that is returned borrows `p` and owns the rest: what it uses of `p` stays the caller's, a copy type is copied, a local is moved, and another lent parameter is refused. A literal that changes `p` has a `mutating func` type, as every literal that changes what it captured",

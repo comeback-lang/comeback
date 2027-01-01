@@ -1,0 +1,20 @@
+package main
+
+// A method with a clause that names the receiver lends for writing where it is listed as `inout`. What is wrong here is
+// the mode, in an embedded interface, in an interface value and in a constraint.
+
+type Grid interface{ inout Row(n int) []int from receiver }
+
+type Reader interface{ Row(n int) []int from receiver }
+
+type Sheet struct{ Grid }
+
+func embedded(s sink Sheet) Reader { return s }
+
+func stored(g sink Grid) Reader { return g }
+
+func read[T Reader](x T) int { return x.Row(0)[0] }
+
+func passed[T Grid](x inout T) int { return read(x) }
+
+func main() {}

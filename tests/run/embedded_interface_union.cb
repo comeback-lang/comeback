@@ -1,0 +1,60 @@
+package main
+
+// A union is embedded as an interface of methods is: the struct has the methods that it lists.
+
+type Shape interface {
+	Square | Circle
+	Area() int
+	inout Grow(n int)
+}
+
+type Square struct{ sides []int }
+
+type Circle struct{ rays []int }
+
+func (s Square) Area() int        { return len(s.sides) }
+func (c Circle) Area() int        { return 3 * len(c.rays) }
+func (s inout Square) Grow(n int) { s.sides = append(s.sides, n) }
+func (c inout Circle) Grow(n int) { c.rays = append(c.rays, n) }
+func (s inout Square) cleanup()   { println("square", len(s.sides)) }
+func (c inout Circle) cleanup()   { println("circle", len(c.rays)) }
+
+type Tagged struct {
+	Shape
+	tag string
+}
+
+type Growing interface {
+	Area() int
+	inout Grow(n int)
+}
+
+func show(g inout Growing) {
+	g.Grow(1)
+	println(g.Area())
+}
+
+func grown[T Growing](g inout T) int {
+	g.Grow(2)
+	return g.Area()
+}
+
+func main() {
+	var t = Tagged{Shape: Square{sides: []int{3}}, tag: "q"}
+	t.Grow(3)
+	println(t.Area(), t.tag)
+	println(grown(&t))
+	switch s := &t.Shape.(type) {
+	case Square:
+		println("a square of", s.Area())
+	case Circle:
+		println("a circle of", s.Area())
+	}
+	var g Growing = t
+	show(&g)
+
+	var u = Tagged{Shape: Circle{}, tag: "c"}
+	println(grown(&u))
+	u = Tagged{Shape: Square{}, tag: "r"}
+	println(grown(&u), u.tag)
+}

@@ -1,0 +1,38 @@
+package lib
+
+type conn interface {
+	sink Close()
+	Name() string
+	Rows() []int from receiver
+	Next() (func() int) from receiver
+}
+
+type mem struct {
+	name string
+	rows []int
+}
+
+func (m sink mem) Close() {}
+
+func (m mem) Name() string { return m.name }
+
+func (m mem) Rows() []int from m { return m.rows }
+
+func (m mem) Next() (func() int) from m { return func() int { return m.rows[0] } }
+
+type Client struct {
+	conn
+	N int
+}
+
+func Dial() Client { return Client{conn: mem{name: "m", rows: []int{1}}, N: 1} }
+
+// Shape is cleaned up as a whole.
+type Shape struct {
+	conn
+	N int
+}
+
+func (s inout Shape) cleanup() {}
+
+func Draw() Shape { return Shape{conn: mem{name: "s", rows: []int{1}}, N: 1} }

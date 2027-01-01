@@ -1,0 +1,77 @@
+package main
+
+// A promoted method is found at any depth, and the shallowest one of a name wins. An interface value that holds
+// such a struct, an assertion and a type switch find it too.
+
+type Namer interface{ Name() string }
+
+type Sizer interface{ Size() int }
+
+type Both interface {
+	Namer
+	Sizer
+}
+
+type Text struct{ s string }
+
+func (t Text) Name() string { return t.s }
+func (t Text) Size() int    { return len(t.s) }
+
+type Inner struct{ Both }
+
+type Middle struct {
+	Inner
+	n int
+}
+
+type Outer struct {
+	a int
+	Middle
+}
+
+func (o Outer) Size() int { return o.Middle.Size() * 100 }
+
+type Named struct{ Namer }
+
+func show(b Both) { println(b.Name(), b.Size()) }
+
+func look(v any) {
+	switch x := &v.(type) {
+	case Inner:
+		println("an Inner", x.Name())
+	case Sizer:
+		println("has a size", x.Size())
+	case Namer:
+		println("has a name", x.Name())
+	default:
+		println("neither")
+	}
+}
+
+type Word struct{ s string }
+
+func (w Word) Name() string { return w.s }
+
+func main() {
+	show(Middle{Inner: Inner{Both: Text{s: "abcd"}}, n: 1})
+	show(Outer{a: 1, Middle: Middle{Inner: Inner{Both: Text{s: "abc"}}, n: 1}})
+
+	// A struct that holds a struct that embeds the same interface.
+	twice := Outer{a: 1, Middle: Middle{Inner: Inner{Both: Outer{a: 2, Middle: Middle{Inner: Inner{Both: Text{s: "ab"}}, n: 2}}}, n: 1}}
+	println(twice.Name(), twice.Size(), twice.Both.Size(), twice.Middle.Inner.Size())
+	show(twice)
+
+	look(Inner{Both: Text{s: "in"}})
+	look(Named{Namer: Word{s: "word"}})
+	look(Named{Namer: Named{Namer: Text{s: "text"}}})
+	look(Text{s: "text"})
+	look(3)
+
+	// A struct without a name of its own.
+	plain := struct {
+		Namer
+		n int
+	}{Namer: Word{s: "plain"}, n: 2}
+	println(plain.Name(), plain.n)
+	look(plain)
+}

@@ -1,0 +1,13 @@
+error[E0606]: `shared Client` does not implement `Counter`: it shares a value whose method `Add` changes its receiver
+  at fail/embedded_interface_of_a_shared_value.cb:13:45
+   |
+ 4 |     inout Add(n int)
+   |     ~~~~~~~~~~~~~~~~ the interface asks for `inout Add(int)`
+  ...
+13 | func keep(c shared Client) Counter { return c }
+   |                            ~~~~~~~ the result of `keep` is declared here
+   |                                             ^ this is of type `shared Client`, and the result of `keep` is a `Counter`
+   |
+note: a shared value has no methods of its own: it implements an interface with those of the value it leads to, where they only read their receiver
+
+cb: found 1 error; run `cb explain E0606` to read more about it

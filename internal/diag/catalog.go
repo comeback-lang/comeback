@@ -943,6 +943,10 @@ Example of the mistake:
 Name the field that is consumed:
 
     c.Conn.Close()
+
+The same holds for a method that an interface lists as sink, where a struct embeds the
+interface. To implement the interface, the struct declares the method itself and gives
+the field away by name.
 `},
 	{BadReceiver, "a method declared on a type that cannot have methods", `
 A method belongs to a type that the same package declares with the keyword type. The

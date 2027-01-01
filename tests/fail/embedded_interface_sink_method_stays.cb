@@ -1,0 +1,43 @@
+package main
+
+// The field that embeds the interface is not given away: its struct has a cleanup method, or other owners. So naming
+// the field is no way to call the method.
+
+type Conn interface {
+	sink Close()
+	Name() string
+}
+
+type Client struct {
+	Conn
+	tries int
+}
+
+type Logged struct {
+	Conn
+	lines []string
+}
+
+func (l inout Logged) cleanup() { println(l.lines[0]) }
+
+type Outer struct{ Logged }
+
+type Closer interface{ sink Close() }
+
+type Pool struct{ first shared Client }
+
+type Job struct{ client Client }
+
+func stop(l sink Logged) { l.Close() }
+
+func stopOuter(o sink Outer) { o.Close() }
+
+func stopShared(c shared Client) { c.Close() }
+
+func stopFirst(p Pool) { p.first.Close() }
+
+func stopInside(j shared Job) { j.client.Close() }
+
+func keep(l sink Logged) Closer { return l }
+
+func main() {}

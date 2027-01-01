@@ -1,0 +1,41 @@
+package main
+
+// Two functions may each declare an interface of one name, and one that a type of the package has: the methods that
+// their structs have from it are functions of their own in the program too.
+
+type One struct{ n int }
+
+func (o One) Get() int { return o.n }
+
+type Two struct{ s string }
+
+func (t Two) Get() string { return t.s }
+
+func first() int {
+	type Getter interface{ Get() int }
+	type Held struct{ Getter }
+	var g Getter = Held{Getter: One{n: 1}}
+	return g.Get()
+}
+
+func second() string {
+	type Getter interface{ Get() string }
+	type Held struct{ Getter }
+	var g Getter = Held{Getter: Two{s: "two"}}
+	return g.Get()
+}
+
+type Conn struct{ n int }
+
+func (c Conn) Get() int { return c.n + 100 }
+
+func third() int {
+	type Conn interface{ Get() int }
+	type Held struct{ Conn }
+	var c Conn = Held{Conn: One{n: 3}}
+	return c.Get()
+}
+
+func main() {
+	println(first(), second(), third(), Conn{n: 1}.Get())
+}

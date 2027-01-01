@@ -1,0 +1,14 @@
+error[E0606]: `Client` does not implement `Conn`: it gets `Close` from its embedded field `Conn`, whose type lists the method as `sink`, and such a method is not promoted
+  at fail/embedded_interface_sink_method_asked_for.cb:13:40
+   |
+ 4 |     sink Close() ! error
+   |     ~~~~~~~~~~~~~~~~~~~~ the interface asks for `sink Close() ! error`
+  ...
+13 | func keep(c sink Client) Conn { return c }
+   |                          ~~~~ the result of `keep` is declared here
+   |                                        ^ this is of type `Client`, and the result of `keep` is a `Conn`
+   |
+note: a method with a `sink` receiver takes ownership of the value it is called on; reached through the outer value it would take a field out of it with nothing to show it, so such a method is not promoted, and `Client` has no `Close` of its own
+help: declare the method on `Client`, which gives the field away by name: `func (x sink Client) Close() ! error { return x.Conn.Close() }`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

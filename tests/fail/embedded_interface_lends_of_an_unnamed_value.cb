@@ -1,0 +1,16 @@
+package main
+
+// What a promoted method lends is a place of the value in front of the dot, and it is the whole value that gets a name.
+
+type Lines interface{ All() []string from receiver }
+
+type File struct{ Lines }
+
+func (f inout File) cleanup() {}
+
+func open() File { panic("no file") }
+
+func main() {
+	lines := open().All()
+	println(lines[0])
+}
